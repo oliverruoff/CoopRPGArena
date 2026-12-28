@@ -8,6 +8,7 @@ export type Danger = {
   fromZ?: number;
   innerRadius?: number;
   duration?: number;
+  travel?: number;
   remaining?: number;
   school?: string;
   abilityId?: string;
@@ -118,4 +119,20 @@ export function insideZone(zone: Danger, position: { x: number; z: number }) {
   const t = Math.max(0, Math.min(1, (x * dx + z * dz) / (dx * dx + dz * dz || 1)));
   const d = Math.hypot(x - dx * t, z - dz * t);
   return d <= zone.radius && d >= (zone.innerRadius ?? 0);
+}
+
+// Countdown to the leading edge at this player's position, in server time.
+export function localWarning(zone: Danger, position: { x: number; z: number }) {
+  if (!zone.travel || zone.fromX == null || zone.fromZ == null) return zone;
+  const dx = zone.x - zone.fromX,
+    dz = zone.z - zone.fromZ;
+  const span = Math.hypot(dx, dz);
+  const x = position.x - zone.fromX,
+    z = position.z - zone.fromZ;
+  const along = (x * dx + z * dz) / span;
+  const lateral = (x * dz - z * dx) / span;
+  const half = Math.sqrt(Math.max(0, zone.radius ** 2 - lateral ** 2));
+  const untilStart = (zone.remaining ?? 0) - zone.travel;
+  if (untilStart + ((along + half) / span) * zone.travel < 0) return null;
+  return { ...zone, remaining: Math.max(0, untilStart + (Math.max(0, along - half) / span) * zone.travel) };
 }

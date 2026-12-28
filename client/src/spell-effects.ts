@@ -1,0 +1,523 @@
+import type { Danger } from "./danger";
+import { Scene, TransformNode, Vector3 as V } from "@babylonjs/core";
+import { spriteBatch, Stamp as S } from "./spell-atlas";
+import { techniques, type Technique } from "./techniques";
+
+const tau = Math.PI * 2;
+// Stable emission offsets for the lifetime of a particle.
+const offsets = Float32Array.from({ length: 512 }, (_, i) => {
+  const a = Math.sin(i * 17.167 + 3.4) * 1345.98;
+  return a - Math.floor(a);
+});
+const rand = (i: number) => offsets[i & 511];
+const sat = (x: number) => Math.min(1, Math.max(0, x));
+type Sequence = { start: number; life: number; paint: (t: number) => void };
+
+export function spellEffects(scene: Scene, small: boolean) {
+  const batch = spriteBatch(scene, small);
+  const { draw, ray } = batch;
+  const live: Sequence[] = [];
+  const fields = new Map<TransformNode, { type: string; r: number }>();
+  const limit = small ? 28 : 80;
+  function add(life: number, paint: Sequence["paint"]) {
+    if (live.length >= limit) live.shift();
+    live.push({ life, paint, start: performance.now() });
+  }
+  let active = false;
+  scene.onBeforeRenderObservable.add(() => {
+    if (!active && !live.length && !fields.size) return;
+    active = !!(live.length || fields.size);
+    const now = performance.now();
+    batch.begin();
+    // Draw the gameplay boundaries first, even during heavy burst damage.
+    for (const [root, { type, r }] of fields) {
+      const p = root.position;
+      draw(
+        type === "consecration" ? S.Rune : S.Wave,
+        p.x,
+        p.y + 0.055,
+        p.z,
+        r * 1.14,
+        r * 1.14,
+        fieldColor(type),
+        0.68,
+        now * 0.00031,
+        true,
+      );
+    }
+    for (let i = live.length - 1; i >= 0; i--) {
+      const t = (now - live[i].start) / live[i].life;
+      if (t >= 1) live.splice(i, 1);
+      else live[i].paint(t);
+    }
+    for (const [root, data] of fields) field(root.position, data.type, data.r, now * 0.001);
+    batch.finish();
+  });
+  const num = (n: number) => (small ? Math.ceil(n * 0.48) : n);
+  const glow = (p: V, size: number, c: number, a: number) => draw(S.Halo, p.x, p.y, p.z, size, size, c, a);
+  function flight(start: V, target: TransformNode | null, end: V, id: string, ms: number) {
+    const fire = id === "mage_fireball" || id === "mage_meteor" || id === "warlock_immolate" || id === "warlock_summon_imp",
+      frost = id === "mage_frostbolt" || id === "shaman_frost_shock";
+    const arrow = id.startsWith("hunter_"),
+      meteor = id === "mage_meteor";
+    const color = parseInt(techniques[id].tint.slice(1), 16);
+    const scale = meteor ? 2 : fire ? 1 : frost ? 0.89 : arrow ? 0.4 : 0.62;
+    const dest = end.clone();
+    const point = (t: number) => {
+      const p = V.Lerp(start, dest, sat(t));
+      p.y += Math.sin(t * Math.PI) * (meteor ? 0 : arrow ? 0.34 : 0.53);
+      if (id === "mage_arcane_missiles") p.x += Math.sin(t * Math.PI) * 0.72;
+      return p;
+    };
+    add(ms + 180, (v) => {
+      const t = (v * (ms + 180)) / ms;
+      if (target && !target.isDisposed() && t <= 1) dest.copyFrom(target.position);
+      dest.y = (target && !target.isDisposed() ? target.position.y : end.y) + (meteor ? 0.18 : 1.04);
+      const head = point(Math.min(1, t));
+      const n = num(arrow ? 9 : 26);
+      for (let i = n; i >= 1; i--) {
+        const f = i / n,
+          u = t - f * Math.min(0.73, 490 / ms);
+        if (u < 0 || u > 1) continue;
+        const p = point(u),
+          a = rand(i) * tau + t * 3;
+        const drift = scale * f * (fire ? 0.49 : 0.27);
+        p.x += Math.sin(a) * drift;
+        p.z += Math.cos(a) * drift;
+        p.y += drift * (fire ? 1.1 : Math.sin(2 * a));
+        const size = scale * (0.52 - 0.31 * f) * (0.6 + rand(i + 8) * 0.65);
+        if (fire) {
+          draw(S.Smoke, p.x, p.y + 0.13, p.z, size * 2, size * 2, 0x632941, (1 - f) * 0.24, a);
+          draw(S.Fire, p.x, p.y, p.z, size, size * 1.14, f > 0.36 ? 0xff2703 : 0xff720a, (1 - f) * 0.81, a);
+          draw(S.Spark, p.x + drift, p.y + rand(i) * 0.45, p.z, 0.046, 0.16, 0xffac32, 1 - f, a);
+        } else {
+          draw(S.Mist, p.x, p.y, p.z, size, size, color, (1 - f) * 0.75, a);
+          if (!arrow && i % 3 === 0) draw(frost ? S.Ice : S.Star, p.x, p.y, p.z, 0.058, 0.15, color, 1 - f, a);
+        }
+      }
+      if (t > 1) return;
+      glow(head, 1.48 * scale, color, 0.98);
+      const tail = point(Math.max(0, t - 0.11));
+      if (arrow) {
+        const dir = head.subtract(tail).normalize();
+        ray(S.Arrow, head.subtract(dir.scale(1.03)), head.add(dir.scale(0.16)), 0.095, 0xf2bc74, 1);
+        ray(S.Spark, head.subtract(dir.scale(2.5)), head, 0.11, color, 1.38);
+      } else if (frost) {
+        const dir = head.subtract(tail).normalize();
+        for (let i = -1; i <= 1; i++) {
+          const base = head.subtract(dir.scale(i === 0 ? 1.5 : 1.13));
+          base.y += i * 0.26;
+          ray(S.Ice, base, head.add(dir.scale(0.41)), i === 0 ? 0.19 : 0.09, i === 0 ? 0x5cffff : 0x358aff, 1);
+        }
+        draw(S.Star, head.x, head.y, head.z, 0.5, 0.5, 0xbfffff, 1.15, t * 8);
+      } else {
+        const r = scale * (0.5 + 0.035 * Math.sin(t * 56));
+        draw(S.Ember, head.x, head.y, head.z, r, r, fire ? 0xff800a : color, 1.35, t * 9);
+        draw(S.Vortex, head.x, head.y, head.z, r * 1.28, r * 1.28, color, 1.35, -t * 11);
+        glow(head, r, fire ? 0xffe256 : 0xffffff, 1.4);
+      }
+    });
+  }
+  function breath(origin: V, facing: number, fire: boolean, radius: number, angle: number) {
+    const p = origin.clone();
+    const n = num(96),
+      duration = fire ? 910 : 750;
+    add(duration, (t) => {
+      for (let i = n - 1; i >= 0; i--) {
+        const u = (t - (i / n) * 0.42) / 0.58;
+        if (u < 0 || u > 1) continue;
+        const spread = (((i * 0.618034) % 1) - 0.5) * angle;
+        const a = facing + spread;
+        const d = 0.34 + (radius - 0.34) * (1 - (1 - u) ** 1.37) * (0.91 + 0.09 * rand(i + 63));
+        const x = p.x + Math.sin(a) * d,
+          z = p.z + Math.cos(a) * d;
+        const y = p.y + 1.23 - u * 0.85 + Math.sin(i * 31 + u * 5) * u * 0.59;
+        const r = (0.34 + u * 1.09) * (0.86 + 0.24 * rand(i + 4)),
+          f = sat((1 - u) * 3);
+        if (fire) {
+          if (i % 3 === 0) draw(S.Smoke, x, y + 0.48, z, r * 1.5, r * 1.5, 0x522138, 0.45 * f, i + u);
+          draw(S.Fire, x, y, z, r, r * 1.29, u > 0.42 ? 0xff3005 : 0xff750e, 0.49 * f, i + u * 4);
+          draw(S.Spark, x, y + u * 1.4, z, 0.043, 0.19, 0xffb52b, f, i + u * 5);
+        } else {
+          draw(S.Mist, x, y, z, r, r, 0x40a3ef, 0.51 * f, i + u * 2);
+          draw(S.Ice, x, y, z, 0.055 + u * 0.06, 0.24 + 0.26 * u, 0x8defff, f, a * 4 + u * 9);
+        }
+      }
+    });
+  }
+  function bolt(start: V, end: V, c: number, heal = false, storm = false) {
+    const dest = end.add(V.Up());
+    const steps = num(24);
+    add(storm ? 810 : heal ? 690 : 395, (t) => {
+      if (storm) t = .48*t+.32*(.5+.5*Math.sin(29*t));
+      let p = start;
+      for (let i = 1; i <= steps; i++) {
+        const f = i / steps,
+          q = V.Lerp(start, dest, f);
+        const s = Math.sin(f * Math.PI);
+        if (heal) {
+          q.y += s * (1.1 + 0.2 * Math.sin(f * 9 - t * 8));
+          q.x += s * 0.25 * Math.cos(f * 9 - t * 8);
+        } else {
+          const k = i + Math.floor(t * 7) * 53;
+          q.x += s * (rand(k) - 0.5) * 0.8;
+          q.y += s * (rand(k + 12) - 0.5) * 0.9;
+          if (i % 5 === 0) ray(S.Spark, p, p.add(new V(rand(k) * 1.5 - 0.75, rand(k + 2), 0.6)), 0.08, c, 1 - t);
+        }
+        const mid = V.Lerp(p, q, 0.5),
+          d = q.subtract(p);
+        const a = mid.subtract(d),
+          b = mid.add(d);
+        ray(S.Spark, a, b, 0.37, c, 0.56 * (1 - t));
+        ray(S.Spark, a, b, 0.095, c, (heal ? 0.95 : 1.9) * (1 - t));
+        if (heal) glow(q, 0.46, c, sat(1 - Math.abs(t - f) * 4));
+        p = q;
+      }
+    });
+  }
+  function flash(center: V, c: number, crit: boolean, heal: boolean) {
+    const p = center.add(V.Up());
+    add(crit ? 490 : 315, (t) => {
+      const fade = 1 - t,
+        r = (crit ? 1.45 : 0.78) * (0.65 + t);
+      glow(p, r, c, fade * 0.9);
+      draw(S.Star, p.x, p.y, p.z, r, r * 0.68, c, fade, heal ? 0 : 0.65);
+      for (let i = 0; i < num(crit ? 12 : 5); i++) {
+        const a = i * 2.4,
+          d = r * (1 - fade ** 3) * rand(i + 4);
+        draw(
+          heal ? S.Star : S.Spark,
+          p.x + Math.sin(a) * d,
+          p.y + (heal ? t : Math.cos(a) * d),
+          p.z,
+          0.06,
+          0.19,
+          c,
+          fade,
+          -a,
+        );
+      }
+    });
+  }
+  function impact(center: V, skill: Technique, id: string, facing: number) {
+    const p = center.clone(),
+      { effect: e, radius: r } = skill;
+    const c = parseInt(skill.tint.slice(1), 16),
+      auto = id.endsWith("_auto");
+    const fire = e === "flame" || id === "shaman_searing_totem",
+      ice = e === "frost";
+    const healing = ["mend", "tide", "leaf", "haste", "totem"].includes(e) && !fire;
+    const holy = ["seal", "sun", "ward", "shield", "trap"].includes(e);
+    const shadow = ["blink", "shade", "curse", "venom"].includes(e);
+    const cut = ["steel", "shot", "talon", "knives"].includes(e);
+    const persistent = [
+      "mage_blizzard",
+      "druid_starfall",
+      "hunter_arrow_barrage",
+      "mage_flamestrike",
+      "paladin_consecration",
+    ].includes(id);
+    const n = num(auto ? 5 : persistent ? 15 : cut ? 12 : r > 3 ? 36 : 20);
+    const h = r > 2.5 || e === "quake" ? 0.14 : 0.94;
+    add(auto ? 310 : cut ? 445 : holy || healing ? 1180 : 870, (t) => {
+      const fade = 1 - t,
+        u = 1 - fade ** 3,
+        alpha = fade ** 1.4 * (persistent ? 0.54 : 1);
+      const x = p.x,
+        y = p.y,
+        z = p.z;
+      const size = r * (0.2 + 0.8 * u);
+      if (!auto && !cut && !persistent) {
+        draw(
+          e === "leaf" || e === "tide"
+            ? S.Vortex
+            : holy || healing
+              ? S.Rune
+              : shadow || e === "wind"
+                ? S.Vortex
+                : S.Wave,
+          x,
+          y + 0.087,
+          z,
+          size * 1.1,
+          size * 1.1,
+          c,
+          alpha * 0.94,
+          t * 1.6,
+          true,
+        );
+        draw(S.Halo, x, y + 0.07, z, r * 1.48, r * 1.48, c, alpha * 0.72, 0, true);
+      }
+      if (id === "priest_resurrection" || id === "paladin_lay_on_hands") {
+        // Light gathers at the ally, then unfurls to both sides.
+        for (const sign of [-1, 1])
+          for (let i = 0; i < num(10); i++) {
+            const f = i / num(10);
+            const dx = sign * u * (0.28 + f * 1.52);
+            draw(
+              S.Cut,
+              x + dx,
+              y + 1.16 + u * f * 1.06,
+              z,
+              0.23,
+              0.8 - f * 0.36,
+              c,
+              alpha * 0.85,
+              -sign * (0.36 + f * 0.79),
+            );
+          }
+      }
+      if (e === "leaf" || e === "tide") {
+        for (let i = 0; i < 3; i++) {
+          const a = t * 5 + (i * tau) / 3;
+          draw(S.Cut, x + Math.sin(a) * r * 0.36, y + 0.68, z + Math.cos(a) * r * 0.36, r * 0.32, 1.21, c, alpha, a);
+        }
+      } else if (holy || e === "stars" || healing) {
+        draw(S.Shaft, x, y + 2, z, r * 0.53, 3.8, c, alpha * 0.86);
+        draw(S.Star, x, y + 1.5, z, 1.3, 1.3, c, alpha, t * 0.52);
+        if (e === "ward") draw(S.Shield, x, y + 1, z, 1.16, 1.16, c, fade);
+      }
+      if (id === "paladin_divine_storm" || id === "warrior_whirlwind" || id === "rogue_blade_flurry") {
+        for (let i = 0; i < 3; i++) {
+          const a = t * tau * 2.35 + (i * tau) / 3;
+          draw(S.Cut, x, y + 0.6 + i * 0.21, z, size, size, c, alpha, a, true);
+        }
+      }
+      if (cut || e === "wind") {
+        const angle = (id.length % 2 ? 1 : -1) * (0.75 - 0.39 * t);
+        draw(S.Cut, x, y + h, z, size * 0.5, size, c, alpha, angle);
+      }
+      for (let i = 0; i < n; i++) {
+        const f = rand(i + 5),
+          a = 2.4 * i + facing + (healing || shadow || e === "wind" ? t * 3 : 0);
+        const d = (0.22 + f * 0.78) * size;
+        const px = x + d * Math.sin(a),
+          pz = z + d * Math.cos(a);
+        const py = y + h + (0.2 + rand(i) * 0.92) * Math.sin(t * Math.PI);
+        if (fire || shadow) {
+          const w = (0.32 + 0.54 * f) * (0.5 + u);
+          draw(S.Smoke, px, py + 0.23, pz, w, w, shadow ? c : 0x5a1921, fade * 0.68, i + t * 2);
+          draw(fire ? S.Fire : S.Vortex, px, py, pz, w * 0.81, w * 1.23, c, alpha, i + t * 5);
+          draw(S.Spark, px, py + t * 1.56, pz, 0.04, 0.16, fire ? 0xffcb49 : c, fade, a);
+        } else if (ice) {
+          draw(S.Mist, px, y + h, pz, 0.82, 0.82, c, fade * 0.55, i + t);
+          draw(S.Ice, px, py, pz, 0.06 + f * 0.12, 0.16 + f * 0.43, c, fade, i + t * 4);
+          if (i % 3 === 0) draw(S.Star, px, py, pz, 0.36, 0.36, 0xcaffff, alpha, t);
+        } else if (healing || holy || e === "stars") {
+          const rise = (e === "stars" ? 1 - t : t) * (1.6 + f * 2.1);
+          draw(e === "leaf" ? S.Leaf : S.Star, px, y + rise, pz, 0.14, 0.23, c, fade, i + t * 4);
+          draw(S.Halo, px, y + rise, pz, 0.37, 0.37, c, alpha * 0.62);
+        } else {
+          draw(S.Spark, px, py, pz, 0.035 + 0.04 * f, 0.12 + 0.35 * f, c, fade, -a + t);
+          if (!auto && i % 3 === 0) draw(S.Mist, px, y + h, pz, 0.65, 0.56, c, alpha * 0.42, i + t);
+        }
+      }
+    });
+  }
+  function fieldColor(type: string) {
+    if (type === "cinnamon_roll") return 0xffb640;
+    return type === "flamestrike"
+      ? 0xff4608
+      : type === "starfall"
+        ? 0x8980ff
+        : type === "consecration"
+          ? 0xffb329
+          : type === "volley"
+            ? 0xf9bd53
+            : 0x65ceff;
+  }
+  function field(p: V, type: string, r: number, time: number) {
+    if (type === "cinnamon_roll") {
+      draw(S.Halo, p.x, p.y + 0.06, p.z, 1.8, 1.8, 0xff9a27, 0.62, 0, true);
+      for (let i = 0; i < 9; i++) {
+        const a = i * 2.4 + time, f = (time * 0.57 + i / 9) % 1;
+        const x = p.x + 0.62 * Math.cos(a), z = p.z + 0.62 * Math.sin(a);
+        draw(S.Star, x, p.y + 1.65 * f, z, 0.16, 0.21, 0xffdf83, Math.sin(Math.PI * f), a);
+      }
+      return;
+    }
+    const fire = type === "flamestrike",
+      stars = type === "starfall",
+      holy = type === "consecration",
+      arrows = type === "volley";
+    const c = fieldColor(type);
+
+    draw(S.Vortex, p.x, p.y + 0.066, p.z, r, r, c, 0.42, -time * 0.72, true);
+    const n = num(stars ? 39 : 28);
+    for (let i = 0; i < n; i++) {
+      const t = (rand(i) + time * (holy ? 0.58 : fire ? 0.91 : 1.24)) % 1;
+      const a = i * 2.4 + (arrows || holy || fire ? 0 : time * 0.26),
+        d = r * Math.sqrt(rand(i + 38)) * 0.9;
+      const x = p.x + Math.sin(a) * d,
+        z = p.z + Math.cos(a) * d;
+      const y = p.y + (fire || holy ? t * 1.3 : 4.7 * (1 - t));
+      const f = Math.sin(t * Math.PI);
+      if (fire || holy) {
+        draw(fire ? S.Fire : S.Star, x, y, z, fire ? 0.65 : 0.17, fire ? 1 : 0.32, c, f * 0.84, i + t);
+        draw(S.Halo, x, p.y + 0.14, z, 1.2, 1.2, c, 0.44 * f);
+      } else {
+        const tile = arrows ? S.Arrow : stars ? S.Star : S.Ice;
+        draw(tile, x, y, z, arrows ? 0.11 : 0.14, arrows ? 0.71 : 0.38, c, f, arrows ? 3.14 : stars ? 0.25 : 0.41);
+        draw(S.Spark, x, y + 0.32, z, 0.13, 0.86, c, f, stars ? 0.25 : 0);
+        if (!arrows) draw(S.Mist, x, p.y + 0.24, z, 0.94, 0.58, c, f * 0.35, i + t);
+      }
+    }
+  }
+  function ground(root: TransformNode, type: string, r: number) {
+    fields.set(root, { type, r });
+    root.onDisposeObservable.addOnce(() => fields.delete(root));
+  }
+  function step(pos: V, facing: number) {
+    const p = pos.clone();
+    add(360, (t) => {
+      for (const d of [-1, 1]) {
+        const x = p.x + Math.cos(facing) * d * 0.19,
+          z = p.z - Math.sin(facing) * d * 0.19;
+        draw(S.Mist, x, p.y + 0.21, z, 0.29, 0.45, 0x964eff, 0.62 * (1 - t), d * t);
+        draw(S.Spark, x, p.y + 0.13, z, 0.096, 0.68, 0xbe89ff, 1 - t, -facing, true);
+      }
+    });
+  }
+  function channel(actor: TransformNode, ability: string, color: number, ms: number) {
+    add(ms, (t) => {
+      if (actor.isDisposed() || actor.metadata.castId !== ability) return;
+      const p = actor.position;
+      draw(
+        S.Rune,
+        p.x,
+        p.y + 0.06,
+        p.z,
+        0.8 + 0.32 * t,
+        0.8 + 0.32 * t,
+        color,
+        0.54 * Math.sin(t * Math.PI),
+        t * 2,
+        true,
+      );
+      draw(S.Vortex, p.x, p.y + 0.11, p.z, 1.1, 1.1, color, 0.38, -t * 5, true);
+    });
+  }
+  // The main flash follows the brass accent. The trailing motes follow the
+  // player, while the initial shockwave stays at the point of the level-up.
+  function ascend(actor: TransformNode) {
+    const origin = actor.position.clone();
+    const gold = 0xffb120,
+      lemon = 0xffed78;
+    const n = num(38);
+    add(2450, (t) => {
+      if (actor.isDisposed() || !actor.isEnabled()) return;
+      const { x, y, z } = actor.position;
+      const peak = sat(t / 0.13) * (1 - sat((t - 0.13) / 0.48)) ** 2;
+      const tail = sat((1 - t) * 2);
+      const pulse = 1 - (1 - sat(t / 0.39)) ** 3;
+      const radius = 0.6 + 2.85 * pulse;
+      draw(S.Wave, origin.x, origin.y + 0.08, origin.z, radius, radius, gold, 1.35 * (1 - sat(t / 0.45)), 0, true);
+      draw(S.Rune, x, y + 0.09, z, 1.65, 1.65, lemon, tail * 0.96, t * 1.35, true);
+      draw(S.Halo, x, y + 0.12, z, 2.4, 2.4, gold, 0.78 * tail, 0, true);
+      draw(S.Shaft, x, y + 2.48, z, 1.68, 4.6, lemon, peak * 1.25);
+      draw(S.Star, x, y + 1.24, z, 3.8, 1.45, lemon, peak * 1.2);
+      for (let i = 0; i < 8; i++) {
+        const a = (i * tau) / 8 + t * 1.72;
+        const h = 1.25 + 1.35 * rand(i);
+        draw(S.Shaft, x + Math.cos(a) * 0.87, y + h, z + Math.sin(a) * 0.87, 0.18, h * 1.5, gold, peak + 0.19 * tail);
+      }
+      for (let i = 0; i < n; i++) {
+        const f = rand(i + 8),
+          u = sat((t - 0.22 * f) / (0.52 + 0.26 * rand(i)));
+        if (u <= 0 || u >= 1) continue;
+        const a = i * 2.4 + u * 3.5;
+        const r = 0.54 + (0.68 + rand(i + 15)) * Math.sin(u * Math.PI);
+        const px = x + r * Math.sin(a),
+          pz = z + r * Math.cos(a),
+          py = y + 0.18 + u * (2.6 + f * 2.3);
+        const strength = Math.sin(u * Math.PI);
+        const size = 0.1 + 0.26 * Math.sin(i + u * 8) ** 6;
+        draw(S.Star, px, py, pz, size, size, lemon, strength * 1.4, u);
+        draw(S.Spark, px, py - 0.12, pz, 0.042, 0.38, gold, strength, -0.4 * Math.cos(a));
+      }
+    });
+  }
+  function crest(root: TransformNode, zone: Danger) {
+    const dx = zone.x - zone.fromX!,
+      dz = zone.z - zone.fromZ!,
+      span = Math.hypot(dx, dz);
+    const travel = zone.travel!;
+    add(1000 * ((zone.duration ?? 2.6) + travel + 0.2), () => {
+      if (root.isDisposed() || !root.metadata) return;
+      const now = performance.now() / 1000;
+      const u = 1 - (root.metadata.remaining - now + root.metadata.sampleTime) / travel;
+      if (u < 0 || u > 1) return;
+      const x = zone.x - dx * (1 - u),
+        z = zone.z - dz * (1 - u);
+      for (let i = 0; i < num(54); i++) {
+        const side = (rand(i) - 0.5) * zone.radius * 1.83;
+        const t = (now * 2.35 + rand(i + 61)) % 1;
+        const h = 1.65 * (1 - (side / zone.radius) ** 4) + Math.sin(Math.PI * t) * rand(i + 19) * 1.3;
+        const along = 1.05 - 2.7 * t;
+        const px = x + (dx * along - dz * side) / span,
+          pz = z + (dz * along + dx * side) / span;
+        draw(S.Mist, px, h, pz, 0.49, 0.58, 0x65dfff, 0.31 * (1 - t), i + t * 3);
+        draw(S.Spark, px, h + 0.41, pz, 0.052, 0.23, 0xcbffff, 1 - t, i + t * 4);
+      }
+    });
+  }
+  function surge(zone: Danger) {
+    const { x, z, abilityId: id, radius } = zone;
+    const dx = (zone.fromX ?? x) - x,
+      dz = (zone.fromZ ?? z) - z;
+    const water = id === "arena_maelstrom",
+      storm = id === "arena_tempest",
+      vent = id === "arena_eruption";
+    if (storm) {
+      const center = new V(x, 0, z);
+      bolt(center.add(new V(-0.8, 11, 0)), center, 0xadbaff, false, true);
+      bolt(center.add(new V(1.7, 8, 0.45)), center, 0x478aff, false, true);
+    }
+    const n = num(dx || dz ? 96 : storm ? 14 : 40);
+    add(1250, (t) => {
+      for (let i = 0; i < n; i++) {
+        const k = rand(i),
+          a = i * 2.4 + t * (water ? 5 : 0.31);
+        const u = (t - 0.23 * rand(i + 74)) / 0.77;
+        if (u <= 0 || u >= 1) continue;
+        const r = water ? (radius - 1) * (1 - 0.54 * u) : radius * (vent ? 0.68 : 0.92) * k;
+        const px = x + dx * (i / n) + Math.sin(a) * r,
+          pz = z + dz * (i / n) + Math.cos(a) * r;
+        const py = 0.1 + (vent ? 5.8 : storm ? 1.25 : 2.1) * (0.35 + rand(i + 13) * 0.75) * Math.sin(u * Math.PI);
+        const f = 1 - u;
+        const c = water ? 0x27deff : storm ? 0xb7aeff : 0xff540c;
+        if (vent || id === "arena_lava") {
+          draw(S.Fire, px, py * 0.61, pz, 0.52, 0.99, c, f * 0.91, i + u * 2);
+          if (i % 3 === 0) draw(S.Smoke, px, py + 0.5, pz, 0.9, 1, 0x632026, f * 0.78, a);
+        } else draw(S.Mist, px, py * 0.48, pz, 0.85, 0.82, c, f * 0.65, i + u);
+        draw(S.Spark, px, py, pz, 0.074, 0.4, water || storm ? 0xccffff : 0xffcc48, f, a * 0.2);
+      }
+    });
+  }
+  // Gold crumbs fly into the collector. Twin green and blue spirals follow
+  // the moving character as the queued regeneration starts.
+  function pickup(actor: TransformNode, x: number, z: number) {
+    add(1270, (t) => {
+      if (actor.isDisposed()) return;
+      const p=actor.position;
+      const u=sat(t*2.7), glow=Math.sin(Math.PI*t);
+      draw(S.Wave,p.x,p.y+.09,p.z,.65+u,.65+u,0xffbc53,1-t,t*2,true);
+      if (u<1) {
+        for(let i=0;i<num(15);i++){
+          const a=i*2.4+u*4, r=(1-u)*.62;
+          draw(S.Star,x+(p.x-x)*u+Math.sin(a)*r,p.y+.85+Math.sin(u*Math.PI)*rand(i),
+            z+(p.z-z)*u+Math.cos(a)*r,.12,.12,0xffcd68,1-u*u,a);
+        }
+      }
+      for(let j=0;j<2;j++) for(let i=0;i<num(16);i++){
+        const f=t-.012*i;
+        if(f<0)continue;
+        const a=j*Math.PI+f*8.4,r=.78-.34*f;
+        const size=i===0?.37:.11;
+        draw(S.Star,p.x+r*Math.cos(a),p.y+.15+f*2.53,p.z+r*Math.sin(a),size,size,
+          j?0x43cfff:0x69ff96,glow*(1-i/19)*1.6,a);
+      }
+    });
+  }
+  return { flight, breath, bolt, impact, flash, ground, step, channel, ascend, crest, surge, pickup };
+}

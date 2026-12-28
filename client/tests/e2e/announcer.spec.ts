@@ -21,7 +21,7 @@ test("announcer reacts only to live transitions and distinguishes an in-combat r
   expect(transitions(fallen, two)).toEqual(["wave"]);
   expect(transitions(fight, clear)).toEqual(["clear"]);
   expect(transitions(two, three)).toEqual(["incoming"]);
-  expect(transitions(three, {...three, wave:{...three.wave, state:"break"}})).toEqual(["streak"]);
+  expect(transitions(three, {...three, wave:{...three.wave, state:"break"}})).toEqual(["clear"]);
   expect(transitions(fallen, {...fallen, matchState: "defeat"})).toEqual(["defeat"]);
   const boss = {...fight, wave:{number: 5, state:"active", boss:true}, enemies: {leader:{boss: true, phase:1}}};
   const enraged = {...boss, enemies:{leader:{boss:true, phase:2}}};
@@ -111,7 +111,7 @@ test("real PvE clips decode, play in sequence and respect mute and the PvP bound
   await expect(page.locator("#setting-voice")).toHaveValue("0");
   await page.goto("/pvp");
   await expect(page.locator("#gameSettings")).toBeAttached();
-  await expect(page.locator("#setting-voice")).toHaveCount(0);
+  await expect(page.locator("#setting-voice")).toHaveValue("0");
 });
 
 test("PvE calls a critical paladin and the recovery once, even through a second health dip", async ({ page, request }) => {

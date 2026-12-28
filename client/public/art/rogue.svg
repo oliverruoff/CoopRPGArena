@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<defs>
+<radialGradient id="sky"><stop stop-color="#cc3939"/><stop offset="1" stop-color="#360616"/></radialGradient>
+<linearGradient id="metal" x2=".8" y2=".6"><stop stop-color="#b3a996"/><stop offset=".55" stop-color="#555268"/><stop offset="1" stop-color="#22202d"/></linearGradient>
+</defs>
+<path fill="url(#sky)" d="M0 0h128v128H0z"/>
+<path fill="#4a101b" stroke="#9a1820" stroke-width="3" d="M3 96 37 25 64 0l27 25 34 71-61 30Z"/>
+<path fill="#100c16" stroke="#bb2933" stroke-width="4" d="m19 88 23-42 22-12 22 12 23 42-45 33Z"/>
+<path fill="#ff3322" d="m35 49 23 13-14 3Zm58 0L70 62l14 3Z"/>
+<path fill="url(#metal)" d="m25 94 39-41 39 41-39-21Z"/>
+<path fill="#34131e" d="M36 94 64 74 92 94l-28 24Z"/>
+<path fill="#f25744" d="m51 24 13 5 13-5-13 15Z"/>
+<path fill="#42eb80" d="m11 78 7 22 24 20-30-10Zm106 0-7 22-24 20 30-10Z"/>
+</svg>

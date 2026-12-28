@@ -28,7 +28,8 @@ void main(){
   float arc = (1.-reach)*d/max(.01,reach);
   float border = min(arc, dot(vec2(-abs(p.x),p.y),side));
   float falloff = smoothstep(.3,1.1,d);
-  float edge = 1.-smoothstep(.01,.115,border);
+  float pixel = clamp(fwidth(border),.02,.27);
+  float edge = (1.-smoothstep(.01,.1+pixel,border))*.12/(.10+pixel*.6);
   float halo = 1.-smoothstep(.0,.48,border);
   float focus = 1.-smoothstep(.0,range,d);
   vec3 base = mix(vec3(1.,.76,.045),vec3(1.,.065,.025),alarm);
@@ -41,10 +42,12 @@ void main(){
 function makeSight(node: TransformNode, vision: Vision) {
   const name = node.name + "-fov";
   const mesh = new Mesh(name, node.getScene());
-  mesh.parent = node;
+  // Attack poses pitch the actor. A fan parented to it cuts through the floor.
+  node.onDisposeObservable.addOnce(() => mesh.dispose(false, true));
   mesh.position.y = 0.029;
   mesh.isPickable = false;
-  mesh.alphaIndex = -4;
+  // Use stable ordering within the sight layer, independent of camera distance.
+  mesh.alphaIndex = -4.5 + .4 * mesh.uniqueId / (mesh.uniqueId + 1000);
   const shader = new ShaderMaterial(
     name + "-mat",
     node.getScene(),
@@ -56,6 +59,7 @@ function makeSight(node: TransformNode, vision: Vision) {
     },
   );
   mesh.material = shader;
+  shader.disableDepthWrite = true;
   shader.backFaceCulling = false;
   const halfAngle = (vision.halfAngle * Math.PI) / 180;
   shader.setVector2("side", new Vector2(Math.cos(halfAngle), Math.sin(halfAngle))).setFloat("range", vision.range);
@@ -81,7 +85,7 @@ function makeSight(node: TransformNode, vision: Vision) {
     shader,
     rays,
     positions,
-    updatedAt: -Infinity,
+    clipped: false,
     x: Infinity,
     z: Infinity,
     angle: 0,
@@ -127,7 +131,9 @@ export function updateSight(
 ) {
   const cache: ReturnType<typeof makeSight> = (node.metadata.sight ??= makeSight(node, vision));
   const angle = enemy.facing ?? 0;
-  cache.mesh.rotation.y = angle - node.rotation.y;
+  const { x, z } = node.position;
+  cache.mesh.position.set(x, .029, z);
+  cache.mesh.rotation.y = angle;
   if (cache.mesh.metadata?.alerted !== !!enemy.alerted) {
     cache.mesh.metadata = { alerted: !!enemy.alerted };
     cache.shader.setFloat("alarm", enemy.alerted ? 1 : 0);
@@ -136,13 +142,7 @@ export function updateSight(
     cache.strength = strength;
     cache.shader.setFloat("strength", strength);
   }
-  const now = performance.now();
-  const { x, z } = enemy.position;
-  if (
-    cache.revision === revision &&
-    (now - cache.updatedAt < 60 || (cache.x === x && cache.z === z && cache.angle === angle))
-  )
-    return;
+  if (cache.revision === revision && cache.x === x && cache.z === z && cache.angle === angle) return;
   const { positions, rays } = cache;
   const sin = Math.sin(angle),
     cos = Math.cos(angle);
@@ -152,6 +152,12 @@ export function updateSight(
       Math.abs(x - o.x) < vision.range + (o.radius ?? o.width ?? 1) &&
       Math.abs(z - o.z) < vision.range + (o.radius ?? o.depth ?? 1),
   );
+  cache.revision = revision;
+  cache.x = x;
+  cache.z = z;
+  cache.angle = angle;
+  if (!near.length && !cache.clipped) return;
+  cache.clipped = near.length > 0;
   for (let i = 0; i < rays.length; i++) {
     const ray = rays[i];
     const distance = clipSightRay(x, z, ray.x * cos + ray.z * sin, ray.z * cos - ray.x * sin, vision.range, near);
@@ -160,9 +166,4 @@ export function updateSight(
   }
   // The bounding box of the uncut fan still encloses every clipped shape.
   cache.mesh.updateVerticesData(VertexBuffer.PositionKind, positions, false, false);
-  cache.updatedAt = now;
-  cache.revision = revision;
-  cache.x = x;
-  cache.z = z;
-  cache.angle = angle;
 }

@@ -40,5 +40,9 @@
   "boss_hourglass":       {"name":"Hourglass","hint":"Find the clear band","shape":"corona","radius":11.6,"innerRadius":7.4,"windup":2.25,"school":"arcane","power":1.45,"cooldown":3.2},
   "boss_midnight":        {"name":"Midnight","hint":"Slip between the rays","shape":"star","radius":1.35,"windup":2.1,"school":"arcane","power":1.55,"cooldown":5.3,"echoPosition":true},
   "arena_lava":           {"shape":"lane","radius":2.2,"windup":2.6,"school":"fire","type":"arena_surge"},
-  "arena_tide":           {"shape":"lane","radius":2.6,"windup":2.6,"school":"frost","type":"arena_surge"}
+  "arena_tide":           {"shape":"lane","radius":2.6,"windup":2.6,"travel":2.4,"school":"frost","type":"arena_surge"},
+  "arena_eruption":       {"shape":"circle","radius":3.4,"windup":2.6,"school":"fire","type":"arena_surge"},
+  "arena_fault":          {"shape":"lane","radius":1.65,"windup":2.6,"school":"physical","type":"arena_surge"},
+  "arena_maelstrom":      {"shape":"ring","radius":7.5,"innerRadius":2.7,"windup":2.6,"school":"frost","type":"arena_surge"},
+  "arena_tempest":        {"shape":"circle","radius":2.85,"windup":2.6,"school":"lightning","type":"arena_surge"}
 }

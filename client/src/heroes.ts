@@ -1,4 +1,14 @@
-import { TransformNode } from "@babylonjs/core";
+import { darkArmor, abyssRobe, darkShoulder } from "./dark-heroes";
+import { groveArmor, groveRobe, briars } from "./druid";
+import { nightArmor, thorn } from "./rogue";
+import { graveArmor, graveRobe, arcaneMantle, bone } from "./undead";
+import { stormArmor, stormRobe, stormShoulder } from "./shaman";
+import { forgeArmor, forgeHelm, forgeShoulder, forgeGreave } from "./warrior";
+import { priestArmor, priestRobe, sunMantle } from "./priest";
+import { paladinArmor, pauldron, vestments } from "./paladin";
+import { jumpStyles, type JumpFrame } from "./jump";
+import { smooth, techniques, type Action } from "./techniques";
+import { TransformNode, Vector3, Quaternion, type AbstractMesh } from "@babylonjs/core";
 import { Sculpt, type Point, type Row } from "./sculpt";
 import { head, jewel, sides, skins, gold, pale, steel, bronze, dark } from "./hero-head";
 import { equip } from "./hero-weapons";
@@ -9,14 +19,16 @@ const mail = "m#424e66",
   ivory = "#f3e7d4";
 const palettes: Record<string, [string, string, string, string, number]> = {
   // Clothing, lining, lacquer or metal, inlaid stone, shoulder width
-  warrior: ["#ab2030", "#5a1725", "m#687b9a", "g#ff6832", 1.14],
-  hunter: ["#32754a", "#143c31", "m#aa7043", "g#a2f36b", 0.85],
-  priest: ["#fff1d2", "#b06c36", "m#ffe4b2", "g#ffd044", 0.84],
-  mage: ["#305bab", "#202458", "m#6386ca", "g#48deff", 0.95],
-  rogue: ["#59367b", "#21152f", "m#4d4666", "g#b04bff", 0.89],
+  warlock: ["#6e173c","#27122b","m#4a1f46","g#ff6121",.98],
+  deathknight: ["#242c49","m#1c1e39","m#414e69","g#22bfff",1.14],
+  warrior: ["#602f24", "m#2f2226", "m#473431", "g#ff9716", 1.14],
+  hunter: ["#821b39", "#251c34", "m#50385d", "g#21cbb9", 0.85],
+  priest: ["#557da4", "#262837", "m#c8d6ed", "g#35e2df", 0.84],
+  mage: ["#421e53", "#211437", "m#693686", "g#48deff", 0.95],
+  rogue: ["#43121c", "#1a1621", "m#332930", "g#ff2211", 1.08],
   druid: ["#579740", "#354427", "m#a15736", "g#beff62", 1.01],
-  shaman: ["#198892", "#133452", "m#71899d", "g#53e4ff", 1.05],
-  paladin: ["#b12d57", "#791239", "m#eee3cc", "g#ffdc62", 1],
+  shaman: ["#221c54", "#574a22", "m#414761", "g#53e4ff", 1.05],
+  paladin: ["#811821", "#25202a", "m#352731", "g#ffdc62", 1],
 };
 function joint(parent: TransformNode, name: string, x: number, y: number, z: number) {
   const node = new TransformNode(parent.name + "-" + name, parent.getScene());
@@ -39,11 +51,11 @@ function band(s: Sculpt, color: string, y: number, xSize: number, zSize: number,
 }
 function mantle(root: TransformNode, kind: string) {
   const [cloth, lining, armor, stone, w] = palettes[kind];
-  const knight = kind === "warrior" || kind === "paladin";
-  const caster = kind === "priest" || kind === "mage";
+  const knight = kind === "deathknight" || kind === "warrior" || kind === "paladin";
+  const caster = kind === "warlock" || kind === "priest" || kind === "mage";
   const robe = caster || kind === "druid";
   const s = new Sculpt(root, "body");
-  const surface = knight ? armor : kind === "hunter" ? leather : kind === "rogue" ? "#302539" : cloth;
+  const surface = knight || kind === "hunter" ? armor : kind === "rogue" ? "#302539" : cloth;
   const wide = kind === "priest" || kind === "hunter" || kind === "paladin" ? 0.15 : 0.176;
   const cut: Row[] = [
     [0.671, 0.243, 0.16],
@@ -189,13 +201,20 @@ function mantle(root: TransformNode, kind: string) {
       flash.finish();
     }
   }
+  if (kind === "hunter") {
+    for (const d of sides) {
+      s.tube("m#c6afcc", [[0,1.076,-0.21],[0.134*d,1.125,-0.194],[0.22*d,1.205,-0.119]], [0.019,0.012,0.004],10,4);
+      s.tube(armor, [[0,0.94,-0.165],[0.115*d,1.008,-0.14],[0.19*d,1.09,-0.104]], [0.029,0.047,0.01],12,4);
+    }
+    jewel(s,0,1.065,-0.216,0.043,stone);
+  }
   // Belt and pouches.
   band(s, boot, 0.835, 0.246 * w, 0.189, 0.124);
-  band(s, leather, 0.842, 0.251 * w, 0.19, 0.085);
+  band(s, kind === "hunter" ? lining : leather, 0.842, 0.251 * w, 0.19, 0.085);
   band(s, gold, 0.892, 0.244 * w, 0.18, 0.014);
   for (const d of sides) {
     s.orb(boot, [d * 0.229 * w, 0.803, 0.025], [0.087, 0.104, 0.128], [0, 0, d * 0.12]);
-    s.orb(leather, [d * 0.237 * w, 0.826, -0.022], [0.084, 0.069, 0.101]);
+    s.orb(kind === "hunter" ? armor : leather, [d * 0.237 * w, 0.826, -0.022], [0.084, 0.069, 0.101]);
     s.orb(gold, [d * 0.249 * w, 0.819, -0.124], [0.019, 0.018, 0.012]);
     s.orb(bronze, [d * 0.13 * w, 0.836, -0.172], [0.02, 0.051, 0.018]);
   }
@@ -204,7 +223,7 @@ function mantle(root: TransformNode, kind: string) {
   const length = robe ? 0.108 : kind === "rogue" ? 0.627 : 0.535;
   const width = robe ? 0.392 : 0.307;
   const robeDepth = robe ? 0.294 : 0.218;
-  const hem = kind === "hunter" ? cloth : kind === "priest" ? ivory : lining;
+  const hem = kind === "hunter" ? armor : kind === "priest" ? ivory : lining;
   s.loft(
     hem,
     [
@@ -360,30 +379,14 @@ function mantle(root: TransformNode, kind: string) {
     }
     if (kind === "mage") jewel(s, 0, 1.077, -0.225, 0.05, stone);
   }
-  if (kind === "priest") {
-    const sun = new Sculpt(root, "sun-emblem");
-    for (let i = 0; i < 10; i++) {
-      const a = (i * Math.PI) / 5;
-      sun.tube(
-        pale,
-        [
-          [0, 1.136, -0.211],
-          [Math.sin(a) * 0.11, 1.136 + Math.cos(a) * 0.11, -0.217],
-        ],
-        [0.021, 0.001],
-      );
-    }
-    sun.orb(gold, [0, 1.136, -0.226], [0.069, 0.069, 0.021]);
-    sun.orb(stone, [0, 1.136, -0.243], [0.049, 0.049, 0.015]);
-    sun.finish();
-  }
   s.finish();
 }
 
 function cloak(root: TransformNode, kind: string) {
+  const trim = kind === "hunter" ? "m#b799b6" : gold;
   const [cloth, , , stone] = palettes[kind];
   const s = new Sculpt(root, "cape");
-  const end = kind === "rogue" ? 0.532 : kind === "hunter" ? 0.392 : 0.176;
+  const end = kind === "rogue" ? 0.532 : 0.176;
   const outer = kind === "warrior" ? "#c62a36" : kind === "mage" ? "#293470" : cloth;
   // Draped cloth with continuous pleats rather than overlapping strips.
   const contour = s.detailed ? 72 : 38;
@@ -409,9 +412,9 @@ function cloak(root: TransformNode, kind: string) {
     const x = (i - 15) / 15;
     return point(x, 0.027, Math.sqrt(Math.max(0, 1 - x * x)));
   });
-  s.tube(gold, border, 0.008, 6, 1);
+  s.tube(trim, border, 0.008, 6, 1);
   for (const d of sides) {
-    s.tube(gold, [point(d, 0.025, 0), point(d, 0.41, 0), point(d, 0.72, 0), point(d, 0.94, 0)], 0.008);
+    s.tube(trim, [point(d, 0.025, 0), point(d, 0.41, 0), point(d, 0.72, 0), point(d, 0.94, 0)], 0.008);
     s.tube(
       pale,
       [
@@ -424,13 +427,13 @@ function cloak(root: TransformNode, kind: string) {
       [0.004, 0.012, 0.001, 0.012, 0.008],
     );
   }
-  s.orb(gold, [0, 1.044, 0.311], [0.065, 0.095, 0.025]);
+  s.orb(trim, [0, 1.044, 0.311], [0.065, 0.095, 0.025]);
   s.orb(stone, [0, 1.044, 0.327], [0.041, 0.066, 0.02]);
   s.finish();
   if (kind === "hunter") {
     const q = new Sculpt(root, "quiver");
     q.tube(
-      leather,
+      "m#352039",
       [
         [-0.158, 0.693, 0.36],
         [0.23, 1.281, 0.299],
@@ -439,7 +442,7 @@ function cloak(root: TransformNode, kind: string) {
       16,
     );
     q.tube(
-      gold,
+      trim,
       [
         [0.212, 1.254, 0.305],
         [0.237, 1.293, 0.301],
@@ -449,7 +452,7 @@ function cloak(root: TransformNode, kind: string) {
     );
     for (let j = 0; j < 5; j++) {
       const x = 0.162 + j * 0.032,
-        h = 1.46 + (j % 3) * 0.06;
+        h = 1.54 + (j % 3) * 0.06;
       q.tube(
         boot,
         [
@@ -459,7 +462,7 @@ function cloak(root: TransformNode, kind: string) {
         0.009,
       );
       q.tube(
-        j % 2 ? ivory : "#f6a944",
+        j % 2 ? ivory : "#9cc4d5",
         [
           [x + 0.12, h - 0.092, 0.339],
           [x + 0.17, h - 0.025, 0.343],
@@ -477,17 +480,17 @@ function cloak(root: TransformNode, kind: string) {
 
 function makeArm(root: TransformNode, kind: string, d: number, relic?: string) {
   const [cloth, lining, armor, stone, w] = palettes[kind];
-  const knight = kind === "warrior" || kind === "paladin";
+  const knight = kind === "deathknight" || kind === "warrior" || kind === "paladin";
   const x = 0.322 * w;
   const arm = joint(root, d === 1 ? "right-arm" : "left-arm", x * d, 1.279, 0);
   const reach = d * (0.441 - x);
   const elbow = joint(arm, "elbow", reach, -0.246, -0.022);
   const hand = joint(elbow, "wrist", 0.052 * d, -0.196, -0.225);
   const s = new Sculpt(arm, "sleeve");
-  const caster = kind === "priest" || kind === "mage";
-  const armCircumference = knight ? 0.107 : 0.083;
+  const caster = kind === "warlock" || kind === "priest" || kind === "mage";
+  const armCircumference = kind === "mage" ? .043 : knight ? 0.107 : 0.083;
   s.tube(
-    kind === "shaman" ? skins.shaman : kind === "rogue" ? boot : lining,
+    kind === "mage" ? bone : kind === "rogue" ? boot : lining,
     [
       [0, 0, 0],
       [reach * 0.63, -0.127, 0.004],
@@ -497,130 +500,136 @@ function makeArm(root: TransformNode, kind: string, d: number, relic?: string) {
     14,
     3,
   );
-  s.orb(knight ? dark : boot, [reach, -0.247, -0.023], [0.091, 0.084, 0.093]);
-  const size = knight ? 0.207 : caster ? 0.144 : kind === "rogue" ? 0.129 : 0.158;
-  if (kind === "warrior" || kind === "shaman") {
-    const fur = new Sculpt(arm, "shoulder-fur");
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 7) * 3.48 - 0.2,
-        x = Math.sin(a) * d,
-        z = -Math.cos(a);
-      fur.tube(
-        i % 2 ? "#dbb688" : "#feecd0",
-        [
-          [0, 0.003, 0],
-          [x * 0.11, -0.041, z * 0.12],
-          [x * size * 1.14, -0.138 - (i % 3) * 0.035, z * size * 1.14],
-        ],
-        [0.053, 0.066, 0.002],
-        9,
-        3,
-      );
-    }
-    fur.finish();
-  }
-  const cap = kind === "mage" || kind === "rogue" ? cloth : armor;
-  s.loft(
-    cap,
-    [
-      [-0.093, size * 0.81, size * 0.86, d * 0.033],
-      [-0.06, size, size, d * 0.028],
-      [0.008, size * 0.99, size, d * 0.024],
-      [0.089, size * 0.8, size * 0.81, d * 0.01],
-      [0.136, size * 0.5, size * 0.55],
-      [0.152, 0.019, 0.029],
-    ],
-    22,
-  );
-  band(s, gold, -0.056, size + 0.004, size + 0.004, 0.031, d * 0.031);
-  s.tube(
-    pale,
-    [
-      [0, -0.064, -size],
-      [0.012 * d, 0.059, -size * 0.924],
-      [0.009 * d, 0.127, -size * 0.55],
-      [0, 0.152, 0],
-      [0.002 * d, 0.132, size * 0.52],
-      [0, 0.057, size * 0.92],
-      [0.008 * d, -0.059, size],
-    ],
-    [0.01, 0.012, 0.014, 0.017, 0.013, 0.01, 0.006],
-    8,
-    3,
-  );
-  if (knight) {
+  s.orb(kind === "mage" ? bone : knight || kind === "priest" ? dark : boot, [reach, -0.247, -0.023], [0.091, 0.084, 0.093]);
+  if (kind === "paladin" || kind === "deathknight") {
+    const shoulder = joint(root, "shoulder-" + d, x*d, 1.279, 0);
+    const shell = new Sculpt(shoulder, "pauldron");
+    if (kind === "deathknight") darkShoulder(shell,d,false);
+    else pauldron(shell, d, relic);
+    shell.finish();
+  } else if (kind === "warlock") {
+    darkShoulder(s,d,true);
+  } else if (kind === "warrior") {
+    forgeShoulder(s,d,relic);
+  } else if (kind === "shaman") {
+    stormShoulder(s,d,relic);
+  } else if (kind === "mage") {
+    arcaneMantle(s,d,relic);
+  } else if (kind === "rogue") {
+    thorn(s,d,relic);
+  } else if (kind === "druid") {
+    briars(s,d,relic);
+  } else if (kind === "priest") {
+    sunMantle(s, d, relic);
+  } else {
+    const size = knight ? 0.207 : caster ? 0.144 : kind === "rogue" ? 0.129 : kind === "hunter" ? 0.178 : 0.158;
+    const cap = kind === "mage" || kind === "rogue" ? cloth : armor;
     s.loft(
-      armor,
+      cap,
       [
-        [-0.151, size * 0.74, size * 0.895, d * 0.051],
-        [-0.144, size * 0.916, size * 0.941, d * 0.053],
-        [-0.073, size * 0.87, size * 0.893, d * 0.035],
+        [-0.093, size * 0.81, size * 0.86, d * 0.033],
+        [-0.06, size, size, d * 0.028],
+        [0.008, size * 0.99, size, d * 0.024],
+        [0.089, size * 0.8, size * 0.81, d * 0.01],
+        [0.136, size * 0.5, size * 0.55],
+        [0.152, 0.019, 0.029],
       ],
-      20,
+      22,
     );
-    band(s, bronze, -0.142, size * 0.933, size * 0.957, 0.017, d * 0.054);
-  }
-  if (kind === "druid" || kind === "hunter" || kind === "rogue" || kind === "paladin") {
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 3) * 2.52 - 1.26;
-      const ux = Math.cos(a) * d,
-        uz = Math.sin(a);
-      const c =
-        kind === "druid" || kind === "hunter"
-          ? i % 2
-            ? "#387444"
-            : "#76ae45"
-          : kind === "rogue"
-            ? i % 2
-              ? mail
-              : "#62467d"
-            : ivory;
-      const rise = kind === "paladin" ? 0.179 : kind === "druid" ? 0.139 : -0.101;
-      s.tube(
-        c,
+    band(s, kind === "hunter" ? "m#d4c6db" : gold, -0.056, size + 0.004, size + 0.004, 0.031, d * 0.031);
+    s.tube(
+      pale,
+      [
+        [0, -0.064, -size],
+        [0.012 * d, 0.059, -size * 0.924],
+        [0.009 * d, 0.127, -size * 0.55],
+        [0, 0.152, 0],
+        [0.002 * d, 0.132, size * 0.52],
+        [0, 0.057, size * 0.92],
+        [0.008 * d, -0.059, size],
+      ],
+      [0.01, 0.012, 0.014, 0.017, 0.013, 0.01, 0.006],
+      8,
+      3,
+    );
+    if (knight) {
+      s.loft(
+        armor,
         [
-          [0, 0.054, 0],
-          [ux * size * 0.825, 0.055, uz * size * 0.82],
-          [ux * size * 1.51, rise + i * 0.01, uz * size * 1.44],
+          [-0.151, size * 0.74, size * 0.895, d * 0.051],
+          [-0.144, size * 0.916, size * 0.941, d * 0.053],
+          [-0.073, size * 0.87, size * 0.893, d * 0.035],
         ],
-        [0.043, 0.061, 0.001],
-        10,
-        3,
+        20,
       );
+      band(s, bronze, -0.142, size * 0.933, size * 0.957, 0.017, d * 0.054);
     }
+    if (kind === "hunter") {
+      // Layered, swept silver vanes and an inset skull on each pauldron.
+      for (const z of [-1, 1]) {
+        for (const offset of [0, -0.072]) {
+          const ridge: Point[] = [[0, offset, z * size], [0.104*d, offset+0.048, z*0.144],
+            [0.186*d, offset+0.035, z*0.085], [0.284*d, offset+0.128, z*0.042]];
+          s.tube(armor, ridge, [0.036,0.058,0.053,0.001], 14, 4);
+          s.tube("m#c9b5cf", ridge.map(([x,y,w]): Point=>[x,y-0.032,w+0.022*z]), [0.012,0.016,0.013,0.001], 10, 4);
+        }
+      }
+      const skull = "m#c5b5c5";
+      s.orb(skull, [d*0.038,0.051,-0.183], [0.079,0.069,0.039]);
+      for (const side of sides) {
+        s.orb("#24152b", [d*0.038+side*0.032,0.046,-0.216], [0.024,0.019,0.01], [0,0,side*0.33]);
+        s.orb("g#ed315f", [d*0.038+side*0.032,0.046,-0.225], [0.01,0.008,0.005]);
+      }
+      for (const tooth of [-1,0,1]) s.orb(skull,[d*0.038+tooth*0.019,0.002,-0.212],[0.009,0.026,0.009]);
+    } else if (kind === "druid" || kind === "rogue") {
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 3) * 2.52 - 1.26;
+        const ux = Math.cos(a) * d,
+          uz = Math.sin(a);
+        const c =
+          kind === "druid"
+            ? i % 2
+              ? "#387444"
+              : "#76ae45"
+            : kind === "rogue"
+              ? i % 2
+                ? mail
+                : "#62467d"
+              : ivory;
+        const rise = kind === "druid" ? 0.139 : -0.101;
+        s.tube(
+          c,
+          [
+            [0, 0.054, 0],
+            [ux * size * 0.825, 0.055, uz * size * 0.82],
+            [ux * size * 1.51, rise + i * 0.01, uz * size * 1.44],
+          ],
+          [0.043, 0.061, 0.001],
+          10,
+          3,
+        );
+      }
+    }
+    if (kind !== "hunter" || relic) jewel(s, d * 0.014, 0.004, -size - 0.014, 0.045, relic ? "g" + relic : stone);
   }
-  if (kind === "warrior") {
-    for (const i of [-1, 0, 1])
-      s.tube(
-        i === 0 ? gold : steel,
-        [
-          [d * 0.112, 0.04, i * 0.089],
-          [d * 0.167, 0.097, i * 0.12],
-          [d * 0.226, 0.162, i * 0.15],
-        ],
-        [0.039, 0.028, 0.001],
-        10,
-      );
-  }
-  jewel(s, d * 0.014, 0.004, -size - 0.014, 0.045, relic ? "g" + relic : stone);
   s.finish();
   const cuff = new Sculpt(elbow, "vambrace");
   cuff.tube(
-    knight ? armor : caster ? cloth : leather,
+    kind === "druid" ? "m#6c482d" : kind === "rogue" ? armor : kind === "shaman" ? "m#73612e" : kind === "paladin" ? "m#921b18" : knight || kind === "hunter" ? armor : caster ? cloth : leather,
     [
       [0, 0.003, 0],
       [0.02 * d, -0.062, -0.069],
       [0.04 * d, -0.131, -0.157],
       [0.053 * d, -0.181, -0.211],
     ],
-    [0.071, caster ? 0.122 : 0.101, caster ? 0.127 : 0.085, caster ? 0.13 : 0.067],
+    kind === "mage" ? [.047,.074,.09,.121] : [0.071, caster ? 0.122 : 0.101, caster ? 0.127 : 0.085, caster ? 0.13 : 0.067],
     16,
     3,
   );
   for (const at of [0.27, 0.67, 0.84]) {
-    const radius = (caster ? 0.116 : knight ? 0.113 : 0.108) - (caster ? -0.013 : 0.041) * at;
+    const radius = kind === "mage" ? .056+.069*at : kind === "priest" ? .126 + .012 * at : (caster ? 0.116 : knight ? 0.113 : 0.108) - (caster ? -0.013 : 0.041) * at;
     cuff.tube(
-      at === 0.67 ? bronze : gold,
+      kind === "rogue" ? "m#78111a" : kind === "shaman" ? "m#3c3440" : kind === "hunter" ? pale : at === 0.67 ? bronze : gold,
       [
         [0.052 * d * at, -0.196 * at, -0.225 * at],
         [0.052 * d * at, -0.196 * at - 0.015, -0.225 * at - 0.017],
@@ -629,9 +638,21 @@ function makeArm(root: TransformNode, kind: string, d: number, relic?: string) {
       14,
     );
   }
+  if (kind === "priest") {
+    const inset = new Sculpt(elbow, "cuff-gem");
+    jewel(inset, 0, 0, -.133, .049, stone);
+    const setting = inset.finish();
+    setting.position.set(.03*d, -.107, -.123);
+    setting.rotation.x = .86;
+  }
+  if (kind === "warrior") {
+    cuff.tube(armor, [[0,0,0],[.018*d,-.061,-.067],[.052*d,-.166,-.191]],[.129,.151,.093],16,1);
+    cuff.tube("m#a17c55", [[0,0,0],[.01*d,-.026,-.029]],[.14,.152],16,1);
+    for(let i=0;i<3;i++) cuff.orb("m#d29750",[d*(.102+i*.004),.025-i*.043,-.131-i*.025],[.013,.013,.013],undefined,8);
+  }
   cuff.finish();
   const glove = new Sculpt(hand, "grip");
-  const gloveColor = knight ? mail : kind === "rogue" ? boot : caster ? skins[kind] : leather;
+  const gloveColor = kind === "mage" ? bone : kind === "hunter" || kind === "priest" ? lining : knight ? mail : kind === "rogue" ? boot : caster ? skins[kind] : leather;
   glove.orb(gloveColor, [0, 0, 0.007], [0.079, 0.088, 0.068]);
   for (let i = 0; i < 4; i++) {
     const y = 0.047 - i * 0.032;
@@ -644,53 +665,69 @@ function makeArm(root: TransformNode, kind: string, d: number, relic?: string) {
 
 function makeLeg(root: TransformNode, kind: string, d: number) {
   const [, lining, armor, , w] = palettes[kind];
-  const knight = kind === "warrior" || kind === "paladin";
+  const armored = kind === "rogue" || kind === "mage" || kind === "shaman" || kind === "hunter" || kind === "deathknight" || kind === "warrior" || kind === "paladin";
   const x = 0.137 * w * d;
   const leg = joint(root, "hip-" + d, x, 0.745, 0);
   const knee = joint(leg, "knee", d * 0.027, -0.33, 0);
   const foot = joint(knee, "ankle", d * 0.024, -0.33, 0);
-  const thigh = new Sculpt(leg, "leg-" + d);
-  thigh.tube(
-    lining,
-    [
-      [0, 0.033, 0],
-      [d * 0.009, -0.131, 0],
-      [d * 0.023, -0.247, 0],
-      [d * 0.027, -0.328, 0],
-    ],
-    [0.113, 0.12, 0.099, 0.085],
-    16,
-    3,
-  );
-  thigh.finish();
-  const shin = new Sculpt(knee, "greave");
-  shin.loft(
-    knight ? armor : boot,
-    [
-      [-0.343, 0.078, 0.079, 0.023 * d],
-      [-0.302, 0.078, 0.077, 0.022 * d],
-      [-0.209, 0.09, 0.092, 0.017 * d, 0.004],
-      [-0.114, 0.112, 0.111, 0.011 * d, 0.01],
-      [-0.035, 0.095, 0.102, 0, 0.011],
-      [0.013, 0.079, 0.09],
-    ],
-    18,
-  );
-  band(shin, gold, -0.079, 0.114, 0.117, 0.027, 0.014 * d);
-  band(shin, bronze, -0.268, 0.091, 0.092, 0.026, 0.021 * d);
-  shin.orb(knight ? dark : leather, [0, 0, -0.022], [0.112, 0.105, 0.106]);
-  shin.orb(knight ? armor : bronze, [0, -0.01, -0.074], [0.09, 0.098, 0.07]);
-  shin.tube(
-    gold,
-    [
-      [0.022 * d, -0.31, -0.077],
-      [0.012 * d, -0.122, -0.096],
-      [0, -0.049, -0.142],
-      [0, 0.039, -0.123],
-    ],
-    [0.006, 0.013, 0.014, 0.004],
-  );
-  shin.finish();
+  // The robe covers the knee throughout the stride. Keep the two-bone rig
+  // for foot placement, and draw only the ankle beneath the cloth.
+  if (robedHeroes[kind]) {
+    const ankle = new Sculpt(knee, "ankle-wrap");
+    ankle.tube(lining, [[.024*d,-.336,0],[.02*d,-.242,0]], [.072,.075], 12, 1);
+    ankle.finish();
+  } else {
+    const thigh = new Sculpt(leg, "leg-" + d);
+    thigh.tube(
+      lining,
+      [
+        [0, 0.033, 0],
+        [d * 0.009, -0.131, 0],
+        [d * 0.023, -0.247, 0],
+        [d * 0.027, -0.328, 0],
+      ],
+      [0.113, 0.12, 0.099, 0.085],
+      16,
+      3,
+    );
+    if (kind === "warrior") {
+      for(const f of sides) thigh.tube("m#80604b",[[d*.109,0,f*.059],[d*.091,-.127,f*.109],[d*.048,-.231,f*.094]],[.019,.013,.004]);
+    }
+    thigh.finish();
+    const shin = new Sculpt(knee, "greave");
+    shin.loft(
+      armored ? armor : boot,
+      [
+        [-0.343, 0.078, 0.079, 0.023 * d],
+        [-0.302, 0.078, 0.077, 0.022 * d],
+        [-0.209, 0.09, 0.092, 0.017 * d, 0.004],
+        [-0.114, 0.112, 0.111, 0.011 * d, 0.01],
+        [-0.035, 0.095, 0.102, 0, 0.011],
+        [0.013, 0.079, 0.09],
+      ],
+      18,
+    );
+    band(shin, kind === "rogue" ? "m#82101a" : kind === "hunter" ? pale : gold, -0.079, 0.114, 0.117, 0.027, 0.014 * d);
+    band(shin, kind === "druid" ? "#443323" : kind === "rogue" || kind === "hunter" ? armor : bronze, -0.268, 0.091, 0.092, 0.026, 0.021 * d);
+    shin.orb(armored ? dark : leather, [0, 0, -0.022], [0.112, 0.105, 0.106]);
+    shin.orb(armored ? armor : bronze, [0, -0.01, -0.074], [0.09, 0.098, 0.07]);
+    shin.tube(
+      kind === "rogue" ? armor : kind === "hunter" ? pale : gold,
+      [
+        [0.022 * d, -0.31, -0.077],
+        [0.012 * d, -0.122, -0.096],
+        [0, -0.049, -0.142],
+        [0, 0.039, -0.123],
+      ],
+      [0.006, 0.013, 0.014, 0.004],
+    );
+    if (kind === "hunter") {
+      shin.orb("g#25b7b0", [0,-0.01,-0.148], [0.023,0.042,0.013]);
+      shin.tube(armor, [[0,0,-0.097],[0.051*d,0.064,-0.108],[0.092*d,0.129,-0.09]], [0.054,0.036,0.001]);
+    }
+    if (kind === "warrior") forgeGreave(shin,d);
+    shin.finish();
+  }
   const shoe = new Sculpt(foot, "boot-" + d);
   shoe.loft(
     "#211925",
@@ -713,31 +750,62 @@ function makeLeg(root: TransformNode, kind: string, d: number) {
     18,
     0.77,
   );
-  shoe.orb(knight ? armor : leather, [0, -0.012, -0.144], [0.104, 0.056, 0.084], [0.034, 0, 0], 16);
+  shoe.orb(kind === "druid" ? skins.druid : kind === "priest" ? pale : kind === "paladin" ? gold : armored ? armor : leather, [0, -0.012, -0.144], [0.104, 0.056, 0.084], [0.034, 0, 0], 16);
   shoe.finish();
   return { leg, knee, foot, d };
 }
 
 type Rig = {
+  archery?: { bow: AbstractMesh; arrow: AbstractMesh; string: AbstractMesh };
   chest: TransformNode;
   neck: TransformNode;
   cloak: TransformNode;
   arms: ReturnType<typeof makeArm>[];
   legs: ReturnType<typeof makeLeg>[];
 };
+const robedHeroes: Record<string, [(body: TransformNode, neck: TransformNode) => void, (root: TransformNode) => void]> = {
+  warlock: [darkArmor, abyssRobe],
+  druid: [groveArmor, groveRobe],
+  mage: [graveArmor, graveRobe],
+  paladin: [paladinArmor, vestments],
+  shaman: [stormArmor, stormRobe],
+  priest: [priestArmor, priestRobe],
+};
+
 export function createHero(root: TransformNode, kind: string, relic?: string) {
-  const chest = joint(root, "spine", 0, 0.806, 0);
+  const model = kind === "rogue" ? joint(root,"gnome",0,0,0) : root;
+  if (kind === "rogue") model.scaling.set(.81,.645,.81);
+  const chest = joint(model, "spine", 0, 0.806, 0);
   const upper = joint(chest, "upper", 0, -0.806, 0);
   const neck = joint(upper, "head", 0, 1.625, -0.031);
   const cape = joint(upper, "mantle", 0, 1.294, 0.126);
-  mantle(upper, kind);
-  cloak(joint(cape, "folds", 0, -1.294, -0.126), kind);
-  head(neck, kind);
+  if (kind === "deathknight") {
+    darkArmor(upper,neck,false);
+  } else if (kind === "warrior") {
+    forgeHelm(neck);
+    forgeArmor(upper);
+  } else if (kind === "rogue") {
+    neck.scaling.set(1.34,1.53,1.34);
+    neck.position.y = 1.72;
+    nightArmor(upper,neck);
+  } else if (robedHeroes[kind]) {
+    const [armor, robe] = robedHeroes[kind];
+    armor(upper, neck);
+    cape.parent = root;
+    cape.position.set(0, .806, 0);
+    robe(joint(cape, "skirts", 0, -.806, 0));
+  } else {
+    mantle(upper, kind);
+    cloak(joint(cape, "folds", 0, -1.294, -0.126), kind);
+    head(neck, kind);
+  }
   const arms = sides.map((d) => makeArm(upper, kind, d, relic));
-  const legs = sides.map((d) => makeLeg(root, kind, d));
+  const legs = sides.map((d) => makeLeg(model, kind, d));
   equip(kind, arms[0].hand, arms[1].hand);
-  root.metadata.rig = { chest, neck, cloak: cape, arms, legs } satisfies Rig;
-  poseHero(root, 0, 0, 0, 0, false, false, "right", false);
+  const prop = (suffix:string) => root.getChildMeshes().find(m=>m.name.endsWith("-"+suffix))!;
+  const archery = kind==="hunter" ? {bow:prop("bow"),arrow:prop("arrow"),string:prop("bow-string")} : undefined;
+  root.metadata.rig = { chest, neck, cloak: cape, arms, legs, archery } satisfies Rig;
+  poseHero(root, 0, 0, 0, false, false);
 }
 
 // The wrist is a child of the elbow and keeps a separate grip rotation.
@@ -748,56 +816,367 @@ export function poseHero(
   time: number,
   phase: number,
   move: number,
-  swing: number,
-  cast: boolean,
   spin: boolean,
-  hand: string,
   lobby: boolean,
 ) {
   const rig: Rig | undefined = root.metadata.rig;
   if (!rig) return;
   const { chest, neck, arms, legs } = rig;
   const kind = root.metadata.classId;
-  const strike = Math.sin(Math.PI * Math.min(1, swing));
-  const breathing = Math.sin(time * 2.14);
-  const step = Math.sin(phase);
-  const bob = breathing * 0.009 * (1 - move) + Math.abs(step) * 0.047 * move;
-  const left = hand === "left" ? -1 : 1;
-  const blend = lobby ? 1 : Math.min(1, root.getScene().getEngine().getDeltaTime() * 0.02);
-  const bend = kind === "rogue" ? 0.116 : kind === "hunter" ? 0.054 : 0.014;
-  const forward = cast ? -0.1 : -bend - move * 0.156 - strike * 0.17;
-  chest.position.y = 0.806 + bob;
-  chest.rotation.x += (forward - chest.rotation.x) * blend;
-  chest.rotation.y = (lobby ? 0.109 : 0) - step * move * 0.145 + strike * 0.49 * left;
-  chest.rotation.z = step * move * 0.03;
-  neck.rotation.x = -chest.rotation.x * 0.66 + breathing * 0.019 - (cast ? 0.17 : 0);
-  neck.rotation.y = (lobby ? -0.057 + Math.sin(time * 0.89) * 0.106 : 0) - chest.rotation.y * 0.53;
-  rig.cloak.rotation.x = -(move * 0.48 + 0.033 + Math.sin(time * 2) * 0.037);
-  rig.cloak.rotation.z = 0.04 * Math.sin(time * 1.72) + step * 0.086 * move;
-  for (const { arm, elbow, hand: grip, d } of arms) {
-    const hits = d === left ? strike : 0;
-    const reach = cast ? 0.96 + Math.sin(time * 8 + d) * 0.074 : hits * 0.95;
-    const idle = Math.sin(time * 2.14 + 0.6 * d);
-    const guard = kind === "warrior" || kind === "paladin" ? 0.17 : kind === "rogue" ? 0.2 : 0;
-    const targetX = idle * 0.045 - move * d * step * 0.5 + reach + guard * (1 - move) * (1 - hits);
-    const targetZ = d * ((lobby ? 0.026 : 0.012) + idle * 0.017 + (spin ? 1 : cast ? 0.32 : hits * 0.21));
-    arm.rotation.x += (targetX - arm.rotation.x) * blend;
-    arm.rotation.z += (targetZ - arm.rotation.z) * blend;
-    arm.rotation.y = hits * 0.64 * d;
-    elbow.rotation.x = idle * 0.03 + move * 0.2 + (cast ? 0.26 : hits * 0.24);
-    grip.rotation.x =
-      -guard * (1 - move) * (1 - hits) - elbow.rotation.x * 0.66 - (cast ? 0.42 : hits * 1.9) + move * step * d * 0.22;
-    grip.rotation.z = -arm.rotation.z * 0.39;
+  const action: Action | undefined = root.metadata.action;
+  const age = action ? root.metadata.actionProgress : 1;
+  const active = action && age < 1 ? action : undefined;
+  const casting = root.metadata.castId as string | undefined;
+  const skill = active?.skill ?? (casting ? techniques[casting] : undefined);
+  const motion = skill?.motion;
+  const contact = skill?.contact ?? 0.42;
+  const p = active ? Math.max(0, age) : contact * 0.6;
+  const ritual = !!skill && !lobby && (active ? root.metadata.charged : casting) &&
+    ["mage", "warlock", "shaman", "priest", "paladin"].includes(kind);
+  const channel = (active?.id ?? casting) === "mage_arcane_missiles";
+  const progress = active ? 1 : root.metadata.castProgress ?? 0;
+  // Coil into the rear leg, draw the focus behind the shoulder, then
+  // uncoil into the impact frame used by the projectile system.
+  const wind = smooth((progress - .18) / .64);
+  const beat = Math.sin(progress * Math.PI * (channel ? 8 : 2));
+  const draw = active ? smooth(p / (contact * .62)) : smooth(progress * (ritual ? 5 : 4));
+  const release = active
+    ? ritual ? smooth((p / contact - .62) / .38) : smooth((p - contact * .6) / (contact * .64))
+    : 0;
+  const force = ritual ? (kind === "mage" || kind === "warlock" ? 1 : kind === "shaman" ? .85 : .58) : 0;
+  const push = channel ? .52 - .38 * beat : release;
+  const recoil = active ? Math.sin(Math.PI * smooth((p - contact) / .29)) : 0;
+  const recover = smooth((p - Math.max(0.56, contact * 1.18)) / 0.34);
+  const weight = skill ? (active && root.metadata.charged ? 1 : draw) * (1 - recover) : 0;
+  const side = active?.side ?? 1;
+  const cut = motion === "cut" || motion === "cross" || motion === "claw";
+  const chop = motion === "chop" || motion === "plant" || motion === "stomp";
+  const aim = motion === "shoot" || motion === "loft";
+  const up = motion === "loft" ? 1.04 : 0;
+  const drive = motion === "jab" || motion === "rush";
+  const turn = ritual
+    ? force * (-.29 - .39 * wind + .14 * beat + 1.04 * push - .23 * recoil)
+    : cut
+    ? (release * 1.48 - 0.71) * side
+    : chop
+      ? (0.7 * release - 0.35) * side
+      : aim
+        ? 0.72
+        : motion === "pull"
+          ? 0.51 - release
+          : drive
+            ? 0.54 * side
+            : 0.25 * (release - 0.5);
+  const jump: JumpFrame | undefined = root.metadata.jump;
+  const style = jumpStyles[kind] ?? jumpStyles.warrior;
+  const tuck = jump?.tuck ?? 0;
+  const landing = (jump?.compress ?? 0) * style.landing;
+  const balance = tuck * (1 - weight);
+  move *= 1 - tuck;
+  const breathing = Math.sin(time * 2.14),
+    step = Math.sin(phase);
+  // A low, uneven stride. Fade out the limp as a jump or spell takes over.
+  const undead = kind === "mage" ? 1 - weight : 0;
+  const lurch = undead * move;
+  const drag = Math.sin(phase - .52);
+  const bob = lurch * (.023 * drag - .027 * Math.cos(2 * phase)) + breathing * 0.009 * (1 - move) + Math.abs(step) * 0.047 * move;
+  const bend = kind === "mage" ? .16 * undead + lurch * (.26 + .061 * drag) : kind === "rogue" ? 0.116 : kind === "hunter" ? 0.054 : 0.014;
+  const crouch = ritual
+    ? force * (.14 + .035 * beat - .05 * wind + .045 * push)
+    : motion === "plant" ? 0.22 : motion === "stomp" ? 0.14 * release : chop ? 0.09 * release : drive ? 0.08 : 0.024;
+  chest.position.y = 0.806 + bob - weight * crouch - landing;
+  chest.position.z = cut || drive || motion === "chop" ? -.15 * weight * Math.sin(release * Math.PI) : 0;
+  chest.rotation.x =
+    -bend -
+    move * 0.14 +
+    weight *
+      (chop
+        ? 0.17 - release * (motion === "plant" ? 0.89 : 0.57)
+        : aim
+          ? 0.08 + up * 0.32
+          : drive
+            ? -0.36
+            : motion === "evade"
+              ? 0.33
+              : cut
+                ? 0.1 - 0.36 * release
+                : 0.12 - 0.22 * release);
+  chest.rotation.y = (lobby ? 0.109 : 0) - step * move * 0.145 * (1 - weight) + weight * turn;
+  chest.rotation.z = step * move * 0.03 + weight * (cut ? side * (0.16 - release * 0.32) : 0);
+  if (ritual) {
+    chest.position.z = force * weight * (.09 * wind - .24 * push + .05 * recoil);
+    chest.rotation.x = -bend + weight * force * (-.62 + .44 * wind - .56 * push + .17 * recoil);
+    chest.rotation.z = weight * force * (.27 - .5 * wind + .39 * push + .07 * beat);
   }
+  if (jump) {
+    chest.rotation.x += (jump.pitch * .37 - style.lean * tuck) * (1 - weight) - landing * 1.36;
+    chest.rotation.y += balance * style.twist;
+    chest.rotation.z -= balance * style.twist * .29;
+  }
+  if (kind === "mage") {
+    chest.rotation.z += undead * .062 + lurch * .096 * drag;
+    chest.rotation.y -= .127 * lurch * drag;
+    chest.position.y -= .056 * lurch;
+    neck.position.z = -.031 - .063 * undead;
+  }
+  neck.rotation.x = lurch * (.085 + .042 * Math.sin(2 * phase - .43)) -chest.rotation.x * 0.66 + breathing * 0.019 + up * 0.35 * weight;
+  neck.rotation.y = (lobby ? -0.057 + Math.sin(time * 0.89) * 0.106 : 0) - chest.rotation.y * 0.7;
+  rig.cloak.rotation.x = -(move * 0.48 + 0.033 + Math.sin(time * 2) * 0.037 + weight * 0.31);
+  rig.cloak.rotation.x -= (jump?.cape ?? 0) * (.66 + style.lean);
+  rig.cloak.rotation.z = 0.04 * Math.sin(time * 1.72) + step * 0.086 * move - weight * turn * 0.34;
+  if (ritual) {
+    neck.rotation.z = -.65 * chest.rotation.z;
+    rig.cloak.rotation.x -= weight * (.28 + .36 * push);
+  } else neck.rotation.z = 0;
+  if (robedHeroes[kind]) {
+    const skirt = rig.cloak;
+    skirt.position.y = chest.position.y;
+    skirt.rotation.set(-.065 * move, chest.rotation.y * .32, step * move * .045);
+    skirt.scaling.set(1, Math.min(1, chest.position.y / .806) - .22 * tuck, 1 + .32 * move + .26 * tuck);
+  }
+  for (const { arm, elbow, hand: grip, d } of arms) {
+    if (kind === "paladin" || kind === "deathknight") arm.rotationQuaternion = elbow.rotationQuaternion = grip.rotationQuaternion = null;
+    const lead = d === side || motion === "cross";
+    const idle = Math.sin(time * 2.14 + 0.6 * d);
+    const guard = kind === "deathknight" || kind === "warrior" || kind === "paladin" ? 0.21 : kind === "rogue" ? 0.25 : 0.04;
+    const rest = idle * 0.045 - move * d * step * 0.5 + guard * (1 - move);
+    // Shoulder pitch and yaw, abduction, elbow flexion, absolute blade pitch and cant.
+    let x = 0.48,
+      y = 0,
+      z = d * 0.27,
+      flex = 0.1,
+      pitch = -0.28,
+      roll = 0;
+    if (aim) {
+      x = d > 0 ? 1.32 + up * 0.68 : 1.2;
+      y = d > 0 ? -0.32 : -1.08;
+      flex = d > 0 ? -0.72 : 0.67;
+      z = d > 0 ? 0.1 : -0.52;
+      pitch = up * 0.68;
+    } else if (motion === "spin" || spin) {
+      x = 0.4;
+      z = d * 1.28;
+      pitch = -1.38;
+      roll = -d * 1.23;
+    } else if (lead && cut) {
+      x = 0.38 + Math.sin(release * Math.PI) * 1.04 + 0.46 * release;
+      y = d * (-0.84 + 1.44 * release);
+      z = d * (0.87 - 0.68 * release);
+      flex = 0.22 - 0.78 * Math.sin(release * Math.PI);
+      const lowTarget = root.metadata.targetSize < 1.1;
+      pitch = 0.24 - 2.02 * release - (lowTarget ? .59 : .32) * Math.sin(Math.PI * release);
+      roll = -d * (1.12 - release * 1.96);
+    } else if (lead && chop) {
+      x = 2.49 - release * 1.96;
+      y = d * (0.06 + 0.29 * release);
+      z = d * 0.13;
+      flex = 0.5 - release * 0.93;
+      pitch = 1.04 - release * 2.87;
+      roll = -d * 0.15;
+    } else if (lead && drive) {
+      x = 0.12 + release * 1.18;
+      flex = 0.45 - 1.11 * release;
+      y = d * 0.24;
+      pitch = -0.48 - 1.09 * release;
+    } else if (motion === "brace" || (kind === "warrior" && !lead)) {
+      const guardBack = kind === "warrior" && cut;
+      x = guardBack ? -0.38 : 0.67;
+      flex = 0.53;
+      y = guardBack ? 0.51 : d * 0.44;
+      z = d * (guardBack ? 0.48 : 0.08);
+      pitch = 0.03;
+    } else if (motion === "evade") {
+      x = -0.66;
+      z = d * 0.82;
+      pitch = -0.65;
+    } else if (motion === "raise" || motion === "spread") {
+      x = motion === "raise" ? 1.92 + release * 0.48 : 1.14;
+      z = d * (motion === "spread" ? 0.23 + release * 1.22 : 0.39);
+      flex = -0.36;
+      pitch = 0.02;
+      roll = -d * 0.48;
+    } else if (motion === "invoke" || motion === "pull" || motion === "thrust") {
+      const push = motion === "pull" ? 1 - release : release;
+      x = (d > 0 ? 1.93 : 0.8) - push * (d > 0 ? 0.65 : -0.38);
+      y = d * 0.26;
+      flex = 0.34 - 0.94 * push;
+      pitch = d > 0 ? 0.17 - push * 1.17 : -0.2;
+      z = d * (0.59 - 0.44 * push);
+    }
+    if (ritual) {
+      // The book/axe hand sweeps out to aim as the other arm folds back.
+      // Bend the elbow first, then extend through the staff on release.
+      if (d > 0) {
+        x = .45 + .61 * wind + .22 * beat + 1.12 * push - .3 * recoil;
+        y = -.38 + .15 * wind + .55 * push;
+        z = .98 + .37 * wind - 1.17 * push;
+        flex = 1.42 - .41 * wind - .88 * push;
+        pitch = .24 + .18 * wind - 1.28 * push;
+        roll = -.58 - .06 * wind + .57 * push;
+      } else {
+        x = 1.18 + .55 * wind - .79 * push - .21 * beat;
+        y = -.4 + .62 * wind - .43 * push;
+        z = -.89 + .43 * wind - .7 * push;
+        flex = 1.14 - .94 * wind + .42 * push;
+        pitch = .17 - .36 * wind + .12 * beat;
+        roll = .41 - .28 * wind;
+      }
+    }
+    const mix = (a: number, b: number) => a + (b - a) * weight;
+    arm.rotation.set(mix(rest, x), y * weight, mix(d * (0.064 + idle * 0.017), z));
+    elbow.rotation.x = mix(idle * 0.03 + move * 0.2, flex);
+    if (jump) {
+      const [raise, spread] = d === 1 ? style.right : style.left;
+      arm.rotation.x += (raise - rest) * balance - landing * (1-weight);
+      arm.rotation.z += d * (spread * balance + landing);
+      elbow.rotation.x += .27 * balance;
+    }
+    if (kind === "mage") {
+      arm.rotation.x += .12 * undead + lurch * (.49 + .19 * d * drag);
+      arm.rotation.z += d * (.113 * undead + .125 * lurch);
+      elbow.rotation.x += lurch * (d < 0 ? .43 - .29 * drag : .21 + .12 * drag);
+    }
+    if (kind === "rogue") arm.rotation.z += d * .24 * (1 - weight);
+    if (kind === "rogue") {
+      // Cancel the walk swing at the wrist, then release the grip into the attack.
+      const level = -chest.rotation.x - arm.rotation.x - elbow.rotation.x;
+      grip.rotation.set(mix(level, pitch - arm.rotation.x - elbow.rotation.x), 0,
+        mix(-chest.rotation.z, roll) - arm.rotation.z);
+      continue;
+    }
+    // Keep the chain of the priest's censer hanging under the fist.
+    if (kind === "priest" && d > 0) {
+      pitch = -chest.rotation.x;
+      roll = -chest.rotation.z;
+    }
+    grip.rotation.set(
+      mix((kind === "warrior" || kind === "deathknight") && d > 0 ? -.58 + .11 * step * move : rest - guard * (1 - move) + move * step * d * .22, pitch) - arm.rotation.x - elbow.rotation.x,
+      (kind === "warrior" || kind === "deathknight") && d > 0 ? -.48 * (1 - weight) : 0,
+      mix((kind === "warrior" || kind === "deathknight") && d > 0 ? -.095 : kind === "paladin" && d > 0 ? -.38 : arm.rotation.z * 0.61, roll) - arm.rotation.z,
+    );
+  }
+  if (root.metadata.charging) {
+    // Brace the shield into the run and carry the sword back past the hip.
+    chest.rotation.x = -.52;
+    chest.rotation.y = -.38;
+    neck.rotation.x = .42;
+    rig.cloak.rotation.x = -1.15 + .09 * Math.sin(phase * 2);
+    const [shield, sword] = arms;
+    shield.arm.rotation.set(.96,-.23,-.26);
+    shield.elbow.rotation.x = .11;
+    shield.hand.rotation.set(-.56,.35,.08);
+    sword.arm.rotation.set(-.62,-.26,.59);
+    sword.elbow.rotation.x = .18;
+    sword.hand.rotation.set(1.38,0,-.08);
+  }
+  if (kind === "paladin" || kind === "deathknight") {
+    const blade = kind === "deathknight";
+    const striking = chop || cut || motion === "spin";
+    poseTwoHanded(rig, striking || blade ? weight : 0, release, motion, step * move, striking || blade ? 1 : 1 - weight, blade);
+  }
+  if (rig.archery) poseBow(rig, aim ? weight : 0, release, up);
   for (const { leg, knee, foot, d } of legs) {
-    const lift = Math.max(0, d * Math.cos(phase)) * move;
-    const z = d * (0.077 * (1 - move) - step * 0.262 * move);
-    const drop = 0.66 - lift * 0.159 - 0.056 * move;
+    const lead = d === style.lead;
+    leg.position.y = .745 - .056 * lurch - landing - (ritual || robedHeroes[kind] ? weight * crouch : 0);
+    const stomp = motion === "stomp" && d === 1 ? weight * (1 - release) : 0;
+    const gait = phase + lurch * .135 * Math.cos(phase);
+    const lift = Math.max(0, d * Math.cos(gait)) * move * (1 + d * .26 * undead) + stomp;
+    const walkZ = d * ((0.077 + weight * (robedHeroes[kind] ? .025 : ritual ? .19 : .105)) * (1 - move) - Math.sin(gait) * 0.262 * move);
+    const z = walkZ * (1 - tuck) + (lead ? -1 : 1) * style.stride * tuck;
+    const drop = 0.66 - .056 * lurch - lift * 0.159 - 0.056 * move - weight * crouch - landing
+      - style.knee * tuck * (lead ? 1 : .58);
     const half = Math.acos(Math.min(1, Math.hypot(z, drop) / 0.66));
     const pitch = Math.atan2(-z, drop) + half;
     leg.rotation.x = pitch;
     knee.rotation.x = -2 * half;
-    foot.rotation.x = -pitch + 2 * half - 0.19 * lift;
+    foot.rotation.x = -pitch + 2 * half - 0.19 * lift - tuck * (lead ? .15 : .65);
     foot.rotation.y = -d * (0.236 - 0.15 * move);
   }
+}
+
+// The haft defines both wrist targets in chest space. Bend each elbow outwards,
+// using the two actual bone lengths so the hands stay on the shaft during impact.
+function poseTwoHanded(rig: Rig, swing: number, release: number, motion: string | undefined, stride: number, hold: number, blade: boolean) {
+  if (hold <= 0) return;
+  const sweep = motion === "cut" || motion === "spin";
+  const casting = blade && !sweep && motion !== "chop" && motion !== "stomp";
+  const strikePitch = casting ? (motion === "pull" ? -1.28 + release * .94 : -.32)
+    : sweep ? -1.32 : .29 - release * (motion === "plant" ? 2.64 : 2.11);
+  const restPitch = blade ? -.48 : -.15;
+  const pitch = restPitch + swing * (strikePitch - restPitch);
+  const restTilt = blade ? -.72 : -.94;
+  const tilt = restTilt + swing * ((sweep ? -.52 + .83 * release : -.16) - restTilt);
+  // Turn the cutting edge into the arc of an overhead strike.
+  const roll = blade && !sweep ? -Math.PI / 2 : 0;
+  const orientation = Quaternion.FromEulerAngles(pitch, 0, tilt)
+    .multiply(Quaternion.RotationAxis(Vector3.Up(), (blade ? -.37 : -.83) * (1 - swing) + roll * swing));
+  const axis = Vector3.Up().applyRotationQuaternion(orientation);
+  const center = new Vector3(.026,(blade ? 1.073 : 1.055) + stride * .024, blade ? -.343 : -.401);
+  const targetHeight = sweep ? 1.17 : 1.423 - release * .347;
+  center.y += swing * (targetHeight - center.y);
+  center.z += swing * (.107 - .058 * Math.sin(Math.PI * release));
+  center.x += swing * (sweep ? (blade ? .029 : .057) * (1 - 2 * release) : -.026);
+  for (const {arm, elbow, hand, d} of rig.arms) {
+    const upper = elbow.position.length(), lower = hand.position.length();
+    const wrist = center.add(axis.scale(.126 * d)).subtract(arm.position);
+    const reach = wrist.length();
+    const along = wrist.scale(1 / reach);
+    const pole = new Vector3(d, -.55, .28);
+    const outward = pole.subtract(along.scale(Vector3.Dot(pole, along))).normalize();
+    const offset = (upper * upper - lower * lower + reach * reach) / (2 * reach);
+    const joint = along.scale(offset).add(outward.scale(Math.sqrt(Math.max(0, upper * upper - offset * offset))));
+    const shoulderQ = Quaternion.Identity(), elbowQ = Quaternion.Identity();
+    Quaternion.FromUnitVectorsToRef(elbow.position.clone().normalize(), joint.normalizeToNew(), shoulderQ);
+    const forearm = wrist.subtract(joint).normalize().applyRotationQuaternion(shoulderQ.conjugate());
+    Quaternion.FromUnitVectorsToRef(hand.position.clone().normalize(), forearm, elbowQ);
+    const wristQ = shoulderQ.multiply(elbowQ).conjugate().multiply(orientation);
+    arm.rotationQuaternion = Quaternion.Slerp(Quaternion.FromEulerVector(arm.rotation), shoulderQ, hold);
+    elbow.rotationQuaternion = Quaternion.Slerp(Quaternion.FromEulerVector(elbow.rotation), elbowQ, hold);
+    hand.rotationQuaternion = Quaternion.Slerp(Quaternion.FromEulerVector(hand.rotation), wristQ, hold);
+  }
+}
+
+// Bow local +X points along the shot. Use the same nock for both halves of
+// the cord, the shaft and the pulling hand, including the elevated volley.
+function poseBow(rig: Rig, weight: number, release: number, elevation: number) {
+  const { bow, arrow, string } = rig.archery!;
+  const left = rig.arms[0],
+    right = rig.arms[1];
+  right.hand.rotationQuaternion = left.arm.rotationQuaternion = null;
+  if (weight < 0.02) {
+    string.scaling.x = 1;
+    arrow.parent = left.hand;
+    arrow.position.setAll(0);
+    arrow.rotation.set(-0.15, 0.15, 0.41);
+    arrow.setEnabled(true);
+    return;
+  }
+  const rotation = (node: TransformNode) => {
+    const q = new Quaternion();
+    node.computeWorldMatrix(true).decompose(undefined, q);
+    return q;
+  };
+  const root = rig.chest.parent as TransformNode;
+  const desired = rotation(root).multiply(Quaternion.RotationAxis(Vector3.Right(), elevation));
+  const local = rotation(right.elbow).conjugate().multiply(desired);
+  right.hand.rotationQuaternion = Quaternion.Slerp(Quaternion.FromEulerVector(right.hand.rotation), local, weight);
+  const draw = weight * (1 - smooth((release - 0.42) * 2.1));
+  string.scaling.x = 1 + 4.65 * draw;
+  const nock = -0.151 - 0.086 * string.scaling.x;
+  arrow.parent = bow;
+  arrow.position.set(nock + 0.41, 0.038, 0.03);
+  arrow.rotation.set(0, 0, -Math.PI / 2);
+  arrow.setEnabled(release < 0.62);
+  const nockWorld = Vector3.TransformCoordinates(new Vector3(nock, 0.035, 0), bow.computeWorldMatrix(true));
+  const parentInv = (left.arm.parent as TransformNode).computeWorldMatrix(true).clone().invert();
+  const toArm = (v: Vector3) => Vector3.TransformCoordinates(v, parentInv).subtract(left.arm.position).normalize();
+  const from = toArm(left.hand.computeWorldMatrix(true).getTranslation());
+  const correction = Quaternion.Identity();
+  Quaternion.FromUnitVectorsToRef(from, toArm(nockWorld), correction);
+  const rest = Quaternion.FromEulerVector(left.arm.rotation);
+  left.arm.rotationQuaternion = Quaternion.Slerp(
+    rest,
+    correction.multiply(rest),
+    weight * (1 - smooth((release - 0.6) * 2.5)),
+  );
 }

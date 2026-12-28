@@ -1,4 +1,5 @@
 import { Mesh, StandardMaterial, TransformNode, VertexData } from "@babylonjs/core";
+import type { JumpFrame } from "./jump";
 import { Sculpt, type Point, type Row } from "./sculpt";
 
 const sides = [-1, 1];
@@ -551,28 +552,36 @@ export function createDruidFormModel(root: TransformNode, id: string, form: stri
 export function animateBeast(root: TransformNode, time: number, phase: number, blend: number, swing = 0) {
   const { bear, spine, head, tail, legs } = root.metadata.beastRig as BeastRig;
   const bite = Math.sin(Math.PI * Math.min(1, swing));
+  const jump: JumpFrame | undefined = root.metadata.jump;
+  const tuck = jump?.tuck ?? 0;
+  const landing = (jump?.compress ?? 0) * (bear ? .16 : .105);
+  blend *= 1 - tuck;
   const sway = Math.sin(phase) * blend;
   const bob = 0.016 * Math.sin(time * 2.7) * (1 - blend) + 0.032 * Math.cos(phase * 2) * blend;
-  spine.position.y = bob;
-  spine.rotation.z = sway * 0.039;
-  spine.rotation.x = -bite * 0.093;
+  spine.position.y = bob - landing;
+  const swipe = root.metadata.action?.skill.motion==="claw" ? bite : 0;
+  spine.rotation.z = sway * 0.039 + swipe*.18;
+  spine.rotation.y = swipe*(swing-.5)*1.4;
+  spine.rotation.x = -bite * 0.19 + swipe*.29 + (jump?.pitch ?? 0) * (bear ? .48 : .74);
   head.rotation.x = 0.128 + 0.021 * Math.cos(time * 2.7) - bite * 0.128 + 0.045 * blend * Math.sin(phase * 2);
   head.rotation.y = 0.076 * Math.sin(time * 1.47) * (1 - blend) - 0.066 * sway;
   head.position.z = (bear ? -0.888 : -0.755) - bite * (bear ? 0.151 : 0.128);
   tail.rotation.y = Math.sin(time * 2.32) * 0.37 + sway * 0.39;
   tail.rotation.x = bear ? 0 : 0.092 * Math.sin(time * 2.77) - 0.15 * blend;
+  tail.rotation.x += tuck * (bear ? .28 : .68);
+  head.rotation.x -= (jump?.pitch ?? 0) * .28;
   // A diagonal two-beat gait. Resolve both bones relative to a paw target
   // so feet stay level and do not tunnel through the floor at full stride.
   for (const { upper, lower, paw, height, length, front, side } of legs) {
     const sign = front ? -1 : 1;
     const stride = side * sign;
-    const z = -stride * sway * (bear ? 0.215 : 0.226);
+    const z = -stride * sway * (bear ? 0.215 : 0.226) + sign * tuck * (bear ? .12 : .34);
     const lift = Math.max(0, stride * Math.cos(phase)) * blend;
-    const h = lift * (bear ? 0.116 : 0.149);
-    upper.position.y = height + bob * 0.47;
-    const drop = upper.position.y - (bear ? 0.108 : 0.075) - h;
+    const h = lift * (bear ? 0.116 : 0.149) + (front && side===1 ? swipe*.26 : 0);
+    upper.position.y = height + bob * 0.47 - landing;
+    const drop = upper.position.y - (bear ? 0.108 : 0.075) - h - tuck * (bear ? .26 : .13);
     const halfBend = Math.acos(Math.min(1, Math.hypot(z, drop) / (2 * length)));
-    upper.rotation.x = Math.atan2(-z, drop) + sign * halfBend;
+    upper.rotation.x = Math.atan2(-z, drop) + sign * halfBend + (front && side===1 ? swipe*.98 : 0);
     lower.rotation.x = -sign * halfBend * 2;
     paw.rotation.x = -(upper.rotation.x + lower.rotation.x) - lift * 0.146;
   }

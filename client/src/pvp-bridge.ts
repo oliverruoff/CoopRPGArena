@@ -41,7 +41,8 @@ void main(){
   vec3 copper=vec3(.76,.49,.25);
   vec3 brass=vec3(1.,.79,.46);
   vec3 slate=texture2D(stone,q/14.).rgb;
-  vec3 color=slate*(ramp?vec3(1.13,1.12,1.04):vec3(.96,1.06,1.22));
+  vec3 color=slate*(ramp?vec3(.99,.88,.79):vec3(.68,.77,.94));
+  vec3 team=mix(vec3(.08,.51,1.),vec3(1.,.139,.045),step(0.,q.x));
   float border=min(edge.x,edge.y);
   float line=0.,shine=0.;
   if(ramp){
@@ -64,10 +65,24 @@ void main(){
     shine=max(band(lip-.16,.015),band(rivet,.077)*(1.-entrance));
     float fret=band(abs(a.x-7.)-2.31,.054)*smoothstep(2.3,3.4,a.y);
     line=max(line,fret);
-    float diamond=a.x+a.y;
-    float glyph=band(diamond-2.04,.061)+band(diamond-2.36,.026);
-    line=max(line,min(1.,glyph));
-    shine=max(shine,band(a.x*1.6+a.y-1.42,.054)*smoothstep(.15,.55,a.y));
+    // Hammered sun compass in a recessed bronze collar, with enamel rays.
+    float r=length(q);
+    float phi=atan(a.y,a.x+.0001);
+    float ray=abs(mod(phi+.392699,.785398)-.392699);
+    float star=r*(cos(ray)+2.22*sin(ray));
+    float tooth=abs(fract(phi*7.63944+.5)-.5);
+    color=mix(color,slate*vec3(.3,.34,.47),1.-smoothstep(3.21,3.37,r));
+    color+=team*(.19*band(r-2.81,.12)+.19*band(edge.y-.65,.08)*smoothstep(10.,15.,a.x));
+    color+=vec3(.59,.252,.047)*exp(-.51*length(a-vec2(15.,4.7)));
+    float filigree=max(band(r-3.18,.075),max(band(r-2.56,.04),band(r-3.02,.024)));
+    line=max(line,max(filigree,band(star-2.87,.052)));
+    shine=max(shine,band(tooth,.08)*band(r-2.8,.11));
+    color+=vec3(.76,.37,.09)*(1.-smoothstep(1.04,2.52,star))*(.44+.38*sin(phi*8.));
+    shine=max(shine,max(band(star-1.98,.07),band(r-.68,.067)));
+    color+=vec3(.95,.50,.08)*exp(-2.2*r);
+    float stripe=band(a.y-.54,.045)*smoothstep(3.07,5.,a.x);
+    color+=team*stripe*.85;
+    line=max(line,band(a.y-.69,.025)*smoothstep(3.,4.,a.x));
   }
   color=mix(color,copper,line);
   color=mix(color,brass,shine);

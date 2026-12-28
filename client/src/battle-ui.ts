@@ -59,6 +59,24 @@ const icons: Record<string, number> = {
   druid_rejuvenation: 7,
   druid_starfall: 5,
   druid_wild_growth: 11,
+  deathknight_rune_strike: 15,
+  deathknight_death_grip: 9,
+  deathknight_blood_presence: 6,
+  deathknight_plague_presence: 12,
+  deathknight_frost_presence: 4,
+  deathknight_howling_blast: 2,
+  deathknight_bone_aegis: 1,
+  deathknight_soul_reaper: 13,
+  deathknight_chains_of_ice: 5,
+  warlock_shadow_bolt: 8,
+  warlock_corruption: 11,
+  warlock_fear: 13,
+  warlock_summon_imp: 3,
+  warlock_summon_warden: 14,
+  warlock_immolate: 0,
+  warlock_soul_harvest: 9,
+  warlock_siphon_life: 12,
+  warlock_hellfire: 2,
   shaman_lightning_bolt: 5,
   shaman_healing_wave: 7,
   shaman_primal_strike: 15,
@@ -98,6 +116,7 @@ type Encounter = {
     name?: string;
     hint?: string;
     canSkip?: boolean;
+    nextWaveIn?: number;
     voteCount?: number;
     readyCount?: number;
   };
@@ -119,8 +138,26 @@ export function updateEncounter(state: Encounter, names: Record<string, string>,
   const boss = Object.values(state.enemies).find((e) => e.boss);
   const skip = document.querySelector<HTMLButtonElement>("#nextWave")!;
   skip.hidden = !running || !wave.canSkip || !!me?.spectator;
-  if (!skip.hidden)
-    skip.textContent = (me?.nextWaveReady ? "Waiting" : "Next wave") + " · " + wave.voteCount + "/" + wave.readyCount;
+  if (!skip.hidden) {
+    const solo = wave.readyCount === 1;
+    const ready = !!me?.nextWaveReady;
+    const left = Math.ceil(wave.nextWaveIn ?? 0);
+    const label = solo ? "Start wave " : ready ? "Ready for wave " : "Join wave ";
+    const title = label + (wave.number + 1);
+    const detail = solo ? "Auto-start in" : (wave.voteCount ?? 0) + "/" + wave.readyCount + " ready" + (ready ? " · Undo" : "");
+    const key = [title, detail, left].join("|");
+    if (skip.dataset.display !== key) {
+      skip.dataset.display = key;
+      skip.querySelector("strong")!.textContent = title;
+      skip.querySelector("small")!.textContent = detail;
+      skip.querySelector("time")!.textContent = left + "s";
+      skip.classList.toggle("ready", ready);
+      skip.classList.toggle("urgent", left <= 5);
+      if (solo) skip.removeAttribute("aria-pressed");
+      else skip.setAttribute("aria-pressed", String(ready));
+      skip.title = solo ? "Start the next wave now" : ready ? "Withdraw your ready vote" : "Start early when everyone is ready";
+    }
+  }
   alert.hidden = !warnings.length || !running;
   if (!alert.hidden) {
     const danger = warnings.sort((a, b) => (a.remaining || 0) - (b.remaining || 0))[0];

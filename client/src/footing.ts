@@ -50,6 +50,7 @@ export function makeFooting(node: TransformNode, radius: number) {
   );
   mesh.material = shader;
   node.metadata.footing = shader;
+  node.metadata.footingMesh = mesh;
 }
 
 export function paintFooting(node: TransformNode, kind: "none" | "self" | "ally" | "enemy") {

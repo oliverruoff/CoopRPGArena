@@ -27,7 +27,10 @@ test("a guest can earn a relic, save a journal and restore capped talents", asyn
   const playerId = Object.keys(state.players)[0];
   for (const enemyId of Object.keys(state.enemies)) await debug("kill_enemy", { enemyId });
   const result = await (await request.get(api + "/debug/state")).json();
-  if (result.players[playerId].pendingUpgrades.length) await page.locator('#levelPanel [data-upgrade="max_health"]').click();
+  if (result.players[playerId].pendingUpgrades.length) {
+    await page.getByRole("button", { name: "Spend upgrade" }).click();
+    await page.locator('#levelPanel [data-upgrade="max_health"]').click();
+  }
   const relics = page.locator("#legacyLoot [data-offer]");
   await expect(relics).toHaveCount(2);
   await relics.first().click();

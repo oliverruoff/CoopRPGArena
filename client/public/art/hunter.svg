@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<defs>
+ <radialGradient id="forest"><stop stop-color="#b5ec69"/><stop offset="1" stop-color="#0d312b"/></radialGradient>
+ <linearGradient id="cloak" x2=".85" y2=".6"><stop stop-color="#599754"/><stop offset=".54" stop-color="#21463a"/><stop offset="1" stop-color="#102431"/></linearGradient>
+ <linearGradient id="trim"><stop stop-color="#b28751"/><stop offset=".5" stop-color="#fff3ac"/><stop offset="1" stop-color="#996b47"/></linearGradient>
+</defs>
+<path fill="url(#forest)" d="M0 0h128v128H0z"/>
+<g stroke="url(#trim)" stroke-width="3" stroke-linejoin="round">
+ <path fill="#172736" d="M0 130V89l28-16h72l28 16v41"/>
+ <path fill="url(#cloak)" d="M13 85 34 29 64 5l30 24 21 56-51 33Z"/>
+ <path fill="#0c1523" d="m27 76 16-32 21-12 21 12 16 32-37 34Z"/>
+ <path fill="url(#cloak)" d="m18 85 46 18 46-18-17 30-29 12-29-12Z"/>
+</g>
+<path fill="#b9ff66" d="m38 54 21 7-6 6-10-4Zm52 0-21 7 6 6 10-4Z"/>
+<path fill="#384b45" d="m34 70 30-6 30 6-30 30Z"/>
+<path fill="url(#trim)" d="m37 69 27-9 27 9-21 1-6 20-6-20ZM43 29l21 6 21-6-21 20Z"/>
+<path fill="#bcff72" stroke="#1b4027" stroke-width="2" d="m64 16 7 14-7 10-7-10Z"/>
+<path fill="#81a95f" d="m8 90 23 10 10 15-19-9Zm112 0-23 10-10 15 19-9Z"/>
+</svg>

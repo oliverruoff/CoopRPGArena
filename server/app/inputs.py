@@ -39,8 +39,7 @@ def is_moving(keys: dict[str, bool]) -> bool:
             or bool(keys.get("up")) != bool(keys.get("down")))
 
 
-def movement_vector(keys: dict[str, bool], direction: tuple[float, float] | None,
-                    casting: dict | None) -> tuple[float, float]:
+def movement_vector(keys: dict[str, bool], direction: tuple[float, float] | None) -> tuple[float, float]:
     if not is_moving(keys):
         return 0., 0.
     if direction is None:
@@ -49,8 +48,6 @@ def movement_vector(keys: dict[str, bool], direction: tuple[float, float] | None
         dz = keys.get("up", False) - keys.get("down", False)
         length = math.hypot(dx, dz)
         direction = dx / length, dz / length
-    if casting and casting.get("moving"):
-        return direction[0] * .6, direction[1] * .6
     return direction
 
 

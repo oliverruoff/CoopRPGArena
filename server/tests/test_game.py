@@ -504,8 +504,9 @@ async def _learning_spell_uses_next_free_slot_and_frost_nova_freezes_area():
         near = game.spawn_enemy_locked("goblin", {"x": 2, "z": 0})
         far = game.spawn_enemy_locked("goblin", {"x": 8, "z": 0})
         game._cast_ability_locked(player, player.ability_slots["mage_frost_nova"])
-        assert near.stun_until > 0
-        assert near.slow_percent == 1.0
+        assert 2.9 < game._enemy_dict(near)["stunRemaining"] <= 3
+        assert near.slow_percent == 0  # Stuns leave independent slows untouched.
+        assert not near.casting
         assert far.stun_until == 0
 
 
@@ -1890,3 +1891,66 @@ async def _paladin_flash_of_light_respects_global_cooldown_between_casts():
         hp_before = target.hp
         game._cast_ability_locked(caster, 2)
         assert caster.casting is not None
+
+
+def test_charge_travels_before_hit_and_stops_if_target_disappears():
+    async def run():
+        game = Game()
+        player = await game.add_player()
+        await game.handle_message(player.id, {"type": "select_class", "classId": "warrior"})
+        await _spend_lobby_upgrades(game, player.id)
+        await game.handle_message(player.id, {"type": "ready", "ready": True})
+        game._start_match_locked()
+        game.map_objects.clear()
+        game.enemies.clear()
+        player.x = player.z = 0
+        enemy = game.spawn_enemy_locked("brute", {"x": 14, "z": 0})
+        player.target_id = enemy.id
+        hp = enemy.hp
+        game._finish_cast_locked(player, "warrior_charge", enemy.id)
+        assert player.x == 0 and player.charge
+        for step in range(1, 13):
+            game._tick_players_locked(time.monotonic(), .05)
+            if step < 12:
+                assert math.isclose(player.x, step * 1.05)
+                assert enemy.hp == hp and not enemy.stun_until
+        assert math.isclose(enemy.x - player.x, 1.45)
+        assert not player.charge and enemy.hp < hp and enemy.stun_until > time.monotonic()
+        player.x = 0
+        player.cooldowns.clear()
+        player.global_cooldown_until = 0
+        game._finish_cast_locked(player, "warrior_charge", enemy.id)
+        assert player.charge
+        game.enemies.clear()
+        game._tick_players_locked(time.monotonic(), .05)
+        assert not player.charge and player.x == 0
+
+    asyncio.run(run())
+
+
+def test_damage_meter_resets_only_wave_damage_when_next_wave_starts():
+    async def run():
+        game = Game()
+        player = await game.add_player()
+        await game.handle_message(player.id, {"type": "select_class", "classId": "warrior"})
+        await _spend_lobby_upgrades(game, player.id)
+        await game.handle_message(player.id, {"type": "ready", "ready": True})
+        game._start_match_locked()
+
+        def counters():
+            data = game._snapshot_locked(player.id, include_static=False)["players"][player.id]
+            return data["waveDamage"], data["damageDealt"]
+
+        assert counters() == (0, 0)
+        enemy = next(iter(game.enemies.values()))
+        game._damage_enemy_locked(player, enemy, 15, "physical", 1)
+        first = round(player.damage_dealt, 1)
+        assert first > 0 and counters() == (first, first)
+        game.enemies.clear()
+        game._start_wave_locked(2)
+        assert counters() == (0, first)
+        game._damage_enemy_locked(player, next(iter(game.enemies.values())), 10, "magic", 1)
+        wave, total = counters()
+        assert 0 < wave < total and total == round(player.damage_dealt, 1)
+
+    asyncio.run(run())

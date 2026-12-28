@@ -1305,3 +1305,85 @@ body[data-mode="lobby"]:not(.pvpUnified)::after {
     padding: 4px 6px;
   }
 }
+.abilitySigil[data-ability-id="mage_conjure_food"],
+#action button[data-ability-id="mage_conjure_food"]:not([data-ability-id=""])::before {
+  background-image: url(/art/cinnamon-roll.svg);
+  background-size: cover;
+}
+.classes [data-class="hunter"] .classPortrait,
+.pvpClassGrid [data-class="hunter"] > span,
+#hud .partyFrame[data-portrait="hunter"]::before {
+  background-image: url("/art/hunter.svg");
+  background-position: center;
+  background-size: cover;
+}
+.classes [data-class="paladin"] .classPortrait,
+.pvpClassGrid [data-class="paladin"] > span,
+#hud .partyFrame[data-portrait="paladin"]::before {
+  background-image: url("/art/paladin.svg");
+  background-position: center;
+  background-size: cover;
+}
+.classes [data-class="priest"] .classPortrait,
+.pvpClassGrid [data-class="priest"] > span,
+#hud .partyFrame[data-portrait="priest"]::before {
+  background-image: url("/art/priest.svg");
+  background-position: center;
+  background-size: cover;
+}
+.classes [data-class="warrior"] .classPortrait,
+.pvpClassGrid [data-class="warrior"] > span,
+#hud .partyFrame[data-portrait="warrior"]::before {
+  background-image: url("/art/warrior.svg");
+  background-position: center;
+  background-size: cover;
+}
+.classes [data-class="rogue"] .classPortrait,
+.pvpClassGrid [data-class="rogue"] > span,
+#hud .partyFrame[data-portrait="rogue"]::before {
+  background-image: url("/art/rogue.svg");
+  background-position: center;
+  background-size: cover;
+}
+.classes [data-class="mage"] .classPortrait,
+.pvpClassGrid [data-class="mage"] > span,
+#hud .partyFrame[data-portrait="mage"]::before {
+  background-image: url("/art/mage.svg");
+  background-position: center;
+  background-size: cover;
+}
+.classes [data-class="shaman"] .classPortrait,
+.pvpClassGrid [data-class="shaman"] > span,
+#hud .partyFrame[data-portrait="shaman"]::before {
+  background-image: url("/art/shaman.svg");
+  background-position: center;
+  background-size: cover;
+}
+.classes [data-class="druid"] .classPortrait,
+.pvpClassGrid [data-class="druid"] > span,
+#hud .partyFrame[data-portrait="druid"]::before {
+  background-image: url("/art/druid.svg");
+  background-position: center;
+  background-size: cover;
+}
+
+#killCall { position:fixed; z-index:200; left:50%; top:17%; translate:-50% 0; width:max-content; max-width:94vw;
+  opacity:0; pointer-events:none; font:bold clamp(18px,2.1vw,36px) Georgia,serif; text-align:center;
+  text-shadow:0 2px 3px #010211,0 0 8px #000,0 0 16px #0e0e1a; }
+
+
+[data-class="warlock"] { --class-color: #ff810f; }
+.classes [data-class="warlock"] .classPortrait,
+.pvpClassGrid [data-class="warlock"] > span,
+#hud .partyFrame[data-portrait="warlock"]::before {
+ background: center / cover url("/art/warlock.svg");
+}
+
+[data-class="deathknight"] { --class-color: #39baff; }
+.classes [data-class="deathknight"] .classPortrait,
+.pvpClassGrid [data-class="deathknight"] > span,
+#hud .partyFrame[data-portrait="deathknight"]::before {
+ background: center / cover url("/art/deathknight.svg");
+}
+
+#hud button.bondActive { outline:2px solid #ffd576; box-shadow:0 0 12px #fbcb4ec7; }

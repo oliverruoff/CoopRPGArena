@@ -9,6 +9,7 @@ export function mountPartyHud(party: HTMLElement, bars: HTMLElement, players: Pa
     if (!player) continue;
     if (player.classId) {
       // The lobby and PvP already define positions on the same portrait atlas.
+      frame.dataset.portrait = player.classId;
       const portrait = document.querySelector<HTMLElement>(`#lobby [data-class="${CSS.escape(player.classId)}"]`);
       if (portrait) frame.style.setProperty("--portrait", getComputedStyle(portrait).getPropertyValue("--portrait"));
     }

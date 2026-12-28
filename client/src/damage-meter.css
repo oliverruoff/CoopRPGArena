@@ -1,0 +1,67 @@
+#damageMeter {
+  position: absolute;
+  right: var(--hud-right);
+  bottom: calc(var(--hud-bottom) + var(--skill-size) + 10px);
+  pointer-events: auto;
+  background: var(--hud-surface);
+  border: 1px solid var(--hud-line);
+  box-shadow: var(--hud-shadow);
+  border-radius: 9px;
+  overflow: hidden;
+  font: 600 12px/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+#damageMeter.touch { bottom: 42%; }
+#damageMeter header { display: flex; padding: 2px; }
+#damageMeter button {
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  padding: 0 12px;
+  height: 32px;
+  color: #b6ccdc;
+  font: inherit;
+  box-shadow: none;
+}
+#damageMeter button:first-child { flex: 1; }
+#damageMeter button:last-child { padding: 0; width: 34px; color: var(--brass, #fed985); }
+#damageMeter.touch button { height: 38px; }
+#damageMeter.touch button:last-child { width: 38px; }
+#damageMeter svg { vertical-align: middle; }
+#damageMeter button:hover, #damageMeter button[aria-pressed=true] {
+  background: #eabe681c;
+  color: #ffe2a6;
+}
+#damageRows {
+  width: clamp(204px, 17vw, 268px);
+  max-height: 28dvh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 0 5px 5px;
+}
+#damageRows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  isolation: isolate;
+  position: relative;
+  padding: 6px 8px;
+  color: white;
+  text-shadow: 0 1px 3px #000, 0 0 2px #000;
+  background: #0004;
+  border-radius: 4px;
+  overflow: hidden;
+}
+#damageRows > div + div { margin-top: 3px; }
+#damageRows > div::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(#ffffff12, #0004), var(--class);
+  opacity: .84;
+  transform-origin: left;
+  transform: scaleX(var(--fill));
+  transition: transform 160ms ease-out;
+}
+#damageRows span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

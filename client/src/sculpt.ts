@@ -34,6 +34,8 @@ varying vec3 N,P;
 varying vec4 C;
 uniform vec3 cameraPosition;
 uniform float opacity;
+uniform vec3 spellPosition,spellColor;
+uniform float spellRange;
 void main(){
   vec3 v=normalize(cameraPosition-P);
   vec3 n=normalize(N);
@@ -64,6 +66,11 @@ void main(){
     result+=pow(spec,19.)*.085;
   }
   result+=vec3(1.,.75,.39)*edge*.64+vec3(.26,.55,.93)*rim*.27*max(0.,-n.x);
+  if(spellRange>0.){
+    vec3 ray=spellPosition-P;
+    float falloff=max(0.,1.-length(ray)/spellRange);
+    result+=spellColor*falloff*falloff*(.15+.85*max(0.,dot(n,normalize(ray))))*(.18+base);
+  }
   // A soft shoulder preserves the gold tint in bright highlights.
   vec3 hot = max(vec3(0.), result-.73);
   result=min(result,vec3(.73))+.27*hot/(hot+.26);
@@ -243,10 +250,20 @@ export class Sculpt {
       { vertexSource, fragmentSource },
       {
         attributes: ["position", "normal", "color"],
-        uniforms: ["worldViewProjection", "world", "cameraPosition", "opacity"],
+        uniforms: ["worldViewProjection", "world", "cameraPosition", "opacity", "spellPosition", "spellColor", "spellRange"],
       },
     );
     mat.setFloat("opacity", 1);
+    mat.onBindObservable.add(()=>{
+      const light = scene.metadata?.spellLight;
+      const effect = mat.getEffect();
+      effect.setFloat("spellRange", light?.intensity ? light.range : 0);
+      if (light?.intensity) {
+        effect.setVector3("spellPosition",light.position);
+        const c = light.diffuse, f = light.intensity;
+        effect.setFloat3("spellColor",c.r*f,c.g*f,c.b*f);
+      }
+    });
     mesh.material = mat;
     return mesh;
   }

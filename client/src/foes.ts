@@ -1242,6 +1242,7 @@ export function sculptEnemy(root: TransformNode, kind: string, size: number, eli
     cycle = 0,
     stride = 0;
   const movement = scene.onBeforeRenderObservable.add(() => {
+    if (root.metadata.fallen) return;
     const dt = Math.max(0.001, Math.min(0.08, scene.getEngine().getDeltaTime() / 1000));
     const distance = Math.min(dt * 7, Math.hypot(root.position.x - x, root.position.z - z));
     x = root.position.x;

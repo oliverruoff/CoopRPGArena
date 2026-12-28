@@ -1,3 +1,5 @@
+import { crescentStaff } from "./druid";
+import { glaive } from "./rogue";
 import type { TransformNode } from "@babylonjs/core";
 import { Sculpt, type Point, type Row } from "./sculpt";
 
@@ -58,152 +60,78 @@ function grip(s: Sculpt, color: string, trim = gold) {
   }
 }
 
-// A raised central boss, two stepped rims and relief wings project out of
-// the shield. The back is dark steel and the handle connects to the fist.
 function bulwark(hand: TransformNode) {
-  const s = new Sculpt(hand, "shield");
-  const edge: [number, number][] = [
-    [0, 0.388],
-    [0.118, 0.336],
-    [0.263, 0.29],
-    [0.312, 0.112],
-    [0.281, -0.054],
-    [0.209, -0.185],
-    [0.114, -0.303],
-    [0, -0.405],
-    [-0.114, -0.303],
-    [-0.209, -0.185],
-    [-0.281, -0.054],
-    [-0.312, 0.112],
-    [-0.263, 0.29],
-    [-0.118, 0.336],
-  ];
-  const layer = (metal: string, size: number, z: number, depth: number, bevel: number) =>
-    s.plate(
-      metal,
-      edge.map(([x, y]) => [x * size, y * size]),
-      z,
-      depth,
-      bevel,
-    );
-  s.tube(
-    wood,
-    [
-      [0, -0.165, -0.095],
-      [0, -0.125, 0],
-      [0, 0.125, 0],
-      [0, 0.165, -0.095],
-    ],
-    0.028,
-  );
-  layer(iron, 0.99, -0.122, 0.078, 0.026);
-  layer(gold, 1, -0.16, 0.057, 0.018);
-  layer(iron, 0.893, -0.182, 0.049, 0.016);
-  layer("m#812639", 0.802, -0.207, 0.047, 0.016);
-  s.orb("m#b52f38", [0, 0.015, -0.218], [0.202, 0.222, 0.063]);
-  for (const d of sides) {
-    for (let i = 0; i < 3; i++) {
-      const y = 0.2 - i * 0.079;
-      s.tube(
-        i === 0 ? glint : gold,
-        [
-          [d * 0.045, y - 0.104, -0.282],
-          [d * 0.135, y - 0.067, -0.265],
-          [d * (0.232 - i * 0.017), y, -0.234],
-          [d * (0.233 - i * 0.016), y + 0.034, -0.226],
-        ],
-        [0.021, 0.032, 0.016, 0.001],
-      );
+  const s=new Sculpt(hand,"shield");
+  const z=(x:number)=>-.224+.74*x*x;
+  // Closed sections across the width keep the inner face and rolled lip visible in profile.
+  const sheet=(color:string,low:number,high:number,depth:number,thickness:number)=>{
+    const section=[[low,0],[low+.009,-.008],[high-.009,-.008],[high,0],[high,thickness],[low,thickness]];
+    s.surface(color,25,section.length,(i,j)=>{
+      const x=(i-12)*.032;
+      return [x,section[j][0],z(x)+depth+section[j][1]];
+    });
+  };
+  sheet("m#93939d",-.642,.638,0,.043);
+  for(const d of sides){
+    const y=d*.6;
+    sheet("m#62616c",y-.035,y+.035,-.013,.071);
+    sheet("m#beb7ac",y-.024,y+.024,-.021,.08);
+    s.tube("m#b3aea9",[[d*.382,-.631,z(.382)+.018],[d*.382,.63,z(.382)+.018]],.026,10,1);
+    for(let i=-2;i<=2;i++){
+      const x=i*.155;
+      s.orb("m#d1c9bc",[x,d*.513,z(x)-.012],[.023,.024,.022],undefined,10);
     }
-    for (const [x, y] of [
-      [0.23, 0.246],
-      [0.262, 0.063],
-      [0.188, -0.161],
-      [0.079, -0.286],
-    ])
-      s.orb(glint, [x * d, y, -0.203], [0.017, 0.017, 0.013], undefined, 8);
+    s.tube(wood,[[0,d*.17,-.168],[0,d*.131,0],[0,0,0]],.027,10,1);
   }
-  diamond(s, gold, [0, 0.007, -0.277], 0.092, 0.307, 0.046);
-  diamond(s, iron, [0, 0.028, -0.304], 0.082, 0.131, 0.029);
-  diamond(s, "m#e7323e", [0, 0.028, -0.329], 0.056, 0.098, 0.036);
-  diamond(s, "g#ffae57", [0, 0.044, -0.35], 0.018, 0.046, 0.008);
-  const shield = s.finish();
-  shield.rotation.set(0.04, 0.185, -0.09);
+  for(const x of [-.261,0,.261])for(const y of [-.336,0,.336]){
+    const p=(length:number):Point=>[x+x*1.35*length,y,z(x)-length];
+    s.tube(iron,[p(.002),p(.025)],.076,8,1);
+    s.tube("m#d1c9bb",[p(.02),p(.062),p(.216)],[.073,.063,.001],6,1);
+  }
+  const shield=s.finish();
+  shield.rotation.set(.025,.43,-.045);
 }
-
 function longsword(hand: TransformNode) {
-  const s = new Sculpt(hand, "sword");
-  grip(s, "#482233");
-  s.loft(
-    silver,
-    [
-      [0.122, 0.051, 0.035],
-      [0.19, 0.084, 0.043],
-      [0.261, 0.079, 0.04],
-      [0.33, 0.063, 0.032],
-      [0.884, 0.05, 0.024],
-      [0.963, 0.042, 0.021],
-      [1.122, 0.001, 0.001],
-    ],
-    12,
-    1.86,
-  );
-  // Taper the fuller on both faces so it still reads during the turntable.
-  for (const d of sides) {
-    s.loft(
-      "m#5673a3",
-      [
-        [0.205, 0.002, 0.001, 0, d * 0.044],
-        [0.275, 0.038, 0.007, 0, d * 0.034],
-        [0.79, 0.021, 0.005, 0, d * 0.022],
-        [1.021, 0.001, 0.001, 0, d * 0.015],
-      ],
-      8,
-    );
-    s.tube(
-      glint,
-      [
-        [0, 0.244, d * 0.046],
-        [0, 0.364, d * 0.041],
-        [0, 0.897, d * 0.027],
-      ],
-      [0.009, 0.006, 0.001],
-      6,
-    );
-    s.tube(
-      gold,
-      [
-        [0, 0.18, 0],
-        [d * 0.092, 0.147, 0],
-        [d * 0.174, 0.163, 0],
-        [d * 0.224, 0.23, 0],
-      ],
-      [0.05, 0.039, 0.024, 0.002],
-      10,
-    );
-    s.tube(
-      iron,
-      [
-        [d * 0.053, 0.145, 0.002],
-        [d * 0.122, 0.12, 0.002],
-        [d * 0.185, 0.135, 0.002],
-      ],
-      [0.026, 0.02, 0.002],
-    );
-    s.orb(gold, [d * 0.187, 0.177, 0], [0.026, 0.031, 0.029], undefined, 10);
+  const s=new Sculpt(hand,"sword");
+  grip(s,"#352637",steel);
+  s.orb(steel,[0,-.185,0],[.052,.063,.052]);
+  for(const d of sides){
+    const blade:[number,number][]=[[.014,.256],[.118,.203],[.123,.402],[.08,.966],[0,1.158],[.026,.941],[.05,.417]];
+    s.plate(steel,blade.map(([x,y])=>[d*x,y]),0,.064);
+    s.tube(silver,[[d*.121,.263,0],[d*.117,.404,0],[d*.079,.961,0],[0,1.159,0]],[.024,.022,.014,.001],8,1);
+    s.tube("g#249aff",[[d*.038,.297,0],[d*.051,.415,0],[d*.025,.94,0],[0,1.135,0]],[.017,.009,.005,.001],6,1);
+    s.tube(iron,[[0,.163,0],[d*.149,.218,0],[d*.222,.376,0]],[.052,.052,.002],10,3);
+    s.tube(silver,[[d*.104,.179,0],[d*.142,.302,0],[d*.193,.451,0]],[.031,.037,.001],10,3);
+    s.tube(steel,[[0,.2,0],[d*.123,.16,0],[d*.188,.087,0]],[.051,.037,.001]);
   }
-  diamond(s, gold, [0, 0.184, 0], 0.09, 0.135, 0.103);
-  diamond(s, "m#b62036", [0, 0.186, -0.058], 0.047, 0.07, 0.033);
-  s.orb(gold, [0, -0.181, 0], [0.045, 0.051, 0.045], undefined, 12);
-  s.orb("m#b62036", [0, -0.181, -0.036], [0.025, 0.028, 0.017], undefined, 10);
-  const blade = s.finish();
-  blade.rotation.set(-0.19, -0.09, -0.315);
+  s.orb(iron,[0,.269,0],[.127,.124,.082]);
+  for(const d of sides){
+    s.orb("g#066cff",[0,.27,d*.072],[.091,.093,.042]);
+    s.orb("g#62ecff",[0,.27,d*.095],[.057,.059,.028]);
+  }
+  const blade=s.finish();
+  blade.rotation.set(-.18,Math.PI/2,0);
+  const arcs=new Sculpt(blade,"lightning");
+  for(const d of sides){
+    arcs.tube("g#65ebff",[[0,0,d*.124],[d*.134,.058,d*.086],[d*.094,.118,d*.097],[d*.232,.195,d*.051],[d*.204,.262,0]],[.013,.009,.009,.005,.001],6,1);
+    arcs.tube("g#277dff",[[0,.046,d*.106],[-d*.065,.239,d*.067],[d*.029,.212,d*.06],[-d*.045,.465,d*.046],[0,.62,0]],[.013,.008,.009,.006,.001],6,1);
+  }
+  const lightning=arcs.finish();
+  lightning.position.y=.27;
+  lightning.isPickable=false;
+  const scene=hand.getScene();
+  const animate=scene.onBeforeRenderObservable.add(()=>{
+    const t=performance.now()*.001;
+    lightning.scaling.y=.86+.13*Math.sin(29*t)+.06*Math.sin(51*t);
+    lightning.rotation.y=.29*Math.sin(33*t)+Math.floor(t*7)*Math.PI;
+  });
+  lightning.onDisposeObservable.addOnce(()=>scene.onBeforeRenderObservable.remove(animate));
 }
 
 function longbow(hand: TransformNode) {
   const s = new Sculpt(hand, "bow");
-  grip(s, wood);
-  const forest = "m#176548";
+  grip(s, "#361a35");
+  const amethyst = "m#74416c";
   for (const d of sides) {
     const limb: Point[] = [
       [0, 0.11 * d, 0],
@@ -214,23 +142,23 @@ function longbow(hand: TransformNode) {
       [-0.15, 0.709 * d, 0],
       [-0.126, 0.815 * d, 0],
     ];
-    s.tube(wood, limb, [0.037, 0.048, 0.047, 0.034, 0.029, 0.019, 0.002], 10, 3);
+    s.tube("#361a35", limb, [0.037, 0.048, 0.047, 0.034, 0.029, 0.019, 0.002], 10, 3);
     s.tube(
-      forest,
+      amethyst,
       limb.slice(0, 5).map(([x, y]) => [x + 0.014, y, -0.008]),
       [0.024, 0.045, 0.04, 0.027, 0.005],
       10,
       3,
     );
     s.tube(
-      gold,
+      "m#cab8ce",
       limb.map(([x, y]) => [x + 0.009, y, -0.046 * (1 - Math.max(0, Math.abs(y) - 0.38) * 1.94)]),
       [0.019, 0.016, 0.012, 0.008, 0.01, 0.009, 0.001],
       6,
       3,
     );
     s.tube(
-      gold,
+      "m#cab8ce",
       [
         [0.013, d * 0.173, 0],
         [0.085, d * 0.26, 0],
@@ -249,23 +177,24 @@ function longbow(hand: TransformNode) {
       [0.029, 0.029, 0.021, 0.001],
     );
     diamond(s, glint, [0.025, 0.226 * d, -0.057], 0.042, 0.059, 0.022);
-    diamond(s, "g#8bcf45", [0.025, 0.226 * d, -0.075], 0.021, 0.034, 0.014);
+    diamond(s, "g#ed2462", [0.025, 0.226 * d, -0.075], 0.021, 0.034, 0.014);
   }
   const arc = s.finish();
-  arc.rotation.set(-0.036, -0.1, -0.101);
+  arc.rotation.set(0, Math.PI / 2, 0);
   const string = new Sculpt(arc, "bow-string");
   string.tube(
     "#ffe4a3",
     [
-      [-0.151, -0.68, 0],
-      [-0.237, 0, 0],
-      [-0.151, 0.68, 0],
+      [0, -0.68, 0],
+      [-.086, 0, 0],
+      [0, 0.68, 0],
     ],
     0.0048,
     6,
     1,
   );
-  string.finish();
+  const cord = string.finish();
+  cord.position.x = -.151;
 }
 
 function arrow(hand: TransformNode) {
@@ -282,7 +211,7 @@ function arrow(hand: TransformNode) {
   );
   for (const d of sides) {
     s.plate(
-      "#59a567",
+      "#c9d6e0",
       [
         [0, -0.361],
         [d * 0.059, -0.411],
@@ -331,8 +260,8 @@ function arrow(hand: TransformNode) {
 
 function tome(hand: TransformNode, sacred: boolean) {
   const s = new Sculpt(hand, sacred ? "book" : "spellbook");
-  const cover = sacred ? "m#902839" : "m#293564";
-  const gem = sacred ? "g#ffca4e" : "g#4ecafe";
+  const cover = sacred ? "m#345984" : "m#293564";
+  const gem = sacred ? "g#35e2df" : "g#4ecafe";
   const panel = (color: string, width: number, height: number, z: number, depth: number) => {
     const x = width * 0.5,
       y = height * 0.5;
@@ -417,7 +346,7 @@ function tome(hand: TransformNode, sacred: boolean) {
     for (const d of sides) diamond(s, glint, [d * 0.092, 0, -0.248], 0.017, 0.025, 0.009);
   }
   s.tube(
-    sacred ? "#a9203d" : "#3178b7",
+    sacred ? "#1a7d8f" : "#3178b7",
     [
       [0.061, -0.19, -0.135],
       [0.065, -0.25, -0.159],
@@ -549,7 +478,7 @@ function astrolabe(hand: TransformNode) {
   staff.rotation.set(-0.047, -0.18, -0.147);
   const gem = new Sculpt(staff, "staff-gem");
   gem.loft(
-    "m#328bf2",
+    "m#bd3dcc",
     [
       [0.745, 0.001, 0.001],
       [0.877, 0.098, 0.098],
@@ -559,117 +488,10 @@ function astrolabe(hand: TransformNode) {
     7,
     1.38,
   );
-  diamond(gem, "g#71eeff", [0, 0.9, -0.08], 0.043, 0.105, 0.05);
+  diamond(gem, "g#ff74fb", [0, 0.9, -0.08], 0.043, 0.105, 0.05);
   diamond(gem, "g#e1ffff", [0, 0.91, -0.107], 0.012, 0.059, 0.014);
   for (const d of sides) diamond(gem, "g#65dcff", [d * 0.09, 1.063, -0.018], 0.015, 0.035, 0.021);
   gem.finish();
-}
-
-function fang(hand: TransformNode, d: number) {
-  const s = new Sculpt(hand, `dagger-${d}`);
-  grip(s, "#332249", steel);
-  // Two swept surfaces meet at the edge of a crescent-shaped fuller.
-  const stations: Row[] = [
-    [0.14, 0.047, 0.034, 0],
-    [0.197, 0.084, 0.043, 0.005],
-    [0.291, 0.07, 0.029, 0.041],
-    [0.394, 0.053, 0.024, 0.094],
-    [0.48, 0.038, 0.019, 0.109],
-    [0.553, 0.021, 0.011, 0.09],
-    [0.649, 0.001, 0.001, 0.019],
-  ];
-  s.loft(
-    "m#c9b9fb",
-    stations.map(([y, w, r, x = 0]) => [y, w, r, d * x]),
-    12,
-    1.76,
-  );
-  s.loft(
-    "m#5a3596",
-    stations.map(([y, w, r, x = 0]) => [y, w * 0.69, r * 1.14, d * (x + 0.102 * w)]),
-    10,
-    1.52,
-  );
-  s.tube(
-    "g#b3ed67",
-    stations.slice(1).map(([y, w, r, x = 0]) => [d * (x + 0.102 * w), y, -1.15 * r]),
-    [0.011, 0.009, 0.007, 0.005, 0.003, 0.001],
-    6,
-  );
-  s.tube(
-    iron,
-    [
-      [-0.148 * d, 0.259, 0],
-      [-0.086 * d, 0.16, 0],
-      [0, 0.145, 0],
-      [0.099 * d, 0.113, 0],
-      [0.117 * d, 0.027, 0],
-    ],
-    [0.002, 0.031, 0.047, 0.029, 0.001],
-    10,
-    3,
-  );
-  diamond(s, "m#aa87d9", [0, 0.146, -0.035], 0.063, 0.078, 0.045);
-  diamond(s, "g#c6fb54", [0, 0.146, -0.06], 0.025, 0.046, 0.017);
-  s.orb(steel, [0, -0.182, 0], [0.036, 0.047, 0.036], undefined, 10);
-  const blade = s.finish();
-  blade.rotation.set(-0.158, -d * 0.13, d < 0 ? 2.54 : -0.645);
-}
-
-function moonSickle(hand: TransformNode) {
-  const s = new Sculpt(hand, "moon-sickle");
-  grip(s, "#69391b", bronze);
-  s.tube(
-    wood,
-    [
-      [0, -0.236, 0],
-      [0, 0.18, 0],
-      [0.069, 0.335, 0],
-      [0.143, 0.374, 0],
-    ],
-    [0.009, 0.033, 0.049, 0.004],
-    10,
-    3,
-  );
-  s.tube(
-    gold,
-    [
-      [0.008, 0.134, 0],
-      [0.086, 0.222, 0.008],
-      [0.105, 0.329, 0],
-    ],
-    [0.015, 0.031, 0.003],
-    8,
-    3,
-  );
-  // Sample an off-centre pair of arcs, keeping the honed edge thinner than the spine.
-  const rim: Row[] = [],
-    core: Row[] = [];
-  for (let i = 0; i <= 24; i++) {
-    const t = -Math.PI * 0.618 + (Math.PI * 1.236 * i) / 24;
-    const w = 0.063 * Math.cos(t / 1.236);
-    const x = -0.067 + 0.236 * Math.cos(t);
-    const y = 0.526 + 0.257 * Math.sin(t);
-    rim.push([y, w, 0.041 * Math.cos(t / 1.236), x]);
-    core.push([y, w * 0.64, 0.049 * Math.cos(t / 1.236), x - w * 0.1]);
-  }
-  s.loft(silver, rim, 12, 1.75);
-  s.loft("m#579b8b", core, 10, 1.62);
-  diamond(s, gold, [0.043, 0.292, -0.019], 0.067, 0.106, 0.066);
-  diamond(s, "g#c2ff84", [0.043, 0.292, -0.057], 0.033, 0.056, 0.021);
-  s.tube(
-    "#326f2d",
-    [
-      [0, 0.165, -0.02],
-      [-0.081, 0.256, -0.026],
-      [-0.094, 0.331, -0.01],
-    ],
-    [0.012, 0.036, 0.001],
-    8,
-    3,
-  );
-  s.orb(gold, [0, -0.206, 0], [0.041, 0.056, 0.041], undefined, 10);
-  s.finish().rotation.set(-0.05, -0.05, -0.294);
 }
 
 function bloom(hand: TransformNode) {
@@ -697,174 +519,41 @@ function bloom(hand: TransformNode) {
   s.finish();
 }
 
-function stormIdol(hand: TransformNode) {
-  const s = new Sculpt(hand, "shaman-focus");
-  const azure = "g#41ecff";
-  s.tube(
-    wood,
-    [
-      [0, -0.672, 0],
-      [-0.014, -0.393, 0],
-      [0, 0.088, 0],
-      [0.036, 0.381, 0],
-      [0.007, 0.691, 0],
-    ],
-    [0.023, 0.033, 0.032, 0.053, 0.068],
-    12,
-    3,
-  );
-  for (const y of [-0.624, -0.214, -0.155, 0.162, 0.502, 0.622])
-    band(s, y < 0.5 ? bronze : gold, y, y < 0.5 ? 0.046 : 0.077, 0.024);
-  for (const d of sides) {
-    s.tube(
-      "#177386",
-      [
-        [0.035, 0.304, 0],
-        [0.114 * d, 0.42, 0],
-        [0.132 * d, 0.577, 0],
-        [0.165 * d, 0.663, 0],
-      ],
-      [0.022, 0.042, 0.026, 0.004],
-      10,
-      3,
-    );
-    s.tube(
-      azure,
-      [
-        [0.023, 0.302, -0.042],
-        [0.1 * d, 0.42, -0.036],
-        [0.136 * d, 0.557, -0.028],
-      ],
-      [0.006, 0.009, 0.001],
-      6,
-      2,
-    );
+function stormIdol(hand:TransformNode){
+  const s=new Sculpt(hand,"shaman-focus");
+  grip(s,iron,steel);
+  const x=0,y=.378;
+  s.tube(steel,[[0,.121,0],[0,y,0]],.03);
+  for(let i=0;i<4;i++){
+    const a=i*Math.PI/2;
+    const point=(u:number,v:number):[number,number]=>[x+Math.sin(a)*v+Math.cos(a)*u,y+Math.cos(a)*v-Math.sin(a)*u];
+    s.plate(silver,[point(-.094,.068),point(0,.274),point(.094,.068)],0,.044);
+    s.plate("m#293d88",[point(-.073,.055),point(0,.232),point(.073,.055)],0,.054);
+    s.plate("g#377cff",[point(-.053,.052),point(0,.164),point(.053,.052)],0,.061);
   }
-  diamond(s, bronze, [0.016, 0.498, -0.038], 0.098, 0.136, 0.083);
-  diamond(s, azure, [0.016, 0.498, -0.078], 0.057, 0.091, 0.058);
-  s.loft(
-    azure,
-    [
-      [0.842, 0.001, 0.001],
-      [0.977, 0.062, 0.054],
-      [1.025, 0.057, 0.044],
-      [1.128, 0.002, 0.001],
-    ],
-    7,
-    1.45,
-  );
-  const shaft = s.finish();
-  shaft.rotation.set(-0.08, -0.059, -0.19);
-  const skull = new Sculpt(shaft, "shaman-skull");
-  skull.loft(
-    "#ffedc5",
-    [
-      [0.602, 0.036, 0.031, 0, -0.063],
-      [0.646, 0.071, 0.056, 0, -0.083],
-      [0.745, 0.14, 0.091, 0, -0.028],
-      [0.843, 0.134, 0.093],
-      [0.893, 0.072, 0.054],
-      [0.91, 0.013, 0.024],
-    ],
-    18,
-    0.78,
-  );
-  for (const d of sides) {
-    skull.tube(
-      "#e8bf84",
-      [
-        [0.098 * d, 0.812, 0],
-        [0.178 * d, 0.853, 0],
-        [0.239 * d, 0.943, 0],
-        [0.21 * d, 1.044, 0],
-      ],
-      [0.056, 0.048, 0.025, 0.002],
-      10,
-      4,
-    );
-    skull.orb("#2b2532", [0.061 * d, 0.779, -0.106], [0.049, 0.037, 0.021], [0, 0, 0.4 * d], 12);
-    skull.orb(azure, [0.061 * d, 0.779, -0.122], [0.022, 0.02, 0.012], undefined, 10);
-    skull.tube(
-      pearl,
-      [
-        [0.065 * d, 0.645, -0.101],
-        [0.081 * d, 0.602, -0.103],
-        [0.079 * d, 0.566, -0.097],
-      ],
-      [0.021, 0.014, 0.001],
-    );
-    skull.tube(
-      "#b72e32",
-      [
-        [0.169 * d, 0.838, 0.017],
-        [0.192 * d, 0.725, 0.011],
-        [0.171 * d, 0.605, 0.006],
-      ],
-      [0.006, 0.034, 0.002],
-    );
+  s.orb("m#3151b5",[0,y,0],[.117,.117,.091]);
+  for(const d of sides){
+    diamond(s,"g#327aff",[0,y,.077*d],.089,.12,.064);
+    diamond(s,"g#52dfff",[0,y,.111*d],.056,.08,.033);
   }
-  diamond(skull, "#382c38", [0, 0.677, -0.144], 0.019, 0.033, 0.012);
-  diamond(skull, "m#25aeb4", [0, 0.862, -0.089], 0.036, 0.059, 0.022);
-  skull.finish();
+  s.finish().rotation.z=-.12;
 }
 
-function hatchet(hand: TransformNode) {
-  const s = new Sculpt(hand, "tempest-axe");
-  grip(s, "#793328", bronze);
-  s.tube(
-    wood,
-    [
-      [0, -0.226, 0],
-      [0, 0.134, 0],
-      [0.028, 0.393, 0],
-      [0.006, 0.53, 0],
-    ],
-    [0.023, 0.029, 0.041, 0.045],
-    10,
-  );
-  band(s, gold, -0.219, 0.045, 0.02);
-  const blade: Row[] = [
-    [0.158, 0.001, 0.001, -0.18],
-    [0.228, 0.035, 0.021, -0.177],
-    [0.266, 0.06, 0.029, -0.168],
-    [0.324, 0.101, 0.047, -0.147],
-    [0.363, 0.144, 0.059, -0.11],
-    [0.426, 0.154, 0.064, -0.106],
-    [0.488, 0.142, 0.054, -0.109],
-    [0.522, 0.089, 0.033, -0.157],
-    [0.562, 0.036, 0.014, -0.201],
-    [0.621, 0.001, 0.001, -0.212],
-  ];
-  s.loft(silver, blade, 12, 1.53);
-  s.loft(
-    "m#20587e",
-    blade.map(([y, w, r, x = 0]) => [0.41 + 0.84 * (y - 0.41), w * 0.84, r * 1.135, x + w * 0.16]),
-    12,
-    1.45,
-  );
-  s.tube(
-    silver,
-    [
-      [0.017, 0.439, 0],
-      [0.1, 0.461, 0],
-      [0.193, 0.529, 0],
-    ],
-    [0.071, 0.041, 0.001],
-    10,
-    3,
-  );
-  s.tube(
-    bronze,
-    [
-      [0.002, 0.322, 0],
-      [0.018, 0.513, 0],
-      [0.026, 0.568, 0],
-    ],
-    [0.056, 0.059, 0.006],
-  );
-  diamond(s, gold, [0.016, 0.423, -0.049], 0.068, 0.095, 0.044);
-  diamond(s, "g#47e3ff", [0.016, 0.423, -0.079], 0.03, 0.059, 0.02);
-  s.finish().rotation.set(-0.06, 0.104, 0.431);
+function tideGuard(hand:TransformNode){
+  const s=new Sculpt(hand,"tide-guard");
+  grip(s,iron);
+  s.tube(iron,[[0,0,0],[0,0,-.139]],.045);
+  s.orb(silver,[0,0,-.125],[.294,.317,.083],undefined,24);
+  s.orb("m#273165",[0,0,-.166],[.26,.283,.081],undefined,24);
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4;
+    const p=(u:number,v:number):[number,number]=>[Math.sin(a)*v+Math.cos(a)*u,Math.cos(a)*v-Math.sin(a)*u];
+    s.plate(steel,[p(-.066,.13),p(0,i%2?.28:.346),p(.066,.13)],-.203,.039);
+    s.orb(silver,[.198*Math.sin(a),.198*Math.cos(a),-.226],[.018,.018,.014]);
+  }
+  s.orb(silver,[0,0,-.235],[.143,.147,.05]);
+  diamond(s,"g#22baff",[0,0,-.285],.089,.122,.056);
+  s.finish().rotation.y=-.77;
 }
 
 function dawnHammer(hand: TransformNode) {
@@ -906,7 +595,7 @@ function dawnHammer(hand: TransformNode) {
   diamond(s, "m#ac2454", [0, 0.594, -0.194], 0.082, 0.12, 0.038);
   diamond(s, "g#ffa5ac", [0, 0.594, -0.219], 0.038, 0.074, 0.021);
   const head = s.finish();
-  head.rotation.set(-0.115, -0.22, -0.324);
+  head.rotation.set(0, Math.PI / 2, 0);
   for (const d of sides) {
     const wing = new Sculpt(head, "wing-guard-" + d);
     for (let i = 0; i < 3; i++) {
@@ -928,8 +617,16 @@ function dawnHammer(hand: TransformNode) {
   }
 }
 
+import { runeBlade, demonFocus } from "./dark-heroes";
 export function equip(classId: string, left: TransformNode, right: TransformNode): void {
   switch (classId) {
+    case "deathknight":
+      runeBlade(right);
+      break;
+    case "warlock":
+      demonFocus(right);
+      tome(left,false);
+      break;
     case "warrior":
       bulwark(left);
       longsword(right);
@@ -947,16 +644,16 @@ export function equip(classId: string, left: TransformNode, right: TransformNode
       astrolabe(right);
       break;
     case "rogue":
-      fang(left, -1);
-      fang(right, 1);
+      glaive(left, -1);
+      glaive(right, 1);
       break;
     case "druid":
       bloom(left);
-      moonSickle(right);
+      crescentStaff(right);
       break;
     case "shaman":
-      hatchet(left);
-      stormIdol(right);
+      stormIdol(left);
+      tideGuard(right);
       break;
     case "paladin":
       dawnHammer(right);

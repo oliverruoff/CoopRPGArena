@@ -11,6 +11,9 @@ from pathlib import Path
 from typing import Any
 
 from .encounters import INTRO_WAVES, danger_shapes, in_danger, pack_health_budget, wave_multipliers, wave_plan, wave_roster
+from . import dark_classes as dark
+from .charge import Charge
+from .food import collect_roll, conjure_rolls, tick_roll
 from .inputs import combat_events, ground_coordinates, input_direction, is_moving, movement_keys, movement_vector
 from .legacy import Legacy, ProfileStore, Run, rebuild_lobby_stats
 
@@ -46,6 +49,7 @@ class Player:
     dead: bool = False
     target_id: str | None = None
     ally_target_id: str | None = None
+    suppress_auto_target: bool = False
     input: dict[str, bool] = field(default_factory=dict)
     direction: tuple[float, float] | None = None
     cooldowns: dict[str, float] = field(default_factory=dict)
@@ -53,6 +57,8 @@ class Player:
     last_cast_error: float = 0
     auto_attack_at: float = 0
     jump_until: float = 0
+    bond: dark.Bond = field(default_factory=dark.Bond)
+    charge: Charge | None = None
     stats: dict[str, float] = field(default_factory=dict)
     base_stats: dict[str, float] = field(default_factory=dict)
     abilities: list[str] = field(default_factory=list)
@@ -77,10 +83,12 @@ class Player:
     stat_buffs: list[dict[str, Any]] = field(default_factory=list)
     active_effects: list[dict[str, Any]] = field(default_factory=list)
     damage_dealt: float = 0
+    wave_damage: float = 0
     healing_done: float = 0
     damage_taken: float = 0
     recent_hits: list[tuple[float, float]] = field(default_factory=list)
     kills: int = 0
+    kill_streak: int = 0
     deaths: int = 0
     biggest_hit: float = 0
     legacy: Legacy = field(default_factory=Legacy)
@@ -117,6 +125,8 @@ class Enemy:
     rotation_index: int = 0
     slow_until: float = 0
     slow_percent: float = 0
+    fear_until: float = 0
+    fear_angle: float = 0
     stun_until: float = 0
     dots: list[dict[str, Any]] = field(default_factory=list)
     active_effects: list[dict[str, Any]] = field(default_factory=list)
@@ -149,6 +159,10 @@ class Game:
         self._boss_slain = False
         self.players: dict[str, Player] = {}
         self.enemies: dict[str, Enemy] = {}
+        self.first_blood = False
+        self._leader_id = None
+        self._leader_streak = 0
+        self._halfway_hp = None
         self.match_state = "lobby"
         self.wave = {"number": 0, "state": "lobby", "aliveEnemies": 0}
         self.countdown_until: float | None = None
@@ -225,6 +239,7 @@ class Game:
                 self.players.pop(player_id, None)
                 self._update_countdown_locked()
             else:
+                player.charge = None
                 player.disconnected_at = time.monotonic()
 
     def _expire_disconnections_locked(self, now: float) -> None:
@@ -302,28 +317,35 @@ class Game:
                     player.input = {}
                     player.direction = None
                     return
-                if player.casting and not player.casting.get("moving") and is_moving(movement):
-                    self._cancel_cast_gcd_locked(player)
-                    self._emit_locked({"type": "cast_cancelled", "sourceId": player.id, "abilityId": player.casting.get("abilityId")})
-                    player.casting = None
+                if is_moving(movement):
+                    self._interrupt_movement_locked(player)
                 player.input = movement if not player.dead else {}
                 player.direction = input_direction(msg.get("direction")) if is_moving(player.input) else None
             elif typ == "jump" and self.match_state == "running" and not player.dead and self._is_present_locked(player):
                 if self._is_ice_blocked_locked(player, time.monotonic()):
                     return
+                self._interrupt_movement_locked(player)
                 player.jump_until = time.monotonic() + 0.36
+            elif typ == "clear_target" and self.match_state == "running" and self._is_present_locked(player):
+                player.target_id = player.ally_target_id = None
+                # Stay untargeted through contact and retaliation until the next deliberate selection or attack.
+                player.suppress_auto_target = True
             elif typ == "select_target" and self._is_present_locked(player):
                 target_id = msg.get("targetId")
                 if not isinstance(target_id, str):
                     return
                 if target_id in self.enemies:
+                    player.suppress_auto_target = False
                     player.target_id = target_id
                     player.ally_target_id = None
                 if target_id in self.players and self._is_present_locked(self.players[target_id]):
+                    player.suppress_auto_target = False
                     player.ally_target_id = target_id
                     player.target_id = None
             elif typ == "cycle_target" and self._is_present_locked(player):
                 self._cycle_target_locked(player, bool(msg.get("ally")))
+                if player.target_id or player.ally_target_id:
+                    player.suppress_auto_target = False
             elif typ == "cast_ability" and self._is_present_locked(player):
                 ground = msg.get("groundPosition")
                 slot = msg.get("abilitySlot", 1)
@@ -397,6 +419,7 @@ class Game:
             player.hp = 1
             player.resource = 0
             player.level = 1
+            player.suppress_auto_target = False
             player.xp = 0
             player.dead = False
             player.target_id = None
@@ -408,6 +431,7 @@ class Game:
             player.global_cooldown_until = 0
             player.auto_attack_at = 0
             player.jump_until = 0
+            player.charge = None
             player.stats = {}
             player.base_stats = {}
             player.abilities = []
@@ -422,6 +446,7 @@ class Game:
             player.auto_attack_haste_until = 0
             player.auto_attack_haste_multiplier = 1
             player.stealth_until = 0
+            player.bond = dark.Bond()
             player.shapeshift_form = None
             player.shapeshift_multipliers = {}
             player.shapeshift_adds = {}
@@ -430,10 +455,10 @@ class Game:
             player.lobby_upgrades = []
             player.lobby_upgrade_points = 0
             player.legacy.run = Run()
-            player.damage_dealt = 0
+            player.damage_dealt = player.wave_damage = 0
             player.healing_done = 0
             player.damage_taken = 0
-            player.kills = 0
+            player.kill_streak = player.kills = 0
             player.deaths = 0
             player.biggest_hit = 0
 
@@ -506,6 +531,7 @@ class Game:
         if any(p.class_id not in self.classes for p in active):
             self.countdown_until = None
             return
+        self.first_blood = False
         self.match_state = "running"
         self._boss_slain = False
         self.countdown_until = None
@@ -527,8 +553,10 @@ class Game:
             # Extra capacity fills at match start, except rage which opens with one Strike.
             player.resource = data["startingResource"] if data["resourceType"] == "rage" else player.stats["maxResource"]
             player.level = 1
+            player.suppress_auto_target = False
             player.xp = 0
             player.dead = False
+            player.charge = None
             player.shield = 0
             player.shield_until = 0
             player.hots = []
@@ -537,17 +565,18 @@ class Game:
             player.auto_attack_haste_until = 0
             player.auto_attack_haste_multiplier = 1
             player.stealth_until = 0
+            player.bond = dark.Bond()
             player.shapeshift_form = None
             player.shapeshift_multipliers = {}
             player.shapeshift_adds = {}
             player.stat_buffs = []
             player.active_effects = []
             player.auto_attack_at = time.monotonic() + player.stats["autoAttackInterval"]
-            player.damage_dealt = 0
+            player.damage_dealt = player.wave_damage = 0
             player.healing_done = 0
             player.damage_taken = 0
             player.recent_hits.clear()
-            player.kills = 0
+            player.kill_streak = player.kills = 0
             player.deaths = 0
             player.biggest_hit = 0
         self.match_stats = {}
@@ -570,9 +599,13 @@ class Game:
             self.wave["hint"] = self.bosses[roster[0]]["hint"]
             if "echoBoss" in plan:
                 self.wave["echoBoss"] = plan["echoBoss"]
-        self._surge_at = now + (9 if boss_wave else 7)
+        hazard = {"tide": "tide", "caldera": "lava", "storm": "tempest", "eruption": "eruption",
+                  "abyss": "maelstrom", "fault": "fault"}.get(plan["zone"])
+        self.wave["hazard"] = "arena_" + hazard if number >= 5 and hazard else None
+        self._surge_at = now + (9 if boss_wave else 7) if self.wave["hazard"] else math.inf
         self._surge_count = 0
         for player in self.players.values():
+            player.wave_damage = 0
             player.next_wave_ready = False
         for player in active:
             if player.dead:
@@ -595,6 +628,27 @@ class Game:
             scale = pack_health_budget(number, size) / effective_hp
             for enemy in self.enemies.values():
                 enemy.hp = enemy.max_health = round(enemy.max_health * scale, 1)
+
+        if number == 1:
+            self._leader_id, self._leader_streak = None, 0
+        self._halfway_hp = sum(e.hp for e in self.enemies.values()) / 2
+
+    def _check_wave_leader_locked(self):
+        # Sample once, including waves consisting of one boss.
+        if self._halfway_hp is None or sum(e.hp for e in self.enemies.values()) > self._halfway_hp:
+            return
+        self._halfway_hp = None
+        party = sorted((p for p in self.players.values() if self._is_present_locked(p)),
+                       key=lambda p: p.wave_damage, reverse=True)
+        if not party or not party[0].wave_damage or (len(party) > 1 and party[0].wave_damage == party[1].wave_damage):
+            self._leader_id, self._leader_streak = None, 0
+            return
+        leader = party[0]
+        self._leader_streak = self._leader_streak + 1 if leader.id == self._leader_id else 1
+        self._leader_id = leader.id
+        if 2 <= self._leader_streak <= 6:
+            self._emit_locked(dict(type="damage_leader", sourceId=leader.id, killerClass=leader.class_id,
+                                   streak=self._leader_streak))
 
     def _spawn_position_locked(self, slot: int) -> tuple[float, float]:
         radius = self.constants["enemySpawnRadius"]
@@ -705,6 +759,8 @@ class Game:
             if player.dead:
                 continue
             self._tick_player_auras_locked(player, now)
+            if player.bond.pet:
+                dark.tick_demon(self, player, now, False, dt)
             if player.shield_until and now >= player.shield_until:
                 player.shield = 0
                 player.shield_until = 0
@@ -712,7 +768,10 @@ class Game:
             if self.wave["state"] == "break":
                 regen *= 2
             player.resource = min(player.stats.get("maxResource", 100), player.resource + regen)
-            dx, dz = movement_vector(player.input, player.direction, player.casting)
+            if player.charge:
+                self._advance_charge_locked(player, dt)
+                continue
+            dx, dz = movement_vector(player.input, player.direction)
             if self._is_ice_blocked_locked(player, now):
                 dx = 0
                 dz = 0
@@ -730,7 +789,7 @@ class Game:
                 player.z *= arena / dist
             # Only assist on contact with a hostile or a sentry who can see us.
             # Walking past an unaware enemy from behind must never pull it.
-            if (not player.target_id and not player.ally_target_id and not self._is_stealthed_locked(player, now)
+            if (not player.suppress_auto_target and not player.target_id and not player.ally_target_id and not self._is_stealthed_locked(player, now)
                     and player.stats.get("autoAttackRange", 2) <= 2.4):
                 reachable = (e for e in self.enemies.values()
                              if self._distance(player, e) <= player.stats.get("autoAttackRange", 2)
@@ -755,9 +814,14 @@ class Game:
                     if wand:
                         player.resource = min(player.stats["maxResource"], player.resource + wand["mana"])
                     self._emit_locked({"type": "auto_attack", "sourceId": player.id, "targetId": enemy.id})
+                    before = enemy.hp
                     self._damage_enemy_locked(player, enemy, raw, wand.get("school", "physical"), 1)
+                    dark.on_swing(self, player, enemy, before - enemy.hp, now, False)
                     interval = player.stats["autoAttackInterval"] / (player.auto_attack_haste_multiplier if now < player.auto_attack_haste_until else 1)
                     player.auto_attack_at = now + interval
+            if player.casting and "pulses" in player.casting:
+                dark.tick_siphon(self, player, now, False)
+                continue
             if player.casting:
                 self._tick_channel_cast_locked(player, now)
             if player.casting and now >= player.casting["endAt"]:
@@ -770,16 +834,32 @@ class Game:
                     player.facing = math.atan2(dx, dz)
                 self._finish_cast_locked(player, casting["abilityId"], casting.get("targetId"), started_cast=True)
 
+    def _interrupt_enemy_locked(self, enemy: Enemy) -> None:
+        if enemy.casting:
+            self._emit_locked({"type": "cast_cancelled", "sourceId": enemy.id,
+                               "abilityId": enemy.casting["abilityId"], "status": "stunned"})
+            enemy.casting = None
+        # A trap can land after the wind-up ends but before its pending hits resolve.
+        self._remove_warnings_locked(enemy.id)
+
+    def _stun_enemy_locked(self, source: Player, enemy: Enemy, ability_id: str, duration: float, now: float) -> None:
+        if duration <= 0 or enemy.id not in self.enemies:
+            return
+        enemy.stun_until = max(enemy.stun_until, now + duration)
+        self._interrupt_enemy_locked(enemy)
+        self._upsert_active_effect_locked(enemy, source.id, ability_id, "debuff", duration, now)
+        self._emit_locked({"type": "status", "sourceId": source.id, "targetId": enemy.id,
+                           "abilityId": ability_id, "status": "stunned", "duration": duration})
+
     def _tick_enemies_locked(self, now: float, dt: float) -> None:
         for enemy in list(self.enemies.values()):
             self._tick_dots_locked(enemy, now)
             if enemy.id not in self.enemies:
                 continue
             if now < enemy.stun_until:
+                dark.flee(self, enemy, now, dt, False)
                 if enemy.casting:
-                    self._emit_locked({"type": "cast_cancelled", "sourceId": enemy.id, "abilityId": enemy.casting["abilityId"]})
-                    enemy.casting = None
-                    self._remove_warnings_locked(enemy.id)
+                    self._interrupt_enemy_locked(enemy)
                 continue
             if enemy.boss and enemy.phase == 1 and enemy.hp <= enemy.max_health * 0.5:
                 enemy.phase = 2
@@ -907,6 +987,8 @@ class Game:
         enemy.special_attack_at = now + attack["cooldown"] * max(0.72, 1 - max(0, self.wave["number"] - 10) * 0.015)
 
     def _start_enemy_cast_locked(self, enemy: Enemy, target: Player | Enemy, ability_id: str, now: float) -> None:
+        if now < enemy.stun_until:
+            return
         attack = self.enemy_attacks[ability_id]
         duration = attack["windup"]
         enemy.facing = math.atan2(target.x - enemy.x, target.z - enemy.z)
@@ -919,7 +1001,7 @@ class Game:
                            "abilityId": ability_id, "castTime": duration})
         if isinstance(target, Enemy):
             return
-        if (target.target_id is None and target.ally_target_id is None
+        if (not target.suppress_auto_target and target.target_id is None and target.ally_target_id is None
                 and self._distance(enemy, target) <= target.stats.get("autoAttackRange", 2)):
             target.target_id = enemy.id
         # Alternate axes after each pair of boss attacks. Overlapping shapes share one hit.
@@ -960,7 +1042,7 @@ class Game:
                            "abilityId": "enemy_mend", "amount": round(healed, 1), "school": "shadow"})
 
     def _tick_arena_surge_locked(self, now: float) -> None:
-        if now < self._surge_at or self.wave["state"] != "active" or self.wave.get("zone") not in {"caldera", "tide"}:
+        if now < self._surge_at or self.wave["state"] != "active" or not self.wave.get("hazard"):
             return
         # Do not place a lane through a boss' safe area or split a two-part pattern.
         for boss in self.enemies.values():
@@ -972,21 +1054,43 @@ class Game:
             return
         target = active[self._surge_count % len(active)]
         radius = self.constants["arenaRadius"]
-        if self._surge_count % 2:
-            lane = {"fromX": target.x, "fromZ": -radius, "x": target.x, "z": radius}
+        # Geometry may rotate between casts. The arena's element never does.
+        ability = self.wave["hazard"]
+        angle = (self._surge_count * 2.4) % math.tau
+        if ability in ("arena_eruption", "arena_tempest"):
+            # Offset vents leave room between the circles even on the first waves.
+            shapes = [{"x": target.x, "z": target.z}]
+            count = 3 if ability == "arena_tempest" else 2
+            for i in range(count):
+                a = angle + math.tau * i / count
+                x, z = target.x + 8.5 * math.cos(a), target.z + 8.5 * math.sin(a)
+                if math.hypot(x, z) < radius:
+                    shapes.append({"x": x, "z": z})
+        elif ability == "arena_maelstrom":
+            # The chosen player starts within the ring and can run into its calm eye.
+            scale = min(1., 5 / max(.001, math.hypot(target.x, target.z)))
+            if scale == 1.:
+                shapes = [{"x": target.x + 5 * math.cos(angle), "z": target.z + 5 * math.sin(angle)}]
+            else:
+                shapes = [{"x": target.x * (1 - scale), "z": target.z * (1 - scale)}]
+        elif ability == "arena_fault":
+            shapes = []
+            for a in (angle, angle + math.pi / 2):
+                dx, dz = math.cos(a) * radius * 2, math.sin(a) * radius * 2
+                shapes.append({"fromX": target.x - dx, "fromZ": target.z - dz,
+                               "x": target.x + dx, "z": target.z + dz})
         else:
-            lane = {"fromX": -radius, "fromZ": target.z, "x": radius, "z": target.z}
-        ability = "arena_lava" if self.wave["zone"] == "caldera" else "arena_tide"
-        lanes = [lane]
-        if len(active) >= 3 and self.wave["number"] >= 5:
-            # One extra parallel torrent in parties, keeping an open gap to dodge into.
             axis = "x" if self._surge_count % 2 else "z"
-            origin = lane[axis]
-            other = max(active, key=lambda p: abs(getattr(p, axis) - origin))
-            second = getattr(other, axis)
-            if abs(second - origin) >= 8:
-                lanes.append({**lane, axis: second, "from" + axis.upper(): second})
-        self._warn_locked("arena", ability, lanes, 14 + min(24, self.wave["number"]) * 1.5, now)
+            origin = getattr(target, axis)
+            lane = ({"fromX": origin, "fromZ": -radius, "x": origin, "z": radius} if axis == "x"
+                    else {"fromX": -radius, "fromZ": origin, "x": radius, "z": origin})
+            shapes = [lane]
+            if len(active) >= 3 and self.wave["number"] >= 5:
+                second = max((getattr(p, axis) for p in active), key=lambda v: abs(v - origin))
+                if abs(second - origin) >= 8:
+                    shapes.append({**lane, axis: second, "from" + axis.upper(): second})
+        damage = 1.2 * (14 + min(24, self.wave["number"]) * 1.5)
+        self._warn_locked("arena", ability, shapes, damage, now)
         self._surge_count += 1
         self._surge_at = now + max(9, 15 - self.wave["number"] * 0.35)
 
@@ -1003,6 +1107,8 @@ class Game:
                 "school": attack["school"], "damage": damage * attack.get("power", 1),
                 "duration": attack["windup"], "impactAt": impact, "expiresAt": impact,
             })
+            if attack.get("travel"):
+                self.ground_effects[-1].update(travel=attack["travel"], expiresAt=impact + attack["travel"])
 
     def _remove_warnings_locked(self, source_id: str) -> None:
         self.ground_effects[:] = [effect for effect in self.ground_effects
@@ -1013,7 +1119,9 @@ class Game:
         for effect in list(self.ground_effects):
             if not effect.get("telegraph") or now < effect["impactAt"]:
                 continue
-            self.ground_effects.remove(effect)
+            travel = effect.get("travel", 0)
+            if now >= effect["expiresAt"]:
+                self.ground_effects.remove(effect)
             source_id, ability = effect["sourceId"], effect["abilityId"]
             source = self.enemies.get(source_id)
             if source_id != "arena" and (not source or now < source.stun_until):
@@ -1023,15 +1131,30 @@ class Game:
                 self._push_out_of_map_objects_locked(source)
                 self._clamp_actor_to_arena_locked(source)
             geometry = {key: effect[key] for key in ("x", "z", "radius", "innerRadius", "fromX", "fromZ") if key in effect}
-            self._emit_locked({"type": "ground_impact", "sourceId": source_id, "abilityId": ability,
-                               "school": effect["school"], **geometry})
+            if "_front" not in effect:
+                self._emit_locked({"type": "ground_impact", "sourceId": source_id, "abilityId": ability,
+                                   "school": effect["school"], **geometry})
+            if travel:
+                # Sweep between authoritative ticks. A runner cannot be hit twice
+                # by following the crest or slip through a skipped server frame.
+                start = effect.get("_front", 0.)
+                end = min(1., (now - effect["impactAt"]) / travel)
+                for axis in ("x", "z"):
+                    key = "from" + axis.upper()
+                    delta = effect[axis] - effect[key]
+                    geometry[key] = effect[key] + delta * start
+                    geometry[axis] = effect[key] + delta * end
+                effect["_front"] = end
+                effect.setdefault("_hit", set())
             for player in self.players.values():
                 if not self._is_present_locked(player) or player.dead or self._is_ice_blocked_locked(player, now):
                     continue
                 hit = (effect["group"], player.id)
-                if hit in hits or not in_danger(effect, player.x, player.z):
+                if hit in hits or player.id in effect.get("_hit", ()) or not in_danger(geometry, player.x, player.z):
                     continue
                 hits.add(hit)
+                if travel:
+                    effect["_hit"].add(player.id)
                 if ability == "enemy_withering_curse":
                     self._apply_curse_locked(player, effect, now)
                     continue
@@ -1042,13 +1165,15 @@ class Game:
                 if player.class_id == "warrior":
                     player.resource = min(player.stats["maxResource"], player.resource + damage * 0.35)
                 if player.hp <= 0:
+                    player.kill_streak = 0
                     player.deaths += 1
                     player.dead = True
+                    player.charge = None
                     player.input = {}
                     player.direction = None
                     player.casting = None
                     self._clear_player_dots_locked(player)
-                elif damage > 0 and player.casting:
+                elif damage > 0 and player.casting and "pulses" not in player.casting:
                     player.casting["endAt"] += 0.18
                 self._emit_locked({"type": "damage", "sourceId": source_id, "targetId": player.id,
                                    "amount": round(damage, 1), "school": effect["school"], "abilityId": ability})
@@ -1076,8 +1201,10 @@ class Game:
             dot["nextTick"] = now + dot["tickInterval"]
             if player.hp <= 0:
                 if not player.dead:
+                    player.kill_streak = 0
                     player.deaths += 1
                 player.dead = True
+                player.charge = None
                 player.input = {}
                 player.direction = None
                 player.casting = None
@@ -1210,6 +1337,13 @@ class Game:
         closest_z = z1 + dz * t
         return math.hypot(cx - closest_x, cz - closest_z) <= radius
 
+    def _interrupt_movement_locked(self, player: Player) -> None:
+        if not player.casting:
+            return
+        self._cancel_cast_gcd_locked(player)
+        self._emit_locked({"type": "cast_cancelled", "sourceId": player.id, "abilityId": player.casting["abilityId"]})
+        player.casting = None
+
     def _reject_cast_locked(self, player: Player, ability_id: str, reason: str) -> None:
         now = time.monotonic()
         if now - player.last_cast_error < 0.15:
@@ -1223,7 +1357,7 @@ class Game:
         ability_id = next((a for a in player.abilities if player.ability_slots.get(a, self.abilities[a]["slot"]) == slot), None)
         if not ability_id or player.dead:
             return
-        if player.casting:
+        if player.casting or player.charge:
             return self._reject_cast_locked(player, ability_id, "casting")
         ability = self.abilities[ability_id]
         if now < player.global_cooldown_until or now < player.cooldowns.get(ability_id, 0):
@@ -1233,6 +1367,8 @@ class Game:
         cost = self._ability_cost_locked(player, ability)
         if player.resource < cost:
             return self._reject_cast_locked(player, ability_id, "resource")
+        if ability.get("castTime", 0) > 0 and (is_moving(player.input) or now < player.jump_until):
+            return self._reject_cast_locked(player, ability_id, "moving")
         if ability["targetType"] == "ground":
             self._cast_ground_ability_locked(player, ability_id, ground_position)
             return
@@ -1248,6 +1384,7 @@ class Game:
                     key=lambda enemy: self._distance(player, enemy), default=None,
                 )
                 if target:
+                    player.suppress_auto_target = False
                     player.target_id, player.ally_target_id = target.id, None
         else:
             target = player if ability["targetType"] == "self" else self.players.get(player.ally_target_id or player.id)
@@ -1277,7 +1414,9 @@ class Game:
                 player.global_cooldown_until = gcd_until
             player.casting = {"abilityId": ability_id, "targetId": getattr(target, "id", None), "startAt": now,
                               "endAt": now + effective_cast_time, "duration": effective_cast_time,
-                              "gcdUntil": gcd_until, "moving": is_moving(player.input)}
+                              "gcdUntil": gcd_until}
+            if ability_id == "warlock_siphon_life":
+                dark.begin_siphon(player, ability, now, cost)
             for effect in ability.get("effects", []):
                 if effect.get("type") == "channel_damage":
                     player.casting["channelNextTick"] = now
@@ -1320,11 +1459,21 @@ class Game:
         player.cooldowns[ability_id] = now + ability["cooldown"] * (1 - cdr)
         if ability.get("globalCooldown") and not started_cast:
             player.global_cooldown_until = now + self.constants["globalCooldown"] * (1 - cdr)
-        self._emit_locked({"type": "cast_complete", "sourceId": player.id, "targetId": getattr(target, "id", None), "abilityId": ability_id})
+        if ability_id != "warrior_charge":
+            self._emit_locked({"type": "cast_complete", "sourceId": player.id, "targetId": getattr(target, "id", None), "abilityId": ability_id})
         for effect in ability["effects"]:
             amount = effect.get("amount", 0) + player.stats.get(effect.get("scaling", {}).get("stat", ""), 0) * effect.get("scaling", {}).get("coefficient", 0)
             enemy_targets = self._effect_enemy_targets_locked(player, target, effect)
             ally_targets = self._effect_ally_targets_locked(player, target, effect)
+            if dark.apply(self, player, enemy_targets, ability_id, effect, amount, now, False):
+                continue
+            if effect["type"] == "conjure_food":
+                def resolve(point):
+                    self._clamp_actor_to_arena_locked(point)
+                    self._push_out_of_map_objects_locked(point)
+                    return not self._line_of_sight_blocked_locked(player.x, player.z, point.x, point.z)
+                self.ground_effects.extend(conjure_rolls(player, effect, now, resolve))
+                continue
             if effect["type"] == "channel_damage":
                 continue
             if effect["type"] == "damage":
@@ -1340,8 +1489,7 @@ class Game:
                     self._damage_enemy_locked(player, enemy, amount, effect.get("school", "physical"), ability.get("threatMultiplier", 1), ability_id)
             elif effect["type"] == "charge":
                 for enemy in enemy_targets[:1]:
-                    self._charge_locked(player, enemy, effect, ability_id)
-                    self._damage_enemy_locked(player, enemy, amount, effect.get("school", "physical"), ability.get("threatMultiplier", 1), ability_id)
+                    player.charge = Charge(enemy.id, amount, ability["range"])
             elif effect["type"] == "dot":
                 for target in enemy_targets:
                     dot = {
@@ -1366,11 +1514,7 @@ class Game:
                     self._emit_locked({"type": "status", "sourceId": player.id, "targetId": target.id, "abilityId": ability_id, "status": "slowed", "duration": effect.get("duration", 3)})
             elif effect["type"] == "stun":
                 for target in enemy_targets:
-                    target.stun_until = max(target.stun_until, now + effect.get("duration", 2))
-                    target.slow_percent = max(target.slow_percent, 1.0)
-                    target.slow_until = max(target.slow_until, now + effect.get("duration", 2))
-                    self._upsert_active_effect_locked(target, player.id, ability_id, "debuff", effect.get("duration", 2), now)
-                    self._emit_locked({"type": "status", "sourceId": player.id, "targetId": target.id, "abilityId": ability_id, "status": "frozen", "duration": effect.get("duration", 2)})
+                    self._stun_enemy_locked(player, target, ability_id, effect.get("duration", 2), now)
             elif effect["type"] == "heal":
                 for target in ally_targets:
                     if target.dead:
@@ -1631,27 +1775,26 @@ class Game:
         dz = enemy.z - player.z
         player.facing = math.atan2(dx, dz)
 
-    def _charge_locked(self, player: Player, enemy: Enemy, effect: dict[str, Any], ability_id: str) -> None:
-        dx = enemy.x - player.x
-        dz = enemy.z - player.z
-        dist = math.hypot(dx, dz) or 1
-        stop = effect.get("stopDistance", 1.45)
-        player.x = enemy.x - dx / dist * stop
-        player.z = enemy.z - dz / dist * stop
+    def _advance_charge_locked(self, player: Player, dt: float) -> None:
+        charge = player.charge
+        enemy = self.enemies.get(charge.target_id)
+        if not enemy or self._line_of_sight_blocked_locked(player.x, player.z, enemy.x, enemy.z):
+            player.charge = None
+            return
+        ability_id = "warrior_charge"
+        ability = self.abilities[ability_id]
+        effect = ability["effects"][0]
+        charge.advance(player, enemy, effect, dt)
         self._push_out_of_map_objects_locked(player)
-        arena = self.constants["arenaRadius"] - 1
-        current = math.hypot(player.x, player.z)
-        if current > arena:
-            player.x *= arena / current
-            player.z *= arena / current
-        player.facing = math.atan2(enemy.x - player.x, enemy.z - player.z)
-        stun = effect.get("stunDuration", 0)
-        if stun:
-            now = time.monotonic()
-            enemy.stun_until = max(enemy.stun_until, now + stun)
-            enemy.slow_percent = max(enemy.slow_percent, 1.0)
-            enemy.slow_until = max(enemy.slow_until, now + stun)
-            self._upsert_active_effect_locked(enemy, player.id, ability_id, "debuff", stun, now)
+        self._clamp_actor_to_arena_locked(player)
+        if self._distance(player, enemy) > effect["stopDistance"] + .01:
+            if charge.remaining <= 0:
+                player.charge = None
+            return
+        player.charge = None
+        self._emit_locked({"type": "cast_complete", "sourceId": player.id, "targetId": enemy.id, "abilityId": ability_id})
+        self._stun_enemy_locked(player, enemy, ability_id, effect.get("stunDuration", 0), time.monotonic())
+        self._damage_enemy_locked(player, enemy, charge.amount, effect["school"], ability["threatMultiplier"], ability_id)
 
     @staticmethod
     def _is_stealthed_locked(player: Player, now: float) -> bool:
@@ -1710,6 +1853,12 @@ class Game:
             if now >= effect["expiresAt"]:
                 self.ground_effects.remove(effect)
                 continue
+            if effect.get("type") == "cinnamon_roll":
+                source = self.players.get(effect["sourceId"])
+                if source:
+                    collect_roll(self, effect, source, now, lambda p: not self._line_of_sight_blocked_locked(
+                        p.x, p.z, effect["x"], effect["z"]))
+                continue
             if effect.get("type") == "trap":
                 source = self.players.get(effect.get("sourceId", ""))
                 if not source or source.dead:
@@ -1718,12 +1867,8 @@ class Game:
                     if math.hypot(enemy.x - effect["x"], enemy.z - effect["z"]) > effect["radius"]:
                         continue
                     self._damage_enemy_locked(source, enemy, effect.get("damage", 0), effect.get("school", "physical"), 0.8)
-                    if enemy.id in self.enemies:
-                        enemy.stun_until = max(enemy.stun_until, now + effect.get("stunDuration", 1.5))
-                        enemy.slow_percent = max(enemy.slow_percent, 1.0)
-                        enemy.slow_until = max(enemy.slow_until, now + effect.get("stunDuration", 1.5))
-                        self._upsert_active_effect_locked(enemy, source.id, effect.get("abilityId", "trap"), "debuff", effect.get("stunDuration", 1.5), now)
-                        self._emit_locked({"type": "status", "sourceId": source.id, "targetId": enemy.id, "abilityId": effect.get("abilityId"), "status": "trapped", "duration": effect.get("stunDuration", 1.5)})
+                    self._stun_enemy_locked(source, enemy, effect.get("abilityId", "trap"),
+                                            effect.get("stunDuration", 1.5), now)
                     if effect in self.ground_effects:
                         self.ground_effects.remove(effect)
                     break
@@ -1926,6 +2071,11 @@ class Game:
 
     def _tick_hots_locked(self, player: Player, now: float) -> None:
         for hot in list(player.hots):
+            if hot["abilityId"] == "mage_conjure_food":
+                healed = tick_roll(self, player, hot, now)
+                if healed and hot["sourceId"] in self.players:
+                    self._healing_threat_locked(self.players[hot["sourceId"]], healed)
+                continue
             if now >= hot["endAt"]:
                 player.hots.remove(hot)
                 continue
@@ -1996,11 +2146,13 @@ class Game:
     def _damage_player_locked(player: Player, damage: float) -> float:
         if Game._is_ice_blocked_locked(player, time.monotonic()):
             return 0
+        damage = player.bond.mitigate(damage)
         absorbed = min(player.shield, damage)
         player.shield -= absorbed
         if player.shield <= 0:
             player.shield_until = 0
         remaining = damage - absorbed
+        dark.shorten_siphon(player, remaining)
         player.hp = max(0, player.hp - remaining)
         return remaining
 
@@ -2027,8 +2179,12 @@ class Game:
         mitigation = enemy.armor if school == "physical" else enemy.resistance
         critical = random.random() < player.stats.get("critChance", 0)
         damage = self._mitigate(raw * (player.stats.get("critMultiplier", 1.5) if critical else 1), mitigation)
+        if ability_id == "deathknight_plague_presence":
+            damage, critical = raw, False
         enemy.hp = max(0, enemy.hp - damage)
         player.damage_dealt += damage
+        player.wave_damage += damage
+        self._check_wave_leader_locked()
         if critical and damage > player.biggest_hit:
             player.biggest_hit = damage
         if not self._is_stealthed_locked(player, now):
@@ -2036,7 +2192,7 @@ class Game:
                 enemy.alerted = True
                 enemy.target_id = player.id
                 self._emit_locked({"type": "enemy_alert", "sourceId": enemy.id, "targetId": player.id})
-            if player.class_id == "warrior" or player.shapeshift_form == "bear":
+            if player.class_id == "warrior" or player.shapeshift_form == "bear" or player.bond.presence == "frost":
                 threat_multiplier *= self.constants["tankThreatMultiplier"]
             # Taunting Blow can recover a lost boss even late in a fight.
             base = max(enemy.threat.values(), default=0) if ability_id == "warrior_taunting_blow" else enemy.threat.get(player.id, 0)
@@ -2058,7 +2214,11 @@ class Game:
             if now >= dot["nextTick"]:
                 source = self.players.get(dot["sourceId"])
                 if source and not source.dead:
-                    self._damage_enemy_locked(source, enemy, dot["amount"], dot["school"], dot["threatMultiplier"])
+                    self._damage_enemy_locked(source, enemy, dot["amount"], dot["school"], dot["threatMultiplier"], dot.get("abilityId"))
+                    if "ticks" in dot:
+                        dot["ticks"] -= 1
+                        if not dot["ticks"]:
+                            enemy.dots.remove(dot)
                     if enemy.id not in self.enemies:
                         return
                 dot["nextTick"] = now + dot["tickInterval"]
@@ -2070,13 +2230,19 @@ class Game:
         self._remove_warnings_locked(enemy_id)
         if enemy.boss:
             self._boss_slain = True
+        event = {"type": "death", "targetId": enemy_id}
         if killer_id and killer_id in self.players:
-            self.players[killer_id].kills += 1
+            killer = self.players[killer_id]
+            killer.kills += 1
+            killer.kill_streak += 1
+            event.update(sourceId=killer_id, firstBlood=not self.first_blood,
+                         streak=killer.kill_streak, killerClass=killer.class_id)
+            self.first_blood = True
         for player in self.players.values():
             if player.target_id == enemy_id:
                 player.target_id = None
             self._give_xp_locked(player, enemy.xp)
-        self._emit_locked({"type": "death", "targetId": enemy_id})
+        self._emit_locked(event)
         self.wave["aliveEnemies"] = len(self.enemies)
         if not self.enemies and self.match_state == "running" and self.wave.get("state") != "break":
             self._remove_warnings_locked("arena")
@@ -2126,7 +2292,7 @@ class Game:
         if self.match_state != "lobby" or player.lobby_upgrade_points <= 0:
             return
         upgrade = next((u for u in self.upgrades if u["id"] == upgrade_id), None)
-        if not upgrade:
+        if not upgrade or (player.class_id == "rogue" and upgrade["stat"] == "maxResource"):
             return
         player.lobby_upgrade_points -= 1
         player.lobby_upgrades.append(upgrade)
@@ -2147,7 +2313,8 @@ class Game:
 
     def _level_choices_locked(self, player: Player) -> list[dict[str, Any]]:
         class_id = player.class_id or "warrior"
-        stat_choices = [{**upgrade, "choiceType": "stat"} for upgrade in self.upgrades]
+        stat_choices = [{**upgrade, "choiceType": "stat"} for upgrade in self.upgrades
+                        if class_id != "rogue" or upgrade["stat"] != "maxResource"]
         spell_choices = [
             {
                 "id": f"learn:{ability_id}",
@@ -2163,7 +2330,7 @@ class Game:
 
     def _choose_upgrade_locked(self, player: Player, upgrade_id: str) -> None:
         upgrade = next((u for u in player.pending_upgrades if u["id"] == upgrade_id), None)
-        if not upgrade:
+        if not upgrade or (player.class_id == "rogue" and upgrade.get("stat") == "maxResource"):
             return
         if upgrade.get("choiceType") == "spell":
             ability_id = upgrade.get("abilityId")
@@ -2334,7 +2501,8 @@ class Game:
 
     def _ground_effects_dict(self, now: float) -> list[dict[str, Any]]:
         return [
-            {**effect, "remaining": max(0, round(effect.get("expiresAt", now) - now, 3))}
+            {**{k: v for k, v in effect.items() if not k.startswith("_")},
+             "remaining": max(0, round(effect.get("expiresAt", now) - now, 3))}
             for effect in self.ground_effects
             if now < effect.get("expiresAt", now)
         ]
@@ -2345,9 +2513,13 @@ class Game:
             "nextWaveReady": p.next_wave_ready,
             "hp": round(p.hp, 1), "maxHealth": round(p.stats.get("maxHealth", 1), 1),
             "resource": round(p.resource, 1), "maxResource": round(p.stats.get("maxResource", 100), 1),
+            **p.bond.snapshot(),
             "resourceType": self.classes.get(p.class_id or "", {}).get("resourceType"),
             "level": p.level, "xp": p.xp, "dead": p.dead, "targetId": p.target_id,
             "allyTargetId": p.ally_target_id, "position": {"x": round(p.x, 2), "z": round(p.z, 2)}, "facing": round(p.facing, 2),
+            "charging": p.charge is not None,
+            "damageDealt": round(p.damage_dealt, 1),
+            "waveDamage": round(p.wave_damage, 1),
             "jumping": now < p.jump_until,
             "jumpProgress": max(0, min(1, 1 - max(0, p.jump_until - now) / 0.36)) if now < p.jump_until else 0,
             "abilities": p.abilities, "abilitySlots": p.ability_slots, "cooldowns": {ability: max(0, round(ends_at - now, 1)) for ability, ends_at in p.cooldowns.items()},
@@ -2365,7 +2537,7 @@ class Game:
                 for buff in p.stat_buffs
                 if buff.get("abilityId") and now < buff.get("endAt", 0)
             ],
-            "activeEffects": self._active_effects_dict(p, now),
+            "activeEffects": self._active_effects_dict(p, now) + p.bond.buffs(p.id),
             "form": p.shapeshift_form,
             "lobbyUpgradePoints": p.lobby_upgrade_points,
             "lobbyUpgrades": p.lobby_upgrades,
@@ -2402,7 +2574,9 @@ class Game:
             "boss": e.boss, "phase": e.phase, "elite": e.elite,
             "alerted": e.alerted,
             "facing": round(e.facing, 4),
-            "slowed": time.monotonic() < e.slow_until,
+            "slowed": now < e.slow_until,
+            "feared": now < e.fear_until,
+            "stunRemaining": round(max(0, e.stun_until - now), 3),
             "burning": bool(e.dots),
             "activeEffects": self._active_effects_dict(e, now),
             "casting": self._casting_dict(e.casting, now),
@@ -2439,6 +2613,7 @@ class Game:
                 p = self.players[payload["playerId"]]
                 p.hp = 0
                 p.dead = True
+                p.charge = None
                 self._check_end_states_locked()
             elif action == "set_ally_target":
                 self.players[payload["playerId"]].ally_target_id = payload["targetId"]

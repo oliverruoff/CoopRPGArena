@@ -14,7 +14,7 @@ void main(){
 }`;
 const fragmentSource = `
 precision highp float;
-uniform float time,fire,ice;
+uniform float time,fire,ice,element;
 varying vec2 p;
 void main(){
   float x=p.x, y=p.y;
@@ -29,6 +29,12 @@ void main(){
   vec3 lava=mix(vec3(.53,.06,.02),vec3(.98,.56,.11),.38+.37*rush+.15*channel+.24*streak);
   vec3 color=mix(water+vec3(.05,.17,.26)*ice,lava,fire);
   color+=mix(vec3(.62,.85,.98),vec3(.88,.52,.13),fire)*(.58*foam+.31*glow);
+  if(element==1.){
+    float bolt=abs(x-.5+.071*sin(14.*y+t*3.)+.032*sin(54.*y+t*6.)+.012*channel);
+    color=vec3(.11,.12,.32)*(.64+.81*rush)+vec3(.68,.81,1.)*exp(-bolt*13.)*(.9+.44*rush);
+  } else if(element==2.) color=vec3(.84,.51,.19)*(.56+.37*streak+.26*rush);
+  else if(element==3.) color=vec3(.41,.14,.86)*(.37+.57*rush+.39*glow);
+  else if(element==4.) color=vec3(.96,.18,.06)*(.17+.37*rush+.57*step(.75,streak));
   float alpha=smoothstep(.03,.25,min(x,1.-x))*(curtain-.12+.06*channel);
   gl_FragColor=vec4(color,alpha);
 }`;
@@ -223,7 +229,7 @@ export function aqueduct(root: TransformNode, low: boolean) {
     { vertexSource, fragmentSource },
     {
       attributes: ["position", "uv"],
-      uniforms: ["worldViewProjection", "time", "fire", "ice"],
+      uniforms: ["worldViewProjection", "time", "fire", "ice", "element"],
       needAlphaBlending: true,
     },
   );

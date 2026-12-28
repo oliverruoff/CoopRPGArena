@@ -22,7 +22,7 @@ export type PvpState = {
   matchState: string; winner: string | null; countdown: number | null;
   preparation: number; maxTeamSize: number; buildPoints: number;
   roundNumber: number; rematchVotes: string[];
-  tide?: { elapsed: number; radius: number; x: number; z: number; warning: boolean; startsIn: number; collapseIn: number };
+  elapsed: number;
 };
 
 let latest: PvpState;
@@ -34,7 +34,7 @@ const statLabels: Record<string,string> = {
 };
 const classRoles: Record<string,string> = {
   warrior:"Vanguard", hunter:"Marksman", priest:"Healer", mage:"Burst caster",
-  rogue:"Assassin", druid:"Shapeshifter", shaman:"Stormcaller", paladin:"Holy bruiser"
+  deathknight:"Rune knight", warlock:"Demon binder", rogue:"Assassin", druid:"Shapeshifter", shaman:"Stormcaller", paladin:"Holy bruiser"
 };
 const asPercent = new Set(["critChance", "cooldownReduction"]);
 const el = (id: string) => document.getElementById(id)!;
@@ -74,7 +74,7 @@ export function adaptPvpSnapshot(raw: any, previous: any) {
   const attributes = raw.attributes ?? previous?.attributes ?? {};
   const players = Object.fromEntries(Object.entries<any>(raw.players).map(([id, p]) => {
     const activeEffects = p.activeEffects.map((effect: any) => ({
-      ...effect, id: `${id}:${effect.sourceId}:${effect.abilityId}`, permanent: effect.remaining > 3600, stacks: 1
+      ...effect, id: `${id}:${effect.sourceId}:${effect.abilityId}`, permanent: effect.permanent || effect.remaining > 3600, stacks: 1
     }));
     return [id, {...p, activeEffects, level:1, xp:0, pendingUpgrades:[], baseStats:classes[p.classId]?.baseStats ?? {}}];
   }));
@@ -146,7 +146,7 @@ export function installPvpLobby(send: Send) {
         <div class="pvpRules">
           <span class="pvpEyebrow">Battle rules</span>
           <p id="pvpRulesText"></p>
-          <p>After 40 seconds, stay inside the shrinking ring. At 100 seconds the entire arena floods.</p>
+
           <p>Tab cycles enemies. Shift + Tab selects allies. Drag spells to move them.</p>
           <p id="pvpLock"></p>
         </div>
@@ -157,7 +157,7 @@ export function installPvpLobby(send: Send) {
     </aside>
     <div id="pvpCountdown" role="status" data-testid="pvp-countdown"></div>`;
   lobby.dataset.pvpTab = "spells";
-  el("hud").insertAdjacentHTML("beforeend", '<div id="pvpWarning" role="status"></div><canvas id="pvpMap" width="360" height="270" aria-label="Arena map with allies, visible opponents and the safe ring"></canvas>');
+  el("hud").insertAdjacentHTML("beforeend", '<div id="pvpWarning" role="status"></div><canvas id="pvpMap" width="360" height="270" aria-label="Arena map with allies and visible opponents"></canvas>');
   el("endTitle").insertAdjacentHTML("afterend", '<div id="pvpWinner"></div>');
   el("restart").insertAdjacentHTML("beforebegin", '<button id="pvpRematch" data-testid="pvp-rematch">Rematch</button>');
   btn("pvpRematch").onclick = () => send({type:"rematch"});
@@ -222,6 +222,7 @@ function renderChoices(state: PvpState, me: Fighter) {
     details:[a.range ? `${a.range} m` : "Self", `${a.cooldown}s cooldown`, a.castTime ? `${a.castTime}s cast` : "Instant", `${a.resourceCost?.amount || 0} ${a.resourceCost?.type || ""}`].join(" · ")
   }));
   const stats = Object.entries(state.attributes)
+    .filter(([, a]) => me.classId !== "rogue" || a.stat !== "maxResource")
     .filter(([, a]) => a.mode !== "mult" || state.classes[me.classId].baseStats[a.stat])
     .map(([id, a]) => ({ id:"stat:"+id, test:"pvp-stat-"+id, name:a.name, info:statDescription(a), details:`Current · ${number(a.stat, me.stats[a.stat])}` }));
   markup("pvpChoices", (tab === "stats" ? stats : spells).map(entry => {
@@ -314,35 +315,20 @@ export function renderPvpRound(state: PvpState, yaw = 0) {
   const fighters = Object.values(state.players).filter(p => !p.spectator);
   const alive = fighters.filter(p => !p.dead);
   const ffa = state.mode === "ffa";
-  const tide = state.tide;
   const warning = el("pvpWarning");
   el("endMatch").classList.toggle("canConcede", state.matchState === "running" && !me.spectator && !me.dead);
   let alert = "";
-  let danger = false;
   el("pvpMap").hidden = state.matchState !== "running";
-  if (state.matchState === "running" && tide) {
+  if (state.matchState === "running") {
     drawMap(state, me, alive, yaw);
     if (state.preparation > 0) alert = `Battle starts in ${Math.ceil(state.preparation)}`;
-    else if (tide.warning) {
-      const distance = Math.hypot(me.position.x - tide.x, me.position.z - tide.z);
-      danger = !me.dead && !me.spectator && distance > tide.radius;
-      if (tide.startsIn > 0) alert = `Ring closes in ${Math.ceil(tide.startsIn)}s · Move inward`;
-      else if (tide.collapseIn <= 0) alert = "Flood · No safe ground";
-      else if (danger) {
-        const bearing = Math.atan2(tide.x - me.position.x, tide.z - me.position.z) + yaw % (2 * Math.PI);
-        const arrow = "↑↗→↘↓↙←↖"[(Math.round(bearing*4/Math.PI) + 8) % 8];
-        alert = `Outside ring · ${arrow} ${Math.ceil(distance-tide.radius)} m`;
-      }
-      else if (tide.collapseIn <= 8) alert = `Final flood in ${Math.ceil(tide.collapseIn)}s`;
-    }
     const count = ffa ? `${alive.length} standing` : `Blue ${alive.filter(p => p.team === "blue").length} · Red ${alive.filter(p => p.team === "red").length}`;
     if (!alert && me.stunned && !me.dead) alert = "Immobilized";
     const mode = me.spectator ? "Watching" : me.dead ? "Down" : "Round " + state.roundNumber;
-    el("wave").textContent = `${mode} · ${count} · ${Math.floor(tide.elapsed)}s`;
+    el("wave").textContent = `${mode} · ${count} · ${Math.floor(state.elapsed ?? 0)}s`;
     el("level").textContent = ffa ? "Free-for-all" : me.team === "blue" ? "Blue Team" : "Red Team";
   }
   warning.textContent = alert;
-  warning.classList.toggle("danger", danger);
   if (state.matchState !== "victory") return;
   const draw = state.winner === "draw";
   const winner = ffa ? state.players[state.winner || ""]?.name : state.winner === "blue" ? "Blue Team" : "Red Team";
@@ -386,17 +372,6 @@ function drawMap(state: PvpState, me: Fighter, alive: Fighter[], yaw: number) {
     ctx.beginPath();
     ctx.arc(p.x,p.z,p.radius,0,Math.PI*2);
     ctx.fill();
-  }
-  const tide = state.tide;
-  if (tide?.warning) {
-    ctx.fillStyle = "#d0472788";
-    ctx.beginPath();
-    ctx.rect(-36,-26,72,52);
-    ctx.arc(tide.x,tide.z,tide.collapseIn > 0 ? tide.radius : 0,0,Math.PI*2);
-    ctx.fill("evenodd");
-    ctx.beginPath();
-    ctx.arc(tide.x,tide.z,tide.collapseIn > 0 ? tide.radius : 0,0,Math.PI*2);
-    ctx.stroke();
   }
   ctx.restore();
   for (const p of alive) {

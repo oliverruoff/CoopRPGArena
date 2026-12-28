@@ -1,10 +1,10 @@
-import { Announcer, calls } from "./announcer";
+import { Announcer, calls, arenaCalls } from "./announcer";
 
 // Music and one-shots have separate busses. Decoding the long loops at 32 kHz
-// keeps their total PCM footprint under 60 MiB even on 96 kHz audio devices.
-type Mood = "rest" | "battle" | "boss" | "silent";
-type Track = "sunfall" | "timekeeper";
-const samples = ["release", "warbow", "draw", "steel", "radiance", "shade", "ember", "frost", "storm", "beast"] as const;
+// keeps their total PCM footprint under 80 MiB even on 96 kHz audio devices.
+type Mood = "lobby" | "rest" | "battle" | "boss" | "silent";
+type Track = "lobby" | "sunfall" | "timekeeper";
+const samples = ["release", "warbow", "draw", "steel", "radiance", "shade", "ember", "frost", "storm", "beast", "level-up", "arena-lava", "arena-tide", "arena-eruption", "arena-fault", "arena-tempest", "arena-maelstrom"] as const;
 export type Sample = typeof samples[number];
 
 export class Soundtrack {
@@ -24,7 +24,7 @@ export class Soundtrack {
   private voices = 0;
   private decoder = new OfflineAudioContext(2, 1, 32000);
 
-  constructor(private ctx: AudioContext, private mood: () => Mood, pve: boolean) {
+  constructor(private ctx: AudioContext, private mood: () => Mood, private pve: boolean) {
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -13;
     limiter.knee.value = 10;
@@ -40,7 +40,7 @@ export class Soundtrack {
     this.depth.connect(this.music).connect(soundtrack);
     this.effects.connect(soundtrack);
     soundtrack.connect(limiter);
-    if (pve) this.announcer = new Announcer(ctx, limiter, soundtrack, name => {
+    this.announcer = new Announcer(ctx, limiter, soundtrack, name => {
       const key = "announcer/" + name;
       if (!this.buffers.has(key)) void this.load(key);
       return this.buffers.get(key);
@@ -83,7 +83,7 @@ export class Soundtrack {
 
   mix(music: number, effects: number, voice: number) {
     this.announcer?.volume(voice);
-    if (this.announcer && voice) for (const name of calls) void this.load("announcer/" + name);
+    if (this.announcer && voice) for (const name of this.pve ? [...calls, ...arenaCalls] : arenaCalls) void this.load("announcer/" + name);
     const now = this.ctx.currentTime;
     this.effectsOn = !!effects;
     this.musicOn = !!music;
@@ -96,7 +96,7 @@ export class Soundtrack {
   private update() {
     const next = this.musicOn ? this.mood() : "silent";
     if (next === this.current) return;
-    const track = next === "boss" ? "timekeeper" : "sunfall";
+    const track = next === "lobby" ? "lobby" : next === "boss" ? "timekeeper" : "sunfall";
     const now = this.ctx.currentTime;
     if (next !== "silent" && !this.loops.has(track)) {
       const buffer = this.buffers.get(track);
@@ -116,7 +116,7 @@ export class Soundtrack {
     // the same fanfare. Pull back the top end while players pick upgrades.
     this.depth.frequency.setTargetAtTime(next === "rest" ? 1650 : 15500, now, .34);
     for (const [id, gain] of this.loops) {
-      const level = next === "silent" || track !== id ? 0 : next === "rest" ? .43 : 1;
+      const level = next === "silent" || track !== id ? 0 : next === "lobby" ? .45 : next === "rest" ? .43 : 1;
       gain.gain.setTargetAtTime(level, now, next === "silent" ? .045 : .29);
     }
     this.current = next;
@@ -132,11 +132,12 @@ export class Soundtrack {
       return false;
     }
     // One volley hitting twenty targets is one impact, not twenty voices.
-    if (this.voices >= 22 || now - (this.lastSound.get(group) ?? -1) < .085) return true;
+    const reward = name === "level-up";
+    if ((!reward && this.voices >= 22) || now - (this.lastSound.get(group) ?? -1) < (reward ? .75 : .085)) return true;
     this.lastSound.set(group, now);
     const source = ctx.createBufferSource(), gain = ctx.createGain(), position = ctx.createStereoPanner();
     source.buffer = sample;
-    source.playbackRate.value = rate * (.965 + Math.random() * .07);
+    source.playbackRate.value = reward ? 1 : rate * (.965 + Math.random() * .07);
     gain.gain.value = volume;
     position.pan.value = pan;
     source.connect(gain).connect(position).connect(this.effects);

@@ -138,7 +138,7 @@ test("lobby canvas renders sharply at device pixel resolution", async ({ browser
       return {
         mageEnabled: !!preview?.isEnabled(),
         backdrop: getComputedStyle(document.querySelector("#app")!).backgroundImage.includes("citadel.jpg"),
-        portrait: getComputedStyle(document.querySelector("[data-class=mage] .classPortrait")!).backgroundImage.includes("champions.jpg"),
+        portrait: getComputedStyle(document.querySelector("[data-class=mage] .classPortrait")!).backgroundImage.includes("mage.svg"),
         lightScene: scene.getActiveMeshes().length < 85,
         combatHidden: !scene.getMeshByName("arena-floor").isEnabled()
       };
@@ -154,14 +154,14 @@ test("every class preview has a detailed, recognisable shared model", async ({ p
   await expect(page.getByTestId("lobby")).toBeVisible({ timeout: 15_000 });
 
   const signatures: Record<string, string[]> = {
-    warrior: ["helmet-crest", "shoulder-fur", "shield", "sword"],
+    warrior: ["forge-visor", "shield", "sword", "lightning"],
     hunter: ["bow", "bow-string", "quiver", "cloak-pin"],
-    priest: ["halo", "sun-emblem", "book", "censer"],
-    mage: ["hat", "hat-brim", "staff-gem", "spellbook"],
-    rogue: ["shadow-hood", "mask", "poison-vial", "dagger--1", "dagger-1"],
+    priest: ["oracle-mask", "oracle-robe", "book", "censer"],
+    mage: ["grave-hood", "grave-robe", "staff-gem", "spellbook"],
+    rogue: ["night-hood", "glaive--1", "glaive-1"],
     druid: ["antler-tip--1", "antler-tip-1", "leaf-crown", "moon-sickle"],
-    shaman: ["shaman-skull", "shaman-focus", "lightning-rune", "shaman-feather-0"],
-    paladin: ["paladin-halo", "mace-head", "wing-guard--1", "wing-guard-1"],
+    shaman: ["storm-helm", "storm-robe", "shaman-focus", "tide-guard"],
+    paladin: ["vigil-hood", "vestments", "mace-head", "wing-guard--1", "wing-guard-1"],
   };
 
   for (const [classId, expectedParts] of Object.entries(signatures)) {
@@ -337,9 +337,17 @@ test("single player can start, move, target, level, and reach the boss wave", as
   expect(damaged.enemies[spawn.enemyId].hp).toBeLessThan(damaged.enemies[spawn.enemyId].maxHealth);
 
   await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "give_xp", payload: { playerId, amount: 120 } } });
+  await expect(page.getByTestId("level-up-panel")).toBeHidden();
+  await expect(page.locator("#learnLater")).toHaveText("");
+  await page.getByRole("button", { name: "Spend upgrade" }).click();
   await expect(page.getByTestId("level-up-panel")).toBeVisible();
   await expect(page.getByTestId("player-level")).toContainText("Level 2");
-  await expect.poll(() => page.getByTestId("xp-bar").evaluate((bar) => parseFloat((bar as HTMLElement).style.width))).toBeCloseTo(20 / 180 * 100, 1);
+  // Auto attacks may finish the brute while the upgrade menu opens.
+  await expect.poll(async () => {
+    const current = await (await request.get("http://127.0.0.1:8000/debug/state")).json();
+    const displayed = await page.getByTestId("xp-bar").evaluate(bar => parseFloat((bar as HTMLElement).style.getPropertyValue("--progress")));
+    return displayed - current.players[playerId].xp / 180 * 100;
+  }).toBeCloseTo(0, 1);
   const beforeUpgrade = await (await request.get("http://127.0.0.1:8000/debug/state")).json();
   const chosenUpgradeText = await page.getByTestId("level-up-panel").getByRole("button").first().innerText();
   await page.getByTestId("level-up-panel").getByRole("button").first().click();
@@ -502,7 +510,7 @@ test("druid can shift into bear and cat forms", async ({ page, request }) => {
   expect(humanoid.players[playerId].stats.moveSpeed).toBeCloseTo(base.stats.moveSpeed, 4);
 });
 
-test("arrow barrage keeps rendering with a reduced arrow count", async ({ page, request }) => {
+test("arrow barrage renders in the shared spell batch", async ({ page, request }) => {
   await page.goto("/");
   await page.getByTestId("class-hunter").click();
   for (let i = 0; i < 3; i++) await page.getByTestId("lobby-upgrade-max_health").click();
@@ -543,11 +551,13 @@ test("arrow barrage keeps rendering with a reduced arrow count", async ({ page, 
     scene.onAfterRenderObservable.remove(observer);
     return {
       frames,
-      arrows: scene.meshes.filter((mesh: { name: string; parent?: { metadata?: { effectType?: string } } }) => mesh.parent?.metadata?.effectType === "volley" && /-arrow-\d+$/.test(mesh.name)).length,
+      batches: scene.meshes.filter((mesh: any) => mesh.name === "spell-atlas" && mesh.isEnabled()).length,
+      sprites: scene.getMeshByName("spell-atlas").subMeshes[0].indexCount / 6,
     };
   });
   expect(renderResult.frames).toBeGreaterThan(5);
-  expect(renderResult.arrows).toBe(11);
+  expect(renderResult.batches).toBe(1);
+  expect(renderResult.sprites).toBeGreaterThan(10);
 });
 
 test("desktop stats panel stays expanded across live updates", async ({ page }) => {
@@ -605,11 +615,11 @@ test("mobile actions work with a second pointer while joystick movement continue
   const playerId = Object.values<any>(initial.players).find((player) => player.classId === "mage").id;
 
   const compactBars = await page.evaluate(() => ({
-    xp: document.querySelector<HTMLElement>(".bar.xp")!.getBoundingClientRect().height,
+    xp: document.querySelector<HTMLElement>("#xp")!.getBoundingClientRect().height,
     swing: document.querySelector<HTMLElement>(".bar.swing")!.getBoundingClientRect().height,
     labels: document.querySelectorAll("#xpLabel, #swingLabel").length,
   }));
-  expect(compactBars).toEqual({ xp: 5, swing: 5, labels: 0 });
+  expect(compactBars).toEqual({ xp: 42, swing: 5, labels: 0 });
   await page.locator(`[data-testid="party-frame"][data-id="${playerId}"]`).click();
   await page.waitForTimeout(120);
   const afterSelfTap = await (await request.get("http://127.0.0.1:8000/debug/state")).json();
@@ -787,7 +797,7 @@ test("mobile combat leaves the arena visible until a player opens upgrades", asy
     data: { action: "give_xp", payload: { playerId, amount: 120 } }
   });
   const button = page.locator("#learnLater");
-  await expect(button).toHaveText("Spend upgrade");
+  await expect(button).toHaveAccessibleName("Spend upgrade");
   await expect(page.getByTestId("level-up-panel")).toBeHidden();
   await button.click();
   await expect(page.getByTestId("level-up-panel")).toBeVisible();
@@ -801,6 +811,10 @@ test("players can set independent audio levels and lock the render resolution", 
   for (const [id, value] of [["music","0"], ["effects","39"], ["scale","75"]]) {
     await page.locator("#setting-" + id).fill(value);
   }
+  await expect(page.locator("#setting-shadows")).toBeChecked();
+  await expect(page.locator("#setting-lighting")).toBeChecked();
+  await page.locator("#setting-shadows").uncheck();
+  await page.locator("#setting-lighting").uncheck();
   await page.locator("#setting-adaptive").uncheck();
   await page.keyboard.press("Escape");
   await page.reload();
@@ -808,6 +822,8 @@ test("players can set independent audio levels and lock the render resolution", 
   await expect(page.locator("#setting-music")).toHaveValue("0");
   await expect(page.locator("#setting-effects")).toHaveValue("39");
   await expect(page.locator("#setting-adaptive")).not.toBeChecked();
+  await expect(page.locator("#setting-shadows")).not.toBeChecked();
+  await expect(page.locator("#setting-lighting")).not.toBeChecked();
   const ratio = await page.locator("canvas").evaluate(canvas => (canvas as HTMLCanvasElement).width / canvas.clientWidth);
   expect(ratio).toBeCloseTo(0.75, 2);
 });

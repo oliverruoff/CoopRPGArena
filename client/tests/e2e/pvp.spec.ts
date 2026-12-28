@@ -111,10 +111,10 @@ test("adding a bot before choosing a team still starts a desktop match", async (
     const names = mage?.getChildMeshes().map((mesh: any) => mesh.name) || [];
     return {
       source: mage?.metadata?.modelSource,
-      hasHatBrim: names.some((name: string) => name.endsWith("-hat-brim")),
+      hasGraveHood: names.some((name: string) => name.endsWith("-grave-hood")),
       hasSpellbook: names.some((name: string) => name.endsWith("-spellbook")),
     };
-  })).toEqual({ source: "shared-class-model", hasHatBrim: true, hasSpellbook: true });
+  })).toEqual({ source: "shared-class-model", hasGraveHood: true, hasSpellbook: true });
   await expect.poll(() => page.evaluate(() => {
     const scene = (document.querySelector("#renderCanvas") as any).scene;
     return {
@@ -213,7 +213,7 @@ test("mobile lobby and match fit without swiping and remain fully playable", asy
   await expect(slotThree.locator(".abilityName")).toHaveText(firstSpell!);
 });
 
-test("three independent fighters contest Tidevault, survive the ring and vote to rematch", async ({ browser, page, request }) => {
+test("three independent fighters contest Tidevault, stay at the edge and vote to rematch", async ({ browser, page, request }) => {
   const others = await Promise.all([browser.newPage(), browser.newPage()]);
   const party = [page, ...others];
   const errors: string[] = [];
@@ -241,12 +241,11 @@ test("three independent fighters contest Tidevault, survive the ring and vote to
     await expect(page.getByTestId("enemy-hp-bar")).toHaveCount(2);
     await expect.poll(() => page.evaluate(() => (document.querySelector("#renderCanvas") as any).scene
       .getMeshByName("tidevault-floor")?.isEnabled())).toBe(true);
-    await action("set_elapsed", {seconds:33});
-    await expect(page.locator("#pvpWarning")).toContainText("Ring closes in");
-    await action("set_elapsed", {seconds:66});
-    await expect(page.locator("#pvpWarning")).toContainText("Outside ring");
-    await expect.poll(() => page.evaluate(() => (document.querySelector("#renderCanvas") as any).scene
-      .getMeshByName("pvp-tide")?.isEnabled())).toBe(true);
+    await action("set_elapsed", {seconds:150});
+    await expect(page.locator("#wave")).toContainText("150s");
+    await expect(page.locator("#pvpWarning")).toBeEmpty();
+    expect(await page.evaluate(() => (document.querySelector("#renderCanvas") as any).scene
+      .getMeshByName("pvp-tide"))).toBeNull();
     const snapshot = await (await request.get("http://127.0.0.1:8000/debug/pvp/state")).json();
     for (const p of Object.values<any>(snapshot.players)) {
       if (p.classId !== "mage") await action("set_player_hp", {playerId:p.id, hp:0});

@@ -35,7 +35,7 @@ export function updateSmoothCastBar(options: {
   const progress = Math.max(previous, Math.max(0, Math.min(1, 1 - Math.max(0, casting.remaining - elapsed) / duration)));
   container.style.display = options.visibleDisplay || "block";
   container.classList.add("visible");
-  fill.style.transform = `scaleX(${progress})`;
+  fill.style.transform = `scaleX(${casting.abilityId === "warlock_siphon_life" ? 1 - progress : progress})`;
   label.textContent = options.abilityName;
   return { progress, abilityId: casting.abilityId };
 }

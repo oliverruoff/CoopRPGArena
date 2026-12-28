@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+ <defs>
+  <radialGradient id="forest"><stop stop-color="#b66cff"/><stop offset="1" stop-color="#24122f"/></radialGradient>
+  <linearGradient id="leaves"><stop stop-color="#174233"/><stop offset=".46" stop-color="#7cab2b"/><stop offset="1" stop-color="#23411c"/></linearGradient>
+  <linearGradient id="skin"><stop stop-color="#d8a1be"/><stop offset="1" stop-color="#87567f"/></linearGradient>
+  <g id="horn"><path fill="#744124" stroke="#dcaa62" stroke-width="2" d="M64 46Q25 23 43 2L30 12l2 15-15-9 5 15 38 23Z"/></g>
+ </defs>
+ <path fill="url(#forest)" d="M0 0h128v128H0z"/>
+ <path fill="#643621" stroke="#bc864d" stroke-width="4" d="M0 128V96l64-10 64 10v32Z"/>
+ <path fill="#b777a1" d="M39 54 0 32l18 42 21 5Zm50 0 39-22-18 42-21 5Z"/>
+ <path fill="url(#leaves)" d="M23 118 25 52q39-65 78 0l6 66-23-14-23 23-19-24Z"/>
+ <path fill="url(#skin)" d="M39 50 63 36l27 14-7 39-19 18-21-19Z"/>
+ <path fill="#402536" d="m42 55 18 6-1 6-18-8Zm44 0-18 6 1 6 18-8ZM54 89l10-3 10 3-10 3Z"/>
+ <path fill="#fff77a" d="m42 61 17 7-14-1Zm44 0-17 7 14-1Z"/>
+ <path fill="#763b68" d="m45 70 7 2-1 12Zm38 0-7 2 1 12Z"/>
+ <use href="#horn"/><use href="#horn" transform="translate(128) scale(-1 1)"/>
+ <path fill="#d879ff" stroke="#ffdaa1" stroke-width="2" d="m64 32 9 10-9 12-9-12Z"/>
+</svg>

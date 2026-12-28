@@ -3,10 +3,14 @@ export { healthCalls } from "./commentary";
 
 // Derive calls from transitions, never from the server's replayable event log.
 // A fresh connection into a running match is silent until something changes.
-const events = ["start", "wave", "incoming", "clear", "down", "revived", "boss", "slain", "last", "defeat", "streak", "rally"] as const;
+const events = ["start", "wave", "incoming", "clear", "down", "revived", "boss", "slain", "last", "defeat", "rally"] as const;
 export const calls = [...events, ...extras];
 type EventCall = typeof events[number];
-export type Call = EventCall | CommentaryCall;
+const classes = ["warrior","mage","hunter","priest","paladin","druid","shaman","rogue","deathknight","warlock"];
+const ranks = ["spree","dominating","unstoppable","godlike","legendary"];
+type ArenaCall = `pvp-${string}`;
+export const arenaCalls = ["first-blood", ...classes, ...ranks].map((name): ArenaCall => `pvp-${name}`);
+export type Call = EventCall | CommentaryCall | ArenaCall;
 
 export function transitions(before: Fight | null, after: Fight): EventCall[] {
   if (!before) return [];
@@ -43,9 +47,7 @@ export function transitions(before: Fight | null, after: Fight): EventCall[] {
       break;
     }
   } else if (cleared) {
-    // Give the whole party a special call on every third clear with everyone standing.
-    const allStanding = Object.values(after.players).every(p => p.spectator || !p.dead);
-    lines.push(allStanding && wave.number % 3 === 0 ? "streak" : "clear");
+    lines.push("clear");
   }
   return lines;
 }
@@ -54,7 +56,7 @@ export function transitions(before: Fight | null, after: Fight): EventCall[] {
 // A new phase replaces stale calls, but never speaks over the current line.
 const priority: Record<EventCall, number> = {
   defeat: 6, boss: 5, slain: 5, down: 4, revived: 4, last: 3,
-  start: 3, wave: 3, incoming: 3, rally: 2, streak: 2, clear: 1,
+  start: 3, wave: 3, incoming: 3, rally: 2, clear: 1,
 };
 type Pending = { name: EventCall; expires: number };
 
@@ -65,6 +67,9 @@ export class Announcer {
   private quietSince = -Infinity;
   private source?: AudioBufferSourceNode;
   private pending: Pending[] = [];
+  private lastRank = "";
+  private lastRankAt = -Infinity;
+  private arenaQueue: { clips: ArenaCall[]; rank: number; expires: number }[] = [];
   private recent = new Map<Call, number>();
   private enabled = false;
   private resumeAt = 0;
@@ -102,6 +107,8 @@ export class Announcer {
     this.commentary.reset();
     this.quietSince = -Infinity;
     this.pending.length = 0;
+    this.arenaQueue.length = 0;
+    this.lastRank = "";
     this.recent.clear();
     window.clearTimeout(this.timer);
     this.resumeAt = 0;
@@ -151,8 +158,46 @@ export class Announcer {
     this.playNext();
   }
 
+  kill(hero: string, streak: number, first: boolean) {
+    if (!this.enabled || document.hidden || (!first && !classes.includes(hero))) return;
+    const rank = ranks[streak - 2];
+    if (!first && !rank) return;
+    if (!first && this.lastRank === hero + rank && performance.now() - this.lastRankAt < 8000) return;
+    // Keep First Blood and the strongest follow-up when an AoE wipes a team.
+    const queued = this.arenaQueue.find(line => line.rank > 1);
+    if (queued && queued.rank > streak) return;
+    if (queued) this.arenaQueue.splice(this.arenaQueue.indexOf(queued), 1);
+    if (!first) {
+      this.lastRank=hero + rank;
+      this.lastRankAt=performance.now();
+    }
+    this.arenaQueue.push({
+      clips: first ? ["pvp-first-blood"] : [`pvp-${hero}`, `pvp-${rank}`],
+      rank: streak, expires: performance.now() + 4800,
+    });
+    this.playNext();
+  }
+
   private playNext() {
-    if (this.source || !this.pending.length || !this.enabled || document.hidden) return;
+    if (this.source || !this.enabled || document.hidden) return;
+    this.arenaQueue = this.arenaQueue.filter(line => line.expires > performance.now());
+    const next = this.arenaQueue[0];
+    if (next) {
+      const clips = next.clips.map(this.sample);
+      if (clips.some(c => !c) || this.ctx.state !== "running" || performance.now() < this.resumeAt) {
+        window.clearTimeout(this.timer);
+        this.timer = window.setTimeout(() => this.playNext(), 75);
+        return;
+      }
+      this.arenaQueue.shift();
+      const [name, title] = clips as AudioBuffer[];
+      if (!title) return this.play(name);
+      const joined = this.ctx.createBuffer(1, name.length + title.length, name.sampleRate);
+      joined.getChannelData(0).set(name.getChannelData(0));
+      joined.getChannelData(0).set(title.getChannelData(0), name.length);
+      return this.play(joined);
+    }
+    if (!this.pending.length) return;
     const now = performance.now();
     this.pending = this.pending.filter(line => line.expires > now);
     const line = this.pending[0];

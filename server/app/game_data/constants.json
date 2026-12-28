@@ -9,6 +9,7 @@
   "waveBreakDuration": 20,
   "pveOpeningRage": 20,
   "pveWands": {
+    "warlock": {"range":13,"school":"shadow","scaling":0.23,"mana":2},
     "mage": {"range":14,"school":"arcane","scaling":0.29,"mana":2},
     "priest": {"range":14,"school":"holy","scaling":0.32,"mana":2}
   },

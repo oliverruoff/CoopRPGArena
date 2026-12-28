@@ -23,9 +23,10 @@ export const failures: Record<string, string> = {
   resource: "Not enough resources",
   cooldown: "Spell on cooldown",
   casting: "Already casting",
+  moving: "Stand still to cast",
   stunned: "Stunned",
   form: "Wrong form",
-  preparation: "Wait for the gates to open",
+  preparation: "Wait for the cages to lift",
 };
 
 function outside(point: Point, surface: AimSurface) {

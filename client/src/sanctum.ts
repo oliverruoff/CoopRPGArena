@@ -13,9 +13,14 @@ import {
   VertexBuffer,
 } from "@babylonjs/core";
 
-export type Region = "grove" | "caldera" | "tide";
-export const regions = { grove: "Sunfall Grove", caldera: "Ashen Caldera", tide: "The Flooded Court" };
+export const regions = {
+  grove:"Sunfall Grove", caldera:"Fire · Lava fissure", tide:"Water · Breaking wave",
+  storm:"Storm · Lightning", fault:"Earth · Fault lines", abyss:"Abyss · Maelstrom", eruption:"Ash · Volcanic vents"
+};
+export type Region = keyof typeof regions;
 const tint = {
+  storm: new Color3(.64,.64,.98), fault:new Color3(.97,.82,.52),
+  abyss:new Color3(.69,.53,.88), eruption:new Color3(.91,.53,.46),
   grove: new Color3(0.94, 1, 0.95),
   caldera: new Color3(1, 0.74, 0.62),
   tide: new Color3(0.66, 0.93, 1.08),
@@ -33,7 +38,7 @@ void main(){
 const fragmentSource = `
 precision highp float;
 varying vec2 p;
-uniform float time,fire,ice;
+uniform float time,fire,ice,element;
 void main(){
   float r=length(p);
   float foam=sin(4.8*r-time*3.+sin(p.x+p.y+time));
@@ -50,7 +55,23 @@ void main(){
   float d=min(min(q8.x,q8.y),abs(q8.x-q8.y)*.71);
   float splash=1.-smoothstep(.0,3.8,d+abs(r-30.)*1.5);
   vec3 mist=mix(vec3(.39,.75,.73),vec3(.69,.31,.06),fire);
-  gl_FragColor=vec4(mix(lava,water,1.-fire)*(1.-smoothstep(36.,61.,r)*.83)+mist*splash*(.91+.2*foam),1.);
+  vec3 base=mix(lava,water,1.-fire)+mist*splash*(.91+.2*foam);
+  if(element==1.) {
+    // Radial lightning forks on a band of moving storm clouds.
+    float flash=pow(.5+.5*sin(time*2.7),10.);
+    float bolt=abs(sin(atan(p.y,p.x)*11.+.23*s+.05*sin(17.*r)));
+    base=vec3(.113,.14,.32)*(.88+.32*s)+vec3(.51,.68,1.)*(.25*coast+(.3+.7*flash)*exp(-bolt*13.));
+  } else if(element==2.) {
+    base=vec3(.38,.225,.079)*(.8+.19*s)+vec3(.84,.59,.19)*crack*.49;
+  } else if(element==3.) {
+    float swirl=sin(atan(p.y,p.x)*8.+r*1.83+time*2.+s*.44);
+    base=vec3(.167,.06,.33)+vec3(.43,.19,.81)*pow(.5+.5*swirl,3.)+coast*vec3(.19,.04,.32);
+  } else if(element==4.) {
+    base=vec3(.23,.054,.064)*(.74+.28*s)+vec3(1.,.254,.026)*pow(max(0.,s*.54),4.);
+  } else if(element==5.) {
+    base+=vec3(.25,.55,.69)*pow(.5+.5*foam,5.);
+  }
+  gl_FragColor=vec4(base*(1.-smoothstep(36.,61.,r)*.83),1.);
 }`;
 
 // No decorative obstacles inside the playable disc. All cover comes from the server.
@@ -80,7 +101,7 @@ export function createSanctum(scene: Scene, low: boolean) {
     { vertexSource, fragmentSource },
     {
       attributes: ["position"],
-      uniforms: ["worldViewProjection", "time", "fire", "ice"],
+      uniforms: ["worldViewProjection", "time", "fire", "ice", "element"],
     },
   );
   current.backFaceCulling = false;
@@ -93,6 +114,7 @@ export function createSanctum(scene: Scene, low: boolean) {
   paving.specularColor = new Color3(0.035, 0.045, 0.055);
   paving.diffuseColor = tint.grove.clone();
   floor.material = paving;
+  floor.receiveShadows = true;
   // A cool penumbra at the outer wall and a warm pool of light around
   // the spawn point. Cylinder vertices interpolate the falloff for free.
   const positions = floor.getVerticesData(VertexBuffer.PositionKind)!;
@@ -118,6 +140,7 @@ export function createSanctum(scene: Scene, low: boolean) {
   for (let i = 0; i < moteCount; i++) transforms[i * 16 + 15] = 1;
   seed.alwaysSelectAsActiveMesh = true;
   seed.thinInstanceSetBuffer("matrix", transforms, 16, false);
+  const elements: Record<Region, number> = { grove:0, caldera:0, storm:1, fault:2, abyss:3, eruption:4, tide:5 };
   let region: Region = "grove";
   let fire = 0,
     ice = 0;
@@ -125,19 +148,22 @@ export function createSanctum(scene: Scene, low: boolean) {
     if (!root.isEnabled()) return;
     const t = performance.now() / 1000;
     const mix = Math.min(1, scene.getEngine().getDeltaTime() * 0.002);
-    fire += ((region === "caldera" ? 1 : 0) - fire) * mix;
-    ice += ((region === "tide" ? 1 : 0) - ice) * mix;
+    fire += ((region === "caldera" || region === "eruption" ? 1 : 0) - fire) * mix;
+    ice += ((region === "tide" || region === "storm" || region === "abyss" ? 1 : 0) - ice) * mix;
     updateFoliage(scene, t % 2000, fire, ice);
     Color3.LerpToRef(paving.diffuseColor, tint[region], mix, paving.diffuseColor);
-    current
+    current.setFloat("element",elements[region])
       .setFloat("time", t % 2000)
       .setFloat("fire", fire)
       .setFloat("ice", ice);
-    falls
+    falls.setFloat("element",elements[region])
       .setFloat("time", t % 2000)
       .setFloat("fire", fire)
       .setFloat("ice", ice);
     glow.emissiveColor.set(1 - 0.68 * ice, 0.84 - 0.55 * fire, 0.38 + 0.62 * ice - 0.3 * fire);
+    const rain = region==="storm";
+    if(rain)glow.emissiveColor.set(.57,.74,1);
+    if(region==="abyss")glow.emissiveColor.set(.81,.26,1);
     for (let i = 0; i < moteCount; i++) {
       const a = i * 2.39996 + 0.016 * t;
       const d = 30 * Math.sqrt(((i * 37) % 113) / 113);
@@ -147,6 +173,13 @@ export function createSanctum(scene: Scene, low: boolean) {
       transforms[offset] = transforms[offset + 5] = transforms[offset + 10] = size;
       transforms[offset + 12] = Math.sin(a) * d + Math.sin(t * 0.51 + i);
       transforms[offset + 13] = 0.16 + f * 5;
+      if(rain){
+        const h=1-((t*1.58+i*.117)%1);
+        transforms[offset]=transforms[offset+10]=.36;
+        transforms[offset+5]=3.8;
+        transforms[offset+12]+=h*2.4;
+        transforms[offset+13]=h*9;
+      }
       transforms[offset + 14] = Math.cos(a) * d + Math.sin(t * 0.31 + i * 0.6);
     }
     seed.thinInstanceBufferUpdated("matrix");

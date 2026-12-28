@@ -9,6 +9,7 @@ type Member = {
 type Step = 1 | 2 | 3;
 type View = { me: Member; members: Member[]; choices: Bonus[]; heroName: string };
 const suggested: Record<string, string[]> = {
+  deathknight: ["attack_power","armor","max_health"], warlock: ["spell_power","regen","max_health"],
   warrior: ["max_health", "armor", "attack_power"],
   hunter: ["attack_power", "max_health", "attack_speed"],
   priest: ["spell_power", "max_health", "regen"],

@@ -248,7 +248,7 @@ def test_rings_have_a_safe_center_but_catch_players_crossing_the_band():
     assert not center.damage_taken and not outside.damage_taken and band.damage_taken > 0
 
 
-@pytest.mark.parametrize("number,ability", [(3, "arena_lava"), (4, "arena_tide")])
+@pytest.mark.parametrize("number,ability", [(6, "arena_lava"), (5, "arena_tide")])
 def test_lanes_warn_the_full_length_then_expire_and_cancel_on_clear(number, ability):
     game, (player,) = party("warrior")
     game._start_wave_locked(number)
@@ -257,10 +257,11 @@ def test_lanes_warn_the_full_length_then_expire_and_cancel_on_clear(number, abil
     assert warning["abilityId"] == ability and warning["duration"] == 2.6
     assert in_danger(warning, -24, 0) and in_danger(warning, 24, 0)
     player.z = 4
-    game._tick_ground_effects_locked(warning["impactAt"])
+    game._tick_ground_effects_locked(warning["expiresAt"])
     assert not player.damage_taken and not game.ground_effects
     game._tick_arena_surge_locked(game._surge_at)
-    assert in_danger(game.ground_effects[0], 0, 24)
+    assert game.ground_effects[0]["abilityId"] == ability
+    assert any(in_danger(zone, player.x, player.z) for zone in game.ground_effects)
     for enemy_id in list(game.enemies):
         game._kill_enemy_locked(enemy_id)
     assert not game.ground_effects
@@ -425,3 +426,82 @@ def test_backstep_leaves_a_short_turn_window_without_cancelling_a_cast():
     game._backstep_locked(rogue, enemy, {})
     game._tick_enemies_locked(now + 0.65, 0.05)
     assert enemy.casting == locked
+
+
+@pytest.mark.parametrize("number", range(1, 5))
+def test_no_map_attacks_during_intro(number):
+    game, _ = party("warrior")
+    game._start_wave_locked(number)
+    game._tick_arena_surge_locked(time.monotonic() + 300)
+    assert not game.ground_effects and not game.wave["hazard"] and game.wave["zone"] == "grove"
+
+
+@pytest.mark.parametrize("number,name", enumerate(["tide", "lava", "tempest", "eruption", "maelstrom", "fault"], 5))
+def test_arena_rotation_preserves_timing_and_hits_once(number, name):
+    game, (player,) = party("warrior")
+    game._start_wave_locked(number)
+    for _ in range(3):
+        now = game._surge_at
+        game._tick_arena_surge_locked(now)
+        zone = game.ground_effects[0]
+        assert zone["abilityId"] == "arena_" + name
+        assert zone["damage"] == pytest.approx((14 + number * 1.5) * 1.2)
+        assert game._surge_at - now == pytest.approx(15 - number * .35)
+        assert zone["impactAt"] - now == pytest.approx(2.6)
+        hp = player.hp
+        game._tick_ground_effects_locked(zone["impactAt"] - .01)
+        assert player.hp == hp
+        if name == "maelstrom":
+            assert not in_danger(zone, zone["x"], zone["z"])
+        game._tick_ground_effects_locked(zone["expiresAt"])
+        assert hp - player.hp == pytest.approx(game._mitigate(zone["damage"], player.stats["armor" if name == "fault" else "resistance"]))
+        assert not game.ground_effects
+    game._tick_arena_surge_locked(game._surge_at)
+    assert all(z["abilityId"] == "arena_" + name for z in game.ground_effects)
+
+
+def test_tide_hits_at_crest_only_once_and_cancels_on_clear():
+    game, (player,) = party("mage")
+    game._start_wave_locked(5)
+    game._tick_arena_surge_locked(game._surge_at)
+    zone, = game.ground_effects
+    start = zone["impactAt"]
+    game._tick_ground_effects_locked(start + .75)
+    assert not player.damage_taken
+    game._tick_ground_effects_locked(start + 1.2)
+    hit = player.damage_taken
+    assert hit > 0
+    assert "_hit" not in game._ground_effects_dict(start + 1.2)[0]
+    game._tick_ground_effects_locked(start + 1.25)
+    assert player.damage_taken == hit
+    for enemy_id in list(game.enemies):
+        game._kill_enemy_locked(enemy_id)
+    assert not game.ground_effects
+
+
+def test_stun_cancels_boss_meteors_and_blocks_attacks_until_expiry():
+    game, (player,) = party("paladin")
+    game._start_wave_locked(10)
+    boss, = game.enemies.values()
+    player.resource = 100
+    player.x = player.z = boss.z = 0
+    boss.x = 1
+    boss.alerted = True
+    boss.threat[player.id] = 10
+    now = time.monotonic()
+    game._start_enemy_cast_locked(boss, player, "boss_triple_meteor", now)
+    assert boss.casting and len(game.ground_effects) > 1
+    game._finish_cast_locked(player, "paladin_hammer_of_justice", boss.id)
+    assert not boss.casting and not game.ground_effects
+    assert any(e["type"] == "cast_cancelled" and e["sourceId"] == boss.id for e in game.events)
+    assert boss.stun_until >= now + 2
+    assert game._enemy_dict(boss)["stunRemaining"] > 1.9
+    game._stun_enemy_locked(player, boss, "warrior_charge", .5, now + .1)
+    assert boss.stun_until >= now + 2
+    boss.attack_at = boss.special_attack_at = 0
+    game._tick_enemies_locked(boss.stun_until - .001, .01)
+    assert not boss.casting and (boss.x, boss.z) == (1, 0)
+    game._resolve_warnings_locked(now + 10)
+    assert player.hp == player.stats["maxHealth"]
+    game._tick_enemies_locked(boss.stun_until + .001, .01)
+    assert boss.casting

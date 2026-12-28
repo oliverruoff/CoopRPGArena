@@ -1,4 +1,5 @@
 import { Color3, Mesh, MeshBuilder, Scene, ShaderMaterial, StandardMaterial, Texture, TransformNode } from "@babylonjs/core";
+import { fortress } from "./pvp-fortress";
 import type { PvpState } from "./pvp-mode";
 import { finishBridge, showBridgeFighters } from "./pvp-bridge";
 
@@ -35,29 +36,12 @@ void main(){
   float coast=cold*(1.-smoothstep(20.,24.,r+.35*wave));
   vec3 water=mix(vec3(.015,.07,.15),vec3(.03,.38,.48),.43+.2*caustic);
   water+=vec3(.45,.97,.84)*(pow(wave,6.)*coast*.69+glint*.16);
-  vec3 fire=mix(vec3(.26,.035,.01),vec3(.87,.21,.03),wave*.43+caustic*.19+glint*.23);
+  float crust=sin(.48*p.x+caustic*.7+time*.19)+cos(.61*p.y+caustic*.56-time*.24);
+  float heat=1.-smoothstep(.0,.63,abs(crust));
+  vec3 fire=mix(vec3(.21,.036,.048),vec3(.99,.225,.02),.16+.63*heat+.13*wave);
+  fire+=vec3(.92,.44,.03)*pow(heat,5.)*(.54+.43*glint);
   float mountain=1.-smoothstep(38.,64.,r);
   gl_FragColor=vec4(mix(fire,water,cold)*(.36+.64*mountain),1.);
-}`;
-
-const tideSource = `
-precision highp float;
-varying vec2 worldXZ;
-uniform float time, radius, centerZ;
-void main(){
-  if(centerZ<1. && length(worldXZ)>21.) discard;
-  if(centerZ>1. && (abs(worldXZ.x)>29. || abs(worldXZ.y)>17.)) discard;
-  vec2 p=worldXZ-vec2(0.,centerZ);
-  float d=length(p)-radius;
-  float line=1.-smoothstep(.085,.18,abs(d));
-  float angle=atan(p.y,p.x);
-  float teeth=1.-smoothstep(.12,.2,abs(sin(angle*24.+time*.42)));
-  float tick=teeth*(1.-smoothstep(.20,.36,abs(d)));
-  float edge=max(line,tick);
-  float ripple=pow(.5+.5*cos(d*3.+time*3.+sin(angle*12.)),6.);
-  vec3 color=mix(vec3(.88,.095,.028),vec3(1.,.88,.45),edge);
-  float alpha=max(edge,step(0.,d)*(.26+.2*ripple)+.29*exp(-abs(d)*1.3));
-  gl_FragColor=vec4(color,alpha);
 }`;
 
 function buildTidevault(scene: Scene, radius: number, pillars: { x:number; z:number; radius:number }[]) {
@@ -101,9 +85,7 @@ function buildTidevault(scene: Scene, radius: number, pillars: { x:number; z:num
   for (let i=0;i<72;i++) {
     const a=i*Math.PI/36;
     const c=Math.cos(a),s=Math.sin(a);
-    const h=(i%7)*.75 + 2.2;
-    const r=28 + 1.8*Math.sin(i*3.1);
-    batch(column(3.2,5.25,h*1.9),i%3?basalt:stone,r*c,s<-.1?-3:.04*h,r*s,a);
+
     batch(MeshBuilder.CreateBox("guide",{width:i%3===0?1.18:.53,height:.07,depth:.17},scene),i%3===0?glow:brass,c*(radius-1.3),.02,s*(radius-1.3),-a);
     if(i%6===0){
       batch(column(1.92,2.42,2),stone,c*(radius+1.23),-.23,s*(radius+1.23));
@@ -126,7 +108,7 @@ function buildTidevault(scene: Scene, radius: number, pillars: { x:number; z:num
   return root;
 }
 
-export function installPvpTerrain(scene: Scene, firstArenaMesh: number) {
+export function installPvpTerrain(scene: Scene, firstArenaMesh: number, low: boolean) {
   const gorge = new TransformNode("blade-gorge",scene);
   const arenaMeshes = scene.meshes.slice(firstArenaMesh);
   for (const mesh of arenaMeshes) {
@@ -137,28 +119,19 @@ export function installPvpTerrain(scene: Scene, firstArenaMesh: number) {
   const floor = scene.getMeshByName("lower-arena-inset")!.material as StandardMaterial;
   const flagstones = new Texture("/art/flagstones.jpg",scene);
   floor.diffuseTexture = flagstones;
-  floor.diffuseColor.set(.89,.64,.53);
+  floor.diffuseColor.set(.59,.60,.71);
+  floor.specularColor.set(.04,.04,.06);
+  const gorgeLights=fortress(scene,gorge,flagstones,false,low);
+  let seaLights:ReturnType<typeof fortress>|undefined;
   finishBridge(scene,gorge,flagstones);
   scene.getMeshByName("pvp-canyon-floor")!.setEnabled(false);
   const ocean = MeshBuilder.CreateGround("pvp-current",{width:220,height:220},scene);
-  ocean.position.y=-1.24;
+  ocean.position.y=-5.4;
   ocean.isPickable=false;
   const water = new ShaderMaterial("pvp-water",scene,{vertexSource,fragmentSource:oceanSource},{
     attributes:["position"], uniforms:["worldViewProjection","time","cold"]
   });
   ocean.material=water;
-  const field = MeshBuilder.CreateGround("pvp-tide",{width:114,height:94},scene);
-  const deck = MeshBuilder.CreateGround("pvp-deck-tide",{width:36,height:8},scene);
-  field.position.y=.12;
-  deck.position.y=5.12;
-  const ring = new ShaderMaterial("closing tide",scene,{vertexSource,fragmentSource:tideSource},{
-    attributes:["position"], uniforms:["worldViewProjection","time","radius","centerZ"], needAlphaBlending:true
-  });
-  for (const mesh of [deck,field]) {
-    mesh.material=ring;
-    mesh.isPickable=false;
-    mesh.setEnabled(false);
-  }
   let vault: TransformNode | undefined;
   return (state: PvpState) => {
     if (state.matchState === "lobby") return;
@@ -167,19 +140,12 @@ export function installPvpTerrain(scene: Scene, firstArenaMesh: number) {
       vault=buildTidevault(scene,state.arena.radius,state.arena.pillars);
     if(gorge.isEnabled()===ffa) gorge.setEnabled(!ffa);
     if(vault && vault.isEnabled()!==ffa) vault.setEnabled(ffa);
-    const me=state.players[state.you];
     if(!ffa) showBridgeFighters(scene,state);
     const t=(performance.now()/1000)%2000;
+    if(ffa && vault && !seaLights)seaLights=fortress(scene,vault,flagstones,true,low);
+    (ffa?seaLights:gorgeLights)?.(t);
+    ocean.position.y=ffa?-1.24:-5.4;
     water.setFloat("time",t).setFloat("cold",ffa ? 1 : 0);
-    const tide=state.tide;
-    const visible=Boolean(tide?.warning);
-    if(field.isEnabled()!==visible) field.setEnabled(visible);
-    const below=!ffa && me?.position.y<=2.2;
-    field.renderingGroupId=below?1:0;
-    if(deck.isEnabled()!==(!ffa && visible && !below)) deck.setEnabled(!ffa && visible && !below);
-    if(tide?.warning) {
-      ring.setFloat("time",t).setFloat("radius",tide.collapseIn > 0 ? tide.radius : 0).setFloat("centerZ",tide.z);
-    }
   };
 }
 

@@ -27,15 +27,21 @@ test("turning changes the world direction of W and the compass resets rotation, 
   const initial = await camera(page);
   await page.mouse.move(350, 370);
   await page.mouse.down({button: "right"});
-  await page.mouse.move(655, 430, { steps: 6 });
+  await page.mouse.move(390, 390);
+  const arena = page.getByTestId("arena");
+  await expect(arena).toHaveCSS("cursor", "none");
+  await expect.poll(() => arena.evaluate(el => document.pointerLockElement === el)).toBe(true);
+  await page.mouse.move(570, 430, { steps: 6 });
   await page.mouse.up({button: "right"});
+  await expect.poll(() => arena.evaluate(() => document.pointerLockElement === null)).toBe(true);
+  await expect(arena).not.toHaveCSS("cursor", "none");
   await page.mouse.wheel(0, -180);
-  await expect.poll(async () => (await camera(page)).alpha).toBeCloseTo(0, 2);
+  await expect.poll(async () => (await camera(page)).alpha).toBeCloseTo(-Math.PI, 2);
   await expect.poll(async () => (await camera(page)).radius).toBeLessThan(initial.radius - 3);
   expect((await camera(page)).beta).toBeLessThan(initial.beta - .15);
   const before = await position();
   await page.keyboard.down("w");
-  await expect.poll(async () => (await position()).x).toBeLessThan(before.x - .45);
+  await expect.poll(async () => (await position()).x).toBeGreaterThan(before.x + .45);
   await page.keyboard.up("w");
   expect((await position()).z).toBeCloseTo(before.z, 1);
   await page.getByRole("button", {name: "Reset camera"}).click();
@@ -47,6 +53,19 @@ test("turning changes the world direction of W and the compass resets rotation, 
   await page.keyboard.up("ArrowLeft");
   await page.keyboard.press("Home");
   await expect(page.locator("#cameraReset")).toBeHidden();
+});
+
+test("left drag turns the view left and can lower it near ground level", async ({ page }) => {
+  await start(page);
+  const initial = await camera(page);
+  await page.mouse.move(655, 430);
+  await page.mouse.down();
+  await page.mouse.move(350, 180, { steps: 6 });
+  await expect(page.getByTestId("arena")).toHaveCSS("cursor", "none");
+  await page.mouse.up();
+  await expect(page.getByTestId("arena")).not.toHaveCSS("cursor", "none");
+  await expect.poll(async () => (await camera(page)).alpha).toBeCloseTo(initial.alpha + Math.PI / 2, 2);
+  await expect.poll(async () => (await camera(page)).beta).toBeCloseTo(1.48, 2);
 });
 
 test.describe("touch camera", () => {
@@ -88,4 +107,61 @@ test.describe("touch camera", () => {
     await touch("touchEnd", stick);
     await expect.poll(() => inputs.at(-1)).toEqual({ x: 0, z: 0 });
   });
+});
+
+test("both mouse buttons run and steer without releasing keyboard W", async ({ page, request }) => {
+  const inputs: {x:number; z:number}[] = [];
+  page.on("websocket", ws => ws.on("framesent", ({payload}) => {
+    const msg = JSON.parse(String(payload));
+    if (msg.type === "input") inputs.push(msg.direction);
+  }));
+  await start(page);
+  await page.mouse.move(350, 370);
+  const position = async () => {
+    const { players } = await (await request.get(api + "/state")).json();
+    return players[Object.keys(players)[0]].position;
+  };
+  const before = await position();
+  await page.mouse.down({button:"left"});
+  await page.mouse.down({button:"right"});
+  await expect.poll(() => inputs.at(-1)?.z).toBeGreaterThan(.98);
+  await expect.poll(async () => (await position()).z).toBeGreaterThan(before.z + .3);
+  await page.mouse.move(570, 370);
+  await expect.poll(() => inputs.at(-1)?.x).toBeGreaterThan(.98);
+  await expect.poll(async () => (await position()).x).toBeGreaterThan(before.x + .3);
+  await page.mouse.up({button:"left"});
+  await expect.poll(() => inputs.at(-1)).toEqual({ x:0, z:0 });
+  await page.keyboard.down("w");
+  await page.mouse.down({button:"left"});
+  await page.mouse.up({button:"right"});
+  await page.mouse.up({button:"left"});
+  await expect.poll(() => inputs.at(-1)?.x).toBeGreaterThan(.98);
+  await page.keyboard.up("w");
+  await expect.poll(() => inputs.at(-1)).toEqual({ x:0, z:0 });
+});
+
+test("Space lifts the hero while the selection ring stays on the floor", async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => {
+    const scene = (document.querySelector("#renderCanvas") as any).scene;
+    const player = scene.transformNodes.find((node:any) => node.metadata?.rig && node.metadata.footingMesh);
+    const floor = player.position.y + player.metadata.footingMesh.position.y;
+    const sample = (window as any).jumpSample = { height:0, drift:0, landed:false, knee:0 };
+    scene.onAfterRenderObservable.add(() => {
+      const jump = player.metadata.jump;
+      if (!jump) {
+        if (sample.height > 0) sample.landed = true;
+        return;
+      }
+      sample.height = Math.max(sample.height, jump.height);
+      sample.drift = Math.max(sample.drift, Math.abs(player.position.y + player.metadata.footingMesh.position.y - floor));
+      sample.knee = Math.max(sample.knee, ...player.metadata.rig.legs.map((l:any) => Math.abs(l.knee.rotation.x)));
+    });
+  });
+  await page.keyboard.press("Space");
+  await expect.poll(() => page.evaluate(() => (window as any).jumpSample.landed)).toBe(true);
+  const sample = await page.evaluate(() => (window as any).jumpSample);
+  expect(sample.height).toBeGreaterThan(.45);
+  expect(sample.knee).toBeGreaterThan(.9);
+  expect(sample.drift).toBeLessThan(.001);
 });

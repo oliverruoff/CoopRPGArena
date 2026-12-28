@@ -3,6 +3,7 @@ import type { ArcRotateCamera } from "@babylonjs/core";
 type Contact = { x: number; y: number; dragged: boolean; pinch: boolean };
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const desktopMaxTilt = 1.48; // About 5 degrees above the ground.
 
 // Only contacts that START on the playfield belong to the camera. The stick,
 // action bar and ground-spell preview own their own pointer IDs.
@@ -12,6 +13,7 @@ export function installOrbit(
   playing: () => boolean,
   aiming: () => boolean,
   select: (x: number, y: number) => void,
+  runChanged: () => void,
 ) {
   const home = camera.alpha;
   const pitch = camera.beta;
@@ -19,19 +21,40 @@ export function installOrbit(
   const needle = compass.querySelector("svg")!;
   const contacts = new Map<number, Contact>();
   const arrows = new Set<string>();
-  let heading = home, tilt = pitch, zoom = 1;
+  let mouseDrag: Contact | undefined;
+  let running = false;
+  function setRunning(next: boolean) {
+    if (running === next) return;
+    running = next;
+    runChanged();
+  }
+  const locked = () => document.pointerLockElement === canvas;
+  function releaseMouse() {
+    setRunning(false);
+    mouseDrag = undefined;
+    canvas.classList.remove("turning");
+    if (locked()) document.exitPointerLock();
+  }
+  const defaultZoom = (1 + .54) / 2;
+  let heading = home, tilt = pitch, zoom = defaultZoom;
   let radius = camera.radius, impact = 0, impactStart = 0, impactDuration = 1;
   const cancel = () => {
     contacts.clear();
     arrows.clear();
-    canvas.classList.remove("turning");
+    releaseMouse();
   };
+  document.addEventListener("pointerlockchange", () => {
+    if (locked()) {
+      // The button may already be up when the browser grants the lock.
+      if (!mouseDrag) document.exitPointerLock();
+    } else if (mouseDrag) cancel();
+  });
   function reset(immediate = false) {
     cancel();
     // Take the short path home even after several full revolutions.
     heading = camera.alpha - wrap(camera.alpha - home);
     tilt = pitch;
-    zoom = 1;
+    zoom = defaultZoom;
     if (immediate) {
       camera.alpha = heading = home;
       camera.beta = pitch;
@@ -53,7 +76,9 @@ export function installOrbit(
     const point = contacts.get(e.pointerId);
     if (!point) return;
     if (!playing() || aiming()) return cancel();
-    const dx = e.clientX - point.x, dy = e.clientY - point.y;
+    const relative = mouseDrag === point && locked();
+    const dx = relative ? e.movementX : e.clientX - point.x;
+    const dy = relative ? e.movementY : e.clientY - point.y;
     if (point.pinch) {
       if (contacts.size === 1) return;
       const before = distance();
@@ -63,19 +88,35 @@ export function installOrbit(
       if (before > 12 && after > 12) zoom = clamp(zoom * before / after, .54, 1.33);
       return;
     }
-    if (!point.dragged && Math.hypot(dx, dy) < (e.pointerType === "touch" ? 8 : 4)) return;
-    canvas.classList.add("turning");
+    const mouse = e.pointerType === "mouse";
+    // A chord changes buttons via pointermove, without a second pointerdown.
+    if (mouse) setRunning((e.buttons & 3) === 3);
+    const right = mouse && (e.buttons & 2) !== 0;
+    if (!running && !point.dragged && Math.hypot(dx, dy) < (e.pointerType === "touch" ? 8 : right ? 1 : 4)) return;
+    if (mouse && !point.dragged) {
+      mouseDrag = point;
+      canvas.classList.add("turning");
+      // Keep ordinary captured dragging when the browser denies pointer lock.
+      if (e.isTrusted) canvas.requestPointerLock?.()?.catch(() => {});
+    }
     point.dragged = true;
     point.x = e.clientX;
     point.y = e.clientY;
-    heading += dx * Math.PI / clamp(canvas.clientWidth * .65, 300, 610);
-    tilt = clamp(tilt - dy * .0035, .42, 1.1);
+    const halfTurn = mouse ? (right ? 440 : 610) : clamp(canvas.clientWidth * .65, 300, 610);
+    heading += (mouse ? -dx : dx) * Math.PI / halfTurn;
+    tilt = clamp(tilt - dy * (right ? .0049 : .0035), .42, mouse ? desktopMaxTilt : 1.1);
+    if (mouse) {
+      camera.alpha = heading;
+      camera.beta = tilt;
+    }
   }, true);
   function finish(e: PointerEvent) {
     const point = contacts.get(e.pointerId);
     if (!point) return;
+    // Pointer lock supersedes pointer capture during a drag.
+    if (point === mouseDrag && e.type === "lostpointercapture" && locked()) return;
     contacts.delete(e.pointerId);
-    if (!contacts.size) canvas.classList.remove("turning");
+    if (point === mouseDrag) releaseMouse();
     if (e.type !== "pointerup" || point.pinch || point.dragged || e.button !== 0 || !playing() || aiming()) return;
     const rect = canvas.getBoundingClientRect();
     select(e.clientX - rect.left, e.clientY - rect.top);
@@ -108,6 +149,7 @@ export function installOrbit(
   });
   return {
     reset, cancel,
+    get running() { return running; },
     get yaw() { return camera.alpha - home; },
     impact(strength: number, duration: number) {
       impact = strength;
@@ -116,20 +158,21 @@ export function installOrbit(
     },
     update(deltaMs: number, baseRadius: number, floor: number, immediate = false) {
       const dt = clamp(deltaMs, 0, 64) / 1000;
+      if (mouseDrag && (!playing() || aiming())) cancel();
       if (arrows.size) {
         heading += (Number(arrows.has("ArrowRight")) - Number(arrows.has("ArrowLeft"))) * 2.45 * dt;
-        tilt = clamp(tilt + (Number(arrows.has("ArrowDown")) - Number(arrows.has("ArrowUp"))) * dt, .42, 1.1);
+        tilt = clamp(tilt + (Number(arrows.has("ArrowDown")) - Number(arrows.has("ArrowUp"))) * dt, .42, desktopMaxTilt);
       }
       const ease = immediate ? 1 : 1 - Math.exp(-dt * 26);
       camera.alpha += (heading - camera.alpha) * ease;
       camera.beta += (tilt - camera.beta) * ease;
       if (Math.abs(heading - camera.alpha) < .0001) camera.alpha = heading;
-      radius += (baseRadius * zoom - radius) * (immediate ? 1 : 1 - Math.exp(-dt * 10));
+      radius += (baseRadius * (playing() ? zoom : 1) - radius) * (immediate ? 1 : 1 - Math.exp(-dt * 10));
       const progress = (performance.now() - impactStart) / impactDuration;
       camera.radius = radius - (progress < 1 ? impact * Math.sin(progress * Math.PI) : 0);
       camera.target.y += (floor - camera.target.y) * (immediate ? 1 : 1 - Math.exp(-dt * 9));
       const yaw = wrap(camera.alpha - home);
-      const hide = !playing() || (Math.abs(yaw) < .005 && Math.abs(camera.beta - pitch) < .005 && Math.abs(zoom - 1) < .005);
+      const hide = !playing() || (Math.abs(yaw) < .005 && Math.abs(camera.beta - pitch) < .005 && Math.abs(zoom - defaultZoom) < .005);
       if (compass.hidden !== hide) compass.hidden = hide;
       if (!hide) needle.style.transform = "rotate(" + yaw + "rad)";
     },

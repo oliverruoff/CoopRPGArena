@@ -73,34 +73,34 @@ async def test_camera_heading_keeps_key_state_and_cannot_increase_speed(kind):
 
 
 @pytest.mark.parametrize("kind", [Game, PvPGame])
-@pytest.mark.parametrize("spell", ["hunter_power_shot", "mage_fireball", "mage_arcane_missiles"])
-async def test_continuous_movement_and_camera_changes_allow_cast_at_reduced_speed(kind, spell):
+@pytest.mark.parametrize("spell", ["shaman_chain_lightning", "hunter_power_shot", "mage_fireball", "mage_arcane_missiles"])
+async def test_running_prevents_timed_cast_without_spending_resources(kind, spell):
     game, actor, target = encounter(kind, spell)
-    hp = target.hp
-    stride = actor.stats["moveSpeed"] * .05
-    await move(game, actor, ["up"])
+    hp, resource = target.hp, actor.resource
+    await move(game, actor, ["up"], {"x": 1, "z": 0})
     await game.handle_message(actor.id, {"type": "cast_ability", "abilitySlot": 1})
-    cast = actor.casting
-    assert cast and cast["duration"] == game.abilities[spell]["castTime"]
-    start = cast["endAt"] - cast["duration"]
-    for i in range(1, round(cast["duration"] * 20)):
-        # Repeated packets and steering with the same held key must not interrupt.
-        dx, dz = (1, 0) if i < 5 else (0, 1)
-        await move(game, actor, ["up"], {"x": dx, "z": dz})
-        assert actor.casting is cast
-        assert step(game, actor, start + i * .05) == pytest.approx((.6 * stride * dx, .6 * stride * dz))
-    if spell == "mage_arcane_missiles":
-        assert target.hp < hp
-    else:
-        assert target.hp == hp
-    step(game, actor, cast["endAt"])
-    assert not actor.casting and target.hp < hp
-    assert step(game, actor, cast["endAt"] + .05) == pytest.approx((0, stride))
-    assert not any(e["type"] == "cast_cancelled" for e in game.events)
+    assert not actor.casting and actor.resource == resource and target.hp == hp
+    assert game.events[-1]["type"] == "cast_rejected" and game.events[-1]["status"] == "moving"
+    assert step(game, actor, time.monotonic()) == pytest.approx((actor.stats["moveSpeed"] * .05, 0))
+    await move(game, actor, [])
+    await game.handle_message(actor.id, {"type": "cast_ability", "abilitySlot": 1})
+    assert actor.casting
 
 
 @pytest.mark.parametrize("kind", [Game, PvPGame])
-@pytest.mark.parametrize("spell", ["hunter_power_shot", "mage_arcane_missiles"])
+async def test_jump_interrupts_chain_lightning(kind):
+    game, actor, target = encounter(kind, "shaman_chain_lightning")
+    hp = target.hp
+    await game.handle_message(actor.id, {"type": "cast_ability", "abilitySlot": 1})
+    end = actor.casting["endAt"]
+    await game.handle_message(actor.id, {"type": "jump"})
+    assert not actor.casting and game.events[-1]["type"] == "cast_cancelled"
+    step(game, actor, end)
+    assert target.hp == hp
+
+
+@pytest.mark.parametrize("kind", [Game, PvPGame])
+@pytest.mark.parametrize("spell", ["shaman_chain_lightning", "hunter_power_shot", "mage_fireball", "mage_arcane_missiles"])
 async def test_cast_started_at_rest_still_cancels_when_moving(kind, spell):
     game, actor, target = encounter(kind, spell)
     hp = target.hp
@@ -124,10 +124,9 @@ async def test_instant_never_slows_running_player(kind):
 
 @pytest.mark.parametrize("kind", [Game, PvPGame])
 @pytest.mark.parametrize("reason", ["sight", "range"])
-async def test_mobile_cast_still_checks_range_and_sight_at_impact(kind, reason):
+async def test_cast_still_checks_range_and_sight_at_impact(kind, reason):
     game, actor, target = encounter(kind)
     hp = target.hp
-    await move(game, actor, ["up"])
     await game.handle_message(actor.id, {"type": "cast_ability", "abilitySlot": 1})
     assert actor.casting
     if reason == "range":
@@ -141,14 +140,15 @@ async def test_mobile_cast_still_checks_range_and_sight_at_impact(kind, reason):
     assert game.events[-1]["type"] == "cast_rejected" and game.events[-1]["status"] == reason
 
 
-async def test_pvp_slow_and_stun_still_affect_moving_channel():
+async def test_pvp_slow_affects_movement_and_stun_interrupts_channel():
     game, actor, target = encounter(PvPGame, "mage_arcane_missiles")
     now = time.monotonic()
     actor.slow_until, actor.slow_percent = now + 5, .5
     await move(game, actor, ["up"])
+    assert step(game, actor, now) == pytest.approx((0, .5 * actor.stats["moveSpeed"] * .05))
+    await move(game, actor, [])
     await game.handle_message(actor.id, {"type": "cast_ability", "abilitySlot": 1})
     assert actor.casting
-    assert step(game, actor, now) == pytest.approx((0, .6 * .5 * actor.stats["moveSpeed"] * .05))
     game._stun_locked(target, actor, "test_stun", 2)
     assert not actor.casting
     assert step(game, actor, now + .1) == (0, 0)
@@ -163,7 +163,94 @@ async def test_bot_uses_world_keys_and_stops_before_casting():
     assert dx > 0 and dz == 0 and not actor.casting
     target.x = -17
     assert step(game, actor, time.monotonic()) == (0, 0)
-    assert actor.casting and not actor.casting["moving"]
+    assert actor.casting
     target.x = -12
     dx, dz = step(game, actor, time.monotonic())
     assert dx > 0 and dz == 0 and not actor.casting
+
+
+@pytest.mark.parametrize("kind", [Game, PvPGame])
+async def test_explicit_clear_removes_both_targets_and_stops_auto_attacks(kind):
+    game, actor, target = encounter(kind, "warrior_strike")
+    target.x, target.z = actor.x + 1, actor.z
+    actor.auto_attack_at = 0
+    hp = target.hp
+    await game.handle_message(actor.id, {"type": "clear_target"})
+    step(game, actor, time.monotonic())
+    assert actor.target_id is None and target.hp == hp
+    await game.handle_message(actor.id, {"type": "select_target", "targetId": actor.id})
+    assert actor.ally_target_id == actor.id
+    await game.handle_message(actor.id, {"type": "clear_target"})
+    assert actor.ally_target_id is actor.target_id is None
+    await game.handle_message(actor.id, {"type": "select_target", "targetId": target.id})
+    assert actor.target_id == target.id
+
+@pytest.mark.parametrize("kind", [Game, PvPGame])
+async def test_cinnamon_rolls_queue_ten_ticks_each(kind):
+    game, mage, enemy = encounter(kind, "mage_conjure_food")
+    await game.handle_message(mage.id, {"type": "cast_ability", "abilitySlot": 1})
+    assert mage.casting["endAt"] - time.monotonic() > 4.9
+    assert not game.ground_effects
+    step(game, mage, mage.casting["endAt"] + .01)
+    assert mage.cooldowns["mage_conjure_food"] - time.monotonic() > 89
+    first, second = game.ground_effects
+    now = time.monotonic()
+    enemy.x, enemy.z = first["x"], first["z"]
+    enemy.hp = 1
+    game._tick_ground_effects_locked(now)
+    assert len(game.ground_effects) == 2
+    mage.hp, mage.resource = 1, 0
+    for roll in (first, second):
+        mage.x, mage.z = roll["x"], roll["z"]
+        game._tick_ground_effects_locked(now)
+    pickups = [e for e in game.events if e["type"] == "pickup"]
+    assert [e["targetId"] for e in pickups] == [mage.id, mage.id]
+    assert not game.ground_effects and mage.hp == 1 and mage.resource == 0
+    tick = game._tick_hots_locked if kind is Game else game._tick_periodics_locked
+    for i in [1, 5, 10, 11, 20, 21]:
+        tick(mage, now + i + .01)
+        fraction = min(i, 20) * .035
+        assert mage.hp == pytest.approx(1 + fraction * mage.stats["maxHealth"])
+        assert mage.resource == pytest.approx(fraction * mage.stats["maxResource"])
+    assert not mage.hots
+
+
+@pytest.mark.parametrize("kind", [Game, PvPGame])
+async def test_rolls_skip_full_allies_cap_health_and_leave_rage_unchanged(kind):
+    game, mage, _ = encounter(kind, "mage_conjure_food")
+    await game.handle_message(mage.id, {"type": "cast_ability", "abilitySlot": 1})
+    step(game, mage, mage.casting["endAt"] + .01)
+    first, second = game.ground_effects
+    ally = game.add_player_locked()
+    ally.spectator = False
+    if kind is PvPGame:
+        ally.team = mage.team
+    ally.class_id = "warrior"
+    ally.stats = dict(game.classes["warrior"]["baseStats"])
+    ally.hp, ally.resource = ally.stats["maxHealth"], 5
+    ally.x, ally.z = first["x"], first["z"]
+    now = time.monotonic()
+    game._tick_ground_effects_locked(now)
+    assert len(game.ground_effects) == 2
+    ally.hp -= 1
+    game._tick_ground_effects_locked(now)
+    assert game.ground_effects == [second]
+    tick = game._tick_hots_locked if kind is Game else game._tick_periodics_locked
+    tick(ally, now + 11)
+    assert ally.hp == ally.stats["maxHealth"] and ally.resource == 5
+    assert mage.healing_done == 1
+    game._tick_ground_effects_locked(now + 46)
+    assert not game.ground_effects
+
+
+@pytest.mark.parametrize("kind", [Game, PvPGame])
+@pytest.mark.parametrize("spell", ["mage_fireball", "mage_frostbolt"])
+async def test_mage_bolts_only_use_the_global_cooldown(kind, spell):
+    game, mage, target = encounter(kind, spell)
+    await game.handle_message(mage.id, {"type": "cast_ability", "abilitySlot": 1})
+    assert mage.casting and mage.global_cooldown_until > time.monotonic()
+    step(game, mage, mage.casting["endAt"] + .01)
+    assert not mage.casting and mage.cooldowns.get(spell, 0) <= time.monotonic()
+    mage.global_cooldown_until = 0
+    await game.handle_message(mage.id, {"type": "cast_ability", "abilitySlot": 1})
+    assert mage.casting and mage.casting["abilityId"] == spell

@@ -109,15 +109,24 @@ def test_outer_spawn_areas_are_flat_without_end_ramps():
     assert len(game._arena_dict()["ramps"]) == 4
 
 
-def test_central_ramps_block_side_entry_but_allow_climbing_from_bottom():
+def test_central_ramps_allow_passing_under_and_climbing_from_bottom():
     game = PvPGame()
     player = configured_player(game, "blue", "warrior")
 
     player.x, player.z, player.y = -9.5, 7, 0
     player.x = -9.0
     game._resolve_arena_position_locked(player, 0.1, -9.5, 7)
-    assert player.x == -9.5
+    assert player.x == -9.0
     assert player.y == 0
+    for i in range(1, 21):
+        previous = player.x
+        player.x += .25
+        game._resolve_arena_position_locked(player, .05, previous, 7)
+        assert player.y == 0
+    assert player.x == -4
+    player.x, player.z = -9.1, 8.9
+    game._resolve_arena_position_locked(player, .05, -9.4, 9.1)
+    assert player.x == -9.4 and player.z == 8.9 and player.y == 0
 
     player.x, player.z, player.y = -7, 10.2, 0
     player.z = 9.8
@@ -429,27 +438,15 @@ def test_quick_builds_are_legal_editable_and_non_compounding():
         assert abs(p.stats["maxHealth"] / game.classes[class_id]["baseStats"]["maxHealth"] - 1.8) < 1e-6
 
 
-def test_tide_warns_before_damage_then_collapses_for_both_sides():
+def test_edge_remains_safe_in_long_round():
     game, (a, b) = free_for_all(2)
     a.x = a.z = 0
     b.x, b.z = 19, 0
-    now = game.gates_open_at
-    assert not game._tide_locked(now + 31)["warning"]
-    assert game._tide_locked(now + 33)["warning"]
-    game._tick_tide_locked(now + 37)
-    assert a.hp == b.hp
-    game._tick_tide_locked(now + 70)
-    assert a.hp == a.stats["maxHealth"]
-    assert b.hp < a.hp
-    # Even long immunities cannot bypass the closing ring.
-    a.shield = 999999
-    game._tick_tide_locked(now + 101)
-    assert a.hp < a.stats["maxHealth"]
-    a.hp = b.hp = 0.1
-    game._tick_tide_locked(now + 102)
-    game._check_winner_locked()
-    assert game.winner == "draw"
-    assert a.dead and b.dead
+    game.gates_open_at = time.monotonic() - 150
+    asyncio.run(game.tick())
+    state = game._snapshot_locked(a.id)
+    assert "tide" not in state and state["elapsed"] >= 150
+    assert a.hp == a.stats["maxHealth"] and b.hp == b.stats["maxHealth"]
 
 
 def test_rematch_votes_keep_hotkeys_and_clear_old_debuffs():
@@ -487,7 +484,7 @@ def test_disconnect_grace_and_late_spectator_rejoins_lobby():
     assert not visitor.spectator and b.id not in game.players
 
 
-def test_stuns_stop_casts_and_have_diminishing_returns():
+def test_stuns_stop_casts_and_last_the_full_duration():
     game = PvPGame()
     a, b = start_duel(game, "warrior", "mage")
     a.x = b.x = a.z = b.z = 0
@@ -503,7 +500,7 @@ def test_stuns_stop_casts_and_have_diminishing_returns():
     game._stun_locked(a, b, "test", 2)
     game._stun_locked(a, b, "test", 2)
     statuses = [e for e in game.events if e["type"] == "status"]
-    assert [s["duration"] for s in statuses] == [2, 1]
+    assert [s["duration"] for s in statuses] == [2, 2, 2]
 
 
 def test_cones_and_chains_use_angle_and_range():
@@ -517,6 +514,27 @@ def test_cones_and_chains_use_angle_and_range():
     chain = game.abilities["shaman_chain_lightning"]
     game._apply_effect_locked(a, b, chain, chain["effects"][0], None)
     assert c.hp < c.stats["maxHealth"]
+
+
+def test_warrior_sparring_priorities_respect_equipped_slots():
+    for ability, distance, own_hp, target_hp in (
+        ("charge", 9, 1, 1), ("shield_wall", 2, .4, 1),
+        ("execute", 2, 1, .3), ("concussive_slam", 2, 1, 1),
+        ("thunder_clap", 3, 1, 1), ("strike", 2, 1, 1),
+    ):
+        game = PvPGame()
+        human = configured_player(game, "blue", "mage")
+        bot = game._add_bot_locked("red", "warrior", "Training Bot", True)
+        human.ready = True
+        game._start_match_locked()
+        game.gates_open_at = 0
+        bot.x, human.x, bot.z, human.z = -distance/2, distance/2, 0, 0
+        bot.hp *= own_hp
+        human.hp *= target_hp
+        bot.resource = 20 if ability == "strike" else 100
+        game._drive_bot_locked(bot)
+        assert "warrior_" + ability in bot.cooldowns
+        assert len(bot.cooldowns) == 1
 
 
 def test_training_bot_finds_a_path_around_pillars():
@@ -561,3 +579,41 @@ def test_weaker_barrier_does_not_extend_divine_shield():
     before = paladin.shield_until
     game._apply_effect_locked(priest, paladin, barrier, barrier["effects"][0], None)
     assert paladin.shield_until == before
+
+
+def test_charge_tracks_target_and_only_stuns_on_arrival():
+    game = PvPGame()
+    source, target = start_duel(game, "warrior", "mage")
+    source.x, source.z = -5, 10
+    target.x, target.z = 5, 10
+    hp = target.hp
+    game._finish_cast_locked(source, "warrior_charge", target.id, None, False)
+    assert source.charge and source.x == -5
+    game._tick_player_locked(source, time.monotonic(), .05)
+    assert -5 < source.x < -3 and target.hp == hp and not target.stun_until
+    target.z += 1
+    for _ in range(12):
+        game._tick_player_locked(source, time.monotonic(), .05)
+        if not source.charge:
+            break
+    assert not source.charge and source.z > 10
+    assert game._distance(source, target) <= 1.5
+    assert target.hp < hp and target.stun_until > time.monotonic()
+
+
+def test_pvp_first_blood_and_personal_streak_only_count_enemy_kills():
+    game = PvPGame()
+    a, b = start_duel(game, "mage", "warrior")
+    game._eliminate_locked(b)
+    assert not game.first_blood
+    for i in range(1, 6):
+        b.dead = False  # revived
+        game._eliminate_locked(b, a)
+        game._eliminate_locked(b, a)
+        event = game.events[-1]
+        assert event["firstBlood"] == (i == 1)
+        assert event["killerClass"] == "mage" and event["streak"] == i
+    b.dead = False
+    game._eliminate_locked(a, b)
+    assert a.kill_streak == 0 and b.kill_streak == 1
+    assert not game.events[-1]["firstBlood"]

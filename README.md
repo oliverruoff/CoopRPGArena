@@ -40,7 +40,7 @@ To listen only on localhost and one private address, use `python3 scripts/play.p
 
 Guests can save their progress in **Journal → Profile → Create profile**, even after a wipe. Copy the private recovery key before leaving. Total wave clears 1, 5 and 15 unlock one mastery point each. Redistribute up to three modest talents between runs. The journal tracks ten feats, your best wave and your relic collection. See [profiles and equipment](docs/hero-journal.md).
 
-The settings gear controls music, sound effects, the PvE arena announcer, camera shake, resolution and automatic resolution scaling. The original orchestral score starts in combat, softens during breaks and crossfades into a separate boss theme. The announcer calls out waves, boss encounters, fallen allies and rescues. In active combat, a hero below 10% HP triggers a class-specific request for healing. A spoken request can be followed by a rescue call once that hero stays above 30% for 0.65 seconds. Multiple critical heroes share a single party alert. Warnings have an 8-second party cooldown and a 20-second cooldown per class. During quieter moments the announcer can also call out a boss reaching 15% HP or four quick kills within 3.5 seconds while the battle continues. The mix briefly lowers music and effects for speech. Set **Arena announcer** to zero to silence only the voice. All audio loads from the game server. Use `/?q=low` for lighter effects and scenery.
+The settings gear controls music, sound effects, the PvE arena announcer, camera shake, resolution and automatic resolution scaling. The first click or keypress starts a quiet harp and flute theme in the lobby. Music crossfades into the orchestral score for combat, softens during breaks and switches to a separate boss theme. The announcer calls out waves, boss encounters, fallen allies and rescues. In active combat, a hero below 10% HP triggers a class-specific request for healing. A spoken request can be followed by a rescue call once that hero stays above 30% for 0.65 seconds. Multiple critical heroes share a single party alert. Warnings have an 8-second party cooldown and a 20-second cooldown per class. During quieter moments the announcer can also call out a boss reaching 15% HP or four quick kills within 3.5 seconds while the battle continues. The mix briefly lowers music and effects for speech. Set **Arena announcer** to zero to silence only the voice. All audio loads from the game server. Use `/?q=low` for lighter effects and scenery.
 
 ## Arena PvP
 
@@ -50,7 +50,7 @@ Use **Teams** for up to three players per side on Blade Gorge, or **Free-for-all
 
 Drag the model in the co-op lobby to see each hero from any angle. In co-op and PvP, drag the playfield or use the arrow keys to rotate and tilt the camera. Pinch or scroll to zoom. Tap the compass or press Home to reset the view. Movement follows the camera.
 
-Keep a thumb on the stick while tapping attacks, jumping or aiming with another finger. Timed casts and channels started on the move allow 60% movement speed until they finish. Moving still interrupts a cast started at rest. Instant abilities keep full speed.
+Keep a thumb on the stick while tapping attacks, jumping or aiming with another finger. Stand still to cast or channel. Moving or jumping interrupts the spell. Instant abilities keep full speed.
 
 The game ships with **eight** classes. Each has its own resource (Rage, Focus, Mana, Energy) and a clearly defined role. Pick the one that fits your playstyle — or coordinate a comp with your team.
 
