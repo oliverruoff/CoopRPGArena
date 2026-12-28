@@ -42,7 +42,7 @@ type Vec = { x: number; z: number; y?: number };
 type CastState = { name?: string; hint?: string; abilityId: string; targetId: string | null; duration: number; remaining: number; progress: number };
 type AutoAttackState = { remaining: number; interval: number; progress: number };
 type ActiveEffect = { id: string; abilityId: string; sourceId: string; kind: "buff" | "debuff"; duration: number | null; remaining: number | null; permanent: boolean; stacks: number };
-type PlayerState = { leapTime?:number; petPosition?:Vec; petFacing?:number; presence?:string; pet?:string; feared?:boolean; stunRemaining?: number; damageDealt?: number; waveDamage?: number; charging?: boolean; nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
+type PlayerState = { occluded?: boolean; leapTime?:number; petPosition?:Vec; petFacing?:number; presence?:string; pet?:string; feared?:boolean; stunRemaining?: number; damageDealt?: number; waveDamage?: number; charging?: boolean; nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
 type EnemyState = { feared?:boolean; stunRemaining?: number; elite?: boolean; phase?: number; targetId?: string; id: string; type: string; name: string; hp: number; maxHealth: number; position: Vec; boss: boolean; alerted?: boolean; facing?: number; activeEffects?: ActiveEffect[]; casting?: CastState | null };
 type MapObject = { id: string; type: string; x: number; z: number; radius?: number; width?: number; depth?: number; blocksSight?: boolean; variant?: number; rotation?: number };
 type GroundEffect = Danger & { id: string; type: string; sourceId?: string; abilityId?: string; x: number; z: number; radius: number; remaining?: number; totemType?: string };
@@ -534,7 +534,7 @@ const groundAim = installGroundAim(scene, canvas, (slot, id) => {
   const shortfall = abilityResourceShortfall(me, ability);
   let unavailable = "";
   if (pvp?.preparation) unavailable = "Wait for the cages to lift";
-  else if (pvp?.players[state.you].stunned) unavailable = "Stunned";
+  else if (pvp?.players[state.you].stunned && (id !== "mage_blink" || me.iceBlocked)) unavailable = "Stunned";
   else if (me.casting) unavailable = "Already casting";
   else if (cooldown > 0) unavailable = `On cooldown · ${cooldown.toFixed(1)} s`;
   else if (me.globalCooldown > 0) unavailable = `Global cooldown · ${me.globalCooldown.toFixed(1)} s`;
@@ -1957,6 +1957,7 @@ function processEvents(events: CombatEvent[]) {
   for (const event of events) {
     if (!event.id || event.id <= lastEventId) continue;
     lastEventId = event.id;
+    if (event.sourceId && state.players[event.sourceId]?.occluded && event.type !== "death" && event.targetId !== state.you) continue;
     if(event.type==="grip" && event.sourceId && event.targetId && event.x!==undefined && event.z!==undefined){
       const actor=meshes.get(event.sourceId), victim=meshes.get(event.targetId);
       if(actor && victim) deathGrip(actor,victim,event.targetId,event.x,event.z);
@@ -2222,7 +2223,7 @@ function abilityDescription(abilityId: string) {
     priest_heal: "A holy cast that restores an ally and creates healer threat.",
     priest_smite: "A holy bolt that damages one enemy.",
     mage_fireball: "Launches a fire bolt that bursts, then burns the enemy over time.",
-    mage_blink: "Teleport 8.5 metres forward in your facing direction, stopping at the arena edge if you would leave the play area.",
+    mage_blink: "Break stuns and teleport 8.5 metres forward, stopping at the arena edge.",
     mage_frostbolt: "Fires an icy bolt that damages and slows the enemy for 3 seconds.",
     mage_frost_nova: "Freeze nearby enemies to the ground for 3 seconds.",
     mage_meteor: "Call down a fiery impact that damages and burns an area.",
@@ -2581,8 +2582,9 @@ function renderWorld() {
     const height = jump?.height ?? 0;
     node.position.y = meta.floorY + height;
     meta.footingMesh.position.y = .045 - height;
-    const concealed = isPvpMode && p.stealthed && (p as any).team !== (state.players[state.you] as any)?.team;
+    const concealed = isPvpMode && (p.occluded || p.stealthed) && (p as any).team !== (state.players[state.you] as any)?.team;
     node.setEnabled(state.matchState !== "lobby" && !concealed);
+    meta.bondNode?.setEnabled(node.isEnabled());
     if (state.matchState === "running" && !concealed && p.level > meta.lastLevel) {
       ribbons.levelUp(node);
       if (p.id === state.you) {
@@ -2624,7 +2626,7 @@ function renderWorld() {
     updateSelectionRing(node, targetKind === "enemy" ? "enemy" : targetKind === "ally" ? "ally" : p.id === state.you ? "self" : "none");
     updateActiveShield(node, p);
     updateIceBlockVisual(node, p);
-    updateSprintTrail(node, p, moving);
+    if (!concealed) updateSprintTrail(node, p, moving);
     updateBlessingVisual(node, p);
     updateStealthVisual(node, p);
   }
@@ -3232,6 +3234,7 @@ function animateWorld() {
   for (const [id, node] of meshes) {
     if (!state?.players[id]) continue;
     const player = state.players[id];
+    if (player.occluded) continue;
     const charging = !!player.charging && !player.dead;
     if ((charging || player.leapTime!==undefined) && node.isEnabled()) ribbons.charge(node);
     node.metadata.charging = charging;
@@ -3500,7 +3503,7 @@ function updateOverheadUi() {
     if (!node) continue;
     const opponent = isPvpOpponent(player);
     const enemyTargeted = opponent && me?.targetId === player.id;
-    if (opponent && player.stealthed) {
+    if (opponent && (player.occluded || player.stealthed)) {
       removePlayerNameLabel(player.id);
       removeEnemyBar(player.id);
       continue;

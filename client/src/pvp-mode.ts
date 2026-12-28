@@ -4,7 +4,7 @@ type Send = (message: Record<string, unknown>) => void;
 type Stats = Record<string, number>;
 type Fighter = {
   id: string; name: string; classId: string; team: string | null; build: string[];
-  targetId: string | null; stealthed: boolean; stunned: boolean;
+  targetId: string | null; occluded?: boolean; stealthed: boolean; stunned: boolean;
   wins: number; ready: boolean; isBot: boolean; disconnected: boolean;
   spectator: boolean; dead: boolean; stats: Stats; position: {x:number; y:number; z:number};
   statsSummary: { damage: number; healing: number; taken: number; kills: number; deaths: number; biggestHit: number };
@@ -400,7 +400,7 @@ function drawMap(state: PvpState, me: Fighter, alive: Fighter[], yaw: number) {
   for (const p of alive) {
     const self = p.id === me.id;
     const ally = me.spectator ? p.team === "blue" : p.team === me.team;
-    if (!ally && p.stealthed) continue;
+    if (!ally && (p.stealthed || p.occluded)) continue;
     ctx.beginPath();
     ctx.arc(p.position.x,p.position.z,self ? 1.65 : 1.25,0,Math.PI*2);
     ctx.fillStyle = self ? "#ffe39b" : ally ? "#56e2ff" : "#ff6451";

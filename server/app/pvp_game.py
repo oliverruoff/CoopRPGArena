@@ -825,7 +825,8 @@ class PvPGame:
             return self._reject_cast_locked(player, ability_id, "casting")
         if not self._ability_form_allowed_locked(player, ability):
             return self._reject_cast_locked(player, ability_id, "form")
-        if now < player.stun_until:
+        # Ice Block also uses stun_until for its self-immobilization.
+        if now < player.stun_until and (ability_id != "mage_blink" or player.shield > 10000):
             return self._reject_cast_locked(player, ability_id, "stunned")
         if now < player.global_cooldown_until or now < player.cooldowns.get(ability_id, 0):
             return self._reject_cast_locked(player, ability_id, "cooldown")
@@ -1108,6 +1109,8 @@ class PvPGame:
             source.z -= math.cos(source.facing) * effect.get("distance", 6)
             self._resolve_arena_position_locked(source, 0.1, previous_x, previous_z)
         elif typ == "blink":
+            source.stun_until = 0
+            source.active_effects = [e for e in source.active_effects if not e.get("stun")]
             previous_x, previous_z = source.x, source.z
             source.x += math.sin(source.facing) * effect.get("distance", 7)
             source.z += math.cos(source.facing) * effect.get("distance", 7)
@@ -1146,6 +1149,7 @@ class PvPGame:
         target.casting = None
         target.charge = None
         self._status_locked(source, target, ability_id, "debuff", duration)
+        target.active_effects[-1]["stun"] = True
 
     def _enemy_effect_targets_locked(self, source: PvPPlayer, target: PvPPlayer | None, radius: float) -> list[PvPPlayer]:
         if radius:
@@ -1377,6 +1381,11 @@ class PvPGame:
             "groundEffects": [{**e, "remaining": max(0, round(e["expiresAt"] - now, 1))} for e in self.ground_effects],
             "events": combat_events(self.events, player_id, 30),
         }
+        viewer = self.players.get(player_id)
+        if self.match_state == "running" and viewer and not viewer.spectator:
+            for pid, other in self.players.items():
+                if self._is_enemy_locked(viewer, other) and not self._has_los_locked(viewer, other):
+                    snapshot["players"][pid]["occluded"] = True
         if include_static:
             snapshot["attributes"] = PVP_ATTRIBUTES
             snapshot["classes"] = self.classes

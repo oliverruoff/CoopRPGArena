@@ -309,6 +309,27 @@ def test_pvp_ability_slots_can_be_swapped_like_coop():
     assert mage.ability_slots["mage_frostbolt"] == 6
 
 
+def test_blink_breaks_stun_only_after_successful_cast():
+    game = PvPGame()
+    mage, warrior = start_duel(game, "mage", "warrior")
+    mage.ability_slots = {"mage_blink": 6, "mage_frost_nova": 3}
+    mage.x, mage.z, mage.facing = -22, 0, 0
+    game._stun_locked(warrior, mage, "warrior_charge", 3)
+    game._cast_locked(mage, 3, None)
+    assert game.events[-1]["status"] == "stunned"
+    mage.resource = 0
+    game._cast_locked(mage, 6, None)
+    assert mage.stun_until > time.monotonic() and mage.z == 0
+    mage.resource = 100
+    game._cast_locked(mage, 6, None)
+    assert mage.stun_until == 0 and mage.z > 0 and mage.resource < 100
+    assert not any(e.get("stun") for e in mage.active_effects)
+    game._stun_locked(warrior, mage, "warrior_charge", 3)
+    mage.global_cooldown_until = 0
+    game._cast_locked(mage, 6, None)
+    assert mage.stun_until > time.monotonic()
+
+
 def test_pvp_mage_blink_teleports_forward_and_stays_inside_arena():
     import math
 
@@ -348,6 +369,20 @@ def free_for_all(size=3):
     return game, fighters
 
 
+def test_cover_is_viewer_specific_and_clears_on_leaving_cover():
+    game = PvPGame()
+    a, b = start_duel(game)
+    a.x, a.z, b.x, b.z = -11, 0, -5, 0
+    assert game._snapshot_locked(a.id, False)["players"][b.id]["occluded"]
+    assert game._snapshot_locked(b.id)["players"][a.id]["occluded"]
+    assert not game._snapshot_locked(a.id)["players"][a.id].get("occluded")
+    a.z = b.z = 8
+    assert not game._snapshot_locked(a.id, False)["players"][b.id].get("occluded")
+    a.z = b.z = 0
+    a.team = b.team
+    assert not game._snapshot_locked(a.id)["players"][b.id].get("occluded")
+
+
 def test_ffa_has_independent_enemies_and_one_winner():
     game, (a, b, c) = free_for_all()
     assert len({a.team, b.team, c.team}) == 3
@@ -384,6 +419,7 @@ def test_ffa_map_matches_cover_and_collision():
         a.x, a.z = x - 3, z
         b.x, b.z = x + 3, z
         assert not game._has_los_locked(a, b)
+        assert game._snapshot_locked(a.id)["players"][b.id]["occluded"]
         a.x = x
         game._resolve_arena_position_locked(a, 0.1)
         assert hypot(a.x - x, a.z - z) >= pillar["radius"]
