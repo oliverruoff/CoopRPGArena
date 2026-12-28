@@ -12,7 +12,7 @@ from typing import Any
 
 from .encounters import INTRO_WAVES, danger_shapes, in_danger, pack_health_budget, wave_multipliers, wave_plan, wave_roster
 from . import dark_classes as dark
-from .charge import Charge
+from .charge import Charge, HeroicLeap
 from .food import collect_roll, conjure_rolls, tick_roll
 from .inputs import combat_events, ground_coordinates, input_direction, is_moving, movement_keys, movement_vector
 from .legacy import Legacy, ProfileStore, Run, rebuild_lobby_stats
@@ -58,7 +58,7 @@ class Player:
     auto_attack_at: float = 0
     jump_until: float = 0
     bond: dark.Bond = field(default_factory=dark.Bond)
-    charge: Charge | None = None
+    charge: Charge | HeroicLeap | None = None
     stats: dict[str, float] = field(default_factory=dict)
     base_stats: dict[str, float] = field(default_factory=dict)
     abilities: list[str] = field(default_factory=list)
@@ -600,7 +600,7 @@ class Game:
             if "echoBoss" in plan:
                 self.wave["echoBoss"] = plan["echoBoss"]
         hazard = {"tide": "tide", "caldera": "lava", "storm": "tempest", "eruption": "eruption",
-                  "abyss": "maelstrom", "fault": "fault"}.get(plan["zone"])
+                  "abyss": "maelstrom", "fault": "fault", "jungle": "vines"}.get(plan["zone"])
         self.wave["hazard"] = "arena_" + hazard if number >= 5 and hazard else None
         self._surge_at = now + (9 if boss_wave else 7) if self.wave["hazard"] else math.inf
         self._surge_count = 0
@@ -768,6 +768,10 @@ class Game:
             if self.wave["state"] == "break":
                 regen *= 2
             player.resource = min(player.stats.get("maxResource", 100), player.resource + regen)
+            if isinstance(player.charge, HeroicLeap):
+                if player.charge.advance(player, dt):
+                    player.charge.land(self, player, False)
+                continue
             if player.charge:
                 self._advance_charge_locked(player, dt)
                 continue
@@ -1723,13 +1727,8 @@ class Game:
             scaling = effect.get("scaling", {}) or {}
             amount = effect.get("amount", 0) + player.stats.get(scaling.get("stat", ""), 0) * scaling.get("coefficient", 0)
             if effect.get("type") == "ground_impact":
-                player.x, player.z = x, z
-                self._push_out_of_map_objects_locked(player)
-                for enemy in list(self.enemies.values()):
-                    if math.hypot(enemy.x - x, enemy.z - z) <= effect.get("radius", 3.5):
-                        self._damage_enemy_locked(player, enemy, amount, effect.get("school", "physical"), ability.get("threatMultiplier", 1), ability_id)
-                self._emit_locked({"type": "ground_impact", "sourceId": player.id, "abilityId": ability_id, "x": x, "z": z, "radius": effect.get("radius", 3.5)})
-                continue
+                player.charge = HeroicLeap(player.x, player.z, x, z, amount)
+                return
             if effect.get("type") != "ground_aoe":
                 continue
             self._ground_effect_seq += 1
@@ -2517,7 +2516,8 @@ class Game:
             "resourceType": self.classes.get(p.class_id or "", {}).get("resourceType"),
             "level": p.level, "xp": p.xp, "dead": p.dead, "targetId": p.target_id,
             "allyTargetId": p.ally_target_id, "position": {"x": round(p.x, 2), "z": round(p.z, 2)}, "facing": round(p.facing, 2),
-            "charging": p.charge is not None,
+            "charging": isinstance(p.charge, Charge),
+            **({"leapTime": round(p.charge.elapsed, 3)} if isinstance(p.charge, HeroicLeap) else {}),
             "damageDealt": round(p.damage_dealt, 1),
             "waveDamage": round(p.wave_damage, 1),
             "jumping": now < p.jump_until,

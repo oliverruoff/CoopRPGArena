@@ -1499,6 +1499,11 @@ def test_execute_bonus_and_heroic_leap_mechanics():
     warrior.global_cooldown_until = 0
     warrior.resource = warrior.stats["maxResource"]
     game._cast_ability_locked(warrior, 6, {"x": 8, "z": 0})
+    assert warrior.x != 8
+    for _ in range(7):
+        game._tick_players_locked(time.monotonic(), .1)
+    assert 0 < warrior.x < 8
+    game._tick_players_locked(time.monotonic(), .05)
     assert warrior.x == 8
     assert any(event.get("abilityId") == "warrior_heroic_leap" and event.get("type") == "ground_impact" for event in game.events)
 

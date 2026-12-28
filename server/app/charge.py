@@ -22,3 +22,45 @@ class Charge:
         actor.x += dx * step / distance
         actor.z += dz * step / distance
         self.remaining -= step
+
+
+@dataclass(slots=True)
+class HeroicLeap:
+    start_x: float
+    start_z: float
+    x: float
+    z: float
+    amount: float
+    elapsed: float = 0
+
+    duration = .72
+
+    def advance(self, actor: Any, dt: float) -> bool:
+        self.elapsed = min(self.duration, self.elapsed + dt)
+        t = max(0, (self.elapsed - .09) / (self.duration - .09))
+        actor.facing = math.atan2(self.x-self.start_x, self.z-self.start_z)
+        actor.x = self.start_x + t * (self.x-self.start_x)
+        actor.z = self.start_z + t * (self.z-self.start_z)
+        return self.elapsed >= self.duration
+
+    def land(self, game, actor, pvp):
+        actor.charge = None
+        if pvp:
+            game._resolve_arena_position_locked(actor, 1)
+        else:
+            game._clamp_actor_to_arena_locked(actor)
+            game._push_out_of_map_objects_locked(actor)
+        skill = game.abilities["warrior_heroic_leap"]
+        effect = skill["effects"][0]
+        radius = effect["radius"]
+        game._emit_locked(dict(type="ground_impact", sourceId=actor.id, abilityId=skill["id"],
+                               x=actor.x, y=getattr(actor, "y", 0), z=actor.z, radius=radius))
+        for victim in list((game.players if pvp else game.enemies).values()):
+            if victim.hp <= 0 or game._distance(actor, victim) > radius:
+                continue
+            if pvp:
+                if game._is_enemy_locked(actor, victim) and game._has_los_locked(actor, victim):
+                    game._damage_locked(actor, victim, self.amount, effect["school"], skill["id"])
+            else:
+                game._damage_enemy_locked(actor, victim, self.amount, effect["school"],
+                                          skill["threatMultiplier"], skill["id"])

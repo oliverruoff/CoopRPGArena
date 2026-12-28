@@ -26,6 +26,33 @@ export function jumpFrame(ms: number): JumpFrame | undefined {
   };
 }
 
+export function slamFrame(ms:number): JumpFrame | undefined {
+  if(ms<0 || ms>720) return;
+  const t=Math.min(1,Math.max(0,(ms-80)/340));
+  return {
+    height: .87*4*t*(1-t),
+    tuck: .9*Math.sin(t*Math.PI),
+    pitch: .4-t,
+    compress: .74*smooth(ms/60)*(1-smooth((ms-60)/55))
+      + 1.32*smooth((ms-395)/74)*(1-smooth((ms-469)/251)),
+    cape: .8*smooth(ms/230)*(1-smooth((ms-380)/210))
+  };
+}
+
+export function leapFrame(ms: number): JumpFrame | undefined {
+  if (ms < 0 || ms > 1020) return;
+  const t = Math.min(1, Math.max(0, (ms - 90) / 630));
+  const lift = 4 * t * (1 - t);
+  return {
+    height: 4.65 * lift,
+    tuck: 1.3 * smooth(t / .34) * (1 - smooth((t - .68) / .32)),
+    pitch: lift * (1 - 2 * t),
+    compress: .94 * smooth(ms / 75) * (1 - smooth((ms - 75) / 74))
+      + 1.55 * smooth((ms - 695) / 75) * (1 - smooth((ms - 770) / 250)),
+    cape: 1.4 * smooth(ms / 180) * (1 - smooth((ms - 660) / 240)),
+  };
+}
+
 export function jumpStart(received: number, progress: number, previous?: number) {
   const start = received - progress * duration;
   // Keep the arc continuous through snapshot jitter. Repeated jumps start a new arc.

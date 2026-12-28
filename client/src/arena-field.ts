@@ -1,8 +1,9 @@
 import { MeshBuilder, Scene, ShaderMaterial, TransformNode, Vector2 } from "@babylonjs/core";
+import { thornRush } from "./thorn-rush";
 import type { Danger } from "./danger";
 import { mobileGraphics } from "./settings";
 
-const kinds = ["arena_lava", "arena_tide", "arena_eruption", "arena_maelstrom", "arena_fault", "arena_tempest"];
+const kinds = ["arena_lava", "arena_tide", "arena_eruption", "arena_maelstrom", "arena_fault", "arena_tempest", "arena_vines"];
 
 // Local x points down the lane. The height field and colour pass share a clock
 // with the server, including when a player reconnects mid-wave.
@@ -61,6 +62,7 @@ void main(){
   bool cold=kind==1.||kind==3.||kind==5.;
   vec3 base=cold?vec3(.03,.38,.99):vec3(1.,.165,.018);
   vec3 light=cold?vec3(.63,1.,1.):vec3(1.,.86,.24);
+  if(kind==6.){base=vec3(.14,.67,.06);light=vec3(.94,1.,.28);}
   float q=noise(p*1.9+vec2(-time*2.,time*.53))*.65+noise(p*5.1-time)*.35;
   float slit=abs(p.y+.44*sin(1.7*p.x)+.65*(noise(vec2(p.x*3.,1.))-.5));
   float progress=clamp(1.+age/2.6,0.,1.);
@@ -79,7 +81,12 @@ void main(){
   }
   float alpha=1.-smoothstep(.52,1.15,age);
   vec3 col;
-  if(kind==1.){
+  if(kind==6.){
+    float delta=p.x+span*.5-front*span;
+    float braid=cos(p.y*6.+sin(p.x*1.6-time*6.)*2.+q*3.);
+    col=mix(vec3(.016,.14,.026),light,smoothstep(.15,1.,braid));
+    alpha=(1.-smoothstep(1.,2.3,delta))*smoothstep(-15.,-2.,delta)*(.5+q*.5);
+  } else if(kind==1.){
     float delta=p.x+span*.5-front*span;
     float wake=smoothstep(-10.,-1.,delta);
     float foam=smoothstep(.66,2.1,height+q*.62);
@@ -161,12 +168,14 @@ export function arenaField(scene: Scene, id: string, zone: Danger, burst: boolea
     .setFloat("radius", zone.radius)
     .setFloat("inner", zone.innerRadius ?? 0)
     .setFloat("arena", arena);
+  const vines=kind===6 && span ? thornRush(root,dx,dz,arena) : undefined;
   const start = performance.now() / 1000;
   const observer = scene.onBeforeRenderObservable.add(() => {
     const now = performance.now() / 1000;
     const remaining =
       (root.metadata?.remaining ?? zone.remaining ?? 2.6) - (now - (root.metadata?.sampleTime ?? start));
     const age = burst ? now - start : zone.travel ? zone.travel - remaining : Math.min(-.001, -remaining);
+    vines?.(age/(zone.travel || 1));
     shader
       .setFloat("time", now % 200)
       .setFloat("age", age)

@@ -210,6 +210,19 @@ export function combatFx(scene: Scene, low: boolean) {
         swell = 1 - fade ** 3;
       const hot = center.add(new V(0, height, 0));
       glow(hot, c, Math.min(2.4, r) * (0.56 + swell), fade * 0.68);
+      if (id === "warrior_heroic_leap" || id === "warrior_concussive_slam") {
+        for(let i=0;i<32;i++){
+          const a=tau*i/32, d=r*(1-fade**5);
+          line(ring(center,a,d,.15),ring(center,a+tau/32,d,.15),.13*fade,core,fade);
+          if(i%2)continue;
+          const reach=r*(.58+.39*Math.sin(i*7)**2)*swell;
+          const fork=ring(center,a+.17,reach*.56,.11);
+          line(hot,fork,.083*fade,c,fade,.043);
+          line(fork,ring(center,a,reach,.09),.043*fade,core,fade,.001);
+          const ember=ring(center,a,reach,.14+4*t*fade*(.65+1.6*Math.cos(9*i)**2));
+          line(ember,ember.add(up.scale(.24*fade)),.05*fade,c,fade,.002);
+        }
+      }
       if (effect === "shield" || effect === "seal" || effect === "trap") {
         const radius = r * (0.42 + 0.58 * swell);
         for (let i = 0; i < 32; i++) {

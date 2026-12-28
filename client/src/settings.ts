@@ -3,6 +3,7 @@ export const mobileGraphics = matchMedia("(pointer: coarse)").matches || navigat
 const defaults = {
   shadows: !mobileGraphics,
   lighting: !mobileGraphics,
+  master: 100,
   music: 48,
   effects: 75,
   voice: 85,
@@ -13,7 +14,7 @@ const defaults = {
 export const settings = { ...defaults };
 try {
   const saved = JSON.parse(localStorage.getItem(key) || "{}");
-  for (const name of ["music", "effects", "voice", "scale"] as const) {
+  for (const name of ["master", "music", "effects", "voice", "scale"] as const) {
     if (typeof saved[name] === "number")
       settings[name] = Math.max(name === "scale" ? 55 : 0, Math.min(100, saved[name]));
   }
@@ -28,7 +29,7 @@ try {
 export function installSettings(apply: () => void, opened: () => void) {
   const dialog = document.createElement("dialog");
   dialog.id = "gameSettings";
-  const controls = { music: "Battle music", effects: "Sound effects", voice: "Arena announcer", scale: "Render resolution" };
+  const controls = { master: "Master volume", music: "Battle music", effects: "Sound effects", voice: "Arena announcer", scale: "Render resolution" };
   dialog.innerHTML = `<form method="dialog"><button aria-label="Close settings">×</button></form>
     <h2>Game settings</h2>
     ${(Object.keys(controls) as (keyof typeof controls)[])

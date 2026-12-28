@@ -89,11 +89,11 @@ export const techniques: Record<string, Technique> = {
   warrior_taunting_blow: skill("jab", "quake", "ff4833", 540, 1.45),
   warrior_whirlwind: skill("spin", "wind", "ffac50", 3000, 2.8, 0.07),
   warrior_shield_wall: skill("brace", "ward", "90dfff", 970, 1.3),
-  warrior_concussive_slam: skill("chop", "quake", "ffad3d", 770, 1.6),
+  warrior_concussive_slam: skill("chop", "quake", "ffad3d", 810, 1.9, .52),
   warrior_charge: skill("rush", "quake", "ff2412", 370, 1.65, 0.16),
   warrior_thunder_clap: skill("stomp", "quake", "8ccfff", 700, 4),
   warrior_execute: skill("chop", "steel", "ff351f", 840, 1.9, 0.49),
-  warrior_heroic_leap: skill("chop", "quake", "ff7025", 820, 3.5, 0.57),
+  warrior_heroic_leap: skill("chop", "quake", "ff7025", 1050, 3.5, 0.686),
 
   hunter_auto: skill("shoot", "shot", "ffe8a5", 415, 0.52),
   hunter_power_shot: skill("shoot", "shot", "ff6829", 620, 1.4),

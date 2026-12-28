@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from . import dark_classes as dark
-from .charge import Charge
+from .charge import Charge, HeroicLeap
 from .food import collect_roll, conjure_rolls, tick_roll
 from .inputs import combat_events, ground_coordinates, input_direction, is_moving, movement_keys, movement_vector
 
@@ -130,7 +130,7 @@ class PvPPlayer:
     is_bot: bool = False
     jump_until: float = 0
     bond: dark.Bond = field(default_factory=dark.Bond)
-    charge: Charge | None = None
+    charge: Charge | HeroicLeap | None = None
 
 
 class PvPGame:
@@ -550,6 +550,10 @@ class PvPGame:
             player.shield_until = 0
         player.resource = min(player.stats.get("maxResource", 100), player.resource + player.stats.get("resourceRegen", 0) * dt)
         gates_open = self.gates_open_at is None or now >= self.gates_open_at
+        if isinstance(player.charge, HeroicLeap):
+            if player.charge.advance(player, dt):
+                player.charge.land(self, player, True)
+            return
         if player.charge:
             self._advance_charge_locked(player, now, dt)
             return
@@ -1070,10 +1074,8 @@ class PvPGame:
             x = float(ground.get("x", source.x)) if ground else source.x
             z = float(ground.get("z", source.z)) if ground else source.z
             if typ == "ground_impact":
-                source.x, source.z = x, z
-                self._resolve_arena_position_locked(source, 0.1)
-                x, z = source.x, source.z
-                self._emit_locked({"type": "ground_impact", "sourceId": source.id, "abilityId": ability["id"], "x": x, "z": z, "radius": radius})
+                source.charge = HeroicLeap(source.x, source.z, x, z, amount)
+                return
             if typ == "aura_damage":
                 self._status_locked(source, source, ability["id"], "buff", effect["duration"])
             self._effect_seq += 1
@@ -1137,7 +1139,7 @@ class PvPGame:
         if target.shield > 10000:
             return
         if target.casting or target.charge:
-            interrupted = target.casting["abilityId"] if target.casting else "warrior_charge"
+            interrupted = target.casting["abilityId"] if target.casting else ("warrior_heroic_leap" if isinstance(target.charge, HeroicLeap) else "warrior_charge")
             self._emit_locked({"type": "cast_cancelled", "sourceId": target.id,
                                "abilityId": interrupted, "status": "stunned"})
         target.stun_until = max(target.stun_until, now + duration)
@@ -1402,7 +1404,8 @@ class PvPGame:
             "casting": None if not p.casting else {"abilityId": p.casting["abilityId"], "remaining": max(0, round(p.casting["endAt"] - now, 2)), "duration": p.casting["duration"]},
             "stunRemaining": round(max(0, p.stun_until - now), 3),
             "stunned": now < p.stun_until, "slowed": now < p.slow_until,
-            "charging": p.charge is not None,
+            "charging": isinstance(p.charge, Charge),
+            **({"leapTime": round(p.charge.elapsed, 3)} if isinstance(p.charge, HeroicLeap) else {}),
             "jumping": now < p.jump_until,
             "jumpProgress": max(0, min(1, 1 - max(0, p.jump_until - now) / 0.36)) if now < p.jump_until else 0,
             **p.bond.snapshot(),

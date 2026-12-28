@@ -460,6 +460,23 @@ def test_arena_rotation_preserves_timing_and_hits_once(number, name):
     assert all(z["abilityId"] == "arena_" + name for z in game.ground_effects)
 
 
+@pytest.mark.parametrize("number", [16,20])
+def test_jungle_warns_before_sweeping_each_player_once(number):
+    game, (player,) = party("warrior")
+    game._start_wave_locked(number)
+    game._tick_arena_surge_locked(game._surge_at)
+    zone, = game.ground_effects
+    assert zone["abilityId"] == "arena_vines"
+    start = zone["impactAt"]
+    game._tick_ground_effects_locked(start + .35)
+    assert not player.damage_taken
+    game._tick_ground_effects_locked(start + .94)
+    hit = player.damage_taken
+    assert hit > 0
+    game._tick_ground_effects_locked(zone["expiresAt"])
+    assert player.damage_taken == hit
+
+
 def test_tide_hits_at_crest_only_once_and_cancels_on_clear():
     game, (player,) = party("mage")
     game._start_wave_locked(5)

@@ -808,7 +808,7 @@ test("mobile combat leaves the arena visible until a player opens upgrades", asy
 test("players can set independent audio levels and lock the render resolution", async ({ page }) => {
   await page.goto("/");
   await page.locator("#lobby .settingsButton").click();
-  for (const [id, value] of [["music","0"], ["effects","39"], ["scale","75"]]) {
+  for (const [id, value] of [["music","0"], ["effects","39"], ["master","0"], ["scale","75"]]) {
     await page.locator("#setting-" + id).fill(value);
   }
   await expect(page.locator("#setting-shadows")).toBeChecked();
@@ -819,6 +819,8 @@ test("players can set independent audio levels and lock the render resolution", 
   await page.keyboard.press("Escape");
   await page.reload();
   await page.locator("#lobby .settingsButton").click();
+  await expect(page.locator("#setting-master")).toHaveValue("0");
+  await page.locator("#setting-master").fill("65");
   await expect(page.locator("#setting-music")).toHaveValue("0");
   await expect(page.locator("#setting-effects")).toHaveValue("39");
   await expect(page.locator("#setting-adaptive")).not.toBeChecked();

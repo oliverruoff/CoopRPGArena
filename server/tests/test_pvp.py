@@ -516,6 +516,22 @@ def test_cones_and_chains_use_angle_and_range():
     assert c.hp < c.stats["maxHealth"]
 
 
+def test_heroic_leap_damages_only_on_landing():
+    game = PvPGame()
+    warrior, target = start_duel(game, "warrior", "mage")
+    warrior.x, target.x = -4, 4
+    warrior.z = target.z = 12
+    warrior.resource = 100
+    warrior.ability_slots = {"warrior_heroic_leap": 6}
+    hp = target.hp
+    game._cast_locked(warrior, 6, {"x": 4, "z": 12})
+    for _ in range(7):
+        game._tick_player_locked(warrior, time.monotonic(), .1)
+    assert -4 < warrior.x < 4 and target.hp == hp
+    game._tick_player_locked(warrior, time.monotonic(), .05)
+    assert warrior.x == 4 and target.hp < hp and warrior.charge is None
+
+
 def test_warrior_sparring_priorities_respect_equipped_slots():
     for ability, distance, own_hp, target_hp in (
         ("charge", 9, 1, 1), ("shield_wall", 2, .4, 1),

@@ -29,7 +29,7 @@ import { tree, rock, groundedShadows } from "./grove";
 import { createParticles } from "./particles";
 import "./sunfall.css";
 import "./combat-hud.css";
-import { jumpFrame, jumpStart } from "./jump";
+import { slamFrame, leapFrame, jumpFrame, jumpStart } from "./jump";
 import { makeFooting, paintFooting } from "./footing";
 import { updateBond } from "./dark-heroes";
 import { updateSight } from "./sight";
@@ -42,14 +42,14 @@ type Vec = { x: number; z: number; y?: number };
 type CastState = { name?: string; hint?: string; abilityId: string; targetId: string | null; duration: number; remaining: number; progress: number };
 type AutoAttackState = { remaining: number; interval: number; progress: number };
 type ActiveEffect = { id: string; abilityId: string; sourceId: string; kind: "buff" | "debuff"; duration: number | null; remaining: number | null; permanent: boolean; stacks: number };
-type PlayerState = { petPosition?:Vec; petFacing?:number; presence?:string; pet?:string; feared?:boolean; stunRemaining?: number; damageDealt?: number; waveDamage?: number; charging?: boolean; nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
+type PlayerState = { leapTime?:number; petPosition?:Vec; petFacing?:number; presence?:string; pet?:string; feared?:boolean; stunRemaining?: number; damageDealt?: number; waveDamage?: number; charging?: boolean; nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
 type EnemyState = { feared?:boolean; stunRemaining?: number; elite?: boolean; phase?: number; targetId?: string; id: string; type: string; name: string; hp: number; maxHealth: number; position: Vec; boss: boolean; alerted?: boolean; facing?: number; activeEffects?: ActiveEffect[]; casting?: CastState | null };
 type MapObject = { id: string; type: string; x: number; z: number; radius?: number; width?: number; depth?: number; blocksSight?: boolean; variant?: number; rotation?: number };
 type GroundEffect = Danger & { id: string; type: string; sourceId?: string; abilityId?: string; x: number; z: number; radius: number; remaining?: number; totemType?: string };
 type Upgrade = { id: string; name: string; choiceType?: string; abilityId?: string; description?: string; stat?: string; mode?: string; value?: number };
 type ClassData = { id: string; name: string; description: string; resourceType: string; startingResource: number; baseStats: Record<string, number>; statGrowth: Record<string, number>; startingAbilities: string[] };
 type Ability = { id: string; name: string; classId: string; slot: number; targetType: string; cooldown: number; resourceCost?: { type: string; amount: number }; castTime?: number; range?: number; requiredForm?: string; description?: string; effects?: Array<{ type: string; amount?: number; percent?: number; school?: string; scaling?: { stat: string; coefficient: number }; duration?: number; tickInterval?: number; slowPercent?: number; angle?: number; radius?: number; multiplier?: number; add?: number; stat?: string; center?: string; behindDistance?: number; stopDistance?: number; stunDuration?: number; form?: string; statMultipliers?: Record<string, number>; statAdds?: Record<string, number> }> };
-type CombatEvent = Partial<Danger> & { firstBlood?:boolean; streak?:number; killerClass?:string; id: number; type: string; sourceId?: string; targetId?: string; abilityId?: string; castTime?: number; duration?: number; amount?: number; mana?: number; school?: string; status?: string; critical?: boolean; x?: number; z?: number; radius?: number };
+type CombatEvent = Partial<Danger> & { y?:number; firstBlood?:boolean; streak?:number; killerClass?:string; id: number; type: string; sourceId?: string; targetId?: string; abilityId?: string; castTime?: number; duration?: number; amount?: number; mana?: number; school?: string; status?: string; critical?: boolean; x?: number; z?: number; radius?: number };
 type MatchStats = { name: string; classId: string | null; spectator: boolean; level: number; damageDealt: number; healingDone: number; damageTaken: number; kills: number; deaths: number; biggestHit: number };
 type Snapshot = { arenaRadius?: number; enemyVision?: {range: number; halfAngle: number}; legacy?: LegacyState; type: string; you: string; reconnectToken?: string; matchState: string; countdown: number | null; players: Record<string, PlayerState>; enemies: Record<string, EnemyState>; mapObjects: MapObject[]; mapRevision?: number; groundEffects?: GroundEffect[]; wave: { hint?:string; canSkip?:boolean; readyCount?:number; voteCount?:number; name?: string; boss?: boolean; zone?: Region; hazard?: string; number: number; state: string; aliveEnemies: number; nextWaveIn?: number }; abilities: Record<string, Ability>; classes: Record<string, ClassData>; upgrades: Upgrade[]; events: CombatEvent[]; matchStats: Record<string, MatchStats> };
 type IncomingSnapshot = Omit<Snapshot, "mapObjects" | "abilities" | "classes" | "upgrades" | "matchStats"> & { mapObjects?: MapObject[]; abilities?: Record<string, Ability>; classes?: Record<string, ClassData>; upgrades?: Upgrade[]; matchStats?: Record<string, MatchStats>; reconnectToken?: string };
@@ -85,7 +85,7 @@ const enemyAbilityNames: Record<string, string> = {
   enemy_reap: "Soul Dive", boss_tidal_cross: "Tidal Cross", boss_maelstrom: "Maelstrom",
   boss_triple_meteor: "Triple Meteor", boss_fault: "Sundering Fist", boss_fork: "Forked Lightning",
   boss_tempest: "Tempest", arena_lava: "Lava fissure", arena_tide: "Breaking wave",
-  arena_eruption: "Volcanic vents", arena_fault: "Fault lines",
+  arena_vines: "Thorn rush", arena_eruption: "Volcanic vents", arena_fault: "Fault lines",
   arena_maelstrom: "Maelstrom", arena_tempest: "Stormcall",
   enemy_small_meteor: "Meteor",
   enemy_withering_curse: "Withering Curse",
@@ -1004,7 +1004,7 @@ function stopMovement() {
 window.addEventListener("blur",stopMovement);
 installSettings(()=>{
   lighting.apply();
-  soundtrack?.mix(settings.music,settings.effects,settings.voice);
+  soundtrack?.mix(settings.music,settings.effects,settings.voice,settings.master);
   if (!settings.adaptive) adaptiveScale = 1;
   applyResolution();
 },()=>{orbit.cancel();stopMovement();unlockAudio();playUiClickSound();});
@@ -1842,6 +1842,14 @@ function startTechnique(event: CombatEvent) {
   // Automatic swings must not interrupt a channel or an ability wind-up.
   if (!auto || (!player.casting && (!old || old.id.endsWith("_auto") || now - old.start > old.skill.ms * 0.85)))
     actions.set(who, action);
+  if(id==="warrior_heroic_leap"){
+    const node=meshes.get(who);
+    if(node){
+      burst(node.position,new Color3(1,.52,.16),14,1.3,"burst");
+      noise(.33,.085,540,0,"lowpass");
+    }
+    return;
+  }
   releases.push({ action, event, at: action.start + skill.contact * skill.ms });
 }
 function releaseTechniques(now: number) {
@@ -1876,6 +1884,15 @@ function releaseTechniques(now: number) {
     }
     const delay = flightTimes[id] ?? 0;
     const destination = atFeet.clone();
+    if(id==="warrior_concussive_slam"){
+      const hit=actor.position.add(new Vector3(Math.sin(angle),0,Math.cos(angle)).scale(.98));
+      hit.y=actor.metadata.floorY??0;
+      expandingDisc("slam-shock",hit,skill.radius,color,410,.39);
+      burst(hit,color,16,1.35,"burst");
+      noise(.18,.12,164,0,"lowpass");
+      gliss(124,34,.21,"triangle",.19);
+      if(event.sourceId===state?.you)cameraImpact(.43,186);
+    }
     const tint = parseInt(skill.tint.slice(1),16);
     if (id === "shaman_lightning_bolt" || id === "shaman_chain_lightning") {
       spells.bolt(weaponOrigin(actor,0),destination,tint);
@@ -1987,7 +2004,7 @@ function processEvents(events: CombatEvent[]) {
     }
     if (event.type === "ground_impact" && event.x !== undefined && event.z !== undefined && event.radius && event.abilityId?.match(/^(enemy|boss|arena)_/)) {
       if(event.sourceId==="arena"){
-        if(event.abilityId!=="arena_tide"){
+        if(event.abilityId!=="arena_tide" && event.abilityId!=="arena_vines"){
           arenaField(scene,"burst-"+event.id,event as Danger,true,state.arenaRadius??28);
           spells.surge(event as Danger);
           const origin = new Vector3(event.x,0,event.z);
@@ -2018,7 +2035,17 @@ function processEvents(events: CombatEvent[]) {
       expandingDisc("enemy-charge-impact", new Vector3(event.x, 0, event.z), event.radius || 2.15, new Color3(1, 0.68, 0.04), 520, 0.3);
     }
     if (event.type === "ground_impact" && event.abilityId === "warrior_heroic_leap" && event.x !== undefined && event.z !== undefined) {
-      expandingDisc("heroic-leap-impact", new Vector3(event.x, 0, event.z), event.radius || 3.5, new Color3(1, 0.36, 0.04), 650, 0.38);
+      const center=new Vector3(event.x,event.y??0,event.z), color=new Color3(1,.36,.04);
+      const skill=techniques[event.abilityId];
+      const actor=meshes.get(event.sourceId??"");
+      if(actor)actor.metadata.leapLanding=performance.now();
+      expandingDisc("heroic-leap-impact", center, event.radius || 3.5, color, 650, .38);
+      spells.impact(center,skill,event.abilityId,0);
+      ribbons.impact(skill,center,0,event.abilityId);
+      burst(center,color,lowSpecMode?12:30,2.1,"burst");
+      lighting.pulse(center,color,4);
+      playCastReleaseSound(event);
+      if(event.sourceId===state.you)cameraImpact(.86,285);
     }
     if (event.type==="damage" && event.abilityId==="warlock_siphon_life") {
       const caster=meshes.get(event.sourceId || ""), prey=meshes.get(event.targetId || "");
@@ -2534,7 +2561,11 @@ function renderWorld() {
     const meta = node.metadata;
     if (p.dead || p.iceBlocked) meta.jumpStart = undefined;
     else if (p.jumping) meta.jumpStart = jumpStart(snapshotReceivedAt, p.jumpProgress, meta.jumpStart);
-    const jump = meta.jumpStart === undefined ? undefined : jumpFrame(performance.now() - meta.jumpStart);
+    const leapMs=p.leapTime!==undefined ? p.leapTime*1000+Math.min(50,performance.now()-snapshotReceivedAt)
+      : 720+performance.now()-(meta.leapLanding??-Infinity);
+    const action=actions.get(p.id);
+    const slam=action?.id==="warrior_concussive_slam" ? slamFrame(performance.now()-action.start) : undefined;
+    const jump = p.dead ? undefined : leapFrame(leapMs) ?? slam ?? (meta.jumpStart === undefined ? undefined : jumpFrame(performance.now() - meta.jumpStart));
     if (!jump) meta.jumpStart = undefined;
     const landed = meta.jump?.height > 0 && jump?.height === 0;
     meta.jump = jump;
@@ -2569,7 +2600,7 @@ function renderWorld() {
     const serverMoving = Math.hypot(serverDx, serverDz) > 0.025;
     const moving = !p.dead && (inputMoving || serverMoving);
     let targetFacing = Number(node.metadata?.visualFacing ?? node.rotation.y);
-    if (p.charging) {
+    if (p.charging || p.leapTime!==undefined) {
       targetFacing = p.facing;
     } else if (inputMoving) {
       targetFacing = Math.atan2(inputDx, inputDz);
@@ -2801,7 +2832,7 @@ function renderGroundEffects() {
     if (!node) {
       if (effect.telegraph && effect.sourceId === "arena") {
         node = arenaField(scene,effect.id,effect,false,state.arenaRadius??28);
-        if(effect.travel)spells.crest(node,effect);
+        if(effect.abilityId==="arena_tide")spells.crest(node,effect);
       } else node = effect.telegraph ? dangerField(scene,effect.id,effect) : createGroundEffect(effect);
       groundEffectMeshes.set(effect.id, node);
     }
@@ -3195,7 +3226,7 @@ function animateWorld() {
     if (!state?.players[id]) continue;
     const player = state.players[id];
     const charging = !!player.charging && !player.dead;
-    if (charging && node.isEnabled()) ribbons.charge(node);
+    if ((charging || player.leapTime!==undefined) && node.isEnabled()) ribbons.charge(node);
     node.metadata.charging = charging;
     const moving = charging || Boolean(node.metadata?.moving);
     if (id === state.you && moving && !node.metadata.jump?.height && state.matchState === "running") playerIsMoving = true;
@@ -3996,7 +4027,7 @@ function unlockAudio() {
       if (state.wave.boss) return "boss";
       return "battle";
     }, !isPvpMode);
-    soundtrack.mix(settings.music,settings.effects,settings.voice);
+    soundtrack.mix(settings.music,settings.effects,settings.voice,settings.master);
   }
   audioUnlocked = true;
 }
@@ -4075,6 +4106,16 @@ const surgeSounds: Record<string,Sample> = {
 };
 let lastGroundSound = 0;
 function playGroundSound(event: CombatEvent) {
+  if(event.abilityId==="arena_vines"){
+    if(performance.now()-lastGroundSound<75)return;
+    lastGroundSound=performance.now();
+    for(let i=0;i<7;i++){
+      noise(.31,.06,670+290*i,i*.21);
+      gliss(154+i*17,44,.18,"triangle",.085,i*.21);
+      noise(.055,.058,3400,i*.21+.08);
+    }
+    return;
+  }
   const cue = surgeSounds[event.abilityId ?? ""];
   if (cue) {
     // All simultaneous shapes in the pattern share one sound.

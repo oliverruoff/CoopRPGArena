@@ -11,6 +11,7 @@ export class Soundtrack {
   readonly announcer?: Announcer;
   readonly effects: GainNode;
   readonly noise: AudioBuffer;
+  private master: GainNode;
   private music: GainNode;
   private depth: BiquadFilterNode;
   private ambience: GainNode;
@@ -31,7 +32,8 @@ export class Soundtrack {
     limiter.ratio.value = 6;
     limiter.attack.value = 0.003;
     limiter.release.value = 0.22;
-    limiter.connect(ctx.destination);
+    this.master = ctx.createGain();
+    limiter.connect(this.master).connect(ctx.destination);
     this.effects = ctx.createGain();
     this.music = ctx.createGain();
     this.depth = ctx.createBiquadFilter();
@@ -81,7 +83,8 @@ export class Soundtrack {
     }
   }
 
-  mix(music: number, effects: number, voice: number) {
+  mix(music: number, effects: number, voice: number, master = 100) {
+    this.master.gain.setTargetAtTime(master / 100, this.ctx.currentTime, .012);
     this.announcer?.volume(voice);
     if (this.announcer && voice) for (const name of this.pve ? [...calls, ...arenaCalls] : arenaCalls) void this.load("announcer/" + name);
     const now = this.ctx.currentTime;

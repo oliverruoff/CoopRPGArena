@@ -14,12 +14,12 @@ import {
 } from "@babylonjs/core";
 
 export const regions = {
-  grove:"Sunfall Grove", caldera:"Fire · Lava fissure", tide:"Water · Breaking wave",
+  jungle:"Jungle · Thorn rush", grove:"Sunfall Grove", caldera:"Fire · Lava fissure", tide:"Water · Breaking wave",
   storm:"Storm · Lightning", fault:"Earth · Fault lines", abyss:"Abyss · Maelstrom", eruption:"Ash · Volcanic vents"
 };
 export type Region = keyof typeof regions;
 const tint = {
-  storm: new Color3(.64,.64,.98), fault:new Color3(.97,.82,.52),
+  jungle:new Color3(.48,.84,.42), storm: new Color3(.64,.64,.98), fault:new Color3(.97,.82,.52),
   abyss:new Color3(.69,.53,.88), eruption:new Color3(.91,.53,.46),
   grove: new Color3(0.94, 1, 0.95),
   caldera: new Color3(1, 0.74, 0.62),
@@ -68,6 +68,9 @@ void main(){
     base=vec3(.167,.06,.33)+vec3(.43,.19,.81)*pow(.5+.5*swirl,3.)+coast*vec3(.19,.04,.32);
   } else if(element==4.) {
     base=vec3(.23,.054,.064)*(.74+.28*s)+vec3(1.,.254,.026)*pow(max(0.,s*.54),4.);
+  } else if(element==6.) {
+    float leaves=pow(.5+.5*sin(p.x*2.+s*2.+time*.6)*cos(p.y*1.6+s),3.);
+    base=vec3(.012,.12,.064)+vec3(.15,.55,.09)*leaves+vec3(.42,.81,.11)*coast*.42;
   } else if(element==5.) {
     base+=vec3(.25,.55,.69)*pow(.5+.5*foam,5.);
   }
@@ -140,7 +143,7 @@ export function createSanctum(scene: Scene, low: boolean) {
   for (let i = 0; i < moteCount; i++) transforms[i * 16 + 15] = 1;
   seed.alwaysSelectAsActiveMesh = true;
   seed.thinInstanceSetBuffer("matrix", transforms, 16, false);
-  const elements: Record<Region, number> = { grove:0, caldera:0, storm:1, fault:2, abyss:3, eruption:4, tide:5 };
+  const elements: Record<Region, number> = { grove:0, caldera:0, storm:1, fault:2, abyss:3, eruption:4, tide:5, jungle:6 };
   let region: Region = "grove";
   let fire = 0,
     ice = 0;
@@ -162,6 +165,7 @@ export function createSanctum(scene: Scene, low: boolean) {
       .setFloat("ice", ice);
     glow.emissiveColor.set(1 - 0.68 * ice, 0.84 - 0.55 * fire, 0.38 + 0.62 * ice - 0.3 * fire);
     const rain = region==="storm";
+    if(region==="jungle")glow.emissiveColor.set(.64,1,.12);
     if(rain)glow.emissiveColor.set(.57,.74,1);
     if(region==="abyss")glow.emissiveColor.set(.81,.26,1);
     for (let i = 0; i < moteCount; i++) {
