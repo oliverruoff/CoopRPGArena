@@ -44,7 +44,7 @@ export function leapFrame(ms: number): JumpFrame | undefined {
   const t = Math.min(1, Math.max(0, (ms - 90) / 630));
   const lift = 4 * t * (1 - t);
   return {
-    height: 4.65 * lift,
+    height: 9.2 * lift,
     tuck: 1.3 * smooth(t / .34) * (1 - smooth((t - .68) / .32)),
     pitch: lift * (1 - 2 * t),
     compress: .94 * smooth(ms / 75) * (1 - smooth((ms - 75) / 74))

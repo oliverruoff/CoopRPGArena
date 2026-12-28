@@ -130,7 +130,61 @@ body.pvpUnified #lobby {
 .pvpStatRow { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid #ffffff15; font-size: 13px; }
 .pvpStatRow span { color: var(--pvp-muted); }
 .pvpStatRow em { color: var(--pvp-aqua); font-size: 11px; }
-#pvpCountdown, #pvpWarning {
+#pvpCountdown, #arenaCountdown {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 45;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+}
+#arenaCountdown:empty { display: none; }
+.arenaBeat {
+  position: relative;
+  display: grid;
+  place-items: center;
+  font: bold min(32vmin, 300px)/1 Georgia, serif;
+  animation: arenaStrike .98s both;
+  filter: drop-shadow(0 .022em .01em #260c03) drop-shadow(0 0 .06em #ff710078);
+}
+.arenaBeat small {
+  font: bold clamp(14px, 3vmin, 30px) Georgia, serif;
+  color: #fff3cc;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 6px black;
+}
+.arenaBeat b {
+  background: linear-gradient(#fffde5 14%, #ffdc72 40%, #ffac28 53%, #c34a08 78%, #fff8ac 95%);
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: max(1px, .009em) #fff1ad;
+}
+.arenaBeat::before, .arenaBeat::after {
+  content: "";
+  position: absolute;
+  width: .72em;
+  height: .09em;
+  right: calc(100% + .08em);
+  background: linear-gradient(90deg, transparent, #ffae25 68%, #fff9cb);
+  clip-path: polygon(0 50%, 78% 39%, 90% 0, 100% 50%, 90% 100%, 78% 61%);
+}
+.arenaBeat::after { left: calc(100% + .08em); transform: scaleX(-1); }
+.arenaFight { font-size: min(16vmin, 156px); animation-duration: .72s; }
+@keyframes arenaStrike {
+  0% { opacity: 0; transform: scale(1.65) translateY(-8%); }
+  14% { opacity: 1; transform: scale(.93); }
+  23% { transform: scale(1.03); }
+  76% { opacity: 1; transform: scale(.96); }
+  100% { opacity: 0; transform: scale(.82); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arenaBeat { animation-name: arenaFade; }
+  @keyframes arenaFade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+}
+#pvpWarning {
   position: fixed;
   z-index: 6;
   top: 50%;

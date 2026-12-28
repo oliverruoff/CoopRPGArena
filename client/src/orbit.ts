@@ -38,6 +38,7 @@ export function installOrbit(
   const defaultZoom = (1 + .54) / 2;
   let heading = home, tilt = pitch, zoom = defaultZoom;
   let radius = camera.radius, impact = 0, impactStart = 0, impactDuration = 1;
+  let terrainY = camera.target.y;
   const cancel = () => {
     contacts.clear();
     arrows.clear();
@@ -156,7 +157,7 @@ export function installOrbit(
       impactDuration = duration;
       impactStart = performance.now();
     },
-    update(deltaMs: number, baseRadius: number, floor: number, immediate = false) {
+    update(deltaMs: number, baseRadius: number, floor: number, immediate = false, leapHeight = 0) {
       const dt = clamp(deltaMs, 0, 64) / 1000;
       if (mouseDrag && (!playing() || aiming())) cancel();
       if (arrows.size) {
@@ -170,7 +171,11 @@ export function installOrbit(
       radius += (baseRadius * (playing() ? zoom : 1) - radius) * (immediate ? 1 : 1 - Math.exp(-dt * 10));
       const progress = (performance.now() - impactStart) / impactDuration;
       camera.radius = radius - (progress < 1 ? impact * Math.sin(progress * Math.PI) : 0);
-      camera.target.y += (floor - camera.target.y) * (immediate ? 1 : 1 - Math.exp(-dt * 9));
+      // Keep ground and apex in frame without feeding the leap into terrain smoothing.
+      terrainY += (floor - terrainY) * (immediate ? 1 : 1 - Math.exp(-dt * 9));
+      const closeUp = clamp((28 - radius) / 10, 0, 1);
+      camera.target.y = terrainY + leapHeight * (.39 + .16 * closeUp);
+      camera.radius += leapHeight * .49 * closeUp;
       const yaw = wrap(camera.alpha - home);
       const hide = !playing() || (Math.abs(yaw) < .005 && Math.abs(camera.beta - pitch) < .005 && Math.abs(zoom - defaultZoom) < .005);
       if (compass.hidden !== hide) compass.hidden = hide;

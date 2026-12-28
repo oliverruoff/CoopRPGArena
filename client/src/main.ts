@@ -1090,7 +1090,9 @@ function updateCamera(immediate = false) {
   const close = isPvpMode && playing && !state?.wave.nextWaveIn && !me?.spectator;
   const radius = close ? (portrait ? 54 : 42) : (portrait ? PORTRAIT_CAMERA_RADIUS : DESKTOP_CAMERA_RADIUS);
   const floor = playing && !me?.spectator ? me?.position.y ?? 0 : 0;
-  orbit.update(engine.getDeltaTime(), radius, floor, immediate || !playing);
+  const lift = playing && me && !me.dead && me.leapTime !== undefined
+    ? leapFrame(leapElapsed(me))?.height : 0;
+  orbit.update(engine.getDeltaTime(), radius, floor, immediate || !playing, lift);
   // Refresh projection before the world-space HUD, ground reticle and terrain update.
   camera.getViewMatrix();
   if (playing && !me?.spectator && (orbit.running || input.up || input.down || input.left || input.right)
@@ -2513,6 +2515,11 @@ function animateFallen() {
     body.settled=age>=650;
   }
 }
+function leapElapsed(player: PlayerState) {
+  // Use one clock for the camera and warrior throughout the render frame.
+  return (player.leapTime ?? 0) * 1000 + Math.min(SNAPSHOT_INTERVAL_MS, performance.now() - snapshotReceivedAt);
+}
+
 function renderWorld() {
   if (!state) return;
   if (staticWorldDirty) {
@@ -2561,7 +2568,7 @@ function renderWorld() {
     const meta = node.metadata;
     if (p.dead || p.iceBlocked) meta.jumpStart = undefined;
     else if (p.jumping) meta.jumpStart = jumpStart(snapshotReceivedAt, p.jumpProgress, meta.jumpStart);
-    const leapMs=p.leapTime!==undefined ? p.leapTime*1000+Math.min(50,performance.now()-snapshotReceivedAt)
+    const leapMs=p.leapTime!==undefined ? leapElapsed(p)
       : 720+performance.now()-(meta.leapLanding??-Infinity);
     const action=actions.get(p.id);
     const slam=action?.id==="warrior_concussive_slam" ? slamFrame(performance.now()-action.start) : undefined;

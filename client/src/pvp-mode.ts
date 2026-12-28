@@ -157,7 +157,7 @@ export function installPvpLobby(send: Send) {
     </aside>
     <div id="pvpCountdown" role="status" data-testid="pvp-countdown"></div>`;
   lobby.dataset.pvpTab = "spells";
-  el("hud").insertAdjacentHTML("beforeend", '<div id="pvpWarning" role="status"></div><canvas id="pvpMap" width="360" height="270" aria-label="Arena map with allies and visible opponents"></canvas>');
+  el("hud").insertAdjacentHTML("beforeend", '<div id="arenaCountdown" role="status"></div><div id="pvpWarning" role="status"></div><canvas id="pvpMap" width="360" height="270" aria-label="Arena map with allies and visible opponents"></canvas>');
   el("endTitle").insertAdjacentHTML("afterend", '<div id="pvpWinner"></div>');
   el("restart").insertAdjacentHTML("beforebegin", '<button id="pvpRematch" data-testid="pvp-rematch">Rematch</button>');
   btn("pvpRematch").onclick = () => send({type:"rematch"});
@@ -305,9 +305,32 @@ export function renderPvpLobby(state: PvpState, send: Send) {
   el("pvpHint").textContent = !me.team ? (ffa ? "Enter the arena" : "Choose a team")
     : !me.classId ? "Choose a class" : me.build.length !== state.buildPoints
     ? `${state.buildPoints - me.build.length} points left` : me.ready ? "Waiting for rivals…" : "Ready to fight";
-  el("pvpCountdown").textContent = state.countdown !== null ? `Battle begins in ${Math.ceil(state.countdown)}` : "";
+  showCountdown(el("pvpCountdown"), state.countdown, true);
   const input = el("playerName") as HTMLInputElement;
   if (document.activeElement !== input && input.value !== me.name) input.value = me.name;
+}
+
+function showCountdown(host: HTMLElement, remaining: number | null, lobby = false) {
+  const value = remaining && remaining > 0 ? String(Math.ceil(remaining)) : "";
+  if (host.dataset.seconds === value) return;
+  const start = !lobby && remaining === 0 && !!host.dataset.seconds;
+  host.dataset.seconds = value;
+  host.replaceChildren();
+  if (!value && !start) return;
+  const beat = document.createElement("span");
+  beat.className = "arenaBeat" + (start ? " arenaFight" : "");
+  if (lobby) {
+    const label = document.createElement("small");
+    label.textContent = "Battle begins in ";
+    beat.append(label);
+  }
+  const digit = document.createElement("b");
+  digit.textContent = start ? "FIGHT!" : value;
+  beat.append(digit);
+  if (start) beat.addEventListener("animationend", e => {
+    if (e.target === beat) beat.remove();
+  });
+  host.append(beat);
 }
 
 export function renderPvpRound(state: PvpState, yaw = 0) {
@@ -321,13 +344,13 @@ export function renderPvpRound(state: PvpState, yaw = 0) {
   el("pvpMap").hidden = state.matchState !== "running";
   if (state.matchState === "running") {
     drawMap(state, me, alive, yaw);
-    if (state.preparation > 0) alert = `Battle starts in ${Math.ceil(state.preparation)}`;
     const count = ffa ? `${alive.length} standing` : `Blue ${alive.filter(p => p.team === "blue").length} · Red ${alive.filter(p => p.team === "red").length}`;
     if (!alert && me.stunned && !me.dead) alert = "Immobilized";
     const mode = me.spectator ? "Watching" : me.dead ? "Down" : "Round " + state.roundNumber;
     el("wave").textContent = `${mode} · ${count} · ${Math.floor(state.elapsed ?? 0)}s`;
     el("level").textContent = ffa ? "Free-for-all" : me.team === "blue" ? "Blue Team" : "Red Team";
   }
+  showCountdown(el("arenaCountdown"), state.matchState === "running" ? state.preparation : null);
   warning.textContent = alert;
   if (state.matchState !== "victory") return;
   const draw = state.winner === "draw";
