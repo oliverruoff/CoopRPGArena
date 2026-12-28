@@ -199,6 +199,12 @@ test("mobile lobby and match fit without swiping and remain fully playable", asy
   await expect(page.getByTestId("move-stick")).toBeVisible();
   await expect(page.getByTestId("jump-button")).toBeVisible();
   await expect(page.getByTestId("cycle-enemy-button")).toBeVisible();
+  for (const selector of ["#moveStick", "#mobileActions"]) {
+    const gap = await page.locator(selector).evaluate(el =>
+      visualViewport!.offsetTop + visualViewport!.height - el.getBoundingClientRect().bottom);
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(20);
+  }
   const pvpState = await (await request.get("http://127.0.0.1:8000/debug/pvp/state")).json();
   const human = Object.values<any>(pvpState.players).find((player) => !player.isBot && player.classId === "mage");
   expect({ abilities: human?.abilities, abilitySlots: human?.abilitySlots, build: human?.build }).toMatchObject({ abilities: expect.any(Array), abilitySlots: expect.any(Object) });

@@ -586,6 +586,12 @@ body:not(.pvpUnified) #hud #target.idle { display: none !important; }
    left edge open so a second finger can cast while the joystick stays held. */
 @media (max-width: 900px) and (orientation: portrait), (pointer: coarse) and (max-width: 1100px) {
   #hud { --stick: clamp(78px, 21vw, 94px); }
+  /* The layout viewport can stay taller than the visible play area on phones. */
+  body.pvpUnified #hud {
+    position: fixed;
+    inset: var(--view-top, 0px) 0 auto;
+    height: var(--view-height, 100dvh);
+  }
   body:not([data-spectator="true"]) #hud #action { display: flex !important; }
   body[data-spectator="true"] #hud #action { display: none !important; }
   #hud #action { max-width: none; }

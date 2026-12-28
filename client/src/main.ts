@@ -1111,7 +1111,15 @@ function syncResponsiveMode() {
   return mobilePortrait;
 }
 
+function syncPvpViewport() {
+  if (!isPvpMode) return;
+  const view = window.visualViewport;
+  hud.style.setProperty("--view-top", (view?.offsetTop ?? 0) + "px");
+  hud.style.setProperty("--view-height", (view?.height || window.innerHeight) + "px");
+}
+
 function resizeGame() {
+  syncPvpViewport();
   applyResolution();
   engine.resize();
   syncResponsiveMode();
@@ -1120,6 +1128,8 @@ function resizeGame() {
 window.addEventListener("resize", resizeGame);
 window.addEventListener("orientationchange", resizeGame);
 window.visualViewport?.addEventListener("resize", resizeGame);
+window.visualViewport?.addEventListener("scroll", syncPvpViewport);
+window.addEventListener("pageshow", syncPvpViewport);
 resizeGame();
 
 function renderUi() {
@@ -1131,6 +1141,7 @@ function renderUi() {
   const isSpectator = me?.spectator === true;
   if (!isPvpMode) updateDamage(state.players, touchControls, state.matchState === "running");
   const wasLobby = document.body.dataset.mode === "lobby";
+  if (wasLobby && state.matchState === "running") syncPvpViewport();
   document.body.dataset.mode = state.matchState;
   document.body.dataset.spectator = isSpectator ? "true" : "false";
   document.querySelector<HTMLElement>("#lobby")!.style.display = state.matchState === "lobby" ? "block" : "none";

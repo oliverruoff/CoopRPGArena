@@ -95,7 +95,7 @@ test.describe("touch camera", () => {
     look.x += 150;
     await touch("touchMove", stick, look);
     await touch("touchEnd", look);
-    await expect.poll(() => inputs.at(-1)?.x).toBeLessThan(-.98);
+    await expect.poll(() => inputs.at(-1)?.x).toBeGreaterThan(.98);
     expect((await camera(page)).radius).toBeCloseTo(initial.radius, 1);
     expect(others).toEqual([]);
     expect(inputs.every(({x,z}) => Math.hypot(x,z) > .99)).toBe(true);

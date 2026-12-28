@@ -104,7 +104,7 @@ export function installOrbit(
     point.x = e.clientX;
     point.y = e.clientY;
     const halfTurn = mouse ? (right ? 440 : 610) : clamp(canvas.clientWidth * .65, 300, 610);
-    heading += (mouse ? -dx : dx) * Math.PI / halfTurn;
+    heading += (e.pointerType === "pen" ? dx : -dx) * Math.PI / halfTurn;
     tilt = clamp(tilt - dy * (right ? .0049 : .0035), .42, mouse ? desktopMaxTilt : 1.1);
     if (mouse) {
       camera.alpha = heading;
