@@ -1,0 +1,199 @@
+import { Commentary, extras, healthCalls, type CommentaryCall, type Fight } from "./commentary";
+export { healthCalls } from "./commentary";
+
+// Derive calls from transitions, never from the server's replayable event log.
+// A fresh connection into a running match is silent until something changes.
+const events = ["start", "wave", "incoming", "clear", "down", "revived", "boss", "slain", "last", "defeat", "streak", "rally"] as const;
+export const calls = [...events, ...extras];
+type EventCall = typeof events[number];
+export type Call = EventCall | CommentaryCall;
+
+export function transitions(before: Fight | null, after: Fight): EventCall[] {
+  if (!before) return [];
+  if (after.matchState === "defeat" && before.matchState === "running") return ["defeat"];
+  if (after.matchState !== "running") return [];
+  const wave = after.wave;
+  if (before.matchState === "lobby") return [wave.boss ? "boss" : "start"];
+  if (before.matchState !== "running") return [];
+  if (wave.state === "active" && (before.wave.number !== wave.number || before.wave.state === "break")) {
+    // At the start of a wave the whole party can automatically respawn.
+    return [wave.boss ? "boss" : wave.number % 2 ? "incoming" : "wave"];
+  }
+  const lines: EventCall[] = [];
+  let down = false, revived = false, standing = 0;
+  for (const id in after.players) {
+    const player = after.players[id], old = before.players[id];
+    if (player.spectator) continue;
+    if (!player.dead) standing++;
+    if (!old || old.spectator) continue;
+    if (player.dead && !old.dead) down = true;
+    if (old.dead && !player.dead) revived = true;
+  }
+  const cleared = wave.state === "break" && before.wave.state === "active";
+  if (down && standing > 0) lines.push("down");
+  if (revived) lines.push("revived");
+  if (down && standing === 1 && wave.state === "active") lines.push("last");
+  if (wave.boss) {
+    for (const key in before.enemies) {
+      const enemy = before.enemies[key];
+      if (!enemy.boss) continue;
+      const next = after.enemies[key];
+      if (!next) lines.push("slain");
+      else if (enemy.phase === 1 && next.phase === 2) lines.push("rally");
+      break;
+    }
+  } else if (cleared) {
+    // Give the whole party a special call on every third clear with everyone standing.
+    const allStanding = Object.values(after.players).every(p => p.spectator || !p.dead);
+    lines.push(allStanding && wave.number % 3 === 0 ? "streak" : "clear");
+  }
+  return lines;
+}
+
+// Keep callouts intelligible when several heroes fall in the same attack.
+// A new phase replaces stale calls, but never speaks over the current line.
+const priority: Record<EventCall, number> = {
+  defeat: 6, boss: 5, slain: 5, down: 4, revived: 4, last: 3,
+  start: 3, wave: 3, incoming: 3, rally: 2, streak: 2, clear: 1,
+};
+type Pending = { name: EventCall; expires: number };
+
+export class Announcer {
+  private channel: GainNode;
+  private commentary = new Commentary();
+  private warmed = new Set<string>();
+  private quietSince = -Infinity;
+  private source?: AudioBufferSourceNode;
+  private pending: Pending[] = [];
+  private recent = new Map<Call, number>();
+  private enabled = false;
+  private resumeAt = 0;
+  private timer = 0;
+
+  constructor(
+    private ctx: AudioContext,
+    output: AudioNode,
+    private duck: GainNode,
+    private sample: (name: Call) => AudioBuffer | undefined,
+  ) {
+    this.channel = ctx.createGain();
+    this.channel.connect(output);
+    // Brief, dark reflections keep consonants clear on a phone speaker.
+    const room = ctx.createBiquadFilter();
+    room.frequency.value = 3400;
+    this.channel.connect(room);
+    for (const [seconds, pan, level] of [[.073, -.48, .16], [.137, .55, .11], [.226, -.15, .06]]) {
+      const wall = ctx.createDelay(.3), position = ctx.createStereoPanner(), gain = ctx.createGain();
+      wall.delayTime.value = seconds;
+      position.pan.value = pan;
+      gain.gain.value = level;
+      room.connect(wall).connect(position).connect(gain).connect(output);
+    }
+    document.addEventListener("visibilitychange", () => { if (document.hidden) this.clear(); });
+  }
+
+  volume(percent: number) {
+    this.enabled = percent > 0;
+    this.channel.gain.setTargetAtTime(percent / 100, this.ctx.currentTime, .02);
+    if (!this.enabled) this.clear();
+  }
+
+  clear() {
+    this.commentary.reset();
+    this.quietSince = -Infinity;
+    this.pending.length = 0;
+    this.recent.clear();
+    window.clearTimeout(this.timer);
+    this.resumeAt = 0;
+    if (this.source) {
+      this.source.onended = null;
+      this.source.stop();
+      this.source = undefined;
+    }
+    const now = this.ctx.currentTime;
+    this.duck.gain.cancelScheduledValues(now);
+    this.duck.gain.setTargetAtTime(1, now, .095);
+  }
+
+  observe(before: Fight | null, after: Fight) {
+    if (!this.enabled || document.hidden) return;
+    if (after.matchState === "lobby") {
+      if (before?.matchState !== "lobby") this.clear();
+      return;
+    }
+    // Only decode the class-specific pairs that are actually in this party.
+    if (after.matchState === "running") {
+      for (const id in after.players) {
+        const { spectator, classId } = after.players[id];
+        if (spectator || !classId || this.warmed.has(classId)) continue;
+        for (const name of healthCalls(classId)) this.sample(name);
+        this.warmed.add(classId);
+      }
+    }
+    const now = performance.now();
+    const lines = transitions(before, after);
+    if (lines.length) this.queueEvents(lines, after, now);
+    this.commentary.observe(before, after, now, this.speak);
+  }
+
+  private queueEvents(lines: EventCall[], after: Fight, now: number) {
+    if (lines.some(name => ["defeat","wave","incoming","boss","start"].includes(name))) this.pending.length = 0;
+    if (lines.includes("revived")) this.pending = this.pending.filter(p => p.name !== "last" && p.name !== "down");
+    if (lines.includes("down")) this.pending = this.pending.filter(p => p.name !== "revived");
+    if (after.wave.state === "break") this.pending = this.pending.filter(p => p.name !== "last" && p.name !== "rally");
+    for (const name of lines) {
+      if (this.pending.some(p => p.name === name)) continue;
+      if (now - (this.recent.get(name) ?? -Infinity) < (name === "last" ? 12000 : 2800)) continue;
+      this.pending.push({ name, expires: now + (priority[name] > 4 ? 4800 : 3400) });
+    }
+    this.pending.sort((a, b) => priority[b.name] - priority[a.name]);
+    this.pending.length = Math.min(2, this.pending.length);
+    this.playNext();
+  }
+
+  private playNext() {
+    if (this.source || !this.pending.length || !this.enabled || document.hidden) return;
+    const now = performance.now();
+    this.pending = this.pending.filter(line => line.expires > now);
+    const line = this.pending[0];
+    if (!line) return;
+    const buffer = this.sample(line.name);
+    if (!buffer || this.ctx.state !== "running" || now < this.resumeAt) {
+      window.clearTimeout(this.timer);
+      this.timer = window.setTimeout(() => this.playNext(), Math.max(75, this.resumeAt - now));
+      return;
+    }
+    this.pending.shift();
+    this.recent.set(line.name, now);
+    this.play(buffer);
+  }
+
+  // Emergencies may follow a line promptly. Leave more silence for a save
+  // and a full pause for optional colour commentary between combat calls.
+  private speak = (name: CommentaryCall): boolean => {
+    if (this.source || this.pending.length || this.ctx.state !== "running") return false;
+    const gap = name.endsWith("-low") ? 350 : name.endsWith("-safe") ? 950 : 3200;
+    if (performance.now() - this.quietSince < gap) return false;
+    const buffer = this.sample(name);
+    if (!buffer) return false;
+    this.play(buffer);
+    return true;
+  };
+
+  private play(buffer: AudioBuffer) {
+    const ctx = this.ctx, start = ctx.currentTime;
+    const source = this.source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.channel);
+    this.duck.gain.cancelScheduledValues(start);
+    this.duck.gain.setTargetAtTime(.43, start, .045);
+    this.duck.gain.setTargetAtTime(1, start + buffer.duration, .23);
+    source.onended = () => {
+      this.source = undefined;
+      this.quietSince = performance.now();
+      this.resumeAt = this.quietSince + 320;
+      this.playNext();
+    };
+    source.start(start + .05);
+  }
+}

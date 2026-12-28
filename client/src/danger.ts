@@ -1,0 +1,121 @@
+import { MeshBuilder, Scene, ShaderMaterial, TransformNode, Vector2 } from "@babylonjs/core";
+
+export type Danger = {
+  x: number;
+  z: number;
+  radius: number;
+  fromX?: number;
+  fromZ?: number;
+  innerRadius?: number;
+  duration?: number;
+  remaining?: number;
+  school?: string;
+  abilityId?: string;
+  sourceId?: string;
+  telegraph?: boolean;
+};
+
+const vertexSource = `
+precision highp float;
+attribute vec3 position;
+uniform mat4 worldViewProjection;
+varying vec2 p;
+void main(){
+  p = position.xz;
+  gl_Position = worldViewProjection * vec4(position,1.);
+}`;
+
+// A single draw covers circles, safe-centre annuli and round-ended lines.
+// Distances use world units, matching the server's position-at-impact check.
+const fragmentSource = `
+precision highp float;
+varying vec2 p;
+uniform vec2 ends;
+uniform float radius, inner, progress, cold, impact, time;
+void main(){
+  float along = clamp(dot(p,ends)/max(.00001,dot(ends,ends)),0.,1.);
+  float d = length(p - ends*along);
+  float sdf = d-radius;
+  if (inner>0.) sdf = max(sdf,inner-d);
+  if(sdf>.08) discard;
+  float edge = 1.-smoothstep(.0,.105,abs(sdf+.025));
+  float wave = inner+(radius-inner)*progress;
+  float fill = 1.-smoothstep(-.05,.05,d-wave);
+  float band = 1.-smoothstep(.0,.095,abs(d-wave));
+  float stripes = smoothstep(.5,.8,sin((p.x+p.y)*8.-time*2.5));
+  float flow = .5+.5*sin(p.x*3.+p.y*4.+time*9.+sin(p.x*2.-time*5.)*2.);
+  vec3 heat = mix(vec3(1.,.12,.025),vec3(.95,.10,.55),cold);
+  vec3 light = mix(vec3(1.,.81,.34),vec3(1.,.76,.94),cold);
+  vec3 color = mix(heat,light,max(edge,band*.85));
+  float alpha = min(.99,.23+.08*stripes+.25*fill+.24*progress*progress+edge*.76+band*.32);
+  if(impact>.5){
+    color = mix(mix(vec3(1.,.18,.01),vec3(.04,.55,.95),cold),mix(vec3(1.,.95,.36),vec3(.6,1.,1.),cold),flow+edge);
+    alpha = (1.-progress)*(.65+.28*flow);
+  }
+  gl_FragColor=vec4(color,alpha*(1.-smoothstep(.02,.08,sdf)));
+}`;
+
+export function dangerField(scene: Scene, id: string, zone: Danger, burst = false) {
+  const root = new TransformNode(id, scene);
+  const x = (zone.fromX ?? zone.x) - zone.x;
+  const z = (zone.fromZ ?? zone.z) - zone.z;
+  const margin = 2 * zone.radius + 0.2;
+  const mesh = MeshBuilder.CreateGround(
+    id + "-warning",
+    { width: Math.abs(x) + margin, height: Math.abs(z) + margin },
+    scene,
+  );
+  // Move vertices, keeping the local origin at the locked end of the cast.
+  const positions = mesh.getVerticesData("position")!;
+  for (let i = 0; i < positions.length; i += 3) {
+    positions[i] += x / 2;
+    positions[i + 2] += z / 2;
+  }
+  mesh.setVerticesData("position", positions);
+  mesh.refreshBoundingInfo();
+  mesh.parent = root;
+  mesh.isPickable = false;
+  mesh.position.y = burst ? 0.086 : 0.073;
+  mesh.alphaIndex = burst ? 2 : 1;
+  const shader = new ShaderMaterial(
+    id + "-zone",
+    scene,
+    { vertexSource, fragmentSource },
+    {
+      attributes: ["position"],
+      uniforms: ["worldViewProjection", "ends", "radius", "inner", "progress", "time", "cold", "impact"],
+      needAlphaBlending: true,
+    },
+  );
+  mesh.material = shader;
+  shader
+    .setVector2("ends", new Vector2(x, z))
+    .setFloat("radius", zone.radius)
+    .setFloat("inner", zone.innerRadius ?? 0)
+    .setFloat("impact", burst ? 1 : 0)
+    .setFloat("cold", zone.school === "frost" || zone.school === "arcane" ? 1 : 0);
+  root.position.set(zone.x, 0, zone.z);
+  const start = performance.now() / 1000;
+  let last = 0;
+  const observer = scene.onBeforeRenderObservable.add(() => {
+    const now = performance.now() / 1000;
+    const duration = Math.max(0.01, zone.duration || 1);
+    const remaining =
+      (root.metadata?.remaining ?? zone.remaining ?? duration) - (now - (root.metadata?.sampleTime ?? start));
+    last = Math.min(1, Math.max(last, burst ? (now - start) / 0.45 : 1 - remaining / duration));
+    shader.setFloat("progress", last).setFloat("time", now % 200);
+    if (burst && last >= 1) root.dispose(false, true);
+  });
+  root.onDisposeObservable.addOnce(() => scene.onBeforeRenderObservable.remove(observer));
+  return root;
+}
+
+export function insideZone(zone: Danger, position: { x: number; z: number }) {
+  const dx = (zone.fromX ?? zone.x) - zone.x,
+    dz = (zone.fromZ ?? zone.z) - zone.z;
+  const x = position.x - zone.x,
+    z = position.z - zone.z;
+  const t = Math.max(0, Math.min(1, (x * dx + z * dz) / (dx * dx + dz * dz || 1)));
+  const d = Math.hypot(x - dx * t, z - dz * t);
+  return d <= zone.radius && d >= (zone.innerRadius ?? 0);
+}

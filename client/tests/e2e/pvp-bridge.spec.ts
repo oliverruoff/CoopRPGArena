@@ -1,0 +1,65 @@
+import { expect, test } from "@playwright/test";
+
+test("Blade Gorge keeps the deck and ramps solid while a fighter moves underneath", async ({ page, request }) => {
+  const api = "http://127.0.0.1:8000/debug/pvp";
+  async function action(action: string, payload: Record<string, unknown> = {}) {
+    const response = await request.post(api + "/action", { data: { action, payload } });
+    expect(response.ok()).toBe(true);
+  }
+  await action("reset_match");
+  await page.goto("/pvp");
+  await page.getByTestId("pvp-add-bot").click();
+  await page.getByTestId("pvp-class-mage").click();
+  await page.getByTestId("pvp-quick-build").click();
+  await expect(page.locator("#pvpPointsUsed")).toHaveText("10");
+  await action("start_match");
+  await expect(page.locator("#hud")).toBeVisible();
+  const state = await (await request.get(api + "/state")).json();
+  const playerId = Object.values<any>(state.players).find((p) => !p.isBot).id;
+  const inspect = () =>
+    page.evaluate((id) => {
+      const scene = (document.querySelector("#renderCanvas") as any).scene;
+      const player = scene.getTransformNodeByName(id);
+      const deck = scene.getMeshByName("high-bridge");
+      const ramps = scene.meshes.filter((m: any) => m.name.startsWith("center-ramp-"));
+      return {
+        solid:
+          ramps.length === 4 &&
+          [deck, ...ramps].every(
+            (m: any) =>
+              m.isEnabled() &&
+              m.isVisible &&
+              m.visibility === 1 &&
+              m.material.alpha === 1 &&
+              !m.isPickable &&
+              Math.abs(m.getBoundingInfo().boundingBox.maximumWorld.y - 5) < 0.001,
+          ),
+        highlighted: player?.metadata.coverMeshes.every((m: any) => m.renderOutline && m.renderingGroupId > 0),
+        x: player?.position.x,
+        y: player?.position.y,
+        z: player?.position.z,
+      };
+    }, playerId);
+
+  await action("place_player", { playerId, x: 0, y: 0, z: 3 });
+  await expect.poll(async () => (await inspect()).x).toBeCloseTo(0, 1);
+  await expect.poll(async () => (await inspect()).z).toBeCloseTo(3, 1);
+  await expect.poll(inspect).toMatchObject({ solid: true, highlighted: true });
+  await page.keyboard.down("KeyD");
+  try {
+    await expect
+      .poll(async () => {
+        const { x, z } = await inspect();
+        return Math.hypot(x, z - 3);
+      })
+      .toBeGreaterThan(0.45);
+  } finally {
+    await page.keyboard.up("KeyD");
+  }
+  await action("place_player", { playerId, x: -7, y: 2.5, z: -7 });
+  await expect.poll(async () => (await inspect()).y).toBeCloseTo(2.5, 1);
+  expect((await inspect()).solid).toBe(true);
+  await action("place_player", { playerId, x: 0, y: 5, z: 0 });
+  await expect.poll(async () => (await inspect()).y).toBeCloseTo(5, 1);
+  await expect.poll(inspect).toMatchObject({ solid: true, highlighted: false });
+});

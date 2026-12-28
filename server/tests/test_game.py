@@ -122,9 +122,7 @@ def test_cultist_cast_applies_a_ticking_dot_to_its_target():
 
     game._tick_enemy_special_locked(enemy, 2)
     assert enemy.casting is not None
-    casting = enemy.casting
-    enemy.casting = None
-    game._finish_enemy_cast_locked(enemy, casting, casting["endAt"])
+    game._tick_ground_effects_locked(enemy.casting["endAt"])
 
     assert player.dots
     assert player.dots[0]["abilityId"] == "enemy_withering_curse"
@@ -345,6 +343,7 @@ async def _healing_creates_threat():
         pr.z = 0
         w.x = 1
         w.z = 0
+        assert game._enemy_target_locked(enemy, time.monotonic()) == w
         game._cast_ability_locked(pr, 1)
         assert pr.casting is not None
         pr.casting["endAt"] = 0
@@ -1125,11 +1124,11 @@ async def _restart_after_defeat_returns_players_to_lobby():
     assert state["enemies"] == {}
 
 
-def test_uncleared_wave_timer_adds_next_wave_and_keeps_positions():
-    asyncio.run(_uncleared_wave_timer_adds_next_wave_and_keeps_positions())
+def test_uncleared_wave_has_no_deadline_or_reinforcements():
+    asyncio.run(_uncleared_wave_has_no_deadline_or_reinforcements())
 
 
-async def _uncleared_wave_timer_adds_next_wave_and_keeps_positions():
+async def _uncleared_wave_has_no_deadline_or_reinforcements():
     game = Game()
     p = await game.add_player()
     await game.handle_message(p.id, {"type": "select_class", "classId": "mage"})
@@ -1139,12 +1138,14 @@ async def _uncleared_wave_timer_adds_next_wave_and_keeps_positions():
         player = game.players[p.id]
         player.x = 4.25
         player.z = -3.5
-        existing = len(game.enemies)
+        existing = set(game.enemies)
+        assert game.wave["nextWaveAt"] is None
+        # A stale prep deadline must not advance an active wave either.
         game.wave["nextWaveAt"] = 0
     await game.tick()
     state = await game.snapshot(p.id)
-    assert state["wave"]["number"] == 2
-    assert len(state["enemies"]) > existing
+    assert state["wave"]["number"] == 1
+    assert set(state["enemies"]) == existing
     assert state["players"][p.id]["position"] == {"x": 4.25, "z": -3.5}
 
 
@@ -1265,6 +1266,7 @@ async def _boss_triple_meteor_warns_then_damages_players_in_area():
         game._start_wave_locked(10)
         player = game.players[p.id]
         boss = next(iter(game.enemies.values()))
+        boss.x, boss.z, boss.facing = player.x, player.z - 3, 0
         boss.special_attack_at = 0
         game._tick_boss_special_locked(boss, 1)
         meteors = [effect for effect in game.ground_effects if effect.get("type") == "boss_meteor"]
@@ -1516,9 +1518,7 @@ async def _sorcerer_unlocks_telegraphed_meteor_from_wave_five():
         enemy.special_attack_at = 0.5
         game._tick_enemy_special_locked(enemy, 1)
         assert enemy.casting is not None
-        casting = enemy.casting
-        enemy.casting = None
-        game._finish_enemy_cast_locked(enemy, casting, casting["endAt"])
+        # The ground area is locked and visible from the first frame of the cast.
         meteor = next(effect for effect in game.ground_effects if effect["type"] == "enemy_meteor")
         target = game.players[player.id]
         target.x, target.z = meteor["x"], meteor["z"]

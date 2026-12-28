@@ -60,12 +60,17 @@ test("enemy spells show a purple overhead cast bar without requiring a target", 
     const response = await request.get("http://127.0.0.1:8000/debug/state");
     const current = await response.json();
     return Object.values<any>(current.enemies).some((enemy) => enemy.casting);
-  }, { timeout: 10_000 }).toBe(true);
+  }, { timeout: 16_000 }).toBe(true);
 
   const castBar = page.locator('[data-testid="enemy-cast-bar"]:visible').first();
   await expect(castBar).toBeVisible({ timeout: 10_000 });
   const castText = await castBar.textContent();
-  expect(castText).toMatch(/Meteor|Withering Curse|Flame Burst/);
+  expect(castText).toMatch(/Tidal Cross|Maelstrom|Spellbolt|Cleave/);
+  await expect(page.locator("#bossFrame")).toContainText("Phase");
+  await expect.poll(() => page.evaluate(() => {
+    const scene = (document.querySelector("canvas") as any).scene;
+    return scene.meshes.some((mesh: any) => mesh.name.endsWith("-warning") && mesh.material.isReady(mesh));
+  }), {timeout: 10000}).toBe(true);
   const castFillRule = await page.evaluate(() => {
     for (const sheet of Array.from(document.styleSheets)) {
       try {
@@ -127,20 +132,17 @@ test("lobby canvas renders sharply at device pixel resolution", async ({ browser
     expect(filters).toEqual({ canvas: "none", lobbyBackdrop: "none", classInfoBackdrop: "none" });
     await page.getByTestId("class-mage").click();
     await expect(page.getByTestId("class-preview-info")).toContainText("Mage");
-    const lobbyScene = await page.getByTestId("arena").evaluate((canvas: HTMLCanvasElement) => {
+    await expect.poll(() => page.getByTestId("arena").evaluate((canvas: HTMLCanvasElement) => {
       const scene = (canvas as any).scene;
-      const pipeline = (canvas as any).lobbyPipeline;
-      const scenery = scene.getTransformNodeByName("lobby-scenery");
+      const preview = scene.getTransformNodeByName("preview-mage");
       return {
-        treeCount: scenery.getChildren().filter((node: { name: string }) => /^lobby-tree-\d+$/.test(node.name)).length,
-        sceneryEnabled: scenery.isEnabled(),
-        blurEnabled: pipeline.depthOfFieldEnabled,
-        blurLevel: pipeline.depthOfFieldBlurLevel,
-        lensSize: pipeline.depthOfField.lensSize,
-        fStop: pipeline.depthOfField.fStop,
+        mageEnabled: !!preview?.isEnabled(),
+        backdrop: getComputedStyle(document.querySelector("#app")!).backgroundImage.includes("citadel.jpg"),
+        portrait: getComputedStyle(document.querySelector("[data-class=mage] .classPortrait")!).backgroundImage.includes("champions.jpg"),
+        lightScene: scene.getActiveMeshes().length < 85,
+        combatHidden: !scene.getMeshByName("arena-floor").isEnabled()
       };
-    });
-    expect(lobbyScene).toEqual({ treeCount: 64, sceneryEnabled: true, blurEnabled: true, blurLevel: 2, lensSize: 120, fStop: 0.9 });
+    })).toEqual({ mageEnabled: true, backdrop: true, portrait: true, lightScene: true, combatHidden: true });
   } finally {
     await context.close();
   }
@@ -163,7 +165,11 @@ test("every class preview has a detailed, recognisable shared model", async ({ p
   };
 
   for (const [classId, expectedParts] of Object.entries(signatures)) {
-    await page.getByTestId(`class-${classId}`).evaluate((button: HTMLButtonElement) => button.click());
+    await page.locator('#prepare [data-step="1"]').click();
+    await page.getByTestId(`class-${classId}`).click();
+    // The warrior is also the free preview. Wait for the accepted selection
+    // before going back to pick another class, even when the mesh already exists.
+    await expect(page.locator("#prepare")).toHaveAttribute("data-current", "2");
     await expect.poll(() => page.evaluate((classId) => {
       const scene = (document.querySelector("#renderCanvas") as any).scene;
       return scene.getTransformNodeByName(`preview-${classId}`)?.metadata?.classId;
@@ -171,14 +177,43 @@ test("every class preview has a detailed, recognisable shared model", async ({ p
     const model = await page.evaluate(({ classId, expectedParts }) => {
       const scene = (document.querySelector("#renderCanvas") as any).scene;
       const root = scene.getTransformNodeByName(`preview-${classId}`);
-      const names = root.getChildMeshes().map((mesh: { name: string }) => mesh.name);
+      const meshes = root.getChildMeshes();
+      const names = meshes.map((mesh: { name: string }) => mesh.name);
+      const torso = meshes.find((mesh: { name: string }) => mesh.name.endsWith("-body"));
+      const normals = torso?.getVerticesData("normal") ?? [];
+      const rig = root.metadata.rig;
       return {
         source: root.metadata?.modelSource,
+        curved: new Set(Array.from(normals, (v) => Math.round(Number(v) * 10))).size > 10,
+        elbows: rig.arms.filter((a: any) => a.elbow.parent === a.arm).length,
+        knees: rig.legs.filter((l: any) => l.knee.parent === l.leg).length,
         missing: expectedParts.filter((part) => !names.some((name: string) => name.endsWith(`-${part}`))),
       };
     }, { classId, expectedParts });
-    expect(model, `${classId} model signature`).toEqual({ source: "shared-class-model", missing: [] });
+    expect(model, `${classId} model signature`).toEqual({
+      source: "shared-class-model", curved: true, elbows: 2, knees: 2, missing: [],
+    });
   }
+});
+
+test("two contacts on the playfield zoom the co-op camera", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await startMage(page);
+  const arena = page.getByTestId("arena");
+  const initial = await arena.evaluate((el) => {
+    const camera = (el as any).scene.activeCamera;
+    const finger = (type: string, pointerId: number, x: number) => el.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, pointerType: "touch", pointerId, clientX: x, clientY: 270 })
+    );
+    const before = camera.radius;
+    finger("pointerdown", 321, 101);
+    finger("pointerdown", 322, 245);
+    finger("pointermove", 322, 345);
+    finger("pointerup", 321, 101);
+    finger("pointerup", 322, 345);
+    return before;
+  });
+  await expect.poll(() => arena.evaluate((el) => (el as any).scene.activeCamera.radius)).toBeLessThan(initial * .87);
 });
 
 test("mobile lobby keeps class description, blessings, and actions separate", async ({ page }) => {
@@ -349,7 +384,9 @@ test("priest can heal ally and create threat", async ({ browser, request }) => {
   const state = await (await request.get("http://127.0.0.1:8000/debug/state")).json();
   const priestId = Object.values<any>(state.players).find((p) => p.classId === "priest").id;
   const warriorId = Object.values<any>(state.players).find((p) => p.classId === "warrior").id;
-  await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "spawn_enemy", payload: { type: "goblin", position: { x: 3, z: 0 } } } });
+  const {enemyId} = await (await request.post("http://127.0.0.1:8000/debug/action", {
+    data: {action:"spawn_enemy", payload:{type:"goblin", position:{x:3,z:0}}}
+  })).json();
   await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "set_player_hp", payload: { playerId: warriorId, hp: 40 } } });
   await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "set_ally_target", payload: { playerId: priestId, targetId: warriorId } } });
   await priest.waitForTimeout(200);
@@ -359,8 +396,7 @@ test("priest can heal ally and create threat", async ({ browser, request }) => {
   await expect(priest.getByTestId("floating-heal").first()).toBeVisible();
   const after = await (await request.get("http://127.0.0.1:8000/debug/state")).json();
   expect(after.players[warriorId].hp).toBeGreaterThan(40);
-  const enemy: any = Object.values(after.enemies)[0];
-  expect(enemy.threat[priestId]).toBeGreaterThan(0);
+  expect(after.enemies[enemyId].threat[priestId]).toBeGreaterThan(0);
   await priest.close();
   await warrior.close();
 });
@@ -440,6 +476,9 @@ test("druid can shift into bear and cat forms", async ({ page, request }) => {
   await page.waitForTimeout(250);
   await page.getByTestId("ability-slot-2").click();
   await page.waitForTimeout(250);
+  await expect(page.locator("#party .self #selfEffects [data-ability-id=druid_bear_form]")).toBeVisible();
+  const ownBuffs = await page.locator("#selfEffects").boundingBox();
+  expect(ownBuffs!.y + ownBuffs!.height).toBeLessThan(page.viewportSize()!.height * 0.4);
   const bear = await (await request.get("http://127.0.0.1:8000/debug/state")).json();
   expect(bear.players[playerId].form).toBe("bear");
   expect(bear.players[playerId].stats.armor).toBeGreaterThan(base.stats.armor);
@@ -478,8 +517,22 @@ test("arrow barrage keeps rendering with a reduced arrow count", async ({ page, 
   await expect(barrageButton).toContainText("Arrow Barrage");
 
   await barrageButton.click();
-  await expect(page.locator("#target .targetSummary")).toContainText("Tap arena to place Arrow Barrage");
+  await expect(page.locator("#target .targetSummary")).toHaveText("Arrow Barrage · 18 m");
+  await expect(page.locator("#target")).toContainText("Click green ground");
+  await expect.poll(() => page.getByTestId("arena").evaluate((canvas: any) => {
+    const guide = canvas.scene.getMeshByName("ground-placement");
+    return !!guide?.isEnabled() && guide.material.isReady(guide);
+  })).toBe(true);
+  await page.getByTestId("arena").click({ position: { x: 640, y: 135 } });
+  await expect(page.locator("#target")).toContainText("Out of range");
+  await expect(page.getByTestId("arena")).toHaveAttribute("data-aim", "blocked");
+  await expect(barrageButton).not.toHaveClass(/onCooldown/);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#target")).not.toHaveClass(/aiming/);
+  await page.keyboard.press("2");
+  await expect(page.locator("#target")).toHaveClass(/aiming/);
   await page.getByTestId("arena").click({ position: { x: 640, y: 360 } });
+  await expect(page.locator("#target")).not.toHaveClass(/aiming/);
   await expect.poll(async () => (await (await request.get("http://127.0.0.1:8000/debug/state")).json()).groundEffects.length).toBeGreaterThan(0);
 
   const renderResult = await page.getByTestId("arena").evaluate(async (canvas: HTMLCanvasElement) => {
@@ -515,13 +568,14 @@ test("desktop stats panel stays expanded across live updates", async ({ page }) 
   await expect(content).toBeVisible();
 });
 
-test("cover highlighting outlines actors without including enemy view cones", async ({ page }) => {
+test("cover highlighting outlines actors without including enemy view cones", async ({ page, request }) => {
   await startMage(page);
-  await page.waitForTimeout(150);
-  const highlightState = await page.evaluate(async () => {
+  const state = await (await request.get("http://127.0.0.1:8000/debug/state")).json();
+  const playerId = Object.keys(state.players)[0];
+  await expect.poll(() => page.evaluate((id) => {
     const canvas = document.querySelector<HTMLCanvasElement>("#renderCanvas") as any;
     const scene = canvas.scene;
-    const player = scene.getTransformNodeByName(Object.keys((await (await fetch("http://127.0.0.1:8000/debug/state")).json()).players)[0]);
+    const player = scene.getTransformNodeByName(id);
     const tree = scene.transformNodes.find((node: any) => /^tree_\d+$/.test(node.name));
     if (!player || !tree) return null;
     const original = player.position.clone();
@@ -541,8 +595,7 @@ test("cover highlighting outlines actors without including enemy view cones", as
     };
     player.position.copyFrom(original);
     return result;
-  });
-  expect(highlightState).toEqual({ outlined: true, fadedTree: true, containsFov: false, fovOutlined: false });
+  }, playerId)).toEqual({ outlined: true, fadedTree: true, containsFov: false, fovOutlined: false });
 });
 
 test("mobile actions work with a second pointer while joystick movement continues", async ({ page, request }) => {
@@ -672,6 +725,14 @@ test("mage can drag and drop abilities to swap slots", async ({ page, request })
 
   await expect(slotE).toContainText("Firebolt");
   await expect(slot1).not.toContainText("Firebolt");
+  await expect(slotE.locator("kbd")).toHaveText("6·E");
+  const p = before.players[playerId].position;
+  await request.post("http://127.0.0.1:8000/debug/action", {
+    data: {action:"spawn_enemy", payload:{type:"brute",position:{x:p.x-4,z:p.z}}},
+  });
+  await page.keyboard.press("6");
+  await expect(page.getByTestId("cast-bar")).toContainText("Firebolt");
+  await expect(slotE.locator("kbd")).toBeVisible();
 });
 
 test("low quality mode renders map objects", async ({ page }) => {
@@ -697,19 +758,141 @@ test("low quality mode renders map objects", async ({ page }) => {
     return {
       grass: names.filter((name: string) => name.includes("grass")).length,
       edgeStones: names.filter((name: string) => name.startsWith("arena-edge-stone-")).length,
-      torches: names.filter((name: string) => /^arena-torch-\d+-post$/.test(name)).length,
-      flames: names.filter((name: string) => /arena-torch-\d+-flame-\d+$/.test(name)).length,
-      smoke: names.filter((name: string) => /arena-torch-\d+-smoke-\d+$/.test(name)).length,
-      smokeMaxY: Math.max(...scene.meshes.filter((mesh: any) => /arena-torch-\d+-smoke-\d+$/.test(mesh.name)).map((mesh: any) => mesh.position.y)),
+      animatedCurrent: scene.getMeshByName("current")?.material?.getClassName(),
+      floorTexture: scene.getMeshByName("arena-floor")?.material?.diffuseTexture?.url,
+      // The former source mesh and 30 copies are now one instanced draw.
+      particles: scene.getMeshByName("firefly")?.thinInstanceCount,
+      particleDraws: names.filter((name: string) => name === "firefly" || name.startsWith("drift")).length,
+      temple: names.some((name: string) => name.startsWith("sanctum-")),
       rockCenterY: rock?.position.y ?? null,
     };
   });
   expect(arenaDressing.grass).toBe(0);
   expect(arenaDressing.edgeStones).toBe(0);
-  expect(arenaDressing.torches).toBe(10);
-  expect(arenaDressing.flames).toBe(20);
-  expect(arenaDressing.smoke).toBe(20);
-  expect(arenaDressing.smokeMaxY).toBeGreaterThan(4.5);
+  expect(arenaDressing.animatedCurrent).toBe("ShaderMaterial");
+  expect(arenaDressing.floorTexture).toContain("flagstones.jpg");
+  expect(arenaDressing.particles).toBe(31);
+  expect(arenaDressing.particleDraws).toBe(1);
+  expect(arenaDressing.temple).toBe(true);
   expect(arenaDressing.rockCenterY).not.toBeNull();
   expect(arenaDressing.rockCenterY).toBeLessThan(0.4);
+});
+
+test("mobile combat leaves the arena visible until a player opens upgrades", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await startMage(page);
+  const state = await (await request.get("http://127.0.0.1:8000/debug/state")).json();
+  const playerId = Object.keys(state.players)[0];
+  await request.post("http://127.0.0.1:8000/debug/action", {
+    data: { action: "give_xp", payload: { playerId, amount: 120 } }
+  });
+  const button = page.locator("#learnLater");
+  await expect(button).toHaveText("Spend upgrade");
+  await expect(page.getByTestId("level-up-panel")).toBeHidden();
+  await button.click();
+  await expect(page.getByTestId("level-up-panel")).toBeVisible();
+  await page.locator('#levelPanel [data-upgrade="max_health"]').click();
+  await expect(button).toBeHidden();
+});
+
+test("players can set independent audio levels and lock the render resolution", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#lobby .settingsButton").click();
+  for (const [id, value] of [["music","0"], ["effects","39"], ["scale","75"]]) {
+    await page.locator("#setting-" + id).fill(value);
+  }
+  await page.locator("#setting-adaptive").uncheck();
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await page.locator("#lobby .settingsButton").click();
+  await expect(page.locator("#setting-music")).toHaveValue("0");
+  await expect(page.locator("#setting-effects")).toHaveValue("39");
+  await expect(page.locator("#setting-adaptive")).not.toBeChecked();
+  const ratio = await page.locator("canvas").evaluate(canvas => (canvas as HTMLCanvasElement).width / canvas.clientWidth);
+  expect(ratio).toBeCloseTo(0.75, 2);
+});
+
+test("three lobby steps keep the hero and let a player replace one blessing", async ({ page }) => {
+  await page.setViewportSize({width:375, height:667});
+  await page.goto("/");
+  const flow = page.locator("#prepare");
+  await expect(page.locator("#lobbyUpgrades")).toBeHidden();
+  await expect(page.getByTestId("ready-button")).toBeHidden();
+  await page.getByTestId("class-mage").click();
+  await expect(flow).toHaveAttribute("data-current", "2");
+  await expect(page.locator("#lobbyUpgradeChoices button")).toHaveCount(3);
+  await page.locator("#moreBlessings").click();
+  await expect(page.locator("#lobbyUpgradeChoices button")).toHaveCount(13);
+  await page.getByTestId("lobby-upgrade-armor").click();
+  await expect(page.getByTestId("lobby-upgrade-points")).toHaveText("2");
+  await page.locator("#quickBlessings").click();
+  await expect(flow).toHaveAttribute("data-current", "3");
+  await expect(page.getByTestId("ready-button")).toBeEnabled();
+  await page.locator('[data-step="2"]').click();
+  await page.getByRole("button", {name:"Remove Armor +15"}).click();
+  await expect(page.getByTestId("lobby-upgrade-points")).toHaveText("1");
+  await page.getByTestId("lobby-upgrade-max_health").click();
+  await expect(page.locator("#blessingSlots button")).toHaveCount(3);
+  await expect(page.getByTestId("ready-button")).toBeVisible();
+  expect(await flow.evaluate(el=>el.scrollHeight-el.clientHeight)).toBeLessThanOrEqual(1);
+});
+
+test("patrol cones stay visible on alert and Firebolt acquires a target in the same cast", async ({page,request})=>{
+  await startMage(page);
+  const api="http://127.0.0.1:8000/debug/";
+  const initial = await (await request.get(api+"state")).json();
+  const id = Object.keys(initial.players)[0];
+  const p = initial.players[id].position;
+  const {enemyId} = await (await request.post(api+"action", {
+    data:{action:"spawn_enemy",payload:{type:"brute",position:{x:p.x-4,z:p.z}}}
+  })).json();
+  await expect.poll(()=>page.evaluate((enemyId)=>{
+    const scene=(document.querySelector("canvas") as any).scene;
+    return scene.meshes.filter((m:any)=>m.name.endsWith("-fov") && m.isVisible).map((m:any)=>m.metadata.alerted && m.name===enemyId+"-fov"?"alert":m.metadata.alerted?"engaged":"patrol");
+  },enemyId)).toEqual(expect.arrayContaining(["alert","patrol"]));
+  await page.getByTestId("ability-slot-1").click();
+  await expect(page.getByTestId("cast-bar")).toBeVisible();
+  const snapshot = await (await request.get(api+"state")).json();
+  expect(snapshot.players[id].targetId).toBe(enemyId);
+  expect(snapshot.players[id].casting.targetId).toBe(enemyId);
+});
+
+test("keyboard badges stay legible on cooldown, and a hunter draws and fires before the raid score", async ({page,request}) => {
+  await page.addInitScript(() => {
+    const sounds: number[] = [];
+    (window as any).playedSounds = sounds;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function(...args) {
+      if (this.buffer) sounds.push(this.buffer.duration);
+      return start.apply(this, args);
+    };
+  });
+  const api = "http://127.0.0.1:8000/debug/";
+  const action = (action: string, payload: object) => request.post(api+"action", {data: {action, payload}});
+  await page.goto("/");
+  await page.getByTestId("class-hunter").click();
+  await page.locator("#quickBlessings").click();
+  await page.getByTestId("ready-button").click();
+  await expect(page.getByTestId("wave-counter")).toContainText("Wave 1", {timeout:14000});
+  const started = await (await request.get(api+"state")).json();
+  const me = Object.values<any>(started.players)[0];
+  const power = page.getByTestId("ability-slot-1");
+  await expect(power.locator("kbd")).toHaveText("1");
+  await expect(power.locator("kbd")).toBeVisible();
+  await expect(page.getByTestId("ability-slot-q")).toHaveAttribute("aria-keyshortcuts", "5 Q");
+  await expect.poll(() => page.evaluate(() => (window as any).playedSounds.some((t:number) => t > 160))).toBe(true);
+  await action("spawn_enemy", {type:"brute", position:{x:me.position.x-4,z:me.position.z}});
+  await page.keyboard.press("1");
+  await expect(power).toHaveClass(/onCooldown/);
+  await expect(power.locator("kbd")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => {
+    const sounds = (window as any).playedSounds as number[];
+    return [.67,.36,.985].every(d => sounds.some(t => Math.abs(t-d)<.035));
+  })).toBe(true);
+  await action("set_player_hp", {playerId: me.id, hp:5000});
+  await action("force_wave_start", {waveNumber:40});
+  await expect(page.locator("#bossFrame small")).toContainText("three breaths");
+  await expect.poll(() => page.evaluate(() => (window as any).playedSounds.some((t:number) => t>69 && t<73))).toBe(true);
+  await expect(page.locator("#bossFrame.special small")).toContainText("three beams", {timeout: 20000});
+  await expect(page.locator(".enemyCastName").first()).toContainText("Three Breaths");
 });

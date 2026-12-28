@@ -1,90 +1,155 @@
 import asyncio
 import os
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
+from dataclasses import dataclass, field
 
+from anyio import CancelScope
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
-from .game import game
-from .pvp_game import pvp_game
+from .game import Game, game
+from .pvp_game import PvPGame, pvp_game
 
 
-clients: dict[str, WebSocket] = {}
-pvp_clients: dict[str, WebSocket] = {}
-pvp_static_sent_at: dict[str, float] = {}
-client_versions: dict[str, int] = {}
-client_map_revisions: dict[str, int] = {}
-client_static_sent_at: dict[str, float] = {}
 SIMULATION_INTERVAL = 0.05
-BROADCAST_INTERVAL = 1 / 15
 STATIC_REFRESH_INTERVAL = 2.0
+SEND_TIMEOUT = 1.0
+
+
+@dataclass(slots=True)
+class Connection:
+    ws: WebSocket
+    dirty: asyncio.Event = field(default_factory=asyncio.Event)
+    closed: asyncio.Event = field(default_factory=asyncio.Event)
+    workers: tuple[asyncio.Task, ...] = ()
+
+    def stop(self) -> None:
+        for task in self.workers:
+            task.cancel()
+
+
+class Connections:
+    """One reader and one serial writer per socket. Ticks only signal fresh state."""
+
+    def __init__(self, world: Game | PvPGame):
+        self.world = world
+        self.clients: dict[str, Connection] = {}
+        self.ownership = asyncio.Lock()
+
+    def notify(self) -> None:
+        # A single bit coalesces arbitrarily many ticks while a transport is busy.
+        for client in self.clients.values():
+            client.dirty.set()
+
+    async def _write(self, player_id: str, client: Connection) -> None:
+        static_sent_at = -float("inf")
+        revision = None
+        while self.clients.get(player_id) is client:
+            await client.dirty.wait()
+            client.dirty.clear()
+            full = time.monotonic() - static_sent_at >= STATIC_REFRESH_INTERVAL
+            snapshot = await self.world.snapshot(player_id, include_static=full)
+            current = snapshot.get("mapRevision", snapshot.get("selectedArena"))
+            if not full and current != revision:
+                # A new map must arrive with its geometry even between periodic refreshes.
+                full = True
+                snapshot = await self.world.snapshot(player_id, include_static=True)
+            if self.clients.get(player_id) is not client:
+                return
+            async with asyncio.timeout(SEND_TIMEOUT):
+                await client.ws.send_json(snapshot)
+            if full:
+                revision = snapshot.get("mapRevision", snapshot.get("selectedArena"))
+                static_sent_at = time.monotonic()
+
+    async def _read(self, player_id: str, client: Connection) -> None:
+        while self.clients.get(player_id) is client:
+            msg = await client.ws.receive_json()
+            async with self.ownership:
+                if self.clients.get(player_id) is not client:
+                    return
+                if isinstance(msg, dict):
+                    await self.world.handle_message(player_id, msg)
+
+    async def serve(self, ws: WebSocket) -> None:
+        await ws.accept()
+        client = Connection(ws)
+        # Registration and removal share one lock. Never hold it over socket I/O.
+        try:
+            async with self.ownership:
+                player = await self.world.add_player(ws.query_params.get("token"))
+                old = self.clients.get(player.id)
+                self.clients[player.id] = client
+                if old:
+                    old.stop()
+                client.dirty.set()  # initial full snapshot travels through the same writer
+                client.workers = (
+                    asyncio.create_task(self._write(player.id, client)),
+                    asyncio.create_task(self._read(player.id, client)),
+                )
+        except ValueError:
+            await ws.close(code=1008)
+            return
+        close_code = 1000
+        try:
+            done, _ = await asyncio.wait(client.workers, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                if not task.cancelled():
+                    task.result()
+        except WebSocketDisconnect:
+            close_code = None
+        except (OSError, TimeoutError):
+            close_code = 1011
+        finally:
+            # Starlette may cancel the request scope immediately after a peer disconnects.
+            # Finish canceling the other worker and release the player in that case too.
+            client.stop()
+            with CancelScope(shield=True):
+                try:
+                    await asyncio.gather(*client.workers, return_exceptions=True)
+                    async with self.ownership:
+                        if self.clients.get(player.id) is client:
+                            del self.clients[player.id]
+                            await self.world.remove_player(player.id)
+                    if close_code is not None:
+                        with suppress(WebSocketDisconnect, OSError, TimeoutError, RuntimeError):
+                            async with asyncio.timeout(SEND_TIMEOUT):
+                                await ws.close(code=close_code)
+                finally:
+                    client.closed.set()
+
+    async def shutdown(self) -> None:
+        active = list(self.clients.values())
+        for client in active:
+            client.stop()
+        await asyncio.gather(*(client.closed.wait() for client in active))
+
+
+cooperative = Connections(game)
+competitive = Connections(pvp_game)
 
 
 async def game_loop() -> None:
-    last_broadcast = 0.0
+    deadline = time.monotonic()
     while True:
         await game.tick()
         await pvp_game.tick()
-        now = time.monotonic()
-        if now - last_broadcast >= BROADCAST_INTERVAL:
-            await broadcast(now)
-            await broadcast_pvp()
-            last_broadcast = now
-        await asyncio.sleep(SIMULATION_INTERVAL)
-
-
-async def broadcast(now: float) -> None:
-    async def send_snapshot(player_id: str, ws: WebSocket) -> None:
-        try:
-            snapshot = await game.snapshot(player_id, include_static=True)
-            map_revision = int(snapshot.get("mapRevision", 0))
-            last_revision = client_map_revisions.get(player_id)
-            include_static = (
-                last_revision != map_revision
-                or now - client_static_sent_at.get(player_id, 0) >= STATIC_REFRESH_INTERVAL
-            )
-            if not include_static:
-                snapshot.pop("mapObjects", None)
-                snapshot.pop("abilities", None)
-                snapshot.pop("classes", None)
-                snapshot.pop("upgrades", None)
-            client_map_revisions[player_id] = map_revision
-            client_static_sent_at[player_id] = now
-            await ws.send_json(snapshot)
-        except Exception:
-            if clients.get(player_id) is ws:
-                clients.pop(player_id, None)
-                client_versions.pop(player_id, None)
-                client_map_revisions.pop(player_id, None)
-                client_static_sent_at.pop(player_id, None)
-                await game.remove_player(player_id)
-
-    await asyncio.gather(*(send_snapshot(player_id, ws) for player_id, ws in list(clients.items())))
-
-
-async def broadcast_pvp() -> None:
-    async def send_snapshot(player_id: str, ws: WebSocket) -> None:
-        try:
-            now = time.monotonic()
-            include_static = now - pvp_static_sent_at.get(player_id, 0) >= STATIC_REFRESH_INTERVAL
-            await ws.send_json(await pvp_game.snapshot(player_id, include_static=include_static))
-            if include_static:
-                pvp_static_sent_at[player_id] = now
-        except Exception:
-            if pvp_clients.get(player_id) is ws:
-                pvp_clients.pop(player_id, None)
-                pvp_static_sent_at.pop(player_id, None)
-                await pvp_game.remove_player(player_id)
-
-    await asyncio.gather(*(send_snapshot(player_id, ws) for player_id, ws in list(pvp_clients.items())))
+        cooperative.notify()
+        competitive.notify()
+        # Skip missed deadlines instead of simulating a burst of ticks after a slow frame.
+        deadline = max(deadline + SIMULATION_INTERVAL, time.monotonic())
+        await asyncio.sleep(max(0, deadline - time.monotonic()))
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     task = asyncio.create_task(game_loop())
-    yield
-    task.cancel()
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, cooperative.shutdown(), competitive.shutdown(), return_exceptions=True)
 
 
 app = FastAPI(lifespan=lifespan)
@@ -131,63 +196,9 @@ async def debug_pvp_action(body: dict):
 
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
-    await ws.accept()
-    player = None
-    reconnect_token = ws.query_params.get("token")
-    try:
-        player = await game.add_player(reconnect_token)
-    except ValueError:
-        await ws.close(code=1008)
-        return
-    my_version = client_versions.get(player.id, 0) + 1
-    client_versions[player.id] = my_version
-    try:
-        old_ws = clients.get(player.id)
-        if old_ws is not None and old_ws != ws:
-            try:
-                await old_ws.close()
-            except Exception:
-                pass
-        clients[player.id] = ws
-        snapshot = await game.snapshot(player.id)
-        client_map_revisions[player.id] = int(snapshot.get("mapRevision", 0))
-        client_static_sent_at[player.id] = time.monotonic()
-        await ws.send_json(snapshot)
-        while True:
-            msg = await ws.receive_json()
-            await game.handle_message(player.id, msg)
-    except WebSocketDisconnect:
-        pass
-    finally:
-        if client_versions.get(player.id) == my_version:
-            clients.pop(player.id, None)
-            client_versions.pop(player.id, None)
-            client_map_revisions.pop(player.id, None)
-            client_static_sent_at.pop(player.id, None)
-            if player is not None:
-                await game.remove_player(player.id)
+    await cooperative.serve(ws)
 
 
 @app.websocket("/ws/pvp")
 async def pvp_websocket_endpoint(ws: WebSocket):
-    await ws.accept()
-    player = await pvp_game.add_player(ws.query_params.get("token"))
-    try:
-        old_ws = pvp_clients.get(player.id)
-        if old_ws is not None and old_ws != ws:
-            try:
-                await old_ws.close()
-            except Exception:
-                pass
-        pvp_clients[player.id] = ws
-        await ws.send_json(await pvp_game.snapshot(player.id))
-        pvp_static_sent_at[player.id] = time.monotonic()
-        while True:
-            await pvp_game.handle_message(player.id, await ws.receive_json())
-    except WebSocketDisconnect:
-        pass
-    finally:
-        if pvp_clients.get(player.id) is ws:
-            pvp_clients.pop(player.id, None)
-            pvp_static_sent_at.pop(player.id, None)
-            await pvp_game.remove_player(player.id)
+    await competitive.serve(ws)

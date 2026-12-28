@@ -1,0 +1,159 @@
+import { aqueduct } from "./aqueduct";
+import { updateFoliage } from "./foliage";
+import {
+  Color3,
+  Mesh,
+  MeshBuilder,
+  VertexData,
+  Scene,
+  ShaderMaterial,
+  StandardMaterial,
+  Texture,
+  TransformNode,
+  VertexBuffer,
+} from "@babylonjs/core";
+
+export type Region = "grove" | "caldera" | "tide";
+export const regions = { grove: "Sunfall Grove", caldera: "Ashen Caldera", tide: "The Flooded Court" };
+const tint = {
+  grove: new Color3(0.94, 1, 0.95),
+  caldera: new Color3(1, 0.74, 0.62),
+  tide: new Color3(0.66, 0.93, 1.08),
+};
+
+const vertexSource = `
+precision highp float;
+attribute vec3 position;
+uniform mat4 worldViewProjection;
+varying vec2 p;
+void main(){
+  p=position.xz;
+  gl_Position=worldViewProjection*vec4(position,1.);
+}`;
+const fragmentSource = `
+precision highp float;
+varying vec2 p;
+uniform float time,fire,ice;
+void main(){
+  float r=length(p);
+  float foam=sin(4.8*r-time*3.+sin(p.x+p.y+time));
+  vec2 q=p*.57+vec2(time*.31,-time*.23);
+  float s=sin(q.x*1.9+cos(q.y*3.+time*.4))+sin(q.y*1.6+cos(q.x*2.7));
+  float a=sin(5.*s+sin(2.*q.x-3.*q.y+time*.4));
+  float crack=smoothstep(.86,1.,a);
+  float coast=1.-smoothstep(27.5,31.+foam*.22,r);
+  vec3 water=mix(vec3(.02,.16,.22),vec3(.04,.40,.48),.45+.22*s+ice*.2);
+  water+=vec3(.07,.55,.51)*(coast+crack*.32+max(0.,foam)*.07);
+  vec3 lava=mix(vec3(.24,.047,.045),vec3(1.,.24,.015),.47+.21*s);
+  lava+=vec3(.8,.55,.03)*(coast+crack*.72);
+  vec2 q8=abs(p);
+  float d=min(min(q8.x,q8.y),abs(q8.x-q8.y)*.71);
+  float splash=1.-smoothstep(.0,3.8,d+abs(r-30.)*1.5);
+  vec3 mist=mix(vec3(.39,.75,.73),vec3(.69,.31,.06),fire);
+  gl_FragColor=vec4(mix(lava,water,1.-fire)*(1.-smoothstep(36.,61.,r)*.83)+mist*splash*(.91+.2*foam),1.);
+}`;
+
+// No decorative obstacles inside the playable disc. All cover comes from the server.
+export function createSanctum(scene: Scene, low: boolean) {
+  const root = new TransformNode("sunfall", scene);
+  // An annulus avoids running the animated river shader under the full
+  // opaque arena on every frame. Its inner edge sits beneath the wall.
+  const surface = new Mesh("current", scene);
+  const channel = new VertexData();
+  const banks: number[] = [],
+    faces: number[] = [];
+  for (let i = 0; i < 96; i++) {
+    const a = (i * Math.PI) / 48;
+    for (const radius of [27.8, 145]) banks.push(radius * Math.cos(a), 0, radius * Math.sin(a));
+    const k = 2 * i,
+      l = (k + 2) % 192;
+    faces.push(k, k + 1, l, l, k + 1, l + 1);
+  }
+  channel.positions = banks;
+  channel.indices = faces;
+  channel.applyToMesh(surface);
+  surface.parent = root;
+  surface.position.y = -1.38;
+  const current = new ShaderMaterial(
+    "river",
+    scene,
+    { vertexSource, fragmentSource },
+    {
+      attributes: ["position"],
+      uniforms: ["worldViewProjection", "time", "fire", "ice"],
+    },
+  );
+  current.backFaceCulling = false;
+  surface.material = current;
+  const floor = MeshBuilder.CreateCylinder("arena-floor", { diameter: 56, height: 1.55, tessellation: 128 }, scene);
+  floor.parent = root;
+  floor.position.y = -0.78;
+  const paving = new StandardMaterial("sunfall slate", scene);
+  paving.diffuseTexture = new Texture("/art/flagstones.jpg", scene);
+  paving.specularColor = new Color3(0.035, 0.045, 0.055);
+  paving.diffuseColor = tint.grove.clone();
+  floor.material = paving;
+  // A cool penumbra at the outer wall and a warm pool of light around
+  // the spawn point. Cylinder vertices interpolate the falloff for free.
+  const positions = floor.getVerticesData(VertexBuffer.PositionKind)!;
+  const colors: number[] = [];
+  for (let i = 0; i < positions.length; i += 3) {
+    const x = positions[i] / 28,
+      z = positions[i + 2] / 28;
+    const edge = Math.hypot(x, z);
+    const sun = 0.1 * z - 0.08 * x;
+    colors.push(1.09 - 0.44 * edge + sun, 1.03 - 0.34 * edge + sun, 1.02 - 0.19 * edge + sun * 0.5, 1);
+  }
+  floor.setVerticesData(VertexBuffer.ColorKind, colors);
+
+  const falls = aqueduct(root, low);
+  const seed = MeshBuilder.CreatePolyhedron("firefly", { type: 1, size: 0.052 }, scene);
+  seed.parent = root;
+  seed.isPickable = false;
+  const glow = new StandardMaterial("glow", scene);
+  glow.disableLighting = true;
+  seed.material = glow;
+  const moteCount = low ? 31 : 111;
+  const transforms = new Float32Array(moteCount * 16);
+  for (let i = 0; i < moteCount; i++) transforms[i * 16 + 15] = 1;
+  seed.alwaysSelectAsActiveMesh = true;
+  seed.thinInstanceSetBuffer("matrix", transforms, 16, false);
+  let region: Region = "grove";
+  let fire = 0,
+    ice = 0;
+  scene.onBeforeRenderObservable.add(() => {
+    if (!root.isEnabled()) return;
+    const t = performance.now() / 1000;
+    const mix = Math.min(1, scene.getEngine().getDeltaTime() * 0.002);
+    fire += ((region === "caldera" ? 1 : 0) - fire) * mix;
+    ice += ((region === "tide" ? 1 : 0) - ice) * mix;
+    updateFoliage(scene, t % 2000, fire, ice);
+    Color3.LerpToRef(paving.diffuseColor, tint[region], mix, paving.diffuseColor);
+    current
+      .setFloat("time", t % 2000)
+      .setFloat("fire", fire)
+      .setFloat("ice", ice);
+    falls
+      .setFloat("time", t % 2000)
+      .setFloat("fire", fire)
+      .setFloat("ice", ice);
+    glow.emissiveColor.set(1 - 0.68 * ice, 0.84 - 0.55 * fire, 0.38 + 0.62 * ice - 0.3 * fire);
+    for (let i = 0; i < moteCount; i++) {
+      const a = i * 2.39996 + 0.016 * t;
+      const d = 30 * Math.sqrt(((i * 37) % 113) / 113);
+      const f = (t * (0.092 + 0.015 * (i % 4)) + i * 0.127) % 1;
+      const offset = i * 16;
+      const size = Math.sin(f * Math.PI) * (0.6 + (i % 5) * 0.17);
+      transforms[offset] = transforms[offset + 5] = transforms[offset + 10] = size;
+      transforms[offset + 12] = Math.sin(a) * d + Math.sin(t * 0.51 + i);
+      transforms[offset + 13] = 0.16 + f * 5;
+      transforms[offset + 14] = Math.cos(a) * d + Math.sin(t * 0.31 + i * 0.6);
+    }
+    seed.thinInstanceBufferUpdated("matrix");
+  });
+  root.setEnabled(false);
+  return (active: boolean, next: Region = "grove") => {
+    if (root.isEnabled() !== active) root.setEnabled(active);
+    region = next;
+  };
+}

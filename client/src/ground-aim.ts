@@ -1,0 +1,223 @@
+import { Matrix, Scene } from "@babylonjs/core";
+import { createGroundField, type AimSurface, type Point } from "./ground-field";
+import { bindContact } from "./combat-input";
+import { pvpHeight } from "./pvp-terrain";
+import { clipSightRay, type Obstacle } from "./sight";
+import type { PvpState } from "./pvp-mode";
+import "./ground-aim.css";
+
+type Spell = { id: string; name: string; range?: number; effects?: { radius?: number }[] };
+type Context = {
+  origin: Point;
+  map: Obstacle[];
+  arenaRadius?: number;
+  pvp?: PvpState;
+  unavailable: string;
+};
+
+export const failures: Record<string, string> = {
+  target: "No visible target in range",
+  range: "Out of range · Move closer",
+  sight: "Line of sight blocked · Move around cover",
+  bounds: "Outside the arena",
+  resource: "Not enough resources",
+  cooldown: "Spell on cooldown",
+  casting: "Already casting",
+  stunned: "Stunned",
+  form: "Wrong form",
+  preparation: "Wait for the gates to open",
+};
+
+function outside(point: Point, surface: AimSurface) {
+  const edge = surface.pvp?.arena?.boundary;
+  const { x, z } = point;
+  if (!edge) return Math.hypot(x, z) > surface.arenaRadius;
+  let inside = false;
+  let a = edge.at(-1)!;
+  for (const b of edge) {
+    if ((b.z > z) !== (a.z > z) && x < (a.x-b.x)*(z-b.z)/(a.z-b.z)+b.x) inside = !inside;
+    a = b;
+  }
+  return !inside;
+}
+
+// Recheck the exact pointer ray independently of the field's angular samples.
+function invalidPosition(point: Point, surface: AimSurface, reach: number) {
+  if (outside(point, surface)) return failures.bounds;
+  const { origin, pvp, obstacles } = surface;
+  const dx = point.x-origin.x, dz = point.z-origin.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance > reach) return failures.range;
+  const from = pvp?.players[pvp.you].position.y ?? 0;
+  const to = pvp ? pvpHeight(pvp, point.x, point.z) : 0;
+  // Match PvPGame._has_los_locked where the deck separates the two floors.
+  if ((from > 3.5) !== (to > 3.5)) {
+    for (let i=1; i<20; i++) {
+      const t = i/20, y = from+(to-from)*t;
+      if (y >= 4.4 && y <= 5.2 && Math.abs(origin.x+dx*t) <= 18 && Math.abs(origin.z+dz*t) <= 4)
+        return "Line of sight blocked by bridge";
+    }
+  }
+  if (from < 4 && to < 4 && distance > 0) {
+    const hit = clipSightRay(origin.x, origin.z, dx/distance, dz/distance, distance+1, obstacles);
+    if (pvp ? hit < distance : hit <= distance) return failures.sight;
+  }
+  return "";
+}
+
+const identity = Matrix.Identity();
+function onGround(scene: Scene, x: number, y: number, pvp?: PvpState): Point | null {
+  // Analytic ray intersections keep aiming independent of the number of scene meshes.
+  const { origin: o, direction: d } = scene.createPickingRay(x, y, identity, scene.activeCamera);
+  if (d.y >= -1e-5) return null;
+  const floor = -o.y/d.y;
+  let t = floor;
+  if (pvp?.mode === "teams") {
+    const deck = (5-o.y)/d.y;
+    if (pvp.players[pvp.you].position.y > 2.2 && Math.abs(o.x+deck*d.x) <= 18 && Math.abs(o.z+deck*d.z) <= 4)
+      t = deck;
+    for (const side of [-1, 1]) {
+      const ramp = ((10-side*o.z)*5/6-o.y)/(d.y+side*d.z*5/6);
+      if (ramp <= 0 || ramp >= t) continue;
+      const z = (o.z+ramp*d.z)*side;
+      if (z >= 4 && z <= 10 && Math.abs(Math.abs(o.x+ramp*d.x)-7) <= 2.3) t = ramp;
+    }
+    // A cast aimed at a hidden floor must not jump to the deck above it.
+    if (t === floor && pvpHeight(pvp, o.x+t*d.x, o.z+t*d.z) > 0) return null;
+  }
+  return { x: o.x+t*d.x, z: o.z+t*d.z };
+}
+
+export function installGroundAim(
+  scene: Scene, canvas: HTMLCanvasElement,
+  getContext: (slot: number, id: string) => Context | null,
+  commit: (slot: number, point: Point) => void,
+) {
+  const frame = document.querySelector<HTMLElement>("#target")!;
+  const title = frame.querySelector<HTMLElement>(".targetSummary")!;
+  const feedback = document.createElement("div");
+  feedback.className = "aimFeedback";
+  feedback.setAttribute("role", "status");
+  frame.appendChild(feedback);
+  let field: ReturnType<typeof createGroundField> | undefined;
+  let active: { spell: Spell; slot: number; radius: number; button: HTMLElement | null } | null = null;
+  let cursor: {x: number; y: number; touch: boolean} | null = null;
+  let lastMap: Obstacle[] | undefined;
+  let blockers: Obstacle[] = [];
+  let sent = 0, rejectedUntil = 0, rejection = "";
+
+  function cancel() {
+    active?.button?.classList.remove("placing");
+    field?.hide();
+    active = null;
+    sent = rejectedUntil = 0;
+    frame.classList.remove("aiming", "misplaced");
+    if (cursor?.touch) cursor = null;
+    cancelContact();
+    delete canvas.dataset.aim;
+    feedback.textContent = "";
+    title.textContent = "";
+  }
+
+  function update(place = false) {
+    if (!active) return;
+    const { spell, slot, radius } = active;
+    const ctx = getContext(slot, spell.id);
+    if (!ctx) return cancel();
+    const { origin, pvp, map, unavailable } = ctx;
+    if (!pvp && map !== lastMap) {
+      lastMap = map;
+      blockers = map.filter(o => o.blocksSight);
+    }
+    const surface: AimSurface = {
+      pvp, origin, obstacles: pvp?.arena?.pillars ?? blockers,
+      arenaRadius: pvp?.arena?.radius ?? ctx.arenaRadius ?? 28,
+    };
+    const reach = (spell.range ?? 0) + (pvp ? .05 : 0);
+    const point = cursor && onGround(scene, cursor.x, cursor.y, pvp);
+    const now = performance.now();
+    if (sent && now-sent > 1400) sent = 0;
+    const error = unavailable || (point ? invalidPosition(point, surface, reach) : cursor ? "Aim at the ground" : "");
+    const reason = error || (!place && now < rejectedUntil ? rejection : "");
+    field ??= createGroundField(scene);
+    field.show(surface, reach, point, radius, !reason, !unavailable);
+    const touch = cursor?.touch ?? window.matchMedia("(pointer: coarse)").matches;
+    const prompt = touch ? "Tap green ground · Tap spell to cancel" : "Click green ground · Esc to cancel";
+    const text = sent ? "Casting…" : reason || prompt;
+    if (feedback.textContent !== text) feedback.textContent = text;
+    frame.classList.toggle("misplaced", !!reason);
+    const mode = reason ? "blocked" : "ready";
+    if (canvas.dataset.aim !== mode) canvas.dataset.aim = mode;
+    if (!place || sent || !point) return;
+    if (error) {
+      feedback.animate([{opacity:.42},{opacity:1}], {duration:230});
+      return;
+    }
+    sent = now;
+    commit(slot, point);
+  }
+
+  function begin(spell: Spell, slot: number) {
+    if (active) cancel();
+    const radius = spell.effects?.find(e=>e.radius)?.radius ?? 5.2;
+    const button = document.querySelector<HTMLElement>(`#action [data-ability-id="${CSS.escape(spell.id)}"]`);
+    active = { spell, slot, radius, button };
+    button?.classList.add("placing");
+    frame.classList.remove("idle");
+    frame.classList.add("aiming");
+    title.textContent = `${spell.name} · ${spell.range} m`;
+    update();
+  }
+
+  function moveTouch(e: {clientX: number; clientY: number}) {
+    const rect = canvas.getBoundingClientRect();
+    cursor = { x: e.clientX - rect.left, y: e.clientY - rect.top, touch: true };
+    rejectedUntil = 0;
+  }
+  function moveMouse(e: PointerEvent) {
+    cursor = { x: e.offsetX, y: e.offsetY, touch: false };
+    rejectedUntil = 0;
+  }
+  const cancelContact = bindContact(canvas, {
+    enabled: () => !!active && !sent,
+    press(e) { moveTouch(e); update(); },
+    move: moveTouch,
+    release(e) {
+      if (!e || document.elementFromPoint(e.clientX, e.clientY) !== canvas) {
+        cursor = null;
+        return;
+      }
+      moveTouch(e);
+      update(true);
+    },
+  });
+  canvas.addEventListener("pointermove", e => {
+    if (e.pointerType === "mouse") moveMouse(e);
+  });
+  canvas.addEventListener("pointerleave", e => {
+    if (e.pointerType !== "touch") cursor = null;
+  });
+  canvas.addEventListener("pointerdown", e => {
+    if (!active || e.pointerType !== "mouse") return;
+    e.stopImmediatePropagation(); // Skip Babylon's actor selection while placing a spell.
+    if (e.button === 2) return cancel();
+    if (e.button !== 0) return;
+    moveMouse(e);
+    update(true);
+  }, true);
+  canvas.addEventListener("contextmenu", e => e.preventDefault());
+  window.addEventListener("blur", () => { if (active) cancel(); cursor = null; });
+
+  return {
+    get slot() { return active?.slot; },
+    begin, cancel, update,
+    result(event: { type: string; abilityId?: string; status?: string }) {
+      if (!active || active.spell.id !== event.abilityId || !sent) return;
+      if (event.type === "cast_complete" || event.type === "cast") return cancel();
+      if (event.type !== "cast_rejected") return;
+      sent = 0;
+      rejection = failures[event.status ?? ""] ?? "Cannot cast here";
+      rejectedUntil = performance.now()+1500;
+    },
+  };
+}

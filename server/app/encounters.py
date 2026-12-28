@@ -1,0 +1,120 @@
+"""PvE wave selection and the exact world-space shapes used for both warning and hit."""
+
+import math
+from typing import Any
+
+
+MAX_ENEMIES = 20
+INTRO_WAVES = 15
+
+
+def wave_plan(waves: list[dict], number: int) -> dict:
+    if number <= len(waves):
+        return waves[number - 1]
+    # Each ascent repeats only the veteran chapters, keeping the five-wave cadence.
+    ascent, offset = divmod(number - INTRO_WAVES - 1, len(waves) - INTRO_WAVES)
+    template = waves[INTRO_WAVES + offset]
+    repeat = {**template, "number": number, "ascent": ascent,
+              "name": f'{template["name"]} · Ascent {ascent + 1}'}
+    if "boss" in template["composition"]:
+        # Rotate the guest mechanic through all other bosses before repeating it.
+        masters = [w["composition"]["boss"] for w in waves[INTRO_WAVES:] if "boss" in w["composition"]]
+        index = masters.index(template["composition"]["boss"])
+        repeat["echoBoss"] = masters[(index + 1 + (ascent - 1) % (len(masters) - 1)) % len(masters)]
+    else:
+        # Keep the final chapter's pack size across the wrap from wave 50 to 51.
+        composition = template["composition"].copy()
+        reserves = ("warden", "sunblade", "reaper", "chronomancer", "voidstalker")
+        for i in range(12 - sum(composition.values())):
+            kind = reserves[(ascent - 1 + offset + i) % len(reserves)]
+            composition[kind] = composition.get(kind, 0) + 1
+        repeat["composition"] = composition
+    return repeat
+
+
+def wave_roster(plan: dict, number: int, party_size: int) -> list[str]:
+    composition = plan["composition"]
+    if "boss" in composition:
+        return [composition["boss"]]
+    roster = [kind for kind, count in composition.items() for _ in range(count)]
+    # Keep every named specialist. Extra players add a fixed sample from the pack,
+    # never a second healer. Independent of combat RNG, player names and past waves.
+    extra = min(MAX_ENEMIES - len(roster), round(len(roster) * (party_size - 1) * 0.25))
+    pool = [kind for kind in roster if kind != "oracle"]
+    roster.extend(pool[(number + i * len(pool) // extra) % len(pool)] for i in range(extra))
+    offset = plan.get("ascent", 0) % len(roster)
+    return roster[offset:] + roster[:offset]
+
+
+def wave_multipliers(number: int) -> tuple[float, float]:
+    # Class progression ends at level 12. Beyond that point, HP grows logarithmically
+    # while hit strength approaches a ceiling. No abrupt reset at the chapter boundary.
+    early, late = min(11, number), max(0, number - 11)
+    health = 1 + (early - 1) * .15 + max(0, early - 7) * .025
+    damage = 1 + (early - 1) * .085 + max(0, early - 7) * .012
+    return health + .9 * math.log1p(late / 6), damage + .98 * late / (late + 14)
+
+
+def pack_health_budget(number: int, party_size: int) -> float:
+    """Total raw physical damage required to clear a post-tutorial pack."""
+    # Between five and twelve standard enemies for a solo run. Allow fractional
+    # steps so adding a unit or swapping in a heavy doesn't spike the clear time.
+    units = min(12, 5 + 2.25 * math.log1p((number - 6) / 2.5))
+    allies = party_size - 1
+    units = min(MAX_ENEMIES, units * (1 + allies * .25))
+    health, _ = wave_multipliers(number)
+    return units * 110 * health * (1 + allies * .17)
+
+
+def danger_shapes(attack: dict, x: float, z: float, tx: float, tz: float, rotation: float) -> list[dict]:
+    """Freeze positions at cast start. Never predict or follow the target during windup."""
+    shape = attack["shape"]
+    if shape == "self":
+        return [{"x": x, "z": z}]
+    if shape == "line":
+        return [{"fromX": x, "fromZ": z, "x": tx, "z": tz}]
+    if shape in {"cross", "star"}:
+        # Intersecting lanes through the locked target, spanning the arena.
+        axes = 2 if shape == "cross" else 3
+        lines = []
+        for i in range(axes):
+            angle = rotation + i * math.pi / axes
+            dx, dz = 55 * math.cos(angle), 55 * math.sin(angle)
+            lines.append({"fromX": tx - dx, "fromZ": tz - dz, "x": tx + dx, "z": tz + dz})
+        return lines
+    if shape == "hedges":
+        dx, dz = math.cos(rotation), math.sin(rotation)
+        return [{"fromX": tx - 55 * dx - gap * dz, "fromZ": tz - 55 * dz + gap * dx,
+                 "x": tx + 55 * dx - gap * dz, "z": tz + 55 * dz + gap * dx}
+                for gap in (0, -6, 6)]
+    if shape == "petals":
+        # Six petals leave a safe eye, along with a route out between petals.
+        return [{"x": tx + 5.2 * math.cos(rotation + i * math.tau / 6),
+                 "z": tz + 5.2 * math.sin(rotation + i * math.tau / 6)} for i in range(6)]
+    if shape == "corona":
+        # Two independent warning meshes with a walkable band between them.
+        return [{"x": tx, "z": tz, "radius": 3.2, "innerRadius": 0}, {"x": tx, "z": tz}]
+    if shape == "fork":
+        facing = math.atan2(tz - z, tx - x)
+        return [{"fromX": x, "fromZ": z, "x": x + 55 * math.cos(a), "z": z + 55 * math.sin(a)}
+                for a in (facing - 0.6, facing, facing + 0.6)]
+    if shape == "salvo":
+        # One central bomb plus two flanks. Moving perpendicular is always possible.
+        dx = math.cos(rotation) * attack["radius"] * 1.8
+        dz = math.sin(rotation) * attack["radius"] * 1.8
+        return [{"x": tx + side * dx, "z": tz + side * dz} for side in (0, -1, 1)]
+    if shape == "target":
+        return [{"x": tx, "z": tz}]
+    raise ValueError(f"Unknown attack shape: {shape}")
+
+
+def in_danger(effect: dict[str, Any], x: float, z: float) -> bool:
+    """Circle, annulus or capsule. Collision uses the player's ground center."""
+    cx, cz = effect["x"], effect["z"]
+    if "fromX" in effect:
+        dx, dz = effect["fromX"] - cx, effect["fromZ"] - cz
+        projection = ((x - cx) * dx + (z - cz) * dz) / max(1e-8, dx * dx + dz * dz)
+        t = min(1.0, max(0.0, projection))
+        cx += dx * t
+        cz += dz * t
+    return effect.get("innerRadius", 0) <= math.hypot(x - cx, z - cz) <= effect["radius"]

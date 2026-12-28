@@ -212,3 +212,52 @@ test("mobile lobby and match fit without swiping and remain fully playable", asy
   await expect(slotOne.locator(".abilityName")).toHaveText(thirdSpell!);
   await expect(slotThree.locator(".abilityName")).toHaveText(firstSpell!);
 });
+
+test("three independent fighters contest Tidevault, survive the ring and vote to rematch", async ({ browser, page, request }) => {
+  const others = await Promise.all([browser.newPage(), browser.newPage()]);
+  const party = [page, ...others];
+  const errors: string[] = [];
+  party.forEach(p => p.on("pageerror", e => errors.push(e.message)));
+  const action = (action: string, payload: Record<string, unknown> = {}) =>
+    request.post("http://127.0.0.1:8000/debug/pvp/action", {data: {action, payload}});
+  try {
+    await Promise.all(party.map(p => p.goto("/pvp?q=low")));
+    await page.getByTestId("pvp-mode-ffa").click();
+    await expect(page.getByRole("heading", { name: "Tidevault" })).toBeVisible();
+    await Promise.all(others.map(p => p.getByTestId("pvp-join-ffa").click()));
+    await Promise.all(party.map(async (p, index) => {
+      await p.getByTestId("pvp-class-" + ["mage", "warrior", "hunter"][index]).click();
+      await p.getByTestId("pvp-quick-build").click();
+      await expect(p.locator("#pvpPointsUsed")).toHaveText("10");
+    }));
+    await page.getByRole("button", {name: "Attributes"}).click();
+    await page.getByRole("button", {name: "Refund Max Health"}).click();
+    await expect(page.locator("#pvpPointsUsed")).toHaveText("9");
+    await page.getByTestId("pvp-stat-max_health").click();
+    await expect(page.locator("#pvpPointsUsed")).toHaveText("10");
+    await Promise.all(party.map(p => p.getByTestId("pvp-ready").click()));
+    await expect(page.locator("#hud")).toBeVisible({timeout:15000});
+    await expect(page.getByTestId("wave-counter")).toContainText("3 standing");
+    await expect(page.getByTestId("enemy-hp-bar")).toHaveCount(2);
+    await expect.poll(() => page.evaluate(() => (document.querySelector("#renderCanvas") as any).scene
+      .getMeshByName("tidevault-floor")?.isEnabled())).toBe(true);
+    await action("set_elapsed", {seconds:33});
+    await expect(page.locator("#pvpWarning")).toContainText("Ring closes in");
+    await action("set_elapsed", {seconds:66});
+    await expect(page.locator("#pvpWarning")).toContainText("Outside ring");
+    await expect.poll(() => page.evaluate(() => (document.querySelector("#renderCanvas") as any).scene
+      .getMeshByName("pvp-tide")?.isEnabled())).toBe(true);
+    const snapshot = await (await request.get("http://127.0.0.1:8000/debug/pvp/state")).json();
+    for (const p of Object.values<any>(snapshot.players)) {
+      if (p.classId !== "mage") await action("set_player_hp", {playerId:p.id, hp:0});
+    }
+    await expect(page.getByTestId("end-screen")).toContainText("Victory");
+    await expect(others[0].getByTestId("end-screen")).toContainText("Defeat");
+    await Promise.all(party.map(p => p.getByTestId("pvp-rematch").click()));
+    await expect(page.getByTestId("pvp-countdown")).toContainText("Battle begins");
+    await expect(page.locator("#pvpPointsUsed")).toHaveText("10");
+    expect(errors).toEqual([]);
+  } finally {
+    await Promise.all(others.map(p => p.close()));
+  }
+});

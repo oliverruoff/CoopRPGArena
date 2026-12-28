@@ -1,5 +1,18 @@
 # CHARACTER_DESIGN.md – Character and Visual Design
 
+## Current art direction · Sunfall Citadel
+
+The eight heroes share the same articulated 3D models in the lobby, co-op and PvP. Use curved silhouettes, tapered limbs and smooth normals. Distinguish each class at combat distance by its stance, headgear, weapon and main colour. Keep the floor around the feet clear for attack warnings. Check the front, back and both sides by rotating the hero in the lobby.
+
+- `client/src/heroes.ts` defines body proportions, armour, cloth, joints and poses. `hero-head.ts` and `hero-weapons.ts` supply class details.
+- `sculpt.ts` groups surfaces by moving part. The lobby renders more detail than combat. `hero-stage.ts` builds the preview pedestal.
+- `beasts.ts` contains the druid forms. `foes.ts` contains the enemy and boss models.
+- The [class gallery](README.md#classes) shows screenshots from the live browser renderer.
+
+## Archived MVP notes
+
+The original voxel art direction below has been superseded.
+
 ## 1. Purpose
 
 This document defines the initial visual direction for characters, enemies, and combat effects for the browser-based cooperative RPG arena game.

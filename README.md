@@ -1,35 +1,56 @@
-# Coop RPG Arena
+# Coop RPG Arena · Sunfall Citadel
 
-<p align="center">
-  <img src="media/gameplay.gif" alt="Coop RPG Arena in-game combat preview" width="640" />
-</p>
+[![Hero selection in Sunfall Citadel](media/sunfall.jpg)](media/sunfall.jpg)
 
-A browser-based RPG arena with two game modes: team up with as many as five players to survive enemy waves, or forge a custom build and battle other players in the PvP arena.
+Play endless co-op waves with one to five players in the browser, fight team battles on Blade Gorge, or be the last survivor in Tidevault. Each server hosts one co-op party and one independent PvP lobby. Players only need a WebGL browser.
 
-## Gameplay
+[Deutscher Schnellstart für den Spieleabend](docs/spielabend.md)
 
-- **Lobby** — Enter your name, pick a class, and mark ready. The match starts when all players are ready.
-- **Classes** — Warrior, Hunter, Priest, Mage, Rogue, Druid, Shaman, and Paladin. Each begins with one or more signature abilities.
-- **Level Up** — Earn XP by defeating enemies. On level-up, choose **one** reward: improve a stat or learn a new ability from your class tree.
-- **Abilities** — Each class has multiple learnable spells with unique effects: AoE damage, shields, stuns, traps, HoTs, cones, and more. Abilities are mapped to keys 1–4, Q, E, R.
-- **Combat** — Real-time action with a global cooldown (triggers on cast start, cancelled on interrupt). Enemy HP bars, damage numbers, and spell effects provide constant feedback.
+## Host a game night
 
-## Arena Mode (PvP)
+The host needs Python 3.12+ and Node.js 22 with npm. From the project root, install the Python dependencies once in a virtual environment. The launcher installs missing client dependencies, builds the browser client and runs both modes on a single port.
 
-<p align="center">
-  <img src="media/pvp-arena.gif" alt="Three-versus-three PvP combat in the Klingenklamm arena" width="720" />
-</p>
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -e ./server
+python3 scripts/play.py
+```
 
-Enter the dedicated PvP mode at [`/pvp`](http://localhost:5173/pvp), choose Team Blue or Team Red, and fight across **Klingenklamm** — a multi-level voxel arena with ramps, bridges, pillars, and open lower ground.
+Open [co-op](http://127.0.0.1:8088/) or [PvP](http://127.0.0.1:8088/pvp). Stop the host with Ctrl+C. To invite friends on a trusted local network, start the host with the LAN option instead.
 
-- **Flexible teams** — Play anything from 1v1 to 3v3. Uneven team sizes are supported.
-- **Custom builds** — Spend ten points on any mix of class spells and attributes before readying up.
-- **Eight classes** — Every class brings its own resource, ability pool, strengths, and counters into the arena.
-- **Team rules** — Friendly fire is disabled, while healing, shielding, and allied resurrection remain available.
-- **Arena combat** — Use terrain and line of sight to close distance, kite opponents, protect allies, or set up area effects.
-- **Controls** — Move with WASD, cycle enemy targets with Tab, cycle allies with Shift+Tab, and cast abilities with 1–4, Q, E, R, F, G, and C. Touch controls are available on mobile.
+```sh
+python3 scripts/play.py --lan
+```
+
+Share the host’s LAN address on port 8088, for example `http://192.168.1.23:8088/` or `http://192.168.1.23:8088/pvp`. Use the actual host IP. The terminal prints detected LAN addresses when available. `--lan` listens on all interfaces over plain HTTP. For remote play, use a private network or an HTTPS reverse proxy that supports WebSocket upgrades for `/ws` and `/ws/pvp`. Keep the game server private. Anyone able to reach it can join. There is no room password.
+
+Use `--port 8089` to choose another port and `--skip-build` to reuse an up-to-date build. All players should keep using the same address for saved browser settings and sign-in. Direct launches store profiles in `server/var/profiles.sqlite3`. Preserve the database across updates. A restart ends active runs.
+
+To listen only on localhost and one private address, use `python3 scripts/play.py --lan-ip 192.168.1.23` with the host's actual Wi-Fi address. Both addresses share the same lobbies.
+
+## Endless waves
+
+1. **Class → Blessings → Ready**. Pick a hero and exactly three bonuses. Repeat a bonus, choose from **All blessings**, or take the suggested three. Use **×** to replace a single pick. Click **Ready for battle**. Everyone must ready up. A Warrior, Priest and Hunter make a straightforward first party.
+2. Move with WASD. Press Space to jump, Tab to cycle enemies and Shift+Tab for allies. Click a unit or party frame to select it. Press the key on a skill's corner badge to cast. Keys 1–9 and 0 work on the number row and keypad. Q, E, R, F, G and C are alternatives for 5 through 0. V casts the last slot. Drag skills to swap them. On a phone, use the stick and tap skills.
+3. For spells such as Arrow Barrage, aim at green ground. The small central dot is the placement point and the bright ring shows the full area hit. The game explains invalid positions and lets you aim again without spending resources. Click or lift your finger on a valid spot to cast. Press Escape, right-click or tap the skill again to cancel.
+4. Yellow cones show enemy sight. Cover blocks vision. A red cone means the enemy has engaged. An offensive single-target spell without a living enemy selected chooses the closest visible opponent in range. Step off striped attack zones before impact. Some bosses mark both the center and outer ring. Look for an unmarked band and follow the hint under the boss name.
+5. Spend level-ups on abilities or stats. **Choose later** collapses the menu. Check for relics during the 20-second break. One relic can be equipped at a time. Vote **Next wave** to skip the rest of the break when everyone agrees.
+6. Each wave waits for the previous one to clear. The first 50 waves introduce 17 regular enemies and seven bosses in a fixed order. Every fifth wave is a boss fight. At the same party size, wave 17 always brings the same formation. Critical hits and loot still vary. After wave 50 the veteran formations from 16–50 return with extra specialists, a changed marching order and bosses that borrow another boss's ability. The wave counter and difficulty continue to rise. See [balance and simulations](BALANCE.md).
+
+Guests can save their progress in **Journal → Profile → Create profile**, even after a wipe. Copy the private recovery key before leaving. Total wave clears 1, 5 and 15 unlock one mastery point each. Redistribute up to three modest talents between runs. The journal tracks ten feats, your best wave and your relic collection. See [profiles and equipment](docs/hero-journal.md).
+
+The settings gear controls music, sound effects, the PvE arena announcer, camera shake, resolution and automatic resolution scaling. The original orchestral score starts in combat, softens during breaks and crossfades into a separate boss theme. The announcer calls out waves, boss encounters, fallen allies and rescues. In active combat, a hero below 10% HP triggers a class-specific request for healing. A spoken request can be followed by a rescue call once that hero stays above 30% for 0.65 seconds. Multiple critical heroes share a single party alert. Warnings have an 8-second party cooldown and a 20-second cooldown per class. During quieter moments the announcer can also call out a boss reaching 15% HP or four quick kills within 3.5 seconds while the battle continues. The mix briefly lowers music and effects for speech. Set **Arena announcer** to zero to silence only the voice. All audio loads from the game server. Use `/?q=low` for lighter effects and scenery.
+
+## Arena PvP
+
+Use **Teams** for up to three players per side on Blade Gorge, or **Free-for-all** for two to six individuals in Tidevault. Select **Quick build** for six skills and four attributes, or distribute ten points manually. Add training bots for practice. A shrinking ring forces an endgame. Co-op mastery and equipment confer no advantage. See [PvP rules, builds and rematches](docs/pvp.md).
 
 ## Classes
+
+Drag the model in the co-op lobby to see each hero from any angle. In co-op and PvP, drag the playfield or use the arrow keys to rotate and tilt the camera. Pinch or scroll to zoom. Tap the compass or press Home to reset the view. Movement follows the camera.
+
+Keep a thumb on the stick while tapping attacks, jumping or aiming with another finger. Timed casts and channels started on the move allow 60% movement speed until they finish. Moving still interrupts a cast started at rest. Instant abilities keep full speed.
 
 The game ships with **eight** classes. Each has its own resource (Rage, Focus, Mana, Energy) and a clearly defined role. Pick the one that fits your playstyle — or coordinate a comp with your team.
 
@@ -244,6 +265,8 @@ A heavily armored holy bruiser with a two-handed mace. Calls down judgement, pro
 
 ## Start Development Stack
 
+Docker Compose is an alternative to the single-port launcher. Both development and production Compose use separate persistent profile volumes. The development stack proxies sockets through Vite. Production uses nginx on port 80 via `docker compose -f docker-compose.prod.yml up --build`.
+
 ```bash
 docker compose up --build
 ```
@@ -271,6 +294,33 @@ Stop the stack:
 ```bash
 docker compose down
 ```
+
+## Inspect Babylon.js through MCP
+
+The development-only stdio server in [arena-mcp.mjs](client/scripts/arena-mcp.mjs) exposes `inspect_arena`. It opens an isolated Chromium page, selects an optional hero and returns a rendered frame, active meshes, frame rate and browser errors. It requires an empty, local test lobby. Keep test mode disabled for real games. Do not set `GAME_PROFILE_DB` for an inspection.
+
+Start a separate local test server and Vite in two terminals from the project root.
+
+```sh
+cd server
+GAME_TEST_MODE=true python3 -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+```sh
+cd client
+npm ci
+npx playwright install chromium
+npm run dev -- --host 127.0.0.1
+```
+
+From a third terminal, use the bundled MCP client to inspect wave one or omit `--play` for the lobby. Add `--portrait` for phone dimensions. The image is written to `client/test-results/arena.jpg`. Restart the test server between runs if the last character is still reserved.
+
+```sh
+cd client
+npm run inspect -- warrior --play
+```
+
+To connect another stdio MCP client, use `node` as its executable and the absolute path to `client/scripts/arena-mcp.mjs` as the argument. Stop both test services before running Playwright. [Original artwork and prompts](media/art-direction.md) document the local image assets.
 
 ## Pull Published Containers
 

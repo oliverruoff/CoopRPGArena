@@ -1,0 +1,236 @@
+import json
+
+import pytest
+
+from app.game import Game
+from app.legacy import TALENTS
+
+
+KEY = "ab1234cd-" + "7a" * 24
+
+
+@pytest.fixture
+def database(tmp_path, monkeypatch):
+    path = tmp_path / "arena" / "profiles.sqlite3"
+    monkeypatch.setenv("GAME_PROFILE_DB", str(path))
+    return path
+
+
+async def adventurer(game, class_id="mage"):
+    p = await game.add_player()
+    await game.handle_message(p.id, {"type": "select_class", "classId": class_id})
+    return p
+
+
+def clear(game):
+    for enemy_id in list(game.enemies):
+        game._kill_enemy_locked(enemy_id)
+    assert game.wave["state"] == "break"
+
+
+@pytest.mark.asyncio
+async def test_profile_creation_after_guest_run_recovery_and_privacy(database):
+    game = Game()
+    hero = await adventurer(game)
+    await game.handle_message(hero.id, {"type": "set_name", "name": "Eira"})
+    game._start_match_locked()
+    clear(game)
+    assert hero.legacy.run.points == 1
+    assert not database.exists()
+    await game.handle_message(hero.id, {"type": "restart_match"})
+    await game.handle_message(hero.id, {"type": "create_profile", "key": KEY, "waves": 9999})
+    assert database.exists()
+    await game.handle_message(hero.id, {"type": "toggle_talent", "talent": "heart"})
+    peer = await adventurer(game)
+    mine = await game.snapshot(hero.id)
+    theirs = await game.snapshot(peer.id)
+    public = await game.snapshot()
+    assert mine["legacy"]["waves"] == 1
+    assert mine["legacy"]["tag"] == KEY[:8]
+    assert "legacy" not in public
+    assert KEY[:8] not in json.dumps(theirs)
+    assert KEY not in json.dumps(mine)
+    assert KEY.encode() not in database.read_bytes()
+    assert hero.legacy.digest not in json.dumps(mine)
+    assert (await game.add_player(hero.reconnect_token)) is hero
+    await game.handle_message(peer.id, {"type": "load_profile", "key": KEY})
+    assert not peer.legacy.digest and peer.legacy.error
+    await game.handle_message(hero.id, {"type": "logout_profile"})
+    assert not hero.legacy.digest and not hero.legacy.journal.waves
+    await game.handle_message(peer.id, {"type": "create_profile", "key": KEY})
+    assert not peer.legacy.digest  # duplicate creation cannot overwrite saved progress
+    game.profiles.db().close()
+    returning = Game()
+    player = await adventurer(returning)
+    await returning.handle_message(player.id, {"type": "load_profile", "key": KEY})
+    assert player.name == "Eira"
+    assert player.legacy.journal.feats == ["first"]
+    assert player.legacy.journal.talents == ["heart"]
+    assert player.stats["maxHealth"] == pytest.approx(player.base_stats["maxHealth"] * 1.02)
+    assert not player.legacy.run.equipped
+    returning.profiles.db().close()
+
+
+@pytest.mark.asyncio
+async def test_mastery_rebuilds_blessings_and_never_stacks(database):
+    game = Game()
+    p = await adventurer(game)
+    base = dict(p.stats)
+    await game.handle_message(p.id, {"type": "toggle_talent", "talent": "heart"})
+    assert p.stats == base
+    p.legacy.journal.waves = 5000
+    for talent in TALENTS:
+        await game.handle_message(p.id, {"type": "toggle_talent", "talent": talent})
+    assert len(p.legacy.journal.talents) == p.legacy.journal.points == 3
+    for _ in range(3):
+        await game.handle_message(p.id, {"type": "choose_lobby_upgrade", "upgradeId": "max_health"})
+    await game.handle_message(p.id, {"type": "ready", "ready": True})
+    assert game.countdown_until
+    for _ in range(6):
+        await game.handle_message(p.id, {"type": "toggle_talent", "talent": "heart"})
+    assert not game.countdown_until and not p.ready
+    assert p.stats["maxHealth"] == pytest.approx(base["maxHealth"] * 1.02 * 1.12**3)
+    await game.handle_message(p.id, {"type": "reset_lobby_upgrades"})
+    assert p.stats["maxHealth"] == pytest.approx(base["maxHealth"] * 1.02)
+    preview = dict(p.stats)
+    game._start_match_locked()
+    await game.handle_message(p.id, {"type": "toggle_talent", "talent": "heart"})
+    await game.handle_message(p.id, {"type": "load_profile", "key": KEY})
+    assert p.stats == preview
+    assert len(p.legacy.journal.talents) == 3
+    assert not database.exists()
+
+
+@pytest.mark.asyncio
+async def test_loot_one_slot_replay_and_reset(database, monkeypatch):
+    game = Game()
+    hero = await adventurer(game, "druid")
+    game._start_match_locked()
+    spectator = await game.add_player()
+    monkeypatch.setattr("app.legacy.random.sample", lambda pool, k: pool[:k])
+    clear(game)
+    assert not spectator.legacy.run.offers and not spectator.legacy.journal.waves
+    assert len(hero.legacy.run.offers) == 2
+    await game.handle_message(hero.id, {"type": "equip_relic", "offer": "1:prism"})
+    assert not hero.legacy.run.equipped
+    game._apply_shapeshift_locked(hero, game.abilities["druid_bear_form"]["effects"][0])
+    armor = hero.stats["armor"]
+    for _ in range(3):
+        await game.handle_message(hero.id, {"type": "equip_relic", "offer": "1:aegis"})
+    assert hero.stats["armor"] == pytest.approx(armor + 6 * 2.4)
+    assert not hero.legacy.run.offers
+    game._clear_shapeshift_locked(hero)
+    game._start_wave_locked(3)
+    clear(game)
+    armor_after = hero.stats["armor"]
+    damage = hero.stats["autoAttackDamage"]
+    await game.handle_message(hero.id, {"type": "equip_relic", "offer": "1:fang"})
+    assert hero.legacy.run.equipped["id"] == "aegis"  # stale choice
+    await game.handle_message(hero.id, {"type": "equip_relic", "offer": "3:fang"})
+    assert hero.stats["armor"] == pytest.approx(armor_after - 6)
+    assert hero.stats["autoAttackDamage"] == pytest.approx(damage + 2)
+    assert hero.legacy.journal.collection == ["aegis", "fang"]
+    await game.handle_message(hero.id, {"type": "restart_match"})
+    assert not hero.legacy.run.equipped
+    await game.handle_message(hero.id, {"type": "select_class", "classId": "druid"})
+    assert hero.stats == hero.base_stats
+
+
+@pytest.mark.asyncio
+async def test_party_boss_awards_once_and_bank_immediately(database):
+    game = Game()
+    party = [await adventurer(game, name) for name in ("warrior", "priest", "hunter")]
+    await game.handle_message(party[1].id, {"type": "create_profile", "key": KEY})
+    game._start_match_locked()
+    game.enemies.clear()
+    game._start_wave_locked(5)
+    party[1].healing_done = 300
+    party[2].deaths = 1
+    boss_id = next(e.id for e in game.enemies.values() if e.boss)
+    game.spawn_enemy_locked("goblin")
+    game._kill_enemy_locked(boss_id)
+    assert not party[0].legacy.journal.bosses
+    clear(game)
+    game._kill_enemy_locked(boss_id)
+    for p in party:
+        assert p.legacy.journal.waves == 1
+        assert p.legacy.journal.bosses == 1
+        assert {"party", "first", "boss"} <= set(p.legacy.journal.feats)
+        assert p.legacy.run.offers[0]["tier"] == 2
+    assert "unbroken" not in party[2].legacy.journal.feats
+    assert "mender" in party[1].legacy.journal.feats
+    game.profiles.db().close()
+    returning = Game()
+    p = await adventurer(returning)
+    await returning.handle_message(p.id, {"type": "load_profile", "key": KEY})
+    assert p.legacy.journal == party[1].legacy.journal
+    assert not p.legacy.run.offers
+    returning.profiles.db().close()
+
+
+@pytest.mark.asyncio
+async def test_bad_keys_and_unavailable_store_do_not_interrupt_combat(database):
+    game = Game()
+    p = await adventurer(game)
+    for key in ("", "short", 0, None, {}, KEY + "!", "?" * 57):
+        await game.handle_message(p.id, {"type": "create_profile", "key": key})
+        assert p.legacy.error and not p.legacy.digest
+    assert not database.exists()
+    database.parent.touch()
+    await game.handle_message(p.id, {"type": "create_profile", "key": KEY})
+    assert p.legacy.error and not p.legacy.digest
+    database.parent.unlink()
+    await game.handle_message(p.id, {"type": "create_profile", "key": KEY})
+    assert p.legacy.digest and not p.legacy.error
+    game.profiles.db().execute("PRAGMA query_only=ON")
+    game._start_match_locked()
+    clear(game)
+    assert p.legacy.journal.waves == 1 and p.legacy.error
+    game.profiles.db().close()
+
+
+@pytest.mark.asyncio
+async def test_spectators_can_claim_only_available_lobby_seats(database):
+    game = Game()
+    party = [await adventurer(game) for _ in range(4)]
+    game._start_match_locked()
+    first = await game.add_player()
+    second = await game.add_player()
+    await game.handle_message(first.id, {"type": "join_party"})
+    assert first.spectator  # no mid-wave entry
+    for hero in party:
+        hero.dead = True
+    game._check_end_states_locked()
+    await game.handle_message(party[0].id, {"type": "restart_match"})
+    assert (await game.snapshot(first.id))["legacy"]["partySeats"] == 1
+    await game.handle_message(first.id, {"type": "create_profile", "key": KEY})
+    for hero in party:
+        await game.handle_message(hero.id, {"type": "select_class", "classId": "warrior"})
+        for _ in range(3):
+            await game.handle_message(hero.id, {"type": "choose_lobby_upgrade", "upgradeId": "armor"})
+        await game.handle_message(hero.id, {"type": "ready", "ready": True})
+    assert game.countdown_until
+    await game.handle_message(first.id, {"type": "join_party"})
+    assert first.legacy.digest and first.was_active and not first.spectator
+    assert not game.countdown_until
+    await game.handle_message(second.id, {"type": "join_party"})
+    assert second.spectator and (await game.snapshot(second.id))["legacy"]["partySeats"] == 0
+    await game.handle_message(second.id, {"type": "load_profile", "key": KEY, "talents": ["heart"]})
+    assert not second.legacy.digest and not second.legacy.journal.talents
+    await game.remove_player(party[1].id)
+    assert (await game.snapshot(second.id))["legacy"]["partySeats"] == 1
+    await game.handle_message(second.id, {"type": "join_party"})
+    assert second.was_active and not second.spectator
+    game.profiles.db().close()
+
+
+@pytest.mark.asyncio
+async def test_manual_restart_does_not_promote_more_than_five_heroes(database):
+    game = Game()
+    hero = await adventurer(game)
+    game._start_match_locked()
+    spectators = [await game.add_player() for _ in range(6)]
+    await game.handle_message(hero.id, {"type": "restart_match"})
+    assert sum(not p.spectator for p in game.players.values()) == 5
+    assert spectators[-1].spectator
+    assert not database.exists()

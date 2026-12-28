@@ -1,15 +1,21 @@
 {
   "serverTickRate": 20,
-  "stateBroadcastRate": 10,
+  "stateBroadcastRate": 20,
   "globalCooldown": 1.0,
   "defaultCritMultiplier": 1.5,
   "baseCritChance": 0.05,
   "healingThreatMultiplier": 0.5,
   "tankThreatMultiplier": 2.0,
-  "waveBreakDuration": 3,
+  "waveBreakDuration": 20,
+  "pveOpeningRage": 20,
+  "pveWands": {
+    "mage": {"range":14,"school":"arcane","scaling":0.29,"mana":2},
+    "priest": {"range":14,"school":"holy","scaling":0.32,"mana":2}
+  },
   "maxLevel": 12,
   "startingLevel": 1,
   "arenaRadius": 28,
+  "enemyVision": {"range": 11, "halfAngle": 55},
   "enemySpawnRadius": 25,
   "playerSpawnRadius": 3
 }

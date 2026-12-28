@@ -1,0 +1,168 @@
+import { Mesh, ShaderMaterial, TransformNode, Vector2, VertexBuffer } from "@babylonjs/core";
+
+export type Obstacle = { x: number; z: number; radius?: number; width?: number; depth?: number; blocksSight?: boolean };
+type Enemy = { id: string; position: { x: number; z: number }; alerted?: boolean; facing?: number };
+type Vision = { range: number; halfAngle: number };
+const defaultVision = { range: 11, halfAngle: 55 };
+const segments = 84;
+const vertexSource = `
+precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+uniform mat4 worldViewProjection;
+varying vec2 p;
+varying float reach;
+void main() {
+  p=position.xz;
+  reach=uv.x;
+  gl_Position=worldViewProjection*vec4(position,1.);
+}`;
+const fragmentSource = `
+precision highp float;
+varying vec2 p;
+varying float reach;
+uniform float alarm,range,strength;
+uniform vec2 side;
+void main(){
+  float d = length(p);
+  float arc = (1.-reach)*d/max(.01,reach);
+  float border = min(arc, dot(vec2(-abs(p.x),p.y),side));
+  float falloff = smoothstep(.3,1.1,d);
+  float edge = 1.-smoothstep(.01,.115,border);
+  float halo = 1.-smoothstep(.0,.48,border);
+  float focus = 1.-smoothstep(.0,range,d);
+  vec3 base = mix(vec3(1.,.76,.045),vec3(1.,.065,.025),alarm);
+  vec3 light = mix(vec3(1.,.96,.48),vec3(1.,.32,.19),alarm);
+  // A quiet, unstriped field. Ground attacks have a moving striped fill above this layer.
+  float alpha=(mix(.17,.072,alarm)+.12*focus+halo*.17)*strength+edge*mix(.53,.37,alarm);
+  gl_FragColor=vec4(mix(base,light,edge),alpha*falloff);
+}`;
+
+function makeSight(node: TransformNode, vision: Vision) {
+  const name = node.name + "-fov";
+  const mesh = new Mesh(name, node.getScene());
+  mesh.parent = node;
+  mesh.position.y = 0.029;
+  mesh.isPickable = false;
+  mesh.alphaIndex = -4;
+  const shader = new ShaderMaterial(
+    name + "-mat",
+    node.getScene(),
+    { vertexSource, fragmentSource },
+    {
+      attributes: ["position", "uv"],
+      uniforms: ["worldViewProjection", "alarm", "range", "side", "strength"],
+      needAlphaBlending: true,
+    },
+  );
+  mesh.material = shader;
+  shader.backFaceCulling = false;
+  const halfAngle = (vision.halfAngle * Math.PI) / 180;
+  shader.setVector2("side", new Vector2(Math.cos(halfAngle), Math.sin(halfAngle))).setFloat("range", vision.range);
+  const positions = new Float32Array(3 * (segments + 2));
+  const indices = new Uint16Array(3 * segments);
+  const weights = new Float32Array(2 * (segments + 2));
+  const rays = [];
+  for (let i = 0; i <= segments; i++) {
+    const a = halfAngle * ((2 * i) / segments - 1);
+    const x = Math.sin(a),
+      z = Math.cos(a);
+    rays.push({ x, z });
+    weights[2 * (i + 1)] = 1;
+    positions[(i + 1) * 3] = x * vision.range;
+    positions[(i + 1) * 3 + 2] = z * vision.range;
+    if (i > 0) indices.set([0, i, i + 1], 3 * (i - 1));
+  }
+  mesh.setVerticesData(VertexBuffer.PositionKind, positions, true);
+  mesh.setVerticesData(VertexBuffer.UVKind, weights);
+  mesh.setIndices(indices);
+  return {
+    mesh,
+    shader,
+    rays,
+    positions,
+    updatedAt: -Infinity,
+    x: Infinity,
+    z: Infinity,
+    angle: 0,
+    revision: -1,
+    strength: 0,
+  };
+}
+
+// All rays are unit length. Clip at the first face of the obstacle, not its centre.
+export function clipSightRay(x: number, z: number, dx: number, dz: number, limit: number, obstacles: Obstacle[]) {
+  for (const item of obstacles) {
+    const ox = item.x - x,
+      oz = item.z - z;
+    if (item.width != null && item.depth != null) {
+      const w = item.width / 2,
+        h = item.depth / 2;
+      if ((!dx && Math.abs(ox) > w) || (!dz && Math.abs(oz) > h)) continue;
+      const a = dx ? (ox - w) / dx : -Infinity,
+        b = dx ? (ox + w) / dx : Infinity;
+      const c = dz ? (oz - h) / dz : -Infinity,
+        d = dz ? (oz + h) / dz : Infinity;
+      const near = Math.max(0, Math.min(a, b), Math.min(c, d));
+      if (near <= Math.min(Math.max(a, b), Math.max(c, d), limit)) limit = near;
+    } else {
+      const radius = item.radius ?? 0.8;
+      const parallel = ox * dx + oz * dz;
+      if (parallel < -radius || parallel > limit + radius) continue;
+      const across = ox * dz - oz * dx;
+      const remaining = radius * radius - across * across;
+      if (remaining >= 0) limit = Math.min(limit, Math.max(0, parallel - Math.sqrt(remaining)));
+    }
+  }
+  return limit;
+}
+
+export function updateSight(
+  node: TransformNode,
+  enemy: Enemy,
+  map: Obstacle[],
+  strength: number,
+  revision = 0,
+  vision = defaultVision,
+) {
+  const cache: ReturnType<typeof makeSight> = (node.metadata.sight ??= makeSight(node, vision));
+  const angle = enemy.facing ?? 0;
+  cache.mesh.rotation.y = angle - node.rotation.y;
+  if (cache.mesh.metadata?.alerted !== !!enemy.alerted) {
+    cache.mesh.metadata = { alerted: !!enemy.alerted };
+    cache.shader.setFloat("alarm", enemy.alerted ? 1 : 0);
+  }
+  if (cache.strength !== strength) {
+    cache.strength = strength;
+    cache.shader.setFloat("strength", strength);
+  }
+  const now = performance.now();
+  const { x, z } = enemy.position;
+  if (
+    cache.revision === revision &&
+    (now - cache.updatedAt < 60 || (cache.x === x && cache.z === z && cache.angle === angle))
+  )
+    return;
+  const { positions, rays } = cache;
+  const sin = Math.sin(angle),
+    cos = Math.cos(angle);
+  const near = map.filter(
+    (o) =>
+      o.blocksSight &&
+      Math.abs(x - o.x) < vision.range + (o.radius ?? o.width ?? 1) &&
+      Math.abs(z - o.z) < vision.range + (o.radius ?? o.depth ?? 1),
+  );
+  for (let i = 0; i < rays.length; i++) {
+    const ray = rays[i];
+    const distance = clipSightRay(x, z, ray.x * cos + ray.z * sin, ray.z * cos - ray.x * sin, vision.range, near);
+    positions[(i + 1) * 3] = ray.x * distance;
+    positions[(i + 1) * 3 + 2] = ray.z * distance;
+  }
+  // The bounding box of the uncut fan still encloses every clipped shape.
+  cache.mesh.updateVerticesData(VertexBuffer.PositionKind, positions, false, false);
+  cache.updatedAt = now;
+  cache.revision = revision;
+  cache.x = x;
+  cache.z = z;
+  cache.angle = angle;
+}

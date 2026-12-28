@@ -1,4 +1,207 @@
-body.pvpUnified #lobby{inset:0;width:auto;max-height:none;padding:0;border:0;border-radius:0;background:radial-gradient(circle at 50% 18%,#253047 0,#101724 42%,#070b12 100%);color:#fff;overflow:auto}.pvpUnifiedHeader{display:flex;align-items:center;gap:14px;padding:18px 30px;border-bottom:1px solid #ffffff18;background:#070b12b8}.pvpBrandRune{display:grid;width:44px;height:44px;place-items:center;border:1px solid #d6b66b55;border-radius:14px;background:#d6b66b16}.pvpBrandRune img{width:28px}.pvpUnifiedHeader h1{margin:1px 0;font-family:Georgia,serif;font-weight:500}.pvpUnifiedHeader span,.pvpPanelEyebrow,.pvpName span{font-size:9px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:#d6b66b}.pvpUnifiedHeader p{margin:0;color:#ffffff88;font-size:12px}.pvpUnifiedHeader a{margin-left:auto;color:#fff}.pvpUnifiedGrid{display:grid;grid-template-columns:minmax(180px,240px) minmax(520px,820px) minmax(180px,240px);gap:16px;justify-content:center;padding:18px}.pvpUnifiedGrid>section{padding:17px;border:1px solid #ffffff16;border-radius:18px;background:linear-gradient(150deg,#151e2ee8,#090e17ee);box-shadow:0 18px 50px #0005}.pvpUnifiedGrid button{min-height:42px;padding:9px;border:1px solid #ffffff1c;border-radius:10px;background:#202b3f;color:#fff;touch-action:manipulation;cursor:pointer}.pvpUnifiedGrid button:hover{border-color:#d6b66b88}.pvpUnifiedGrid button.selected{border-color:#d6b66b;background:#35314c;box-shadow:0 0 0 2px #d6b66b22}.pvpTeamPanel h2{display:flex;justify-content:space-between;margin:7px 0 13px;font-family:Georgia,serif}.pvpTeamPanel h2 b{font:700 11px sans-serif;color:#ffffff77}.pvpTeamPanel>button{width:100%;margin-top:12px}.pvpTeamPanel.blue>button.selected{background:#173e75}.pvpTeamPanel.red>button.selected{background:#742d35}.pvpMobileTeams{display:none}.pvpPlayer{display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid #ffffff12}.pvpPlayerGlyph{display:grid;width:30px;height:30px;place-items:center;border-radius:50%;background:#d6b66b20;color:#efd995;font-weight:900}.pvpPlayer div{display:grid}.pvpPlayer div span,.pvpPlayer em{font-size:9px;color:#ffffff77}.pvpPlayer em{font-style:normal}.pvpName input{box-sizing:border-box;width:100%;margin-top:5px;padding:10px;border:1px solid #ffffff1c;border-radius:9px;background:#080d16;color:#fff}.pvpSectionTitle{display:flex;align-items:center;gap:11px;margin:17px 0 10px}.pvpSectionTitle>span{display:grid;flex:0 0 29px;height:29px;place-items:center;border:1px solid #d6b66b66;border-radius:50%;color:#d6b66b}.pvpSectionTitle h2{margin:0;font:500 20px Georgia,serif}.pvpSectionTitle p{margin:2px 0 0;color:#ffffff72;font-size:10px}.pvpSectionTitle strong{margin-left:auto;color:#d6b66b;font-size:12px}.pvpClassGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.pvpClassGrid button{display:grid;grid-template-columns:30px 1fr;text-align:left;align-items:center}.pvpClassGrid button>span{grid-row:1/3;display:grid;width:26px;height:26px;place-items:center;border-radius:50%;background:#ffffff12;color:#d6b66b;font-weight:900}.pvpClassGrid small{overflow:hidden;color:#ffffff65;font-size:8px;white-space:nowrap;text-overflow:ellipsis}.pvpTabs{display:flex;gap:6px;margin:10px 0 8px}.pvpTabs button.active{border-color:#d6b66b;color:#efd995}.pvpTabs #pvpReset{margin-left:auto}.pvpBuild #pvpChoices{display:grid;grid-template-columns:1fr 1fr;gap:7px;max-height:315px;overflow:auto}.pvpBuild #pvpChoices button{display:flex;justify-content:space-between;gap:8px;text-align:left}.pvpBuild #pvpChoices button>span{display:grid;gap:2px}.pvpBuild #pvpChoices small{color:#ffffffb0;line-height:1.3}.pvpBuild #pvpChoices em{color:#d6b66b;font-size:8px;font-style:normal}.pvpBuild #pvpChoices strong{align-self:center;font-size:18px;color:#d6b66b}.pvpBuild footer{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:9px;margin-top:13px}.pvpBuild footer span{text-align:center;color:#ffffff88;font-size:10px}.pvpBuild footer button{font-weight:700}#pvpLiveStats{display:none;position:fixed;z-index:30;top:82px;right:24px;bottom:24px;width:310px;box-sizing:border-box;padding:20px;overflow:auto;border:1px solid #d6b66b55;border-radius:18px;background:#080d16f8;color:#fff;box-shadow:0 24px 80px #000b}body.pvpStatsOpen #pvpLiveStats{display:block}#pvpStatsClose{float:right;border:0;background:none;color:#fff;font-size:24px}.pvpStatsContent h2,#pvpStatsContent h2{font-family:Georgia,serif}.pvpBuildProgress{display:grid;grid-template-columns:1fr auto;gap:7px;margin:18px 0}.pvpBuildProgress i{grid-column:1/-1;height:4px;border-radius:3px;background:#ffffff15}.pvpBuildProgress strong{display:block;height:100%;background:#d6b66b}.pvpStatGrid{display:grid;gap:4px}.pvpStatRow{display:flex;justify-content:space-between;padding:8px;border-radius:7px;background:#ffffff08}.pvpStatRow span{color:#ffffff99}.pvpStatRow em{color:#7ee2a8;font-size:9px}#pvpCountdown{position:fixed;z-index:40;top:12px;left:50%;transform:translateX(-50%);font-size:24px;color:#facc15}
-@media(max-width:900px){body.pvpUnified #lobby{overflow-x:hidden}.pvpUnifiedHeader{padding:11px 14px}.pvpUnifiedHeader p{display:none}.pvpUnifiedHeader a{font-size:12px}.pvpUnifiedGrid{display:flex;flex-direction:column;padding:8px;gap:8px}.pvpBuild{order:1}.pvpTeamPanel.blue{order:2}.pvpTeamPanel.red{order:3}.pvpMobileTeams{position:sticky;z-index:5;top:0;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:-6px -6px 12px;padding:6px;background:#0b111df5}.pvpClassGrid{grid-template-columns:repeat(2,1fr)}.pvpBuild #pvpChoices{grid-template-columns:1fr;max-height:none}.pvpTabs{position:sticky;z-index:4;top:57px;padding:6px 0;background:#0b111d}.pvpTabs button{flex:1}.pvpBuild footer{position:sticky;z-index:6;bottom:0;grid-template-columns:1fr 1fr;padding:9px 0 calc(9px + env(safe-area-inset-bottom));background:#0b111df7}.pvpBuild footer span{grid-column:1/-1;grid-row:1}.pvpBuild footer button{min-height:50px}.pvpTeamPanel{padding:12px!important}#pvpLiveStats{top:auto;right:0;bottom:0;left:0;width:auto;height:min(65dvh,560px);border-radius:20px 20px 0 0}}
-
-#pvpCountdown{display:none;top:50%;min-width:min(440px,88vw);padding:22px 30px;transform:translate(-50%,-50%);border:1px solid #f7d47799;border-radius:16px;background:#070b12e8;box-shadow:0 18px 70px #000c,0 0 38px #d6b66b35;text-align:center;font:700 clamp(28px,4vw,48px) Georgia,serif;color:#ffe49a;text-shadow:0 3px 16px #000;pointer-events:none}#pvpCountdown.visible{display:block}
+body.pvpUnified {
+  --pvp-gold: #f0cd88;
+  --pvp-muted: #a7bacc;
+  --pvp-edge: #90b8c83d;
+  --pvp-aqua: #75e8d2;
+}
+body.pvpUnified #lobby {
+  inset: 0;
+  width: auto;
+  max-height: none;
+  padding: 0;
+  overflow: auto;
+  color: #f9f4e7;
+  pointer-events: auto;
+  background: linear-gradient(180deg,#07151fb5,#04111acf 55%,#040c14f2), url('/art/citadel.jpg') center / cover fixed;
+  scrollbar-color: #437876 #07141b;
+}
+.pvpUnified #lobby [hidden], .pvpUnified #hud [hidden] { display: none; }
+.pvpUnifiedHeader, .pvpUnifiedGrid { max-width: 1380px; margin-inline: auto; }
+.pvpUnifiedHeader {
+  display: flex;
+  align-items: center;
+  padding: 18px 3%;
+  gap: 14px;
+  border-bottom: 1px solid var(--pvp-edge);
+}
+.pvpUnifiedHeader img { width: 44px; height: 44px; }
+.pvpEyebrow { color: var(--pvp-gold); font-size: 10px; font-weight: 800; letter-spacing: .19em; text-transform: uppercase; }
+#lobby .pvpUnifiedHeader h1 { margin: 0; color: #fff2d6; font: 500 32px Georgia, serif; }
+.pvpUnifiedHeader a { margin-left: auto; font-size: 14px; color: #eaf3f3; text-decoration: none; }
+.pvpUnifiedHeader a:hover { color: var(--pvp-gold); }
+.pvpUnifiedHeader nav { display: flex; padding: 4px; background: #041019c7; border-radius: 9px; margin-left: auto; }
+.pvpUnifiedHeader nav button { min-width: 144px; padding: 8px; background: transparent; border: 1px solid transparent; border-radius: 6px; font-size: 14px; }
+.pvpUnifiedHeader nav button small { display: block; color: var(--pvp-muted); font-weight: 500; margin-top: 2px; }
+.pvpUnifiedHeader nav button[aria-pressed=true] { border-color: #e5bf76a8; background: linear-gradient(145deg,#5d492eb8,#31251fa3); color: var(--pvp-gold); }
+.pvpUnifiedGrid {
+  display: grid;
+  padding: clamp(14px, 2vw, 36px) 2%;
+  align-items: start;
+  grid-template-columns: minmax(164px,1fr) minmax(536px,3fr) minmax(164px,1fr);
+  gap: clamp(10px,1.3vw,24px);
+}
+.pvpUnifiedGrid section, #pvpLiveStats {
+  min-width: 0;
+  padding: clamp(12px,1.4vw,24px);
+  border: 1px solid var(--pvp-edge);
+  border-radius: 12px;
+  background: linear-gradient(145deg,#112431fa,#07131cf5 65%);
+  box-shadow: 0 16px 55px #0005, inset 0 1px 0 #ffffff0f;
+}
+.pvpUnifiedGrid button {
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid #93c1cf42;
+  border-radius: 6px;
+  background: linear-gradient(145deg,#213948,#142635);
+  color: #edf4f6;
+  font: 650 13px system-ui, sans-serif;
+  touch-action: manipulation;
+}
+.pvpUnifiedGrid button:disabled { opacity: .53; }
+.pvpUnifiedGrid button:enabled:hover, .pvpUnifiedGrid button:focus-visible { border-color: var(--pvp-gold); }
+.pvpUnifiedGrid button.selected { border-color: var(--pvp-gold); background: linear-gradient(140deg,#493522,#262323); color: #ffe4ab; }
+.pvpUnifiedGrid h2, #pvpLiveStats h2 { margin: 0; color: #fff5dd; font: 500 22px Georgia, serif; }
+.pvpTeamPanel.blue { border-top: 2px solid #55b4ff; }
+.pvpTeamPanel.red { border-top: 2px solid #e87a62; }
+.pvpTeamPanel h2 { display: flex; align-items: center; justify-content: space-between; margin-block: 6px 12px; }
+.pvpTeamPanel h2 b { font: 700 12px system-ui, sans-serif; color: var(--pvp-muted); }
+.pvpTeamPanel button { width: 100%; margin-top: 10px; }
+.pvpUnifiedGrid [data-team=blue].selected { background: #16446c; color: #dcedff; border-color: #59b5f3; }
+.pvpUnifiedGrid [data-team=red].selected { background: #642b31; color: #fff0ec; border-color: #ef8063; }
+.pvpTeamPanel #pvpBench { min-height: 30px; padding-block: 4px; background: none; box-shadow: none; color: var(--pvp-muted); }
+.pvpRules { margin-top: 20px; font-size: 12px; color: #beccd3; line-height: 1.5; }
+.pvpRules p { margin: 8px 0 0; }
+#pvpRedPanel[hidden] + .pvpRules { margin-top: 0; }
+#pvpLock { color: #d5b986; font-size: 11px; }
+.pvpPlayer { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 10px 0; font-size: 13px; border-bottom: 1px solid #ffffff14; }
+.pvpPlayer div { min-width: 0; display: grid; }
+.pvpPlayer b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pvpPlayer small, .pvpPlayer em { font-size: 11px; color: var(--pvp-muted); font-style: normal; }
+.pvpPlayer .ready, .pvpPlayer.me b { color: var(--pvp-aqua); }
+.pvpMobileTeams { display: none; }
+.pvpBuildTop { display: flex; align-items: center; gap: 12px; }
+.pvpName { flex: 1; display: flex; align-items: center; gap: 12px; }
+.pvpName #playerName { min-width: 0; width: min(250px,100%); background: #06121bc9; border-radius: 6px; line-height: 1; padding-block: 9px; }
+.pvpClassGrid { display: grid; grid-template-columns: repeat(4,1fr); gap: 7px; margin: 15px 0 22px; }
+.pvpClassGrid button { min-width: 0; display: grid; grid-template-columns: auto 1fr; column-gap: 8px; padding: 5px; text-align: left; }
+.pvpClassGrid button > span { grid-row: 1/3; align-self: center; width: clamp(36px,3.8vw,60px); aspect-ratio: 1; border-radius: 4px; }
+.pvpClassGrid button b { align-self: end; font-size: 14px; }
+.pvpClassGrid button small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--pvp-muted); font-weight: 500; font-size: 11px; }
+.pvpCounter { font-size: 13px; font-weight: 600; color: var(--pvp-gold); white-space: nowrap; }
+.pvpProgress { flex: 1; height: 4px; background: #85959d36; border-radius: 2px; }
+.pvpProgress i { display: block; height: 100%; background: var(--pvp-aqua); transition: width 150ms ease; }
+.pvpTabs { display: flex; gap: 6px; margin: 11px 0 8px; }
+#pvpReset { margin-left: auto; }
+#pvpQuick { color: var(--pvp-aqua); border-color: #5daaa5a1; }
+#pvpChoices {
+  display: grid;
+  grid-template-columns: repeat(2,1fr);
+  gap: 7px;
+  max-height: clamp(164px,calc(100dvh - 535px),405px);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #4a7c7b #081621;
+  overscroll-behavior: contain;
+}
+.pvpEmpty { grid-column: 1/-1; margin: 0; padding: 36px 8px; border: 1px dashed var(--pvp-edge); border-radius: 8px; background: #0c202a66; line-height: 1.65; text-align: center; color: #bac9d0; font-size: 14px; }
+.pvpChoice { display: flex; gap: 2px; border: 1px solid #ffffff1a; border-radius: 6px; background: #1d344178; }
+.pvpChoice button { flex: 1; display: flex; justify-content: space-between; gap: 8px; align-items: center; border: 0; text-align: left; background: none; box-shadow: none; }
+.pvpChoice.selected { border-color: #76c3bd91; background: #17434885; }
+.pvpChoice.selected button { opacity: 1; }
+.pvpChoice button span { display: grid; gap: 3px; }
+.pvpChoice button small { font-size: 11px; line-height: 1.35; color: #bccdd6; font-weight: 500; }
+.pvpChoice button em { color: var(--pvp-gold); font: 500 10px/1.35 system-ui, sans-serif; }
+.pvpChoice button strong { font-size: 17px; color: var(--pvp-aqua); }
+.pvpChoice [data-refund] { flex: 0 0 30px; background: #091a20b8; color: #ffcd9c; font-size: 17px; justify-content: center; }
+.pvpBuild footer { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+#pvpHint { flex: 1; font-size: 12px; text-align: center; color: #bdced5; }
+#pvpReady, #pvpRematch { padding: 12px 20px; background: linear-gradient(#f9df9e,#bd8742); color: #271b10; font-size: 14px; font-weight: 800; border: 1px solid #ffe6aa; }
+#pvpLiveStats { display: none; position: fixed; box-sizing: border-box; z-index: 20; top: 100px; right: 24px; width: 320px; max-height: calc(100dvh - 125px); overflow: auto; background-color: #06131b; }
+.pvpStatsOpen #pvpLiveStats { display: block; }
+#pvpStatsClose { float: right; border: none; background: transparent; padding: 0 6px; font-size: 22px; }
+#pvpLiveStats h2 { margin: 4px 0 10px; }
+.pvpStatRow { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid #ffffff15; font-size: 13px; }
+.pvpStatRow span { color: var(--pvp-muted); }
+.pvpStatRow em { color: var(--pvp-aqua); font-size: 11px; }
+#pvpCountdown, #pvpWarning {
+  position: fixed;
+  z-index: 6;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%,-50%);
+  padding: 18px 28px;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 92vw;
+  border: 1px solid #f6d69782;
+  border-radius: 8px;
+  color: #ffe2aa;
+  background: #05111dee;
+  box-shadow: 0 18px 60px #0007;
+  font: 500 clamp(22px,3.5vw,44px) Georgia,serif;
+  text-align: center;
+  pointer-events: none;
+}
+#pvpWarning { top: 24%; font: 750 clamp(12px,1.3vw,18px) system-ui,sans-serif; padding: 8px 16px; }
+#pvpWarning.danger { background: #761d17ed; border-color: #ffad79; color: white; }
+#pvpWarning:empty, #pvpCountdown:empty { display: none; }
+.pvpUnified #bars .xp { display: none; }
+.pvpUnified #end { color: #fff2d5 !important; background: radial-gradient(ellipse at 50% 40%,#102934c9,#030c15f7); }
+#pvpWinner { font: 500 20px Georgia,serif; color: var(--pvp-aqua); }
+.pvpUnified #endScoreboard :is(th,td):nth-child(3) { display:none; }
+.pvpUnified #endMatch { z-index: 3; }
+#pvpMap { position:absolute; width:clamp(128px,13vw,186px); right:14px; top:140px; pointer-events:none; }
+.pvpUnified #end { z-index: 10; }
+.pvpUnified #endScoreboard { overflow: auto; }
+.pvpUnified .enemyHpName { text-overflow: ellipsis; max-width: 100%; overflow: hidden; white-space: nowrap; }
+.pvpUnified .playerNameLabel { max-width: 120px; text-overflow: ellipsis; overflow: hidden; }
+@media(max-width:900px) {
+  #pvpMap { top: 61px; right: 4px; width: 23vw; max-width: 112px; }
+  body.pvpUnified.mobilePortrait #endMatch.canConcede {
+    display: block !important;
+    top: min(154px,calc(70px + 17.25vw));
+    bottom: auto;
+    right: 7px;
+    padding: 8px;
+    font-size: 10px;
+  }
+}
+@media (max-width: 1050px) {
+  .pvpClassGrid button > span { width: 34px; }
+  .pvpClassGrid button b { font-size: 12px; }
+  .pvpClassGrid button small { font-size: 10px; }
+  .pvpUnifiedGrid section { padding: 10px; }
+}
+@media (max-width: 920px) {
+  .pvpUnifiedHeader { flex-wrap: wrap; padding: 10px 14px; gap: 10px; }
+  .pvpUnifiedHeader img { width: 34px; height: 34px; }
+  .pvpUnifiedHeader nav { order: 5; margin: 0; width: 100%; }
+  .pvpUnifiedHeader nav button { min-width: 0; flex: 1; }
+  #lobby .pvpUnifiedHeader h1 { font-size: 23px; }
+  .pvpUnifiedGrid { display: flex; flex-direction: column; align-items: stretch; max-width: 690px; padding: 10px; gap: 10px; }
+  .pvpBuild { order: 1; }
+  .pvpTeamPanel.blue { order: 2; }
+  .pvpTeamPanel.red { order: 3; }
+  .pvpMobileTeams { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .pvpMobileTeams [data-join-ffa] { grid-column: 1/-1; }
+  .pvpBuildTop, .pvpName { gap: 7px; }
+  .pvpClassGrid { grid-template-columns: repeat(2,minmax(0,1fr)); margin-block: 10px; gap: 5px; }
+  .pvpClassGrid button > span { width: 40px; }
+  .pvpClassGrid button b { font-size: 14px; }
+  .pvpBuild h2 { font-size: 18px; }
+  .pvpTabs { position: sticky; z-index: 1; top: 0; padding: 6px 0; margin-top: 3px; background: #0c1a25; }
+  #pvpChoices { grid-template-columns: 1fr; max-height: none; overflow: visible; }
+  .pvpBuild footer { position: sticky; z-index: 2; bottom: 0; padding: 10px 0 max(10px,env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(2,1fr); background: #07141dfa; }
+  #pvpHint { grid-column: 1/-1; grid-row: 1; }
+  #pvpReady { grid-column: 2; grid-row: 2; padding-inline: 8px; }
+  #pvpClear { grid-column: 1/-1; }
+  #pvpLiveStats { top: auto; bottom: 0; left: 0; right: 0; width: 100%; max-height: 70dvh; }
+  #pvpWinner { font-size: 16px; }
+}
+@media (max-width: 370px) {
+  .pvpName span, .pvpProgress, .pvpUnifiedHeader img { display: none; }
+  .pvpUnifiedGrid button { font-size: 12px; padding: 6px; }
+  .pvpBuild h2 { font-size: 16px; }
+  .pvpClassGrid button > span { width: 32px; }
+}

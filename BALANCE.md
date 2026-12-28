@@ -1,4 +1,71 @@
-# BALANCE.md – Coop Browser RPG Arena Game
+# Coop RPG Arena balance
+
+## Current endless PvE rules
+
+The server reads the roster, attack shapes and encounter schedule from [the game data](server/app/game_data/). Numbers in the original MVP notes below describe an earlier design.
+
+- The first 50 waves use [fixed encounters](server/app/game_data/waves.json). There are 17 regular enemies and seven bosses. Each fifth wave is a solo boss. After wave 50 the schedule loops through waves 16–50, retaining the actual wave number. Each new ascent changes the marching order, fills smaller veteran packs to 12 with specialists and gives each boss a signature attack from a different boss. All six guest techniques are used before they repeat.
+- The map layout, roster, elite slots and patrol routes are independent of loot and critical-hit rolls. At a given party size, wave 17 always starts with the same Briar Guard formation. Spawns have fixed alternate positions if players or survivors occupy their normal spots on the rim.
+- Each additional participant increases regular pack size by roughly 25% up to 20 living enemies. Boss health gains 82% per extra player. Spectators and disconnected players do not count.
+- A wave has no time limit. Its final kill awards exactly one clear and starts a 20-second break. Survivors recover 15% health. The break doubles resource regeneration and ends early on a unanimous vote. Fallen players return at 60% health as the next wave begins.
+- Starting with wave 6, each regular formation shares a health budget measured in physical damage before armor. The budget grows smoothly with wave number and party size. It uses a 17% health bonus per additional participant alongside the larger pack size. One multiplier adjusts the whole pack, preserving the relative durability of each role and elite. For three players, waves 21 and 22 require approximately 7,221 and 7,433 raw physical damage, a 2.9% increase. These figures exclude healing and overkill.
+- From wave 11 onward, enemy health grows logarithmically and damage approaches 2.878 times base before elite and ability bonuses. Movement speed and basic attack interval adjustments are capped at +22% and −18%. From wave 8 onward, each fifth regular enemy in a formation is empowered with 30% more health and 15% more damage.
+- A single hit costs at most 40% of max HP. All enemy hits, arena surges and curse ticks together cost at most 56% of max HP in a rolling 750 ms window. These limits apply after armor and resistance and before shield absorption. Sustained damage remains lethal.
+- The Warrior enters each fresh wave with at least 20 Rage, enough for Strike. Warriors and bears generate double damage threat. Taunting Blow takes the lead on a single target. Healing generates half the actual healing as threat, shared across engaged enemies. Mages and Priests can use 14 m wand attacks that restore two mana on hit.
+- Enemy patrols follow routes independent of player positions. An enemy spots a visible player within 11 m and 55° of its facing in either direction. A hit can also start combat. The server sends these vision parameters to the client. A red cone denotes an engaged enemy and does not limit pursuit.
+- PvE and PvP use the same movement rules on keyboard and touch. Instant skills preserve speed. Starting a timed cast or channel while moving allows movement at 60% speed for its duration. Starting at rest lets the player cancel the cast by moving. The server normalizes camera-relative input and applies slows separately.
+- Hostile single-target casts acquire the closest valid opponent within range and line of sight if there is no living enemy selected. They respect a manual target even when it moves out of range. The cast keeps its target through the windup.
+- Backstep and Shadowstep let a Rogue pass behind a regular enemy. The enemy waits 450 ms before turning to pursue the Rogue. This does not interrupt an existing cast, slow a boss or prevent a response to a different target.
+- [Enemy attacks](server/app/game_data/enemy_attacks.json) use a fixed windup, at least 0.95 seconds. The server checks the center of each player's feet against the displayed circle, ring or round-ended lane at impact. Overlapping shapes in the same cast hit once. Stuns and caster deaths cancel pending attacks. A Plague Cultist's curse only ticks after the initial marked area connects.
+- Below half health, boss special cooldowns shorten by 26%. The four new bosses also add a move to their rotation. A short counterplay hint accompanies each special. Arena surges warn for 2.6 seconds in the Caldera and Tide arenas, cap at 50 raw damage and wait for boss specials to resolve.
+
+### Learning the encounters
+
+| Wave | Encounter | Counterplay |
+|---|---|---|
+| 5 | Neris, the Tidecaller | Cross the lanes diagonally. Hold the clear center of the Maelstrom. |
+| 10 | Arena Overlord | Spread the meteors, then sidestep the marked charge. |
+| 15 | Vael, the Storm Drake | Slip between lightning bolts. Leave both arms of the cross. |
+| 16–20 | Thornlings and the Thorn King | Leave the Thornlings' circles. Stand between the King's hedges and petals. Leave the flower's center when Uproot appears. |
+| 21–30 | Sunblades, veteran Neris and Aurea | Dodge the Sunblades' crossing cuts. Neris adds parallel waves at 25. At 30 use the clear band between Corona's center and outer ring, then slip between six sun rays. |
+| 31–40 | Voidstalkers, veteran Overlord and Nyx | Dodge the hounds' split fangs. The Overlord adds Aftershock at 35. At 40 sidestep three aimed breaths, hold the eye of the Abyss and leave it before Devour. |
+| 41–50 | Chronomancers, veteran Vael and Orin | Leave earlier spell marks. Vael adds a storm eye at 45. At 50 the clock strikes twice at its original center, rotating the second cross by 45 degrees. |
+
+### Reproducing the balance check
+
+Run from the repository root with the server's Python environment. The script starts an isolated game with guest players and a simulated clock. It does not open a port or connect to a running game.
+
+```sh
+python3 server/simulate_pve.py
+python3 server/simulate_pve.py --team mage --team warrior,priest,hunter --waves 10 --seed 66 --reaction 0.7
+```
+
+With the default seed 22, a 20 Hz simulation and decisions every 200 ms, the first run for each party ignores warning zones. The second reacts to them after 450 ms. Both pursue visible enemies, cast abilities, choose upgrades and take the first relic offered. They wait through every break.
+
+| Party | Reaction | Outcome | Clears | Seconds | Damage taken | Healing | Deaths |
+|---|---|---|---:|---:|---:|---:|---:|
+| warrior | ignore | wipe 7 | 6 | 276 | 521 | 0 | 1 |
+| warrior | 0.45s | beat 15 | 15 | 757 | 357 | 0 | 0 |
+| warrior, priest, hunter | ignore | wipe 9 | 8 | 347 | 2947 | 990 | 8 |
+| warrior, priest, hunter | 0.45s | beat 15 | 15 | 665 | 217 | 91 | 0 |
+| warrior, priest, hunter, mage, rogue | ignore | wipe 10 | 9 | 416 | 5478 | 3167 | 6 |
+| warrior, priest, hunter, mage, rogue | 0.45s | beat 15 | 15 | 674 | 893 | 328 | 0 |
+
+The same test through wave 50 uses `python3 server/simulate_pve.py --waves 50`. The table shows the runs with 450 ms reactions.
+
+| Party | Reaction | Outcome | Clears | Seconds | Damage taken | Healing | Deaths |
+|---|---|---|---:|---:|---:|---:|---:|
+| warrior | 0.45s | wipe 35 | 34 | 2302 | 2017 | 0 | 1 |
+| warrior, priest, hunter | 0.45s | beat 50 | 50 | 3381 | 4737 | 1967 | 0 |
+| warrior, priest, hunter, mage, rogue | 0.45s | beat 50 | 50 | 3042 | 9004 | 3847 | 3 |
+
+A longer run with `python3 server/simulate_pve.py --team warrior,priest,hunter --waves 85` cleared the first ascent. The trio reacted after 450 ms, completed 85 clears in 6,754 simulated seconds and had one death.
+
+These runs compare two scripted movement policies. They do not measure human completion rates, rendering performance or network delay. The bots have exact knowledge of visible danger geometry, make simple build choices and can lose time on cover. A ten-wave check with the same seed across all eight solo classes reached the second boss with every class when evading. The Mage died in that encounter.
+
+---
+
+## Original MVP design notes
 
 ## 1. Balance Goals
 

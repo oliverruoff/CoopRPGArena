@@ -7,16 +7,20 @@ services:
       GAME_ENV: development
       GAME_TEST_MODE: "false"
       CORS_ORIGINS: "*"
+      GAME_PROFILE_DB: /data/profiles.sqlite3
     ports:
       - "8000:8000"
     volumes:
       - ./server/app:/app/app
+      - arena-dev-profiles:/data
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
   client:
     build:
       context: ./client
       dockerfile: Dockerfile.dev
+    environment:
+      ARENA_BACKEND: http://backend:8000
     ports:
       - "5173:5173"
     volumes:
@@ -26,3 +30,6 @@ services:
     depends_on:
       - backend
     command: npm run dev -- --host 0.0.0.0
+
+volumes:
+  arena-dev-profiles:

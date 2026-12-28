@@ -7,8 +7,11 @@ services:
       GAME_ENV: production
       GAME_TEST_MODE: "false"
       CORS_ORIGINS: "*"
+      GAME_PROFILE_DB: /data/profiles.sqlite3
     ports:
       - "8000:8000"
+    volumes:
+      - arena-profiles:/data
 
   client:
     build:
@@ -18,3 +21,6 @@ services:
       - "80:80"
     depends_on:
       - backend
+
+volumes:
+  arena-profiles:

@@ -1,0 +1,244 @@
+#legacyButton, #legacyDialog, #legacyLoot, #legacyRelicToggle, #legacySummary {
+  --gold: #f0cb82;
+  --jade: #76e4d7;
+  --mist: #a4b9c9;
+  --edge: #8caabc38;
+  --ink: #0c1622;
+  font-family: inherit;
+  color: #edf5f5;
+}
+:is(#legacyButton, #legacyDialog, #legacyLoot, #legacyRelicToggle) svg {
+  display: block;
+  width: 21px;
+  height: 21px;
+  flex: none;
+}
+#legacyButton, #legacyRelicToggle, :is(#legacyDialog, #legacyLoot) button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  padding: 9px 13px;
+  font-family: inherit; font-size: 13px; font-weight: 700; line-height: 1.3;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  box-shadow: inset 0 1px #ffffff08;
+  background: #192a39;
+  color: #e2eef2;
+  transition: background .16s, color .16s, border-color .16s;
+}
+#legacyButton, #legacyRelicToggle {
+  background: linear-gradient(120deg, #253345e8, #101b29f5);
+  color: var(--gold);
+  border-color: #e0b96963;
+  font-size: 12px;
+  pointer-events: auto;
+  padding: 7px 12px;
+}
+#legacyButton svg, #legacyRelicToggle svg { width: 17px; height: 17px; }
+#legacyButton b {
+  display: grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  background: var(--jade);
+  border-radius: 50%;
+  font-size: 11px;
+  color: var(--ink);
+}
+#legacyDialog, #legacyLoot {
+  box-sizing: border-box;
+  width: min(558px, 94vw);
+  overflow: auto;
+  scrollbar-color: #536978 var(--ink);
+  overscroll-behavior: contain;
+  max-height: 92dvh;
+  padding: clamp(16px, 4vw, 26px);
+  border: 1px solid #dcb87585;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 2% 0%, #163b43, transparent 56%), linear-gradient(145deg, #122332, #0b1420 72%);
+  box-shadow: inset 0 0 0 4px #0f172144, 0 32px 120px #020508a8;
+  font-size: 13px;
+  line-height: 1.45;
+  pointer-events: auto;
+}
+#legacyDialog::backdrop { background: #030812b8; }
+#legacyDialog header, #legacyLoot header, #legacyDialog footer, .legacyHeading, .legacyField {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+#legacyDialog header { gap: 17px; justify-content: flex-start; }
+#legacyDialog h2, #legacyDialog h3 { margin: 0; font: bold 27px/1.15 Georgia, serif; color: #fbedd1; }
+#legacyDialog h3 { font-size: 19px; }
+#legacyDialog button + h3 { margin-top: 24px; }
+#legacyDialog p, #legacyLoot p, #legacyDialog footer { margin: 6px 0 15px; color: var(--mist); }
+#legacyDialog header small, #legacyLoot > header small, .legacyEquipped > small {
+  display: block;
+  color: var(--gold);
+  font-size: 10px;
+  letter-spacing: .14em;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+#legacyRank {
+  display: grid;
+  place-items: center;
+  width: 45px;
+  height: 51px;
+  flex: none;
+  background: radial-gradient(ellipse, #fff4bf, #ce9c51 75%);
+  color: #162e36;
+  clip-path: polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
+  font-family: Georgia, serif;
+  font-weight: bold;
+  font-size: 23px;
+}
+#legacyDialog header button, #legacyLoot > header button {
+  margin-left: auto;
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 1;
+  background: #ffffff06;
+}
+#legacyProgress {
+  display: grid;
+  grid-template-columns: auto repeat(3, max-content);
+  gap: 6px 18px;
+  margin: 19px 0;
+  color: var(--mist);
+  font-size: 12px;
+}
+#legacyProgress div:first-child { color: var(--jade); font-weight: 700; }
+#legacyProgress span { margin-left: 9px; color: var(--mist); font-weight: normal; }
+#legacyProgress b { margin-left: 3px; color: white; }
+#legacyProgress progress {
+  grid-column: 1 / -1;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border: 0;
+  border-radius: 2px;
+  overflow: hidden;
+  color: var(--jade);
+  background: #233948;
+}
+#legacyProgress progress::-webkit-progress-bar { background: #233948; }
+#legacyProgress progress::-webkit-progress-value { background: var(--jade); }
+#legacyProgress progress::-moz-progress-bar { background: var(--jade); }
+#legacyDialog nav { display: flex; margin: 0 0 19px; border-bottom: 1px solid var(--edge); }
+#legacyDialog nav button {
+  flex: 1;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--mist);
+  padding: 10px 6px;
+}
+#legacyDialog nav button[aria-pressed="true"] { color: var(--gold); box-shadow: inset 0 -2px var(--gold); }
+#legacyDialog footer { margin: 18px 0 0; border-top: 1px solid var(--edge); padding-top: 14px; font-size: 12px; }
+#legacyDialog footer button { white-space: nowrap; }
+#legacyDialog [data-create], #legacyDialog footer [data-page] {
+  background: linear-gradient(130deg, #f8dda0, #d6aa59);
+  color: #231b10;
+}
+#legacyDialog #legacyNotice { color: #ffb79c; }
+#legacyDialog :focus-visible, #legacyLoot :focus-visible { outline: 2px solid var(--jade); outline-offset: 3px; }
+#legacyDialog .legacyHeading b { font-size: 12px; color: var(--jade); }
+#legacyDialog .legacyField input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px;
+  background: #050d19;
+  color: white;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  font-size: 16px;
+}
+.legacyField + button { margin: 14px 6px 0 0; }
+.legacyGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#legacyDialog .legacyGrid button, .legacyGrid article, .relicItem {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 13px 10px;
+  text-align: left;
+  background: #9dc0d409;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  box-shadow: none;
+}
+#legacyDialog .legacyGrid i { margin-left: auto; font-size: 16px; font-style: normal; }
+.legacyGrid b, .relicItem b { display: block; font-size: 13px; font-weight: 700; }
+.legacyGrid small, .relicItem small { display: block; margin-top: 2px; font-size: 11px; color: var(--mist); font-weight: 500; }
+#legacyDialog .legacyGrid button:disabled { transform: none; cursor: default; color: #b7c3d1; filter: none; }
+#legacyDialog .legacyGrid [aria-pressed="true"] { background: #1d645a50; color: var(--jade); border-color: #65dec98c; }
+.legacyGrid svg { color: var(--mist); }
+.legacyGrid .earned svg, .legacyGrid button:enabled svg { color: var(--gold); }
+.legacyGrid article.earned { color: var(--gold); border-color: #ecc17362; background: #d592340c; }
+:is(#legacyDialog,#legacyLoot) button:enabled:hover { transform: none; border-color: var(--gold); filter: brightness(1.2); }
+#legacyLevel { position: relative; }
+#legacyRelicToggle { position: absolute; right: 0; bottom: 0; font-size: 11px; padding: 4px 8px; }
+#legacyRelicToggle[data-new] { border-color: #e2bd73; box-shadow: 0 0 14px #f8c75e55; }
+#legacyLoot {
+  position: absolute;
+  right: max(18px, 2vw);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 12;
+  width: min(286px, 94vw);
+  padding: 15px;
+}
+#legacyLoot button[data-offer] { display: block; padding: 0; width: 100%; margin-top: 8px; }
+#legacyLoot .relicItem { padding: 9px 12px; border-color: transparent; background: none; color: var(--stone); }
+#legacyLoot .legacyEquipped { margin-top: 11px; }
+#legacyLoot .legacyEquipped > small { color: var(--mist); }
+#legacyLoot p { font-size: 11px; margin: 10px 0 0; text-align: center; }
+#legacySummary {
+  display: grid;
+  gap: 4px;
+  padding: 10px 20px;
+  background: #0c1928ed;
+  border: 1px solid #e3c18166;
+  border-radius: 8px;
+  text-align: center;
+  font: 700 15px/1.3 system-ui, sans-serif;
+  color: var(--gold);
+}
+#legacySummary span { color: var(--jade); font-size: 13px; }
+#legacySummary small { color: var(--mist); font-weight: 500; }
+#legacyRelicToggle[hidden], #legacySummary[hidden], #legacyLoot[hidden] { display: none; }
+body[data-spectator="true"]:not(.pvpUnified) :is(#ready, .readyProgress, #lobbyStatsToggle, #restart) {
+  display: none !important;
+}
+#joinParty {
+  grid-column: 1 / -1;
+  min-height: 48px;
+  padding: 10px 24px;
+  color: #15212b;
+  background: linear-gradient(#e9c786,#c99754);
+  border: 1px solid #ffe2a9;
+  border-radius: 7px;
+}
+#joinParty:disabled { background: #192a39; color: #d3dded; border-color: #8caabc38; }
+@media (max-width: 540px) {
+  #legacyProgress span { display: none; }
+  #legacyProgress { gap: 6px 8px; font-size: 11px; }
+  #legacyButton { padding: 6px 8px; gap: 5px; font-size: 11px; }
+  #legacyDialog { font-size: 12px; }
+  #legacyDialog .legacyGrid button, .legacyGrid article { gap: 6px; padding: 10px 7px; }
+  .legacyGrid i { display: none; }
+  .legacyGrid b { font-size: 12px; }
+  #legacyLoot { top: 36%; max-height: 53dvh; right: 50%; transform: translate(50%, -50%); }
+  #legacyRelicToggle { font-size: 10px; padding: 4px 6px; }
+}
+@media (max-width: 365px) {
+  .legacyGrid { grid-template-columns: 1fr; }
+}

@@ -1,0 +1,18 @@
+{
+  "talentWaves": [1, 5, 15],
+  "talents": {
+    "heart": {"name": "Ironheart", "label": "+2% max health", "stat": "maxHealth", "mode": "mult", "value": 1.02},
+    "stride": {"name": "Windstep", "label": "+2% move speed", "stat": "moveSpeed", "mode": "mult", "value": 1.02},
+    "eye": {"name": "Hawk's Eye", "label": "+1% critical chance", "stat": "critChance", "mode": "add", "value": 0.01},
+    "flow": {"name": "Still Waters", "label": "−2% resource costs", "stat": "resourceCostMultiplier", "mode": "mult", "value": 0.98},
+    "echo": {"name": "Echo", "label": "+1% cooldown reduction", "stat": "cooldownReduction", "mode": "add", "value": 0.01},
+    "aegis": {"name": "Bastion", "label": "+2 armor", "stat": "armor", "mode": "add", "value": 2}
+  },
+  "relics": {
+    "aegis": {"name": "Ember Aegis", "label": "+{0} armor & resistance", "stats": ["armor", "resistance"], "values": [6, 9, 12], "color": "#ffa866"},
+    "fang": {"name": "Moonfang", "label": "+{0} auto damage", "stats": ["autoAttackDamage"], "values": [2, 3, 4], "color": "#b2cbff"},
+    "prism": {"name": "Rift Prism", "label": "+{0}% critical chance", "stats": ["critChance"], "values": [4, 6, 8], "percent": true, "color": "#ff9ab3"},
+    "dial": {"name": "Sun Dial", "label": "+{0}% cooldown reduction", "stats": ["cooldownReduction"], "values": [3, 4, 5], "percent": true, "color": "#ffd578"},
+    "quill": {"name": "Gale Quill", "label": "+{0}% cast speed", "stats": ["castSpeed"], "values": [8, 12, 16], "percent": true, "multiply": true, "color": "#71eddf"}
+  }
+}

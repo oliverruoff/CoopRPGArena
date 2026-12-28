@@ -1,23 +1,46 @@
-import { ArcRotateCamera, Color3, Color4, DefaultRenderingPipeline, DepthOfFieldEffectBlurLevel, DirectionalLight, Engine, HemisphericLight, Matrix, Mesh, MeshBuilder, PointerEventTypes, Scene, StandardMaterial, TransformNode, Vector3, VertexData } from "@babylonjs/core";
+import { ArcRotateCamera, Color3, Color4, DirectionalLight, Engine, HemisphericLight, Matrix, Mesh, MeshBuilder, Quaternion, Scene, ShaderMaterial, StandardMaterial, TransformNode, Vector3, VertexData } from "@babylonjs/core";
 import "./style.css";
 import { renderSharedPartyFrame, updateSmoothCastBar } from "./shared-combat-ui";
-import { adaptPvpSnapshot, installPvpLobby, isPvpMode, pvpWsUrl, renderPvpLobby } from "./pvp-mode";
+import { adaptPvpSnapshot, installPvpLobby, isPvpMode, pvpWsUrl, renderPvpLobby, renderPvpRound, type PvpState } from "./pvp-mode";
+import { installOrbit } from "./orbit";
+import { failures as castFailures, installGroundAim } from "./ground-aim";
+import { bindContact, bindCombatButton } from "./combat-input";
+import { installPvpTerrain, resetPvpNames as resetNameplates, placePvpName as placeNameplate } from "./pvp-terrain";
 import "./pvp-unified.css";
+import { dangerField, insideZone, type Danger } from "./danger";
+import { sculptEnemy } from "./foes";
+import { createDruidFormModel, animateBeast } from "./beasts";
+import { createHero, poseHero } from "./heroes";
+import { makePlinth } from "./hero-stage";
+import { createSanctum, regions, type Region } from "./sanctum";
+import { installLegacy, renderLegacy, resumeLegacy, type LegacyState } from "./legacy";
+import { abilityIcon, updateEncounter } from "./battle-ui";
+import { Soundtrack, type Sample } from "./soundtrack";
+import { settings, installSettings } from "./settings";
+import { tree, rock, groundedShadows } from "./grove";
+import { createParticles } from "./particles";
+import "./sunfall.css";
+import "./combat-hud.css";
+import { makeFooting, paintFooting } from "./footing";
+import { updateSight } from "./sight";
+import { prepareHero } from "./preparation";
+import "./preparation.css";
+import { mountPartyHud } from "./combat-hud";
 
-type Vec = { x: number; z: number };
-type CastState = { abilityId: string; targetId: string | null; duration: number; remaining: number; progress: number };
+type Vec = { x: number; z: number; y?: number };
+type CastState = { name?: string; hint?: string; abilityId: string; targetId: string | null; duration: number; remaining: number; progress: number };
 type AutoAttackState = { remaining: number; interval: number; progress: number };
 type ActiveEffect = { id: string; abilityId: string; sourceId: string; kind: "buff" | "debuff"; duration: number | null; remaining: number | null; permanent: boolean; stacks: number };
-type PlayerState = { id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
-type EnemyState = { id: string; type: string; name: string; hp: number; maxHealth: number; position: Vec; boss: boolean; alerted?: boolean; facing?: number; activeEffects?: ActiveEffect[]; casting?: CastState | null };
+type PlayerState = { nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
+type EnemyState = { elite?: boolean; phase?: number; targetId?: string; id: string; type: string; name: string; hp: number; maxHealth: number; position: Vec; boss: boolean; alerted?: boolean; facing?: number; activeEffects?: ActiveEffect[]; casting?: CastState | null };
 type MapObject = { id: string; type: string; x: number; z: number; radius?: number; width?: number; depth?: number; blocksSight?: boolean; variant?: number; rotation?: number };
-type GroundEffect = { id: string; type: string; sourceId?: string; abilityId?: string; x: number; z: number; radius: number; remaining?: number; totemType?: string };
+type GroundEffect = Danger & { id: string; type: string; sourceId?: string; abilityId?: string; x: number; z: number; radius: number; remaining?: number; totemType?: string };
 type Upgrade = { id: string; name: string; choiceType?: string; abilityId?: string; description?: string; stat?: string; mode?: string; value?: number };
 type ClassData = { id: string; name: string; description: string; resourceType: string; startingResource: number; baseStats: Record<string, number>; statGrowth: Record<string, number>; startingAbilities: string[] };
 type Ability = { id: string; name: string; classId: string; slot: number; targetType: string; cooldown: number; resourceCost?: { type: string; amount: number }; castTime?: number; range?: number; requiredForm?: string; description?: string; effects?: Array<{ type: string; amount?: number; percent?: number; school?: string; scaling?: { stat: string; coefficient: number }; duration?: number; tickInterval?: number; slowPercent?: number; radius?: number; multiplier?: number; add?: number; stat?: string; center?: string; behindDistance?: number; stopDistance?: number; stunDuration?: number; form?: string; statMultipliers?: Record<string, number>; statAdds?: Record<string, number> }> };
-type CombatEvent = { id: number; type: string; sourceId?: string; targetId?: string; abilityId?: string; castTime?: number; duration?: number; amount?: number; school?: string; status?: string; critical?: boolean; x?: number; z?: number; radius?: number };
+type CombatEvent = Partial<Danger> & { id: number; type: string; sourceId?: string; targetId?: string; abilityId?: string; castTime?: number; duration?: number; amount?: number; school?: string; status?: string; critical?: boolean; x?: number; z?: number; radius?: number };
 type MatchStats = { name: string; classId: string | null; spectator: boolean; level: number; damageDealt: number; healingDone: number; damageTaken: number; kills: number; deaths: number; biggestHit: number };
-type Snapshot = { type: string; you: string; reconnectToken?: string; matchState: string; countdown: number | null; players: Record<string, PlayerState>; enemies: Record<string, EnemyState>; mapObjects: MapObject[]; mapRevision?: number; groundEffects?: GroundEffect[]; wave: { number: number; state: string; aliveEnemies: number; nextWaveIn?: number }; abilities: Record<string, Ability>; classes: Record<string, ClassData>; upgrades: Upgrade[]; events: CombatEvent[]; matchStats: Record<string, MatchStats> };
+type Snapshot = { arenaRadius?: number; enemyVision?: {range: number; halfAngle: number}; legacy?: LegacyState; type: string; you: string; reconnectToken?: string; matchState: string; countdown: number | null; players: Record<string, PlayerState>; enemies: Record<string, EnemyState>; mapObjects: MapObject[]; mapRevision?: number; groundEffects?: GroundEffect[]; wave: { hint?:string; canSkip?:boolean; readyCount?:number; voteCount?:number; name?: string; boss?: boolean; zone?: Region; number: number; state: string; aliveEnemies: number; nextWaveIn?: number }; abilities: Record<string, Ability>; classes: Record<string, ClassData>; upgrades: Upgrade[]; events: CombatEvent[]; matchStats: Record<string, MatchStats> };
 type IncomingSnapshot = Omit<Snapshot, "mapObjects" | "abilities" | "classes" | "upgrades" | "matchStats"> & { mapObjects?: MapObject[]; abilities?: Record<string, Ability>; classes?: Record<string, ClassData>; upgrades?: Upgrade[]; matchStats?: Record<string, MatchStats>; reconnectToken?: string };
 
 const classInfo: Record<string, { name: string; description: string; stats: string[] }> = {
@@ -41,23 +64,53 @@ const classPresentation: Record<string, { role: string; fantasy: string; glyph: 
   paladin: { role: "Holy Bruiser", fantasy: "Stand in the light", glyph: "P", color: "#ee80b5", profile: [88, 68, 74, 36] }
 };
 const enemyAbilityNames: Record<string, string> = {
+  enemy_swing: "Cleave", enemy_volley: "Piercing Shot", enemy_bolt: "Spellbolt",
+  enemy_charge: "Charge", enemy_pierce: "Impale", enemy_ice_ring: "Ice Ring",
+  enemy_quake: "Earthshatter", enemy_mend: "Dark Mend", enemy_bombs: "Powder Keg",
+  enemy_reap: "Soul Dive", boss_tidal_cross: "Tidal Cross", boss_maelstrom: "Maelstrom",
+  boss_triple_meteor: "Triple Meteor", boss_fault: "Sundering Fist", boss_fork: "Forked Lightning",
+  boss_tempest: "Tempest", arena_lava: "Lava surge", arena_tide: "Rising tide",
   enemy_small_meteor: "Meteor",
   enemy_withering_curse: "Withering Curse",
   enemy_flame_burst: "Flame Burst",
 };
-const SNAPSHOT_INTERVAL_MS = 1000 / 15;
+const SNAPSHOT_INTERVAL_MS = 1000 / 20;
 const JUMP_DURATION_SECONDS = 0.36;
 
+// Binding, tooltip, keyboard handling and dragged slots must always agree.
+const slotKeys = ["", "1", "2", "3", "4", "q", "e", "r", "f", "g", "c", "v"];
+const MAX_ABILITY_SLOTS = slotKeys.length - 1;
+const keySlots: Record<string, number> = {};
+const skillButtons = slotKeys.slice(1).map((key, index) => {
+  const slot = index + 1;
+  const keys = [key.toUpperCase()];
+  if (slot > 4) keySlots["Key" + keys[0]] = slot;
+  if (slot <= 10) {
+    const digit = String(slot % 10);
+    keySlots["Digit" + digit] = keySlots["Numpad" + digit] = slot;
+    if (slot > 4) keys.unshift(digit);
+  }
+  return `<button data-testid="ability-slot-${key}" data-slot="${key}" aria-keyshortcuts="${keys.join(" ")}">
+    <kbd class="abilityKey">${keys.join("·")}</kbd><span class="abilityName"></span>
+    <span class="cooldownOverlay"></span><span class="cooldownText"></span></button>`;
+}).join("");
 const root = document.querySelector<HTMLDivElement>("#app")!;
 root.innerHTML = `
+  <div id="reconnecting" role="status" hidden>Connection lost · Rejoining the arena…</div>
   <canvas id="renderCanvas" data-testid="arena"></canvas>
   <section id="lobby" data-testid="lobby">
     <header class="lobbyHeader">
-      <div class="lobbyBrand"><span class="brandRune"><img src="/favicon.svg" alt="" /></span><div><h1>Coop RPG Arena</h1><p>Assemble your party. Forge your legend.</p></div></div>
-      <div class="connectionPill"><i></i><span id="connection">Connecting...</span></div>
+      <div class="lobbyBrand"><span class="brandRune"><img src="/favicon.svg" alt="" /></span><div><h1>Coop RPG Arena</h1><p>Sunfall Citadel</p></div></div>
+      <nav class="modeNav" aria-label="Game mode"><a href="/" aria-current="page">Endless waves</a><a href="/pvp">PvP Arena</a></nav>
+      <div class="lobbyTools">
+      <button id="legacyButton" data-testid="legacy-button" type="button">Journal</button>
+      <button type="button" class="settingsButton" aria-label="Settings"></button>
+      </div>
     </header>
     <aside class="lobbyIdentity glassPanel">
-      <div class="panelEyebrow">Your adventurer</div>
+      <button id="toggleParty" aria-expanded="false" aria-controls="lobbyPlayers">Party</button>
+      <div class="connectionPill"><i></i><span id="connection">Connecting...</span></div>
+      <div class="panelEyebrow">Your party</div>
       <div id="nameField">
         <label for="playerName">Display name</label>
         <input id="playerName" type="text" maxlength="18" placeholder="Enter name" data-testid="player-name-input" />
@@ -71,31 +124,53 @@ root.innerHTML = `
         <h2>Select your class</h2>
         <p>Select a class to reveal their strengths.</p>
       </div>
-      <div class="stageHint"><span>↔</span> Swipe or use arrow keys</div>
+      <div class="stageHint"><span>Drag to rotate</span><button id="lobbyStatsToggle" class="lobbyStatsToggle" type="button" data-testid="lobby-stats-toggle" aria-expanded="false" aria-controls="lobbyStatsDrawer">Live Stats</button></div>
     </main>
+    <section id="prepare" data-current="1" aria-labelledby="stepTitle">
+      <nav class="setupSteps" aria-label="Battle preparation">
+        <button data-step="1"><i>1</i> Class</button><button data-step="2" disabled><i>2</i> Blessings</button><button data-step="3" disabled><i>3</i> Ready</button>
+      </nav>
+      <div class="stepIntro" aria-live="polite">
+        <h2 id="stepTitle">Choose your class</h2>
+        <span class="pointsLeft"><b id="lobbyUpgradePoints" data-testid="lobby-upgrade-points">3</b> left</span>
+        <p id="stepHint">Choose one hero for this run.</p>
+      </div>
     <nav class="classes" aria-label="Choose a class">
       ${Object.entries(classPresentation).map(([id, item]) => `<button data-testid="class-${id}" data-class="${id}" style="--class-color:${item.color}" aria-label="${classInfo[id].name}, ${item.role}"><span class="classPortrait"><i>${item.glyph}</i></span><span class="classCardCopy"><b>${classInfo[id].name}</b><small>${item.role}</small></span></button>`).join("")}
     </nav>
-    <section id="lobbyUpgrades" class="glassPanel" data-testid="lobby-upgrades">
-      <div class="upgradeHeading"><div><span class="panelEyebrow">Prepare for battle</span><h3>Choose your blessings</h3></div><span class="upgradeSwipeHint">Swipe →</span><span class="upgradeCounter"><b id="lobbyUpgradePoints" data-testid="lobby-upgrade-points">3</b> left</span></div>
-      <p>Spend all three points to unlock Ready.</p>
-      <div id="lobbyUpgradeChoices" data-testid="lobby-upgrade-choices"></div>
-      <button id="resetLobbyUpgrades" data-testid="reset-lobby-upgrades">Reset choices</button>
+      <section id="lobbyUpgrades" data-testid="lobby-upgrades">
+        <div id="blessingSlots" aria-label="Your choices"></div>
+        <div class="bonusTools"><span id="recommendLabel"></span><button id="moreBlessings" aria-controls="lobbyUpgradeChoices">All blessings</button></div>
+        <div id="lobbyUpgradeChoices" data-testid="lobby-upgrade-choices"></div>
+      </section>
+      <footer class="lobbyActions">
+        <button id="resetLobbyUpgrades" hidden data-testid="reset-lobby-upgrades">Reset</button>
+        <button id="quickBlessings">Use suggested 3</button>
+        <button id="ready" data-testid="ready-button" disabled>Ready for battle</button>
+      </footer>
     </section>
-    <footer class="lobbyActions">
-      <button id="lobbyStatsToggle" class="lobbyStatsToggle" type="button" data-testid="lobby-stats-toggle" aria-expanded="false" aria-controls="lobbyStatsDrawer"><span>◆</span> Live Stats</button>
-      <div class="readyProgress"><span id="readyStep">1 · Choose a class</span><div><i id="readyProgressFill"></i></div></div>
-      <button id="ready" data-testid="ready-button"><span>Ready for battle</span><small id="readyRequirement">Choose a class first</small></button>
-      <div id="countdown" data-testid="countdown"></div>
-    </footer>
+    <div id="countdown" data-testid="countdown"></div>
   </section>
-  <div id="classPreviewInfo" data-testid="class-preview-info"></div>
   <aside id="lobbyStatsDrawer" data-testid="lobby-stats-drawer" aria-label="Live character attributes">
     <button id="closeLobbyStats" type="button" aria-label="Close live stats">×</button>
     <div id="lobbyStatsContent"></div>
+    <div id="classPreviewInfo" data-testid="class-preview-info"></div>
   </aside>
   <div id="statTooltip" data-testid="stat-tooltip"></div>
   <section id="hud">
+    <button type="button" class="settingsButton" aria-label="Settings"></button>
+    <button id="cameraReset" type="button" aria-label="Reset camera" aria-keyshortcuts="Home" title="Reset camera (Home)" hidden>
+      <svg viewBox="0 0 36 36" aria-hidden="true">
+        <path d="M3 18h4m22 0h4M8 8l2 2m16 16 2 2M8 28l2-2m16-16 2-2" stroke="#aad0d8" stroke-opacity=".7" stroke-width="1.5"/>
+        <path d="M18 3l6 17-6-3-6 3z" fill="#ffda8b"/>
+        <path d="M18 33l-5-12 5-2 5 2z" fill="#8db6cd"/>
+      </svg>
+    </button>
+    <button id="nextWave" hidden>Next wave</button>
+    <div id="bossFrame" hidden></div>
+    <div id="dangerAlert" hidden></div>
+    <div id="waveIntro" hidden></div>
+    <div id="vignette"></div>
     <div id="party" data-testid="party"></div>
     <div id="target" data-testid="target-frame"><div class="targetSummary">No target</div><div id="targetEffects"></div></div>
     <div id="wave" data-testid="wave-counter">Wave 0</div>
@@ -113,18 +188,9 @@ root.innerHTML = `
       <div id="statsContent" hidden></div>
     </aside>
     <div id="action" data-testid="action-bar">
-      <button data-testid="ability-slot-1" data-slot="1"><span class="abilityKey">1</span><span class="abilityName"></span><span class="cooldownOverlay"></span><span class="cooldownText"></span></button>
-      <button data-testid="ability-slot-2" data-slot="2"><span class="abilityKey">2</span><span class="abilityName"></span><span class="cooldownOverlay"></span><span class="cooldownText"></span></button>
-      <button data-testid="ability-slot-3" data-slot="3"><span class="abilityKey">3</span><span class="abilityName"></span><span class="cooldownOverlay"></span><span class="cooldownText"></span></button>
-      <button data-testid="ability-slot-4" data-slot="4"><span class="abilityKey">4</span><span class="abilityName"></span><span class="cooldownOverlay"></span><span class="cooldownText"></span></button>
-      <button data-testid="ability-slot-q" data-slot="q"><span class="abilityKey">Q</span><span class="abilityName"></span><span class="cooldownOverlay"></span><span class="cooldownText"></span></button>
-      <button data-testid="ability-slot-e" data-slot="e"><span class="abilityKey">E</span><span class="abilityName"></span><span class="cooldownOverlay"></span><span class="cooldownText"></span></button>
-      <button data-testid="ability-slot-r" data-slot="r"><span class="abilityKey">R</span><span class="abilityName"></span><span class="cooldownOverlay"></span><span class="cooldownText"></span></button>
-      <button data-testid="ability-slot-f" data-slot="f"><span class="abilityKey">F</span><span class="abilityName"></span><span class="cooldownOverlay"></span><span class="cooldownText"></span></button>
-      <button data-testid="ability-slot-g" data-slot="g"><span class="abilityKey">G</span><span class="abilityName"></span><span class="cooldownOverlay"></span><span class="cooldownText"></span></button>
-      <button data-testid="ability-slot-c" data-slot="c"><span class="abilityKey">C</span><span class="abilityName"></span><span class="cooldownOverlay"></span><span class="cooldownText"></span></button>
-      <button data-testid="ability-slot-v" data-slot="v"><span class="abilityKey">V</span><span class="abilityName"></span><span class="cooldownOverlay"></span><span class="cooldownText"></span></button>
+      ${skillButtons}
     </div>
+    <div id="castFailure" role="status" hidden></div>
     <div id="mobileControls" data-testid="mobile-controls" aria-label="Touch controls">
       <div id="moveStick" data-testid="move-stick" aria-label="Move character">
         <span id="moveStickKnob"></span>
@@ -137,6 +203,7 @@ root.innerHTML = `
     </div>
     <div id="cast" data-testid="cast-bar"><span id="castFill"></span><b id="castName"></b></div>
     <div id="overhead"></div>
+    <button id="learnLater" hidden>Upgrades</button>
     <div id="levelPanel" data-testid="level-up-panel"></div>
     <div id="abilityTooltip" data-testid="ability-tooltip"></div>
     <div id="effectTooltip" data-testid="effect-tooltip"></div>
@@ -149,44 +216,86 @@ root.innerHTML = `
 `;
 
 if (isPvpMode) queueMicrotask(() => installPvpLobby(send));
+else installLegacy(send);
 const canvas = document.querySelector<HTMLCanvasElement>("#renderCanvas")!;
 const urlParams = new URLSearchParams(window.location.search);
 const qualityOverride = (urlParams.get("quality") || urlParams.get("q") || "").toLowerCase();
 const lowSpecMode = qualityOverride === "low";
-const engine = new Engine(canvas, !lowSpecMode);
+// Multisampling costs several passes per pixel on software WebGL. Check the
+// browser's performance flag once without inspecting GPU vendor strings.
+function useMultisampling() {
+  if (lowSpecMode || window.devicePixelRatio >= 2) return false;
+  const probe = document.createElement("canvas");
+  probe.width = probe.height = 1;
+  const context = probe.getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+  if (!context) return false;
+  context.getExtension("WEBGL_lose_context")?.loseContext();
+  return true;
+}
+const engine = new Engine(canvas, useMultisampling(), {alpha:true});
 const renderPixelRatio = lowSpecMode ? 1 : Math.min(window.devicePixelRatio || 1, 2);
-engine.setHardwareScalingLevel(1 / renderPixelRatio);
+let isShowingHero = false;
+let adaptiveScale = 1;
+let nextScaleCheck = 0;
+function applyResolution() {
+  // Supersample the small curved details on standard-density displays.
+  const previewRatio = Math.min(2, Math.sqrt(4200000 / Math.max(1, innerWidth * innerHeight)));
+  const pixelRatio = isShowingHero && settings.adaptive && !lowSpecMode
+    ? Math.max(renderPixelRatio, previewRatio)
+    : renderPixelRatio;
+  const scale = 100 / (pixelRatio * settings.scale * adaptiveScale);
+  if (engine.getHardwareScalingLevel() !== scale) engine.setHardwareScalingLevel(scale);
+}
+function adaptResolution(running: boolean) {
+  // Change only the 3D framebuffer after a sustained deficit, with headroom before going up.
+  if (!running || !settings.adaptive) {
+    if (adaptiveScale !== 1) {
+      adaptiveScale = 1;
+      applyResolution();
+    }
+    nextScaleCheck = 0;
+    return;
+  }
+  const now = performance.now();
+  if (!nextScaleCheck) nextScaleCheck = now + 2400;
+  if (now < nextScaleCheck || document.hidden) return;
+  nextScaleCheck = now + 2500;
+  const fps = engine.getFps();
+  if (fps < 45 && adaptiveScale > .65) {
+    adaptiveScale = Math.max(.65, adaptiveScale - .18);
+    applyResolution();
+  } else if (fps > 56 && adaptiveScale < 1) {
+    adaptiveScale = Math.min(1, adaptiveScale + .09);
+    applyResolution();
+  }
+}
+applyResolution();
 const scene = new Scene(engine);
 (canvas as any).engine = engine;
 (canvas as any).scene = scene;
 scene.clearColor = new Color4(0.13, 0.16, 0.17, 1);
 const CAMERA_ALPHA = -Math.PI / 2;
-const CAMERA_BETA = 0.9;
+const CAMERA_BETA = isPvpMode ? .62 : .9;
 // PvP's rectangular Blade Gorge is substantially wider than the co-op arena.
 // Keep its full playable bounds visible instead of inheriting the closer hero camera.
-const DESKTOP_CAMERA_RADIUS = isPvpMode ? 60 : 42;
-const PORTRAIT_CAMERA_RADIUS = isPvpMode ? 68 : 48;
+const DESKTOP_CAMERA_RADIUS = isPvpMode ? 60 : 34;
+const PORTRAIT_CAMERA_RADIUS = isPvpMode ? 68 : 44;
 const camera = new ArcRotateCamera("camera", CAMERA_ALPHA, CAMERA_BETA, DESKTOP_CAMERA_RADIUS, Vector3.Zero(), scene);
 camera.inputs.clear();
-camera.lowerAlphaLimit = CAMERA_ALPHA;
-camera.upperAlphaLimit = CAMERA_ALPHA;
-camera.lowerBetaLimit = CAMERA_BETA;
-camera.upperBetaLimit = CAMERA_BETA;
-const lobbyPipeline = lowSpecMode ? null : new DefaultRenderingPipeline("lobby-background", true, scene, [camera]);
-if (lobbyPipeline) {
-  lobbyPipeline.depthOfFieldBlurLevel = DepthOfFieldEffectBlurLevel.High;
-  lobbyPipeline.depthOfField.focusDistance = 17_200;
-  lobbyPipeline.depthOfField.focalLength = 100;
-  lobbyPipeline.depthOfField.lensSize = 120;
-  lobbyPipeline.depthOfField.fStop = 0.9;
-  lobbyPipeline.depthOfFieldEnabled = true;
-}
-(canvas as any).lobbyPipeline = lobbyPipeline;
+scene.skipPointerDownPicking = true;
+scene.skipPointerUpPicking = true;
+scene.skipPointerMovePicking = true;
+const LOBBY_LAYER = 0x10000000;
 const hemiLight = new HemisphericLight("light", new Vector3(0.3, 1, 0.2), scene);
-hemiLight.intensity = 0.5;
-const dirLight = new DirectionalLight("dirLight", new Vector3(-0.45, -1, -0.35), scene);
+hemiLight.intensity = .75;
+hemiLight.groundColor.set(.36,.34,.45);
+const dirLight = new DirectionalLight("dirLight", new Vector3(.65, -1, .52), scene);
 dirLight.position = new Vector3(18, 32, 18);
-dirLight.intensity = 0.72;
+dirLight.intensity = .86;
+dirLight.diffuse.set(1,.89,.76);
+const rimLight = new DirectionalLight("rim", new Vector3(-.25, -.1, -1), scene);
+rimLight.diffuse.set(.57,.84,1);
+rimLight.intensity = .46;
 
 const palette = {
   void: new Color3(0.13, 0.16, 0.17),
@@ -204,26 +313,14 @@ const palette = {
   magic: new Color3(0.34, 0.9, 0.96)
 };
 
-const outerGround = MeshBuilder.CreateCylinder("outer-ground", { diameter: 110, height: 0.04, tessellation: 128 }, scene);
-outerGround.position.y = -0.14;
-outerGround.material = mat("outer-ground-mat", palette.outerGround);
-outerGround.receiveShadows = false;
-const floorFade = MeshBuilder.CreateCylinder("arena-floor-fade", { diameter: 61, height: 0.035, tessellation: 128 }, scene);
-floorFade.position.y = -0.12;
-floorFade.material = transparentMat("arena-floor-fade-mat", palette.arenaMoss, 0.26);
-floorFade.receiveShadows = false;
-const arenaMat = mat("arena", palette.arenaBase);
-const arena = MeshBuilder.CreateCylinder("arena-floor", { diameter: 56, height: 0.15, tessellation: 96 }, scene);
-arena.material = arenaMat;
-arena.position.y = -0.08;
-arena.receiveShadows = false;
-createGroundDressing();
-const lobbyScenery = createLobbyScenery();
+const sanctum = isPvpMode ? null : createSanctum(scene, lowSpecMode);
 const pvpStartGates: Mesh[] = [];
 let pvpGateAnimationStartedAt: number | null = null;
+let updatePvpTerrain: ReturnType<typeof installPvpTerrain> | undefined;
 if (isPvpMode) {
-  scene.meshes.forEach((mesh)=>mesh.setEnabled(false));
+  const firstArenaMesh = scene.meshes.length;
   buildUnifiedPvpArena();
+  updatePvpTerrain = installPvpTerrain(scene, firstArenaMesh);
 }
 
 function createPvpArenaBoundary(halfWidth=29,halfDepth=17):Vector3[]{
@@ -242,7 +339,7 @@ function createPvpArenaBoundary(halfWidth=29,halfDepth=17):Vector3[]{
 function createPvpArenaGround(name:string,boundary:Vector3[],height:number,groundMaterial:StandardMaterial):Mesh{
   const positions:number[]=[0,height,0];const indices:number[]=[];const uvs:number[]=[.5,.5];
   for(const point of boundary){positions.push(point.x,height,point.z);uvs.push(point.x/58+.5,point.z/34+.5);}
-  for(let index=0;index<boundary.length;index++)indices.push(0,(index+1)%boundary.length+1,index+1);
+  for(let index=0;index<boundary.length;index++)indices.push(0,index+1,(index+1)%boundary.length+1);
   const normals:number[]=[];VertexData.ComputeNormals(positions,indices,normals);
   const data=new VertexData();data.positions=positions;data.indices=indices;data.normals=normals;data.uvs=uvs;
   const mesh=new Mesh(name,scene);data.applyToMesh(mesh);mesh.material=groundMaterial;return mesh;
@@ -332,6 +429,7 @@ function buildUnifiedPvpArena() {
 
 function animatePvpStartGates() {
   if (!isPvpMode || !pvpStartGates.length) return;
+  if (state) updatePvpTerrain?.(state as unknown as PvpState);
   if (state?.matchState === "lobby") {
     for (const gate of pvpStartGates) {
       gate.setEnabled(true);
@@ -340,7 +438,11 @@ function animatePvpStartGates() {
     }
     return;
   }
-  if (pvpGateAnimationStartedAt===null) return;
+  if (pvpGateAnimationStartedAt===null) {
+    if (state?.matchState === "running" && !state.wave.nextWaveIn)
+      for (const gate of pvpStartGates) gate.setEnabled(false);
+    return;
+  }
   const progress=Math.min(1,(performance.now()-pvpGateAnimationStartedAt)/1400);
   const eased=1-Math.pow(1-progress,3);
   for (const gate of pvpStartGates) {
@@ -350,11 +452,9 @@ function animatePvpStartGates() {
   }
 }
 
+const burst = createParticles(scene,lowSpecMode);
 const configuredWsUrl = import.meta.env.VITE_WS_URL as string | undefined;
-const defaultWsUrl = `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.hostname}:8000/ws`;
-// If a configured URL points to localhost but the page is served from a remote host,
-// fall back to the page's host so same-network play works out of the box.
-const wsUrl = configuredWsUrl && !isLocalhostOnlyUrl(configuredWsUrl) ? configuredWsUrl : defaultWsUrl;
+const defaultWsUrl = `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/ws`;
 let ws: WebSocket;
 const sendQueue: unknown[] = [];
 let state: Snapshot | null = null;
@@ -375,16 +475,22 @@ const autoSwingHands = new Map<string, "left" | "right">();
 const spinVisuals = new Map<string, number>();
 let lastEventId = 0;
 let lastUpgradeSignature = "";
+let deferUpgrade=false;
+document.querySelector("#learnLater")!.addEventListener("click",()=>{
+  deferUpgrade=!deferUpgrade;
+  uiDirty=true;
+});
 let upgradeChoiceInFlight = false;
 let selectedClassId: string | null = null;
 let classPreview: TransformNode | null = null;
 let previousMatchState: string | null = null;
 let audioContext: AudioContext | null = null;
 let audioUnlocked = false;
-let musicNodes: { oscillators: OscillatorNode[]; gains: GainNode[] } | null = null;
-let musicStepTimer: number | null = null;
+let soundtrack:Soundtrack | null=null;
 let lastPlayerFootstepAt = 0;
 let lastEnemyFoleyAt = 0;
+let lastSpotCueAt = -Infinity;
+let lastDangerCueAt = -Infinity;
 let reconnectTimer: number | null = null;
 let reconnectDelay = 1000;
 let hoveredAbilityId: string | null = null;
@@ -396,13 +502,8 @@ let lobbyStatsOpen = false;
 let castBarVisualProgress = 0;
 let visualCastAbilityId = "";
 let autoAttackVisualProgress = 0;
-let pendingGroundAbilitySlot: number | null = null;
 let statsPanelExpanded = false;
 let lastCanvasFilter = "";
-const FOV_ALERT_COLOR = new Color3(1, 0.18, 0.08);
-const FOV_IDLE_COLOR = new Color3(1, 0.72, 0.18);
-const FOV_ALERT_EMISSIVE = FOV_ALERT_COLOR.scale(0.22);
-const FOV_IDLE_EMISSIVE = FOV_IDLE_COLOR.scale(0.22);
 const LEVEL_XP_THRESHOLDS = [100, 180, 280, 420, 600, 820, 1080, 1380, 1720, 2100, 2520];
 
 function cachedChild(node: TransformNode, key: string, predicate: (mesh: Mesh) => boolean): Mesh | undefined {
@@ -410,6 +511,7 @@ function cachedChild(node: TransformNode, key: string, predicate: (mesh: Mesh) =
   const cache = (node.metadata.visualCache ||= {}) as Record<string, Mesh | undefined>;
   const cached = cache[key];
   if (cached && !cached.isDisposed()) return cached;
+  if (!cached && key in cache) return undefined;
   const found = (node.getChildMeshes() as Mesh[]).find(predicate);
   cache[key] = found;
   return found;
@@ -419,34 +521,36 @@ function cachedChildren(node: TransformNode, key: string, predicate: (mesh: Mesh
   node.metadata ||= {};
   const cache = (node.metadata.visualCache ||= {}) as Record<string, Mesh[] | undefined>;
   const cached = cache[key];
-  if (cached?.length && cached.every((mesh) => !mesh.isDisposed())) return cached;
+  if (cached && cached.every((mesh) => !mesh.isDisposed())) return cached;
   const found = (node.getChildMeshes() as Mesh[]).filter(predicate);
   cache[key] = found;
   return found;
 }
-const groundTargetMarker = new TransformNode("ground-target-marker", scene);
-const groundTargetDisc = MeshBuilder.CreateCylinder("ground-target-disc", { diameter: 10.4, height: 0.035, tessellation: 64 }, scene);
-groundTargetDisc.parent = groundTargetMarker;
-groundTargetDisc.position.y = 0.08;
-groundTargetDisc.material = transparentMat("ground-target-disc-mat", new Color3(0.25, 0.72, 1), 0.22);
-groundTargetDisc.isPickable = false;
-const groundTargetRing = MeshBuilder.CreateTorus("ground-target-ring", { diameter: 10.4, thickness: 0.09, tessellation: 64 }, scene);
-groundTargetRing.parent = groundTargetMarker;
-groundTargetRing.position.y = 0.13;
-groundTargetRing.rotation.x = Math.PI / 2;
-groundTargetRing.material = mat("ground-target-ring-mat", new Color3(0.35, 0.88, 1));
-groundTargetRing.isPickable = false;
-groundTargetMarker.setEnabled(false);
+const groundAim = installGroundAim(scene, canvas, (slot, id) => {
+  if (state?.matchState !== "running" || ws.readyState !== WebSocket.OPEN) return null;
+  const me = state.players[state.you];
+  if (!me || me.dead || me.spectator || !me.abilities.includes(id) || abilitySlot(me, id) !== slot) return null;
+  const pvp = isPvpMode ? state as unknown as PvpState : undefined;
+  const ability = state.abilities[id];
+  const cooldown = me.cooldowns[id] || 0;
+  const shortfall = abilityResourceShortfall(me, ability);
+  let unavailable = "";
+  if (pvp?.preparation) unavailable = "Wait for the gates to open";
+  else if (pvp?.players[state.you].stunned) unavailable = "Stunned";
+  else if (me.casting) unavailable = "Already casting";
+  else if (cooldown > 0) unavailable = `On cooldown · ${cooldown.toFixed(1)} s`;
+  else if (me.globalCooldown > 0) unavailable = `Global cooldown · ${me.globalCooldown.toFixed(1)} s`;
+  else if (shortfall > 0) unavailable = `${formatResourceAmount(shortfall)} more ${resourceLabel(me.resourceType)} required`;
+  return { origin: me.position, map: state.mapObjects, arenaRadius: state.arenaRadius, pvp, unavailable };
+}, (abilitySlot, groundPosition) => send({ type: "cast_ability", abilitySlot, groundPosition }));
+
+const orbit = installOrbit(camera, canvas, () => state?.matchState === "running", () => !!groundAim.slot, pickTarget);
 
 function isLocalhostOnlyUrl(url: string): boolean {
   try {
     const u = new URL(url);
-    // Treat explicit non-default ports as user-supplied overrides (e.g. VITE_WS_URL=ws://127.0.0.1:8001).
-    // Only fall back to the default port when the user is on the loopback hostname with the same
-    // port as the page (so a same-origin dev server on a remote host still finds the backend).
-    const isLoopback = u.hostname === "localhost" || u.hostname === "127.0.0.1";
-    if (!isLoopback) return false;
-    return u.port === window.location.port;
+    const isLoopback = (host: string) => ["localhost", "127.0.0.1", "[::1]"].includes(host);
+    return isLoopback(u.hostname) && !isLoopback(window.location.hostname);
   } catch {
     return false;
   }
@@ -463,6 +567,7 @@ function getWsUrl(): string {
   return `${base}${sep}token=${encodeURIComponent(token)}`;
 }
 
+let stateBeforeDisconnect = false;
 function connect() {
   if (reconnectTimer !== null) {
     window.clearTimeout(reconnectTimer);
@@ -475,9 +580,11 @@ function connect() {
   ws.addEventListener("open", () => {
     text("connection", "Connected");
     reconnectDelay = 1000;
+    if (!isPvpMode) resumeLegacy();
     flushSendQueue();
   });
   ws.addEventListener("message", (event) => {
+    document.querySelector<HTMLElement>("#reconnecting")!.hidden = true;
     previousState = state;
     const incoming = adaptPvpSnapshot(JSON.parse(event.data), state) as IncomingSnapshot;
     if (incoming.reconnectToken) {
@@ -485,19 +592,24 @@ function connect() {
     }
     const incomingHasStatic = incoming.mapObjects !== undefined;
     state = mergeSnapshot(incoming);
-    const staticWorldSignature = worldStaticSignature(state);
+    const staticWorldSignature = incomingHasStatic ? worldStaticSignature(state) : lastStaticWorldSignature;
     snapshotReceivedAt = performance.now();
     uiDirty = true;
     const matchStarted = previousState?.matchState === "lobby" && state.matchState === "running";
     const preparationEnded = isPvpMode && (previousState?.wave.nextWaveIn || 0) > 0 && (state.wave.nextWaveIn || 0) <= 0;
     if (isPvpMode && state.matchState === "lobby") pvpGateAnimationStartedAt=null;
     if (preparationEnded) pvpGateAnimationStartedAt=performance.now();
-    staticWorldDirty = matchStarted || incomingHasStatic || staticWorldSignature !== lastStaticWorldSignature;
+    staticWorldDirty ||= matchStarted || staticWorldSignature !== lastStaticWorldSignature;
     if (matchStarted) lastStaticWorldSignature = "";
     else lastStaticWorldSignature = staticWorldSignature;
+    soundtrack?.announcer?.observe(stateBeforeDisconnect ? null : previousState, state);
+    stateBeforeDisconnect = false;
     processEvents(state.events);
   });
   ws.addEventListener("close", () => {
+    soundtrack?.announcer?.clear();
+    stateBeforeDisconnect = true;
+    document.querySelector<HTMLElement>("#reconnecting")!.hidden = false;
     text("connection", "Disconnected — reconnecting...");
     reconnectTimer = window.setTimeout(() => {
       reconnectDelay = Math.min(8000, reconnectDelay * 1.5);
@@ -511,11 +623,7 @@ function connect() {
 
 connect();
 
-const MAX_ABILITY_SLOTS = 11;
-let abilityDragGesture: { abilityId: string; x: number; y: number } | null = null;
-const slotKeys: Record<number, string> = { 1: "1", 2: "2", 3: "3", 4: "4", 5: "q", 6: "e", 7: "r", 8: "f", 9: "g", 10: "c", 11: "v" };
-const keySlots: Record<string, number> = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, KeyQ: 5, KeyE: 6, KeyR: 7, KeyF: 8, KeyG: 9, KeyC: 10, KeyV: 11 };
-
+let abilityDragGesture: { pointerId: number; abilityId: string; x: number; y: number } | null = null;
 function setPlayerName(name: string) {
   const input = document.querySelector<HTMLInputElement>("#playerName")!;
   localPlayerName = name.trim().slice(0, 18);
@@ -549,18 +657,28 @@ document.querySelector<HTMLInputElement>("#playerName")!.addEventListener("keydo
   }
 });
 
+const preparation = prepareHero(send, () => {unlockAudio(); playUiClickSound()});
+const partyToggle = document.getElementById("toggleParty")!;
+partyToggle.onclick = () => {
+  const open = document.body.classList.toggle("rosterOpen");
+  partyToggle.setAttribute("aria-expanded", String(open));
+};
 document.querySelectorAll<HTMLButtonElement>("[data-class]").forEach((button) => {
   button.addEventListener("click", () => {
     unlockAudio();
     playUiClickSound();
     selectedClassId = button.dataset.class || null;
-    if (!selectedClassId) return;
-    updateClassPreview(selectedClassId);
+    if (!selectedClassId || state?.players[state.you]?.ready) return;
+    if (state?.players[state.you]?.classId === selectedClassId) {
+      preparation.resume();
+      return;
+    }
+    // Preview and blessings are applied together once the server accepts the class.
     send({ type: "select_class", classId: selectedClassId });
   });
 });
 function selectAdjacentClass(direction: number) {
-  if (state?.matchState !== "lobby") return;
+  if (state?.matchState !== "lobby" || document.querySelector("dialog[open]")) return;
   const ids = Object.keys(classPresentation);
   const current = selectedClassId ? ids.indexOf(selectedClassId) : -1;
   const next = current < 0 ? (direction > 0 ? 0 : ids.length - 1) : (current + direction + ids.length) % ids.length;
@@ -568,27 +686,33 @@ function selectAdjacentClass(direction: number) {
   button?.click();
   button?.focus({ preventScroll: true });
 }
-document.querySelector<HTMLElement>(".classes")!.addEventListener("keydown", (event) => {
-  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+let previewSpin=0;
+window.addEventListener("keydown",event=>{
+  if(isPvpMode || state?.matchState!=="lobby" || isTypingInTextField() || document.querySelector("dialog[open]")) return;
+  if(event.key!=="ArrowLeft" && event.key!=="ArrowRight") return;
   event.preventDefault();
-  selectAdjacentClass(event.key === "ArrowRight" ? 1 : -1);
+  selectAdjacentClass(event.key==="ArrowRight"?1:-1);
 });
-let lobbySwipeStartX: number | null = null;
-document.querySelector<HTMLElement>(".heroStage")!.addEventListener("pointerdown", (event) => { lobbySwipeStartX = event.clientX; });
-document.querySelector<HTMLElement>(".heroStage")!.addEventListener("pointerup", (event) => {
-  if (lobbySwipeStartX === null) return;
-  const distance = event.clientX - lobbySwipeStartX;
-  lobbySwipeStartX = null;
-  if (Math.abs(distance) > 48) selectAdjacentClass(distance < 0 ? 1 : -1);
+const stage=document.querySelector<HTMLElement>(".heroStage")!;
+let dragX=0;
+stage.addEventListener("pointerdown",e=>{if ((e.target as Element).closest("button")) return; dragX=e.clientX; stage.setPointerCapture(e.pointerId);});
+stage.addEventListener("pointermove",e=>{
+  if(!stage.hasPointerCapture(e.pointerId))return;
+  previewSpin-=(e.clientX-dragX)*.013;
+  dragX=e.clientX;
 });
 document.querySelector<HTMLButtonElement>("#ready")!.addEventListener("click", () => {
   if (!selectedClassId) return;
   unlockAudio();
   playUiClickSound();
-  send({ type: "ready", ready: true });
+  send({ type: "ready", ready: !state?.players[state.you]?.ready });
 });
 document.querySelector<HTMLButtonElement>("#restart")!.addEventListener("click", () => { unlockAudio(); playUiClickSound(); send({ type: "restart_match" }); });
 document.querySelector<HTMLButtonElement>("#endMatch")!.addEventListener("click", () => {
+  if (isPvpMode) {
+    if (window.confirm("Concede this round? You cannot be revived after conceding.")) send({type:"surrender"});
+    return;
+  }
   if (!window.confirm("End the current game and return everyone to the lobby?")) return;
   unlockAudio();
   playUiClickSound();
@@ -603,6 +727,7 @@ document.querySelector<HTMLElement>("#party")!.addEventListener("pointerdown", (
   targetPartyPlayer(frame.dataset.id);
 });
 
+document.querySelector("#nextWave")!.addEventListener("click",()=>send({type:"next_wave_ready",ready:!state?.players[state.you]?.nextWaveReady}));
 const hud = document.querySelector<HTMLElement>("#hud")!;
 hud.addEventListener("pointerover", (event) => {
   const icon = (event.target as HTMLElement).closest<HTMLElement>(".effectIcon");
@@ -695,12 +820,19 @@ window.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && lobbyStatsOpen) setLobbyStatsOpen(false);
 });
 document.querySelectorAll<HTMLButtonElement>("[data-slot]").forEach((button) => {
-  button.setAttribute("draggable", "true");
+  button.draggable = window.matchMedia("(pointer: fine)").matches;
+  bindCombatButton(button, () => {
+    unlockAudio();
+    hideAbilityTooltip();
+    cast(slotNumber(button.dataset.slot));
+  }, true);
   button.addEventListener("pointerdown", (event) => {
+    if (event.pointerType !== "mouse" || event.button !== 0) return;
     const abilityId = button.dataset.abilityId;
-    abilityDragGesture = abilityId ? { abilityId, x: event.clientX, y: event.clientY } : null;
+    abilityDragGesture = abilityId ? {
+      pointerId: event.pointerId, abilityId, x: event.clientX, y: event.clientY,
+    } : null;
   });
-  button.addEventListener("click", () => { unlockAudio(); cast(slotNumber(button.dataset.slot)); });
   button.addEventListener("mouseenter", () => showAbilityTooltip(button));
   button.addEventListener("mouseleave", hideAbilityTooltip);
   button.addEventListener("dragstart", (event) => {
@@ -743,91 +875,58 @@ document.querySelectorAll<HTMLButtonElement>("[data-slot]").forEach((button) => 
 // environments that show native drag-over feedback but omit a final drop.
 window.addEventListener("pointerup", (event) => {
   const gesture = abilityDragGesture;
+  if (gesture?.pointerId !== event.pointerId) return;
   abilityDragGesture = null;
-  if (!gesture || Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) < 12) return;
+  if (Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) < 12) return;
   const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLButtonElement>("#action button[data-slot]");
   const targetSlot = target ? slotNumber(target.dataset.slot) : NaN;
   if (!Number.isFinite(targetSlot)) return;
   send({ type: "set_ability_slot", abilityId: gesture.abilityId, slot: targetSlot });
 });
-window.addEventListener("pointercancel", () => { abilityDragGesture = null; });
+window.addEventListener("pointercancel", e => {
+  if (abilityDragGesture?.pointerId === e.pointerId) abilityDragGesture = null;
+});
 
 const moveStick = document.querySelector<HTMLElement>("#moveStick")!;
 const moveStickKnob = document.querySelector<HTMLElement>("#moveStickKnob")!;
-let movePointerId: number | null = null;
+let stickDirection: { x: number; z: number } | null = null;
 
-function updateTouchMovement(event: PointerEvent) {
+function updateTouchMovement(event: { clientX: number; clientY: number }) {
   const rect = moveStick.getBoundingClientRect();
   const radius = rect.width * 0.34;
-  let dx = event.clientX - (rect.left + rect.width / 2);
-  let dy = event.clientY - (rect.top + rect.height / 2);
+  const dx = event.clientX - (rect.left + rect.width / 2);
+  const dy = event.clientY - (rect.top + rect.height / 2);
   const distance = Math.hypot(dx, dy);
-  if (distance > radius) {
-    dx = dx / distance * radius;
-    dy = dy / distance * radius;
-  }
-  moveStickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-  const deadZone = radius * 0.22;
-  input.left = dx < -deadZone;
-  input.right = dx > deadZone;
-  input.up = dy < -deadZone;
-  input.down = dy > deadZone;
+  const scale = distance > radius ? radius / distance : 1;
+  moveStickKnob.style.transform = `translate(${dx * scale}px, ${dy * scale}px)`;
+  stickDirection = distance > radius * .22 ? { x: dx / distance, z: -dy / distance } : null;
+  const x = stickDirection?.x ?? 0, z = stickDirection?.z ?? 0;
+  // Retain the nearest of eight directions for the keyboard-compatible input.
+  const threshold = Math.sin(Math.PI / 8);
+  input.left = x < -threshold;
+  input.right = x > threshold;
+  input.up = z > threshold;
+  input.down = z < -threshold;
   send({ type: "input", movement: input });
 }
 
-function stopTouchMovement(pointerId?: number) {
-  if (pointerId !== undefined && movePointerId !== pointerId) return;
-  movePointerId = null;
-  input.up = input.down = input.left = input.right = false;
-  moveStickKnob.style.transform = "translate(0, 0)";
-  send({ type: "input", movement: input });
-}
+const stopTouchMovement = bindContact(moveStick, {
+  includeMouse: true,
+  enabled: () => state?.matchState === "running" && !state.players[state.you]?.spectator,
+  press(event) { unlockAudio(); updateTouchMovement(event); },
+  move: updateTouchMovement,
+  release() {
+    stickDirection = null;
+    input.up = input.down = input.left = input.right = false;
+    moveStickKnob.style.transform = "translate(0, 0)";
+    send({ type: "input", movement: input });
+  },
+});
 
-moveStick.addEventListener("pointerdown", (event) => {
-  if (state?.matchState !== "running" || state.players[state.you]?.spectator) return;
-  event.preventDefault();
-  unlockAudio();
-  movePointerId = event.pointerId;
-  updateTouchMovement(event);
-});
-window.addEventListener("pointermove", (event) => {
-  if (event.pointerId !== movePointerId) return;
-  event.preventDefault();
-  updateTouchMovement(event);
-}, { passive: false });
-window.addEventListener("pointerup", (event) => stopTouchMovement(event.pointerId));
-window.addEventListener("pointercancel", (event) => stopTouchMovement(event.pointerId));
-window.addEventListener("blur", () => {
-  if (movePointerId !== null) stopTouchMovement();
-});
 function bindMobileAction(selector: string, action: () => void) {
-  const button = document.querySelector<HTMLButtonElement>(selector)!;
-  let lastPhysicalTriggerAt = 0;
-  const trigger = () => {
+  bindCombatButton(document.querySelector<HTMLButtonElement>(selector)!, () => {
     unlockAudio();
     action();
-  };
-  const triggerPhysical = () => {
-    const now = performance.now();
-    if (now - lastPhysicalTriggerAt < 80) return;
-    lastPhysicalTriggerAt = now;
-    trigger();
-  };
-  button.addEventListener("pointerdown", (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    triggerPhysical();
-  });
-  // Explicit Safari fallback: some iOS versions suppress a secondary pointer
-  // event during an existing joystick gesture but still deliver touchstart.
-  button.addEventListener("touchstart", (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    triggerPhysical();
-  }, { passive: false });
-  // Preserve keyboard activation; pointer-generated clicks are already handled.
-  button.addEventListener("click", (event) => {
-    if (event.detail === 0) trigger();
   });
 }
 
@@ -845,12 +944,12 @@ function isTypingInTextField(): boolean {
 
 window.addEventListener("keydown", (event) => {
   if (state?.players[state.you]?.spectator) return;
-  if (isTypingInTextField()) return;
+  if (isTypingInTextField() || document.querySelector("dialog[open]")) return;
   if (state?.matchState !== "running") return;
   unlockAudio();
-  if (event.code === "Escape" && pendingGroundAbilitySlot !== null) {
+  if (event.code === "Escape" && groundAim.slot) {
     event.preventDefault();
-    cancelGroundTargeting();
+    groundAim.cancel();
     return;
   }
   let movementChanged = false;
@@ -861,12 +960,25 @@ window.addEventListener("keydown", (event) => {
   movementChanged = ["KeyW", "KeyS", "KeyA", "KeyD"].includes(event.code);
   if (event.code === "Space") send({ type: "jump" });
   if (event.code === "Tab") { event.preventDefault(); send({ type: "cycle_target", ally: event.shiftKey }); }
-  if (keySlots[event.code]) cast(keySlots[event.code]);
+  const slot = keySlots[event.code];
+  if (slot && !event.altKey && !event.metaKey && !event.ctrlKey) {
+    event.preventDefault();
+    // Holding a key must not repeatedly arm and cancel placement.
+    if (!event.repeat) {
+      hideAbilityTooltip();
+      cast(slot);
+      const button = document.querySelector<HTMLElement>(`#action [data-slot="${slotKeys[slot]}"]`);
+      if (button?.dataset.abilityId) button.animate(
+        [{ borderColor: "#fff", boxShadow: "0 0 16px #f4c55a, inset 0 0 14px #fff6cd" }, {}],
+        { duration: 230 },
+      );
+    }
+  }
   if (movementChanged) send({ type: "input", movement: input });
 });
 window.addEventListener("keyup", (event) => {
   if (state?.players[state.you]?.spectator) return;
-  if (isTypingInTextField()) return;
+  if (isTypingInTextField() || document.querySelector("dialog[open]")) return;
   if (state?.matchState !== "running") return;
   let movementChanged = false;
   if (event.code === "KeyW") input.up = false;
@@ -876,45 +988,23 @@ window.addEventListener("keyup", (event) => {
   movementChanged = ["KeyW", "KeyS", "KeyA", "KeyD"].includes(event.code);
   if (movementChanged) send({ type: "input", movement: input });
 });
-setInterval(() => { if (state?.matchState === "running" && !state?.players[state.you]?.spectator) send({ type: "input", movement: input }); }, 50);
+function stopMovement() {
+  stopTouchMovement();
+  input.up=input.down=input.left=input.right=false;
+  if(state?.matchState==="running") send({type:"input",movement:input});
+}
+window.addEventListener("blur",stopMovement);
+installSettings(()=>{
+  soundtrack?.mix(settings.music,settings.effects,settings.voice);
+  if (!settings.adaptive) adaptiveScale = 1;
+  applyResolution();
+},()=>{orbit.cancel();stopMovement();unlockAudio();playUiClickSound();}, !isPvpMode);
+setInterval(() => { if (ws?.readyState === WebSocket.OPEN && state?.matchState === "running" && !state?.players[state.you]?.spectator) send({ type: "input", movement: input }); }, 200);
 
-scene.onPointerObservable.add((pointerInfo) => {
-  if (pendingGroundAbilitySlot !== null && (pointerInfo.type === PointerEventTypes.POINTERMOVE || pointerInfo.type === PointerEventTypes.POINTERDOWN)) {
-    // Do not run a full scene pick on every mouse move. Ground effects can add
-    // hundreds of meshes, making repeated picking expensive enough to stall
-    // the render loop. Intersecting the camera ray with y=0 is constant-time.
-    const ray = scene.createPickingRay(scene.pointerX, scene.pointerY, Matrix.Identity(), camera);
-    const verticalDirection = ray.direction.y;
-    const distanceToGround = Math.abs(verticalDirection) > 0.00001 ? -ray.origin.y / verticalDirection : -1;
-    if (distanceToGround >= 0 && Number.isFinite(distanceToGround)) {
-      const groundPoint = ray.origin.add(ray.direction.scale(distanceToGround));
-      const me = state?.players[state.you];
-      const abilityId = me?.abilities.find((id) => abilitySlot(me, id) === pendingGroundAbilitySlot);
-      const maxRange = abilityId ? state?.abilities[abilityId]?.range || 0 : 0;
-      let targetX = groundPoint.x;
-      let targetZ = groundPoint.z;
-      if (me && maxRange > 0) {
-        const dx = targetX - me.position.x;
-        const dz = targetZ - me.position.z;
-        const distance = Math.hypot(dx, dz);
-        if (distance > maxRange) {
-          targetX = me.position.x + dx / distance * maxRange;
-          targetZ = me.position.z + dz / distance * maxRange;
-        }
-      }
-      groundTargetMarker.position.set(targetX, 0, targetZ);
-      groundTargetMarker.setEnabled(true);
-      if (pointerInfo.type === PointerEventTypes.POINTERDOWN) {
-        send({ type: "cast_ability", abilitySlot: pendingGroundAbilitySlot, groundPosition: { x: targetX, z: targetZ } });
-        cancelGroundTargeting();
-      }
-    }
-    return;
-  }
-  if (pointerInfo.type !== PointerEventTypes.POINTERDOWN) return;
+function pickTarget(x: number, y: number) {
   if (state?.players[state.you]?.spectator) return;
   unlockAudio();
-  const pick = scene.pick(scene.pointerX, scene.pointerY);
+  const pick = scene.pick(x, y, mesh => !!mesh.metadata?.entityId && mesh.isEnabled() && mesh.isPickable && mesh.isVisible);
   const id = pick?.pickedMesh?.metadata?.entityId;
   if (!id) return;
   if (state?.players[id]) {
@@ -923,22 +1013,29 @@ scene.onPointerObservable.add((pointerInfo) => {
   }
   optimisticAllyTargetId = null;
   send({ type: "select_target", targetId: id });
-});
+}
 
 engine.runRenderLoop(() => {
   const currentState = state;
+  const previewing = !isPvpMode && currentState?.matchState === "lobby";
+  if (previewing !== isShowingHero) {
+    isShowingHero = previewing;
+    applyResolution();
+  }
+  adaptResolution(currentState?.matchState === "running");
   const me = currentState?.players[currentState.you];
   if (me && !me.spectator) {
     const position = interpolatedPosition(currentState.you, me.position, "player");
-    followCamera(position.x, position.z);
+    camera.target.set(position.x, camera.target.y, position.z);
   } else if (me?.spectator && currentState?.matchState === "running") {
     const active = Object.values(currentState.players).filter((p) => !p.spectator);
     if (active.length) {
       const avgX = active.reduce((sum, p) => sum + p.position.x, 0) / active.length;
       const avgZ = active.reduce((sum, p) => sum + p.position.z, 0) / active.length;
-      followCamera(avgX, avgZ);
+      camera.target.set(avgX, camera.target.y, avgZ);
     }
   }
+  updateCamera();
   const canvasFilter = me?.dead ? "grayscale(1) contrast(0.9) brightness(0.72)" : "";
   if (canvasFilter !== lastCanvasFilter) {
     canvas.style.filter = canvasFilter;
@@ -947,8 +1044,10 @@ engine.runRenderLoop(() => {
   renderPendingUi();
   renderWorld();
   updateLobbyPreviewPlacement();
+  if (currentState?.matchState==="lobby") {scene.render();return;}
   animateWorld();
   animatePvpStartGates();
+  groundAim.update();
   updateHoverRangeIndicator();
   updateCastBar();
   updateAutoAttackBar();
@@ -956,10 +1055,29 @@ engine.runRenderLoop(() => {
   scene.render();
 });
 document.querySelector("#classPreviewInfo")!.innerHTML = `<h2>Choose a class</h2><p>Select a class to preview it and enable Ready.</p>`;
-function followCamera(x: number, z: number) {
-  camera.alpha = CAMERA_ALPHA;
-  camera.beta = CAMERA_BETA;
-  camera.target.copyFromFloats(x, 0, z);
+// Keyboard, stick, local facing and network updates use the same camera basis.
+function movementDirection() {
+  const x = stickDirection?.x ?? Number(input.right) - Number(input.left);
+  const z = stickDirection?.z ?? Number(input.up) - Number(input.down);
+  const norm = Math.hypot(x, z) || 1;
+  const cos = Math.cos(orbit.yaw) / norm, sin = Math.sin(orbit.yaw) / norm;
+  return { x: x * cos - z * sin, z: x * sin + z * cos };
+}
+let lastInputYaw = 0, lastInputAt = 0;
+function updateCamera(immediate = false) {
+  const portrait = document.body.classList.contains("mobilePortrait");
+  const me = state?.players[state.you];
+  const playing = state?.matchState === "running";
+  const close = isPvpMode && playing && !state?.wave.nextWaveIn && !me?.spectator;
+  const radius = close ? (portrait ? 54 : 42) : (portrait ? PORTRAIT_CAMERA_RADIUS : DESKTOP_CAMERA_RADIUS);
+  const floor = playing && !me?.spectator ? me?.position.y ?? 0 : 0;
+  orbit.update(engine.getDeltaTime(), radius, floor, immediate || !playing);
+  // Refresh projection before the world-space HUD, ground reticle and terrain update.
+  camera.getViewMatrix();
+  if (playing && !me?.spectator && (input.up || input.down || input.left || input.right)
+      && Math.abs(orbit.yaw - lastInputYaw) > .003 && performance.now() - lastInputAt >= 45) {
+    send({ type: "input", movement: input });
+  }
 }
 
 function syncResponsiveMode() {
@@ -973,9 +1091,10 @@ function syncResponsiveMode() {
 }
 
 function resizeGame() {
+  applyResolution();
   engine.resize();
-  const touchPortrait = syncResponsiveMode();
-  camera.radius = touchPortrait ? PORTRAIT_CAMERA_RADIUS : DESKTOP_CAMERA_RADIUS;
+  syncResponsiveMode();
+  updateCamera(true);
 }
 window.addEventListener("resize", resizeGame);
 window.addEventListener("orientationchange", resizeGame);
@@ -985,6 +1104,7 @@ resizeGame();
 function renderUi() {
   if (!state) return;
   const mobilePortrait = syncResponsiveMode();
+  const touchControls = mobilePortrait || window.matchMedia("(pointer: coarse) and (max-width: 1100px)").matches;
   const me = state.players[state.you];
   const you = state.you;
   const isSpectator = me?.spectator === true;
@@ -994,8 +1114,26 @@ function renderUi() {
   document.querySelector<HTMLElement>("#lobby")!.style.display = state.matchState === "lobby" ? "block" : "none";
   document.querySelector<HTMLElement>("#hud")!.style.display = state.matchState === "lobby" ? "none" : "block";
   document.querySelector<HTMLElement>("#classPreviewInfo")!.style.display = !isPvpMode && state.matchState === "lobby" ? "block" : "none";
-  if (lobbyPipeline) lobbyPipeline.depthOfFieldEnabled = state.matchState === "lobby" && Boolean(classPreview);
-  lobbyScenery.setEnabled(!isPvpMode && state.matchState === "lobby");
+  const inLobby = state.matchState === "lobby";
+  camera.layerMask = inLobby ? LOBBY_LAYER : 0x0fffffff;
+  scene.clearColor.a = inLobby ? 0 : 1;
+  sanctum?.(!inLobby, state.wave.zone);
+  if (!isPvpMode) {
+    renderLegacy(state);
+    if (inLobby && me && !isSpectator) {
+      selectedClassId = me.classId;
+      if (classPreview?.metadata?.classId !== (me.classId || "warrior") || (!me.classId && !document.body.classList.contains("choosing"))) updateClassPreview(me.classId || "warrior");
+      document.body.classList.toggle("choosing", !me.classId);
+    }
+    const warnings = (state.groundEffects || []).filter(effect => effect.telegraph && me && !me.dead && !me.spectator && insideZone(effect,me.position));
+    if (warnings.length && !document.body.classList.contains("inDanger") && performance.now() - lastDangerCueAt > 900) {
+      // Only the endangered player hears the rising cue, once per entry.
+      lastDangerCueAt = performance.now();
+      gliss(510, 940, 0.125, "triangle", 0.046);
+      tone(1230, 0.09, "sine", 0.021, 0.10);
+    }
+    updateEncounter(state, enemyAbilityNames, warnings, regions[state.wave.zone || "grove"]);
+  }
   if (wasLobby && state.matchState !== "lobby") {
     setLobbyStatsOpen(false);
     document.querySelector<HTMLElement>("#statTooltip")!.style.display = "none";
@@ -1004,64 +1142,65 @@ function renderUi() {
   if (classPreview) classPreview.setEnabled(state.matchState === "lobby" && !isSpectator);
   text("countdown", state.countdown ? `Starting in ${Math.ceil(state.countdown)}` : "");
   if (isPvpMode) renderPvpLobby(state as any, send);
-  if (!isPvpMode) {
-  const currentState = state;
-  document.querySelector("#lobbyPlayers")!.innerHTML = `<h3 data-testid="lobby-player-count">Players connected: ${Object.keys(currentState.players).length}</h3>` + Object.values(currentState.players).map((p) => {
-    const isYou = p.id === you;
-    const classes = currentState.classes;
-    const className = p.spectator ? "spectator" : p.classId ? classes[p.classId]?.name || p.classId : "choosing class";
-    const classLabel = p.spectator ? "spectator" : p.classId || "none";
-    const status = p.spectator ? "Spectator" : p.ready ? "Ready" : p.classId ? "Picking..." : "Choosing name/class";
-    return `<div class="lobbyPlayer${p.ready ? " ready" : ""}${isYou ? " you" : ""}${p.spectator ? " spectator" : ""}" data-testid="lobby-player" data-id="${p.id}">
-      <b>${p.name}${isYou ? " (you)" : ""}</b>
-      <span data-class-label="${classLabel}">${className}</span>
-      <span class="lobbyStatus">${status}</span>
-    </div>`;
-  }).join("");
-  document.querySelectorAll<HTMLButtonElement>("[data-class]").forEach((btn) => {
-    btn.classList.toggle("selectedClass", Boolean(me?.classId) && btn.dataset.class === me?.classId);
-    btn.disabled = isSpectator && currentState.matchState === "lobby";
-  });
-  const readyButton = document.querySelector<HTMLButtonElement>("#ready")!;
-  const lobbyUpgradePoints = (me?.lobbyUpgradePoints ?? 0);
-  const hasClass = Boolean(me?.classId);
-  readyButton.disabled = isSpectator || !hasClass || lobbyUpgradePoints > 0;
-  document.querySelector<HTMLButtonElement>("#lobbyStatsToggle")!.disabled = isSpectator || !hasClass;
-  document.body.style.setProperty("--selected-class-color", hasClass && me?.classId ? classPresentation[me.classId]?.color || "#d6b66b" : "#d6b66b");
-  text("readyStep", !hasClass ? "1 · Choose a class" : lobbyUpgradePoints > 0 ? `2 · Choose ${lobbyUpgradePoints} blessing${lobbyUpgradePoints === 1 ? "" : "s"}` : "3 · Your hero is ready");
-  text("readyRequirement", !hasClass ? "Choose a class first" : lobbyUpgradePoints > 0 ? `${lobbyUpgradePoints} upgrade${lobbyUpgradePoints === 1 ? "" : "s"} remaining` : "Join your party");
-  document.querySelector<HTMLElement>("#readyProgressFill")!.style.width = `${!hasClass ? 8 : lobbyUpgradePoints > 0 ? 35 + (3 - lobbyUpgradePoints) * 20 : 100}%`;
-  const lobbyUpgradesPanel = document.querySelector<HTMLElement>("#lobbyUpgrades")!;
-  lobbyUpgradesPanel.style.display = hasClass && !isSpectator ? "block" : "none";
-  text("lobbyUpgradePoints", `${lobbyUpgradePoints}`);
-  const lobbyUpgradeChoices = document.querySelector<HTMLElement>("#lobbyUpgradeChoices")!;
-  const lobbyUpgradesSignature = (me?.lobbyUpgrades || []).map((u) => u.id).join(",") + "|" + lobbyUpgradePoints;
-  if (lobbyUpgradeChoices.dataset.signature !== lobbyUpgradesSignature) {
-    lobbyUpgradeChoices.dataset.signature = lobbyUpgradesSignature;
-    if (hasClass && lobbyUpgradePoints > 0) {
-      lobbyUpgradeChoices.innerHTML = state.upgrades.map((u) => renderLobbyUpgradeChoice(u)).join("");
-    } else if (hasClass && lobbyUpgradePoints === 0) {
-      lobbyUpgradeChoices.innerHTML = `<div class="lobbyUpgradesDone">All upgrades spent. Ready up!</div>`;
-    } else {
-      lobbyUpgradeChoices.innerHTML = "";
+  if (!isPvpMode && inLobby) {
+    const currentState = state;
+    const lobbyPlayerList=document.querySelector<HTMLElement>("#lobbyPlayers")!;
+    const roster=Object.values(currentState.players).map(p=>[p.id,p.name,p.classId,p.ready,p.spectator]);
+    const rosterKey=JSON.stringify(roster);
+    if(lobbyPlayerList.dataset.roster!==rosterKey) {
+      lobbyPlayerList.dataset.roster = rosterKey;
+      document.body.classList.toggle("groupLobby", roster.length > 1);
+      lobbyPlayerList.innerHTML = `<h3 data-testid="lobby-player-count">Players connected: ${Object.keys(currentState.players).length}</h3>` + Object.values(currentState.players).map((p) => {
+      const isYou = p.id === you;
+      const classes = currentState.classes;
+      const className = p.spectator ? "spectator" : p.classId ? classes[p.classId]?.name || p.classId : "choosing class";
+      const classLabel = p.spectator ? "spectator" : p.classId || "none";
+      const status = p.spectator ? "Spectator" : p.ready ? "Ready" : p.classId ? "Preparing" : "";
+      return `<div class="lobbyPlayer${p.ready ? " ready" : ""}${isYou ? " you" : ""}${p.spectator ? " spectator" : ""}" data-testid="lobby-player" data-id="${p.id}">
+        <b>${escapeHtml(p.name)}${isYou ? " (you)" : ""}</b>
+        <span data-class-label="${classLabel}">${className}</span>
+        <span class="lobbyStatus">${status}</span>
+      </div>`;
+      }).join("");
     }
-  }
-  if (hasClass && me?.classId) {
-    const previewInfoSignature = `${me.classId}|${JSON.stringify(me.stats)}|${Object.keys(state.abilities).length}`;
-    if (previewInfoSignature !== lastClassPreviewInfoSignature) {
-      renderClassPreviewInfo(me.classId);
-      lastClassPreviewInfoSignature = previewInfoSignature;
+    document.querySelectorAll<HTMLButtonElement>("[data-class]").forEach((btn) => {
+      btn.classList.toggle("selectedClass", Boolean(me?.classId) && btn.dataset.class === me?.classId);
+      btn.disabled = isSpectator || !!me?.ready;
+    });
+    partyToggle.textContent = `Party · ${roster.length}`;
+    const hasClass = Boolean(me?.classId);
+    if(me) preparation.render({me, members:Object.values(currentState.players), choices:currentState.upgrades,
+      heroName:classInfo[me.classId || "warrior"]?.name || ""});
+    document.body.style.setProperty("--selected-class-color", classPresentation[me?.classId || ""]?.color || "#d6b66b");
+    if (hasClass && me?.classId) {
+      const previewInfoSignature = `${me.classId}|${JSON.stringify(me.stats)}|${Object.keys(state.abilities).length}`;
+      if (previewInfoSignature !== lastClassPreviewInfoSignature) {
+        renderClassPreviewInfo(me.classId);
+        lastClassPreviewInfoSignature = previewInfoSignature;
+      }
     }
-  }
-  const nameInput = document.querySelector<HTMLInputElement>("#playerName")!;
-  nameInput.disabled = isSpectator && state.matchState === "lobby";
-  const isEditingName = document.activeElement === nameInput;
-  if (me && !isEditingName && localPlayerName === null && nameInput.value !== me.name) nameInput.value = me.name;
-  if (state.matchState === "lobby") {
-    text("connection", isSpectator ? "Spectator mode — waiting for the next match" : "Connected");
-  }
+    const nameInput = document.querySelector<HTMLInputElement>("#playerName")!;
+    nameInput.disabled = isSpectator && state.matchState === "lobby";
+    const isEditingName = document.activeElement === nameInput;
+    if (me && !isEditingName && localPlayerName === null && nameInput.value !== me.name) nameInput.value = me.name;
+    if (ws.readyState === WebSocket.OPEN) {
+      text("connection", isSpectator ? "Spectator mode — waiting for the next match" : "Connected");
+    }
   }
   if (!me) return;
+  if (inLobby) {
+    if (!wasLobby) {
+      groundAim.cancel();
+      stopMovement();
+      deferUpgrade = false;
+      orbit.reset(true);
+      lastUpgradeSignature = "";
+      text("wave", "Wave 0");
+      document.querySelector<HTMLElement>("#end")!.style.display = "none";
+    }
+    playMatchStateSound(state.matchState);
+    return;
+  }
   const bars = document.querySelector<HTMLElement>("#bars")!;
   const action = document.querySelector<HTMLElement>("#action")!;
   const cast = document.querySelector<HTMLElement>("#cast")!;
@@ -1081,10 +1220,10 @@ function renderUi() {
     party.style.pointerEvents = "none";
   } else {
     bars.style.display = "grid";
-    action.style.display = mobilePortrait ? "grid" : "flex";
-    statsPanel.style.display = mobilePortrait ? "none" : "block";
+    action.style.display = touchControls ? "grid" : "flex";
+    statsPanel.style.display = touchControls ? "none" : "block";
     targetFrame.style.display = "block";
-    mobileControls.style.display = mobilePortrait ? "block" : "none";
+    mobileControls.style.display = touchControls ? "block" : "none";
     party.style.pointerEvents = "auto";
   }
   text("level", `Level ${me.level}`);
@@ -1097,21 +1236,24 @@ function renderUi() {
   syncEffectGroups(document.querySelector<HTMLElement>("#selfEffects")!, me.activeEffects || [], "self");
   renderStatsPanel(me);
   const nextWaveIn = state.wave.nextWaveIn;
-  if (state.wave.state === "break" && nextWaveIn !== undefined) {
+  const enemyCount = `${state.wave.aliveEnemies} ${state.wave.aliveEnemies === 1 ? "enemy" : "enemies"}`;
+  if (isPvpMode) {
+    renderPvpRound(state as unknown as PvpState, orbit.yaw);
+  } else if (state.wave.state === "break" && nextWaveIn != null) {
     text("wave", `Wave ${state.wave.number} cleared • Prepare: ${nextWaveIn.toFixed(1)}s`);
-  } else if (state.wave.state === "active" && nextWaveIn !== undefined && nextWaveIn > 0) {
-    text("wave", `Wave ${state.wave.number} • ${state.wave.aliveEnemies} enemies • Next wave in ${nextWaveIn.toFixed(1)}s`);
   } else {
-    text("wave", `Wave ${state.wave.number} • ${state.wave.aliveEnemies} enemies`);
+    text("wave", `Wave ${state.wave.number} • ${enemyCount}`);
   }
   const selectedAllyId = me.allyTargetId || optimisticAllyTargetId;
   syncPartyFrames(Object.values(state.players).filter((p) => !p.spectator && (!isPvpMode || (p as any).team === (me as any).team)), selectedAllyId);
   const target = me.targetId ? state.enemies[me.targetId] || state.players[me.targetId] : me.allyTargetId ? state.players[me.allyTargetId] : null;
-  const pendingGroundAbility = pendingGroundAbilitySlot === null ? null : me.abilities.find((id) => abilitySlot(me, id) === pendingGroundAbilitySlot);
-  targetFrame.querySelector<HTMLElement>(".targetSummary")!.textContent = pendingGroundAbility
-    ? `Tap arena to place ${state.abilities[pendingGroundAbility]?.name || "spell"} • tap ability again to cancel`
-    : target ? `${target.name} ${Math.round(target.hp)}/${Math.round(target.maxHealth)}` : "No target";
-  syncEffectGroups(document.querySelector<HTMLElement>("#targetEffects")!, pendingGroundAbility ? [] : target?.activeEffects || [], "target");
+  targetFrame.classList.toggle("bossSelected", !!target && "boss" in target && target.boss && !target.activeEffects?.length);
+  if (!groundAim.slot) {
+    targetFrame.classList.toggle("idle", !target);
+    targetFrame.querySelector<HTMLElement>(".targetSummary")!.textContent = target
+      ? `${target.name} ${Math.round(target.hp)}/${Math.round(target.maxHealth)}` : "No target";
+  }
+  syncEffectGroups(document.querySelector<HTMLElement>("#targetEffects")!, groundAim.slot ? [] : target?.activeEffects || [], "target");
   for (let slot = 1; slot <= MAX_ABILITY_SLOTS; slot++) {
     const abilityId = me.abilities.find((id) => abilitySlot(me, id) === slot);
     const key = slotKeys[slot];
@@ -1122,12 +1264,14 @@ function renderUi() {
     const ability = abilityId ? state.abilities[abilityId] : undefined;
     const resourceShortfall = ability ? abilityResourceShortfall(me, ability) : 0;
     const lacksResource = resourceShortfall > 0;
-    btn.dataset.abilityId = abilityId || "";
+    if (btn.dataset.abilityId !== (abilityId || "")) {
+      btn.style.setProperty("--icon", abilityIcon(abilityId || ""));
+      btn.dataset.abilityId = abilityId || "";
+    }
     btn.classList.toggle("onCooldown", shownCooldown > 0);
     btn.classList.toggle("globalCooldown", globalCooldown > 0 && cooldown <= globalCooldown);
     btn.classList.toggle("insufficientResource", lacksResource);
     btn.title = lacksResource ? `${formatResourceAmount(resourceShortfall)} more ${resourceLabel(ability?.resourceCost?.type || me.resourceType)} required` : "";
-    btn.querySelector<HTMLElement>(".abilityKey")!.textContent = key.toUpperCase();
     btn.querySelector<HTMLElement>(".abilityName")!.textContent = ability?.name || "Empty";
     btn.querySelector<HTMLElement>(".cooldownText")!.textContent = shownCooldown > 0 ? formatCooldown(shownCooldown, globalCooldown > 0 && cooldown <= globalCooldown) : "";
     btn.querySelector<HTMLElement>(".cooldownOverlay")!.style.display = shownCooldown > 0 ? "block" : "none";
@@ -1138,12 +1282,14 @@ function renderUi() {
     if (hoveredButton) showAbilityTooltip(hoveredButton);
   }
   const panel = document.querySelector<HTMLElement>("#levelPanel")!;
-  const upgradeSignature = me.pendingUpgrades.map((u) => u.id).join(",");
+  const upgradeSignature = `${me.level}-${me.pendingUpgradeCount || 0}-` + me.pendingUpgrades.map((u) => u.id).join(",");
   if (upgradeSignature !== lastUpgradeSignature) {
+    // Don't cover the player with a full-width menu mid-fight.
+    if (touchControls && state.wave.state === "active" && me.pendingUpgrades.length) deferUpgrade = true;
     panel.innerHTML = me.pendingUpgrades.length ? (() => {
       const stats = me.pendingUpgrades.filter((u) => u.choiceType !== "spell");
       const spells = me.pendingUpgrades.filter((u) => u.choiceType === "spell");
-      return `<h2>Choose Upgrade</h2><p>Choose one: max a stat or learn a new ability.</p>` +
+      return `<h2>Level ${me.level} · Choose Upgrade</h2><p>${(me.pendingUpgradeCount || 0) > 1 ? me.pendingUpgradeCount+" choices left" : "Improve a stat or learn an ability."}</p>` +
         `<div class="upgradeColumns">` +
         `<div class="upgradeCol"><div class="upgradeColTitle">Stats</div>${stats.map((u) => renderLevelChoice(u)).join("")}</div>` +
         `<div class="upgradeCol"><div class="upgradeColTitle">Abilities</div>${spells.map((u) => renderLevelChoice(u)).join("")}</div>` +
@@ -1152,25 +1298,33 @@ function renderUi() {
     lastUpgradeSignature = upgradeSignature;
     upgradeChoiceInFlight = false;
   }
-  panel.style.display = me.pendingUpgrades.length ? "block" : "none";
+  const upgradeToggle=document.querySelector<HTMLButtonElement>("#learnLater")!;
+  if(!me.pendingUpgrades.length || state.matchState!=="running") deferUpgrade=false;
+  upgradeToggle.hidden=!me.pendingUpgrades.length || state.matchState!=="running" || !!me.spectator;
+  upgradeToggle.textContent=deferUpgrade ? "Spend upgrade" : "Choose later";
+  panel.style.display = !upgradeToggle.hidden && !deferUpgrade ? "block" : "none";
   const end = document.querySelector<HTMLElement>("#end")!;
   const endTitle = document.querySelector<HTMLElement>("#endTitle")!;
   const restartButton = document.querySelector<HTMLButtonElement>("#restart")!;
   const endMatchButton = document.querySelector<HTMLButtonElement>("#endMatch")!;
-  const pvpWinner = isPvpMode ? (state as Snapshot & { winner?: "blue" | "red" | null }).winner : null;
-  const localTeam = (me as PlayerState & { team?: "blue" | "red" | null }).team;
-  endTitle.textContent = state.matchState === "victory" ? (!isPvpMode || pvpWinner === localTeam ? "Victory" : "Defeat") : state.matchState === "defeat" ? "Wipe" : "";
+  if (!isPvpMode || state.matchState !== "victory")
+    endTitle.textContent = state.matchState === "victory" ? "Victory" : state.matchState === "defeat" ? "Wipe" : "";
   restartButton.style.display = "inline-block";
-  endMatchButton.style.display = state.matchState === "running" && !isSpectator ? "inline-block" : "none";
+  endMatchButton.style.display = state.matchState === "running" && !isSpectator && !(isPvpMode && me.dead) ? "inline-block" : "none";
   end.style.display = endTitle.textContent ? "grid" : "none";
   const scoreboard = document.querySelector<HTMLElement>("#endScoreboard")!;
   scoreboard.innerHTML = endTitle.textContent ? renderScoreboard(state.matchStats, state.players, state.you) : "";
-  playMatchStateSound(state.matchState);
+  if (isPvpMode && state.matchState === "victory") {
+    const pvp = state as unknown as PvpState;
+    playMatchStateSound(pvp.winner === "draw" || isSpectator ? "draw" : pvp.winner === pvp.players[you].team ? "victory" : "defeat");
+  } else playMatchStateSound(state.matchState);
 }
 
 function mergeSnapshot(incoming: IncomingSnapshot): Snapshot {
   return {
     ...incoming,
+    arenaRadius: incoming.arenaRadius ?? state?.arenaRadius,
+    enemyVision: incoming.enemyVision ?? state?.enemyVision,
     mapObjects: incoming.mapObjects ?? state?.mapObjects ?? [],
     abilities: incoming.abilities ?? state?.abilities ?? {},
     classes: incoming.classes ?? state?.classes ?? {},
@@ -1182,7 +1336,7 @@ function mergeSnapshot(incoming: IncomingSnapshot): Snapshot {
 function renderPendingUi() {
   if (!uiDirty) return;
   const now = performance.now();
-  const interval = state?.matchState === "running" ? 100 : 50;
+  const interval = state?.matchState === "running" ? 75 : 65;
   if (now - lastUiRenderAt < interval) return;
   renderUi();
   uiDirty = false;
@@ -1213,8 +1367,7 @@ function lerpAngle(current: number, target: number, amount: number) {
 
 function worldStaticSignature(snapshot: Snapshot) {
   const map = snapshot.mapObjects.map((object) => mapObjectSignature(object)).join("|");
-  const effects = (snapshot.groundEffects || []).map((effect) => `${effect.id}:${effect.type}:${effect.x}:${effect.z}:${effect.radius}`).join("|");
-  return `${map}#${effects}`;
+  return map;
 }
 
 function renderStatsPanel(me: PlayerState) {
@@ -1305,10 +1458,6 @@ function formatStatImprovement(stat: string, current: number, base: number) {
   return `(${pct >= 0 ? "+" : ""}${pct}%)`;
 }
 
-function renderLobbyUpgradeChoice(choice: Upgrade) {
-  return `<button data-lobby-upgrade="${choice.id}" data-testid="lobby-upgrade-${choice.id}">${choice.name}</button>`;
-}
-
 function renderLevelChoice(choice: Upgrade) {
   if (choice.choiceType === "spell" && choice.abilityId && state?.abilities[choice.abilityId]) {
     const ability = state.abilities[choice.abilityId];
@@ -1323,9 +1472,11 @@ function renderPartyFrame(player: PlayerState, selectedAllyId: string | null) {
 
 function syncPartyFrames(players: PlayerState[], selectedAllyId: string | null) {
   const party = document.querySelector<HTMLElement>("#party")!;
-  const signature = players.map((player) => player.id).join("|");
+  const signature = [state!.you, ...players.map(p => p.id + ":" + p.classId)].join("|");
   if (party.dataset.playerSignature !== signature) {
+    const bars = document.getElementById("bars")!;
     party.innerHTML = players.map((player) => renderPartyFrame(player, selectedAllyId)).join("");
+    mountPartyHud(party, bars, players, state!.you);
     party.dataset.playerSignature = signature;
   }
   for (const player of players) {
@@ -1419,10 +1570,8 @@ function abilitySlot(player: PlayerState, abilityId: string) {
 }
 
 function slotNumber(slot: string | undefined) {
-  if (!slot) return NaN;
-  const namedSlots: Record<string, number> = { q: 5, e: 6, r: 7, f: 8, g: 9, c: 10, v: 11 };
-  if (namedSlots[slot]) return namedSlots[slot];
-  return Number(slot);
+  const index = slotKeys.indexOf(slot || "");
+  return index > 0 ? index : NaN;
 }
 
 function resourceLabel(resourceType: string | null) {
@@ -1598,13 +1747,40 @@ function formatCooldown(value: number, global: boolean) {
   return `${Math.ceil(value)}`;
 }
 
+let failureTimer = 0;
 function processEvents(events: CombatEvent[]) {
   if (!state) return;
   for (const event of events) {
     if (!event.id || event.id <= lastEventId) continue;
     lastEventId = event.id;
-    if (event.type === "cast") { playChargeEffect(event); playCastStartSound(event); }
-    if (event.type === "auto_attack") playAutoAttackEffect(event);
+    if (event.sourceId === state.you) {
+      groundAim.result(event);
+      const alert = document.querySelector<HTMLElement>("#castFailure")!;
+      const spell = state.abilities[event.abilityId || ""];
+      if (spell && (event.type === "cast_cancelled" || (event.type === "cast_rejected" && spell.targetType !== "ground"))) {
+        const reason = event.type === "cast_cancelled" ? "Interrupted by movement" : castFailures[event.status || ""] || "Cannot cast";
+        alert.textContent = spell.name + " · " + reason;
+        alert.hidden = false;
+        window.clearTimeout(failureTimer);
+        failureTimer = window.setTimeout(() => (alert.hidden = true), 1550);
+      } else if (event.type === "cast_complete" || event.type === "cast") alert.hidden = true;
+    }
+    if(event.type==="enemy_alert" && event.targetId===state.you && performance.now()-lastSpotCueAt>1150) {
+      lastSpotCueAt=performance.now();
+      gliss(218,370,.155,"sine",.052);
+      tone(445,.15,"triangle",.024,.08);
+    }
+    if (event.type === "ground_impact" && event.x !== undefined && event.z !== undefined && event.radius && event.abilityId?.match(/^(enemy|boss|arena)_/)) {
+      dangerField(scene,"burst-"+event.id,event as Danger,true);
+      if (event.sourceId) autoSwings.set(event.sourceId,performance.now()+360);
+      playGroundSound(event);
+    }
+    if (event.type === "cast" && !event.abilityId?.match(/^enemy_(swing|volley|bolt)$/)) { playChargeEffect(event); playCastStartSound(event); }
+    if (event.type === "auto_attack") {
+      // The target may have died and left the scene in the same snapshot.
+      if (sourceClassId(event.sourceId) === "hunter") looseArrow(event);
+      playAutoAttackEffect(event);
+    }
     if (event.type === "cast_complete") { playCastEffect(event); playSignatureSpellEffect(event); playCastReleaseSound(event); }
     if (event.type === "status") {
       if ((event.abilityId?.includes("whirlwind") || event.abilityId?.includes("blade_flurry")) && event.sourceId) spinVisuals.set(event.sourceId, performance.now() + (event.duration || 3) * 1000);
@@ -1622,7 +1798,7 @@ function processEvents(events: CombatEvent[]) {
       expandingDisc("heroic-leap-impact", new Vector3(event.x, 0, event.z), event.radius || 3.5, new Color3(1, 0.36, 0.04), 650, 0.38);
     }
     if (event.type === "damage") { if (event.abilityId?.includes("arcane_missiles")) playArcaneMissileTick(event); playImpactEffect(event, false); playHitSound(event); }
-    if (event.type === "heal") { playImpactEffect(event, true); playHealSound(); }
+    if (event.type === "heal") { playImpactEffect(event, true); playHealSound(event); }
   }
 }
 
@@ -1669,7 +1845,7 @@ function showAbilityTooltip(button: HTMLButtonElement) {
   const resourceWarning = resourceShortfall > 0
     ? `<div class="resourceWarning">Unavailable: <b>${formatResourceAmount(resourceShortfall)} more ${resourceLabel(ability.resourceCost?.type || me.resourceType)} required</b></div>`
     : "";
-  tooltip.innerHTML = `<h3>${ability.name}</h3><p>${abilityDescription(abilityId)}</p><div>Cost: <b>${cost} ${resourceLabel(ability.resourceCost?.type || "resource")}</b></div><div>Cooldown: <b>${formatAbilityCooldown(cooldown)}</b> • Cast: <b>${ability.castTime || 0}s</b> • Range: <b>${ability.range || "-"}</b></div>${resourceWarning}${effectText ? `<div>${effectText}</div>` : ""}`;
+  tooltip.innerHTML = `<h3>${ability.name} <kbd>${button.getAttribute("aria-keyshortcuts")?.split(" ").join(" / ")}</kbd></h3><p>${abilityDescription(abilityId)}</p><div>Cost: <b>${cost} ${resourceLabel(ability.resourceCost?.type || "resource")}</b></div><div>Cooldown: <b>${formatAbilityCooldown(cooldown)}</b> • Cast: <b>${ability.castTime || 0}s</b> • Range: <b>${ability.range || "-"}</b></div>${resourceWarning}${effectText ? `<div>${effectText}</div>` : ""}`;
   const rect = button.getBoundingClientRect();
   tooltip.style.left = `${rect.left + rect.width / 2}px`;
   tooltip.style.top = `${rect.top - 12}px`;
@@ -1678,7 +1854,7 @@ function showAbilityTooltip(button: HTMLButtonElement) {
 
 function hideAbilityTooltip() {
   hoveredAbilityId = null;
-  hoverRangeRing?.dispose();
+  hoverRangeRing?.dispose(false,true);
   hoverRangeRing = null;
   document.querySelector<HTMLElement>("#abilityTooltip")!.style.display = "none";
 }
@@ -1707,19 +1883,19 @@ function hideEffectTooltip() {
 function updateHoverRangeIndicator() {
   const me = state ? state.players[state.you] : null;
   const ability = hoveredAbilityId && state ? state.abilities[hoveredAbilityId] : null;
-  if (!me || me.spectator || !ability || state?.matchState !== "running") {
-    hoverRangeRing?.dispose();
+  if (!me || me.spectator || !ability || groundAim.slot || state?.matchState !== "running") {
+    hoverRangeRing?.dispose(false,true);
     hoverRangeRing = null;
     return;
   }
   const radius = abilityIndicatorRadius(ability);
   if (radius <= 0) {
-    hoverRangeRing?.dispose();
+    hoverRangeRing?.dispose(false,true);
     hoverRangeRing = null;
     return;
   }
   if (!hoverRangeRing || hoverRangeRing.metadata?.radius !== radius) {
-    hoverRangeRing?.dispose();
+    hoverRangeRing?.dispose(false,true);
     hoverRangeRing = MeshBuilder.CreateTorus("hover-range-ring", { diameter: radius * 2, thickness: 0.08, tessellation: 96 }, scene);
     const material = transparentMat("hover-range-ring-mat", effectColor(ability.id, ability.effects?.[0]?.school || ""), 0.55);
     material.emissiveColor = material.diffuseColor.scale(0.8);
@@ -1827,11 +2003,11 @@ function abilityDescription(abilityId: string) {
 }
 
 function updateClassPreview(classId: string) {
-  classPreview?.dispose();
+  previewSpin=0;
+  classPreview?.dispose(false, true);
   classPreview = createPreviewModel(classId);
   classPreview.scaling.setAll(0.01);
   classPreview.metadata = { ...(classPreview.metadata || {}), previewStartedAt: performance.now(), classId };
-  updateLobbyPreviewPlacement();
   renderClassPreviewInfo(classId);
   lastClassPreviewInfoSignature = `${classId}|${JSON.stringify(state?.players[state.you]?.stats || {})}|${Object.keys(state?.abilities || {}).length}`;
 }
@@ -1911,7 +2087,7 @@ function renderClassAbility(ability: Ability) {
   const cost = ability.resourceCost ? `${ability.resourceCost.amount} ${resourceLabel(ability.resourceCost.type)}` : "None";
   const effects = (ability.effects || []).map((effect) => formatAbilityEffectSummary(effect)).filter(Boolean).join(" • ");
   const school = ability.effects?.find((effect) => effect.school)?.school || ability.targetType;
-  return `<div class="classAbility"><span class="abilitySigil">${ability.name.slice(0, 1)}</span><div class="abilityCopy">
+  return `<div class="classAbility"><span class="abilitySigil" style="--icon:${abilityIcon(ability.id)}"></span><div class="abilityCopy">
     <div class="classAbilityHeader"><b>${ability.name}</b><span class="classAbilityKey">${key.toUpperCase()}</span></div>
     <div class="classAbilityTags"><span>${ability.targetType}</span><span>${ability.range || "-"}m</span><span>${formatAbilityCooldown(effectiveAbilityCooldown(ability, me?.stats))} CD</span><span>${ability.castTime || 0}s cast</span><span>${cost}</span></div>
     <p>${ability.description || abilityDescription(ability.id)}</p>
@@ -1946,24 +2122,41 @@ function formatAbilityEffectSummary(effect: NonNullable<Ability["effects"]>[numb
 function updateLobbyPreviewPlacement() {
   if (!classPreview || state?.matchState !== "lobby") return;
   const forward = camera.getForwardRay(1).direction;
-  const right = camera.getDirection(Vector3.Right());
   const up = camera.getDirection(Vector3.Up());
-  const portrait = document.body.classList.contains("mobilePortrait");
-  const previewDistance = portrait ? 18.2 : 17.2;
-  classPreview.position = camera.position.add(forward.scale(previewDistance)).add(right.scale(portrait ? 0 : 0.35)).add(up.scale(portrait ? 1.2 : 0.55));
-  if (lobbyPipeline) lobbyPipeline.depthOfField.focusDistance = previewDistance * 1000;
+  const previewDistance = 17.2;
+  const info = classPreview.metadata;
+  if (info.width !== innerWidth || info.height !== innerHeight || info.choosing !== !selectedClassId) {
+    info.choosing = !selectedClassId;
+    const title = document.querySelector<HTMLElement>("#heroTitle h2")!.getBoundingClientRect();
+
+    const stageRect = stage.getBoundingClientRect();
+    const hint = stage.querySelector<HTMLElement>(".stageHint")!.getBoundingClientRect();
+    const top = title.bottom ? title.bottom + 10 : stageRect.top + 6;
+    const bottom = (hint.width > stageRect.width * .6 ? hint.top : stageRect.bottom) - 5;
+    const pixels = innerHeight / (2 * Math.tan(camera.fov * .5) * previewDistance);
+    const space = stageRect.width;
+    info.horizontal = ((stageRect.left+stageRect.right-innerWidth)*.5) / pixels;
+    info.scale = Math.min(Math.max(80,bottom-top) / 2.70, space / 2.32) / pixels;
+    const vertical = (innerHeight*.5 - (top+bottom)*.5) / pixels;
+    info.center = vertical - .75*info.scale;
+    const yawOffset = Math.atan2(info.horizontal,previewDistance);
+    const tiltOffset = Math.atan2(-vertical, Math.hypot(previewDistance, info.horizontal));
+    info.tilt = Quaternion.RotationAxis(Vector3.Right(),Math.PI/2-CAMERA_BETA)
+      .multiply(Quaternion.RotationAxis(Vector3.Up(),yawOffset))
+      .multiply(Quaternion.RotationAxis(Vector3.Right(),tiltOffset-.16));
+    info.width = innerWidth;
+    info.height = innerHeight;
+  }
+  classPreview.position = camera.position.add(forward.scale(previewDistance)).add(up.scale(info.center)).add(camera.getDirection(Vector3.Right()).scale(info.horizontal));
   const elapsed = Math.min(1, (performance.now() - Number(classPreview.metadata?.previewStartedAt || 0)) / 780);
   const eased = 1 - Math.pow(1 - elapsed, 3);
-  classPreview.scaling.setAll((portrait ? 1.8 : 2.25) * eased);
-  classPreview.rotation.y = Math.PI + Math.sin(performance.now() / 1850) * 0.18;
-  classPreview.position.y += Math.sin(performance.now() / 620) * 0.05 + (1 - eased) * -1.2;
-  const leftArm = cachedChild(classPreview, "previewLeftArm", (mesh) => mesh.name.endsWith("-left-arm"));
-  const rightArm = cachedChild(classPreview, "previewRightArm", (mesh) => mesh.name.endsWith("-right-arm"));
-  if (leftArm && rightArm) {
-    const flourish = Math.sin(Math.min(1, elapsed * 1.6) * Math.PI) * 0.95;
-    leftArm.rotation.x = -flourish;
-    rightArm.rotation.x = flourish;
-  }
+  classPreview.scaling.setAll(info.scale * (.82 + .18 * eased));
+  // Spin around the model's vertical axis before applying the stage tilt.
+  const yaw = previewSpin - .34 + Math.sin(performance.now()/1830)*.085 + (1-eased)*.42;
+  classPreview.rotationQuaternion = info.tilt
+    .multiply(Quaternion.RotationAxis(Vector3.Up(),yaw));
+  classPreview.position.y += (1 - eased) * -.5;
+  poseHero(classPreview,performance.now()/1000,0,0,0,false,false,"right",true);
 }
 
 function createPreviewModel(classId: string) {
@@ -1973,17 +2166,11 @@ function createPreviewModel(classId: string) {
   const preview = createPlayer(fake);
   meshes.delete(fake.id);
   preview.getChildMeshes().forEach((mesh) => mesh.metadata = null);
-  const color = Color3.FromHexString(classPresentation[classId]?.color || "#d6b66b");
-  const dais = MeshBuilder.CreateCylinder(`preview-${classId}-dais`, { diameter: 2.15, height: 0.12, tessellation: 48 }, scene);
-  dais.parent = preview;
-  dais.position.y = -0.08;
-  const daisMaterial = mat(`preview-${classId}-dais-mat`, color.scale(0.28));
-  daisMaterial.emissiveColor = color.scale(0.16);
-  dais.material = daisMaterial;
-  const aura = MeshBuilder.CreateTorus(`preview-${classId}-aura`, { diameter: 1.82, thickness: 0.035, tessellation: 48 }, scene);
-  aura.parent = preview;
-  aura.position.y = 0.015;
-  aura.material = transparentMat(`preview-${classId}-aura-mat`, color, 0.72);
+  makePlinth(preview, classPresentation[classId]?.color || "#d6b66b");
+  preview.getChildMeshes().forEach(mesh=>{
+    mesh.layerMask=LOBBY_LAYER;
+    if(mesh.name.endsWith("-ring")) mesh.isVisible=false;
+  });
   return preview;
 }
 
@@ -2013,24 +2200,40 @@ function updateAutoAttackBar() {
   fill.style.width = `${autoAttackVisualProgress * 100}%`;
 }
 
+let groundSnapshot:Snapshot|null = null;
 function renderWorld() {
   if (!state) return;
   if (staticWorldDirty) {
     renderMapObjects();
-    renderGroundEffects();
     staticWorldDirty = false;
   }
+  if (state !== groundSnapshot) {
+    renderGroundEffects();
+    groundSnapshot = state;
+  }
+  if(state.matchState==="lobby"){
+    if(meshes.size) {
+      for(const [id,node] of meshes) {
+        node.dispose(false,true);
+        removeEnemyBar(id);
+        removePlayerNameLabel(id);
+      }
+      meshes.clear(); autoSwings.clear(); autoSwingHands.clear(); spinVisuals.clear();
+    }
+    return;
+  }
   const live = new Set([...Object.keys(state.players), ...Object.keys(state.enemies)]);
-  for (const [id, node] of meshes) if (!live.has(id)) { node.dispose(); meshes.delete(id); removeEnemyBar(id); }
+  for (const [id, node] of meshes) if (!live.has(id)) { node.dispose(false,true); meshes.delete(id); autoSwings.delete(id); autoSwingHands.delete(id); spinVisuals.delete(id); removeEnemyBar(id); }
+  const { x: inputDx, z: inputDz } = movementDirection();
   for (const p of Object.values(state.players)) {
     if (p.spectator) {
       const existing = meshes.get(p.id);
-      if (existing) { existing.dispose(); meshes.delete(p.id); removePlayerNameLabel(p.id); }
+      if (existing) { existing.dispose(false,true); meshes.delete(p.id); removePlayerNameLabel(p.id); }
       continue;
     }
     let node = meshes.get(p.id);
-    if (node && (node.metadata?.classId !== p.classId || node.metadata?.form !== (p.form || null))) {
-      node.dispose();
+    if (node && (node.metadata?.classId !== p.classId || node.metadata?.relic !== p.relic || node.metadata?.form !== (p.form || null))) {
+      node.dispose(false,true);
       meshes.delete(p.id);
       node = undefined;
     }
@@ -2044,12 +2247,11 @@ function renderWorld() {
     const terrainY = Number((p.position as any).y || 0);
     const targetY = p.dead ? terrainY + 0.45 : terrainY + jumpY;
     node.position.y = lerpValue(node.position.y, targetY, p.jumping ? 0.42 : 0.3);
-    node.setEnabled(state.matchState !== "lobby");
+    const concealed = isPvpMode && p.stealthed && (p as any).team !== (state.players[state.you] as any)?.team;
+    node.setEnabled(state.matchState !== "lobby" && !concealed);
     const previous = previousState?.players[p.id]?.position;
     const serverDx = previous ? p.position.x - previous.x : 0;
     const serverDz = previous ? p.position.z - previous.z : 0;
-    const inputDx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-    const inputDz = (input.up ? 1 : 0) - (input.down ? 1 : 0);
     const inputMoving = !p.dead && p.id === state.you && Math.hypot(inputDx, inputDz) > 0;
     const serverMoving = Math.hypot(serverDx, serverDz) > 0.025;
     const moving = !p.dead && (inputMoving || serverMoving);
@@ -2058,11 +2260,11 @@ function renderWorld() {
       targetFacing = Math.atan2(inputDx, inputDz);
     } else if (serverMoving) {
       targetFacing = Math.atan2(serverDx, serverDz);
-    } else if (Math.abs(p.facing) > 0.01 || p.facing !== 0) {
+    } else {
       targetFacing = p.facing;
     }
     const visualFacing = lerpAngle(Number(node.metadata?.visualFacing ?? node.rotation.y), targetFacing, moving ? 0.28 : 0.16);
-    node.rotation.y = visualFacing;
+    node.rotation.y = visualFacing + Math.PI;
     node.rotation.x = lerpValue(node.rotation.x, p.dead ? Math.PI / 2 : 0, 0.22);
     node.metadata = { ...(node.metadata || {}), x: position.x, z: position.z, moving, visualFacing, entityId: p.id, classId: p.classId, form: p.form || null };
     const targetKind = meTargetKind(p.id);
@@ -2082,14 +2284,17 @@ function renderWorld() {
     node.position.x = source.position.x;
     node.position.z = source.position.z;
   }
-  for (const e of Object.values(state.enemies)) {
+  const enemies = Object.values(state.enemies);
+  // Thin just the fill in large packs. Preserve the edge indicating visual range.
+  const sightStrength = Math.max(.38, Math.min(1, Math.sqrt(4 / Math.max(1, enemies.length))));
+  for (const e of enemies) {
     const node = meshes.get(e.id) || createEnemy(e);
     const position = interpolatedPosition(e.id, e.position, "enemy");
     node.position.x = position.x;
     node.position.z = position.z;
-    node.metadata = { ...(node.metadata || {}), entityId: e.id };
+    node.rotation.y = lerpAngle(node.rotation.y,(e.facing || 0)+Math.PI,.3);
     updateSelectionRing(node, meTargetKind(e.id));
-    updateEnemyFov(node, e);
+    updateSight(node, e, state.mapObjects, sightStrength, state.mapRevision, state.enemyVision);
   }
   updateCoverHighlights();
 }
@@ -2150,10 +2355,11 @@ function coverObjectsBetween(position: Vector3) {
   return (state?.mapObjects || []).filter((object) => {
     if (object.type !== "tree" && object.type !== "rock") return false;
     const t = ((object.x - ax) * dx + (object.z - az) * dz) / lengthSq;
-    if (t <= 0.08 || t >= 0.96) return false;
+    // A distant tree along the xz projection can be far below the camera ray.
+    if (t <= 0 || t >= 1 || (1-t)*Math.sqrt(lengthSq) > (object.type==="tree" ? 5.1 * (object.radius || 1) : 1.65)) return false;
     const closestX = ax + dx * t;
     const closestZ = az + dz * t;
-    return Math.hypot(object.x - closestX, object.z - closestZ) < (object.radius || 1) * 0.9;
+    return Math.hypot(object.x - closestX, object.z - closestZ) < (object.radius || 1) * (object.type === "tree" ? 1.48 : 0.95);
   });
 }
 (canvas as any).updateCoverHighlights = updateCoverHighlights;
@@ -2162,7 +2368,7 @@ function updateActiveShield(node: TransformNode, player: PlayerState) {
   const existing = cachedChild(node, "activeShield", (mesh) => mesh.name.endsWith("-active-shield"));
   const shieldActive = !player.iceBlocked && (player.shield || 0) > 0 && (player.shieldRemaining || 0) > 0;
   if (!shieldActive) {
-    existing?.dispose();
+    existing?.dispose(false,true);
     return;
   }
   if (existing) return;
@@ -2179,7 +2385,7 @@ function updateActiveShield(node: TransformNode, player: PlayerState) {
 function updateIceBlockVisual(node: TransformNode, player: PlayerState) {
   const existing = cachedChild(node, "iceBlock", (mesh) => mesh.name.endsWith("-ice-block"));
   if (!player.iceBlocked) {
-    existing?.dispose();
+    existing?.dispose(false,true);
     return;
   }
   if (existing) return;
@@ -2214,23 +2420,24 @@ function updateSprintTrail(node: TransformNode, player: PlayerState, moving: boo
     material.alpha = Math.max(0, 0.34 * (1 - progress));
     if (progress >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      trail.dispose();
+      trail.dispose(false,true);
     }
   });
 }
 
 function updateBlessingVisual(node: TransformNode, player: PlayerState) {
   const cached = node.metadata?.blessingRoot as TransformNode | undefined;
-  const existing = cached && !cached.isDisposed() ? cached : node.getChildTransformNodes().find((child) => child.name.endsWith("-blessing-might"));
+  const existing = cached && !cached.isDisposed() ? cached : undefined;
   const active = Boolean(player.activeBuffs?.some((buff) => buff.abilityId === "paladin_blessing_of_might" && buff.remaining > 0));
   if (!active) {
-    existing?.dispose();
+    existing?.dispose(false,true);
     return;
   }
   if (existing) return;
   const root = new TransformNode(`${player.id}-blessing-might`, scene);
   root.parent = node;
   node.metadata.blessingRoot = root;
+  for (const key of ["blessingHalo","blessingRune","blessingAura","blessingSparks"]) delete node.metadata.visualCache[key];
   const halo = MeshBuilder.CreateTorus(`${player.id}-blessing-might-halo`, { diameter: 1.05, thickness: 0.055, tessellation: 48 }, scene);
   halo.parent = root;
   halo.position.y = 2.03;
@@ -2263,6 +2470,8 @@ function updateBlessingVisual(node: TransformNode, player: PlayerState) {
 }
 
 function updateStealthVisual(node: TransformNode, player: PlayerState) {
+  if(player.classId!=="rogue" || node.metadata.wasStealthed===!!player.stealthed) return;
+  node.metadata.wasStealthed=!!player.stealthed;
   const multiplier = player.stealthed ? 0.32 : 1;
   for (const mesh of cachedChildren(node, "stealthMeshes", () => true)) {
     const material = mesh.material as StandardMaterial | null;
@@ -2273,6 +2482,7 @@ function updateStealthVisual(node: TransformNode, player: PlayerState) {
       material.metadata = metadata;
     }
     material.alpha = metadata.baseAlpha * multiplier;
+    if (mesh.material instanceof ShaderMaterial) mesh.material.setFloat("opacity", material.alpha);
   }
 }
 
@@ -2281,20 +2491,20 @@ function renderGroundEffects() {
   const live = new Set((state.groundEffects || []).map((effect) => effect.id));
   for (const [id, node] of groundEffectMeshes) {
     if (!live.has(id)) {
-      node.dispose();
+      node.dispose(false,true);
       groundEffectMeshes.delete(id);
     }
   }
   for (const effect of state.groundEffects || []) {
     let node = groundEffectMeshes.get(effect.id);
     if (!node) {
-      node = createGroundEffect(effect);
+      node = effect.telegraph ? dangerField(scene,effect.id,effect) : createGroundEffect(effect);
       groundEffectMeshes.set(effect.id, node);
     }
     node.position.x = effect.x;
     node.position.y = Number((effect as any).y || 0);
     node.position.z = effect.z;
-    node.metadata = { ...(node.metadata || {}), remaining: effect.remaining, effectType: effect.type, sourceId: effect.sourceId };
+    node.metadata = { ...(node.metadata || {}), remaining: effect.remaining, sampleTime:snapshotReceivedAt/1000, effectType: effect.type, sourceId: effect.sourceId };
   }
 }
 
@@ -2707,113 +2917,6 @@ function buildTotemModel(root: TransformNode, id: string, totemType: string) {
   root.metadata = { ...(root.metadata || {}), orb, aura };
 }
 
-function createGroundDressing() {
-  const patches = [
-    { x: -11.5, z: -7.2, sx: 7.8, sz: 4.2, color: palette.arenaMoss, alpha: 0.13, rot: 0.45 },
-    { x: 12.8, z: 8.6, sx: 6.2, sz: 3.4, color: palette.arenaMoss, alpha: 0.12, rot: -0.35 },
-    { x: 4.2, z: -14.5, sx: 8.2, sz: 3.6, color: palette.arenaWarm, alpha: 0.14, rot: 0.2 },
-    { x: -17.4, z: 10.8, sx: 6.4, sz: 3.0, color: palette.arenaWarm, alpha: 0.12, rot: -0.85 },
-    { x: 0, z: 0, sx: 10.5, sz: 6.0, color: palette.arenaWarm, alpha: 0.08, rot: 0.7 }
-  ];
-  patches.forEach((patch, index) => {
-    const disc = MeshBuilder.CreateCylinder(`ground-patch-${index}`, { diameter: 1, height: 0.025, tessellation: 16 }, scene);
-    disc.position.set(patch.x, 0.018 + index * 0.001, patch.z);
-    disc.scaling.set(patch.sx, 1, patch.sz);
-    disc.rotation.y = patch.rot;
-    disc.material = transparentMat(`ground-patch-${index}-mat`, patch.color, patch.alpha);
-    disc.isPickable = false;
-  });
-
-  createArenaTorches();
-}
-
-function createArenaTorches() {
-  const count = lowSpecMode ? 10 : 16;
-  const flames: Array<{ mesh: Mesh; phase: number }> = [];
-  const smoke: Array<{ mesh: Mesh; phase: number; baseX: number; baseZ: number; size: number; drift: number }> = [];
-  const fire = new Color3(1, 0.2, 0.015);
-  const hot = new Color3(1, 0.78, 0.08);
-  for (let i = 0; i < count; i++) {
-    const angle = i * Math.PI * 2 / count;
-    const root = new TransformNode(`arena-torch-${i}`, scene);
-    root.position.set(Math.cos(angle) * 25.2, 0, Math.sin(angle) * 25.2);
-    root.rotation.y = -angle;
-    const post = MeshBuilder.CreateCylinder(`arena-torch-${i}-post`, { diameterTop: 0.18, diameterBottom: 0.26, height: 2.35, tessellation: 7 }, scene);
-    post.parent = root; post.position.y = 1.12; post.material = mat(`arena-torch-${i}-post-mat`, palette.bark.scale(0.68)); post.isPickable = false;
-    const bowl = MeshBuilder.CreateCylinder(`arena-torch-${i}-bowl`, { diameterTop: 0.72, diameterBottom: 0.38, height: 0.28, tessellation: 8 }, scene);
-    bowl.parent = root; bowl.position.y = 2.3; bowl.material = mat(`arena-torch-${i}-bowl-mat`, palette.stone.scale(0.48)); bowl.isPickable = false;
-    const ember = MeshBuilder.CreateSphere(`arena-torch-${i}-ember`, { diameter: 0.48, segments: 6 }, scene);
-    ember.parent = root; ember.position.y = 2.5; const emberMat = mat(`arena-torch-${i}-ember-mat`, hot); emberMat.emissiveColor = fire; ember.material = emberMat; ember.isPickable = false;
-    for (let layer = 0; layer < 2; layer++) {
-      const flame = MeshBuilder.CreatePolyhedron(`arena-torch-${i}-flame-${layer}`, { type: layer ? 1 : 2, size: layer ? 0.3 : 0.42 }, scene);
-      flame.parent = root; flame.position.set(layer ? 0.08 : -0.05, 2.72 + layer * 0.16, layer ? -0.03 : 0.04);
-      const flameMat = transparentMat(`arena-torch-${i}-flame-${layer}-mat`, layer ? hot : fire, 0.94); flameMat.emissiveColor = layer ? hot : fire;
-      flame.material = flameMat; flame.isPickable = false;
-      flames.push({ mesh: flame, phase: i * 0.71 + layer * 1.9 });
-    }
-    const smokeCount = lowSpecMode ? 2 : 4;
-    for (let puff = 0; puff < smokeCount; puff++) {
-      const size = 0.26 + (puff % 3) * 0.07;
-      const cloud = MeshBuilder.CreateBox(`arena-torch-${i}-smoke-${puff}`, { size: 1 }, scene);
-      const baseX = (puff % 2 ? 1 : -1) * (0.035 + (puff % 3) * 0.025);
-      const baseZ = ((puff + 1) % 3 - 1) * 0.055;
-      cloud.parent = root; cloud.position.set(baseX, 3.02, baseZ); cloud.scaling.set(size, size * 0.78, size);
-      const shade = 0.13 + (puff % 3) * 0.025;
-      cloud.material = transparentMat(`arena-torch-${i}-smoke-${puff}-mat`, new Color3(shade, shade * 0.94, shade * 0.88), 0); cloud.isPickable = false;
-      smoke.push({ mesh: cloud, phase: (i * 0.137 + puff / smokeCount) % 1, baseX, baseZ, size, drift: (puff % 2 ? 1 : -1) * (0.22 + (puff % 3) * 0.07) });
-    }
-  }
-  scene.onBeforeRenderObservable.add(() => {
-    const time = performance.now() / 1000;
-    for (const entry of flames) {
-      const flicker = 0.9 + Math.sin(time * 8.5 + entry.phase) * 0.12 + Math.sin(time * 13 + entry.phase * 1.7) * 0.06;
-      entry.mesh.scaling.set(0.88 + flicker * 0.08, flicker, 0.88 + flicker * 0.08);
-      entry.mesh.rotation.y += 0.025;
-    }
-    for (const entry of smoke) {
-      const cycle = (time * 0.19 + entry.phase) % 1;
-      const billow = Math.sin(cycle * Math.PI);
-      entry.mesh.position.y = 3.02 + cycle * 2.65;
-      entry.mesh.position.x = entry.baseX + entry.drift * cycle + Math.sin(time * 1.15 + entry.phase * 17) * (0.035 + cycle * 0.11);
-      entry.mesh.position.z = entry.baseZ + Math.cos(time * 0.82 + entry.phase * 13) * (0.025 + cycle * 0.08);
-      const spread = entry.size * (0.82 + cycle * 1.85);
-      entry.mesh.scaling.set(spread * (1 + Math.sin(entry.phase * 31) * 0.12), spread * (0.72 + cycle * 0.38), spread);
-      entry.mesh.rotation.x = cycle * 0.7 + entry.phase;
-      entry.mesh.rotation.y = cycle * 1.15 + entry.phase * 2.3;
-      entry.mesh.rotation.z = Math.sin(time * 0.55 + entry.phase * 9) * 0.24;
-      (entry.mesh.material as StandardMaterial).alpha = 0.34 * Math.min(1, cycle * 7) * Math.pow(1 - cycle, 0.72) * (0.72 + billow * 0.28);
-    }
-  });
-}
-
-function createLobbyScenery() {
-  const root = new TransformNode("lobby-scenery", scene);
-  const treeCount = lowSpecMode ? 36 : 64;
-  for (let i = 0; i < treeCount; i++) {
-    const band = i % 3;
-    const angle = i * 2.399963229728653 + band * 0.31;
-    const radius = 8.5 + band * 5.4 + ((i * 17) % 7) * 0.52;
-    const tree = createMapObject({
-      id: `lobby-tree-${i}`,
-      type: "tree",
-      x: Math.cos(angle) * radius,
-      z: Math.sin(angle) * radius,
-      radius: 0.72 + ((i * 11) % 9) * 0.075,
-      rotation: angle * 0.63 + (i % 5) * 0.21,
-      variant: i % 8,
-    });
-    tree.parent = root;
-    tree.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
-    tree.getChildMeshes().forEach((mesh) => {
-      mesh.isPickable = false;
-      mesh.receiveShadows = false;
-      mesh.freezeWorldMatrix();
-      (mesh.material as StandardMaterial | null)?.freeze();
-    });
-  }
-  return root;
-}
-
 function addContactShadow(parent: TransformNode, name: string, diameter: number, alpha = 0.16, flatten = 1) {
   const shadow = MeshBuilder.CreateCylinder(name, { diameter, height: 0.018, tessellation: 28 }, scene);
   shadow.parent = parent;
@@ -2829,7 +2932,7 @@ function renderMapObjects() {
   const live = new Set((state.mapObjects || []).map((object) => object.id));
   for (const [id, node] of mapMeshes) {
     if (!live.has(id)) {
-      node.dispose();
+      node.dispose(false,true);
       mapMeshes.delete(id);
     }
   }
@@ -2837,7 +2940,7 @@ function renderMapObjects() {
     const signature = mapObjectSignature(object);
     const existing = mapMeshes.get(object.id);
     if (existing?.metadata?.signature === signature) continue;
-    existing?.dispose();
+    existing?.dispose(false,true);
     const node = createMapObject(object);
     node.position.x = object.x;
     node.position.z = object.z;
@@ -2947,46 +3050,9 @@ function createMapObject(object: MapObject) {
     }
   } else if (object.type === "tree") {
     const variant = (object.variant || 0) % 8;
-    const scale = (object.radius || 1.0) / 1.0;
-    addContactShadow(root, `${object.id}-shadow`, 2.6, 0.2);
-    const tall = variant === 1 || variant === 4 || variant === 7;
-    const broad = variant === 2 || variant === 3 || variant === 6;
-    const trunkHeight = tall ? 2.05 : broad ? 1.3 : 1.62;
-    const trunk = MeshBuilder.CreateCylinder(`${object.id}-trunk`, {
-      diameterTop: variant === 7 ? 0.3 : 0.38,
-      diameterBottom: broad ? 0.68 : 0.56,
-      height: trunkHeight,
-      tessellation: 7
-    }, scene);
-    trunk.parent = root;
-    trunk.position.y = trunkHeight / 2;
-    trunk.rotation.z = (variant % 3 - 1) * 0.045;
-    trunk.material = mat(`${object.id}-trunk-mat`, variant === 7 ? palette.stoneLight.scale(1.08) : palette.bark.scale(0.84 + (variant % 4) * 0.06));
-    const crownColor = variant === 2 || variant === 5
-      ? palette.leafDark
-      : variant === 3 ? palette.leafGold.scale(0.9)
-        : variant === 6 ? palette.leaf.scale(1.1)
-          : palette.leaf.scale(0.88 + (variant % 4) * 0.035);
-    const crownLayers = lowSpecMode ? 2 : (variant === 1 || variant === 4 ? 3 : 2);
-    for (let i = 0; i < crownLayers; i++) {
-      const umbrella = variant === 6;
-      const sparse = variant === 5;
-      const layerWidth = umbrella ? 2.8 - i * 0.5 : sparse ? 1.75 - i * 0.28 : broad ? 2.65 - i * 0.28 : 2.35 - i * 0.38;
-      const layerHeight = umbrella ? 0.66 : sparse ? 0.9 : tall ? 1.28 : 1.12;
-      const layer = MeshBuilder.CreateCylinder(`${object.id}-crown-${i}`, {
-        diameterTop: umbrella ? layerWidth * 0.68 : 0.28 + i * 0.14,
-        diameterBottom: layerWidth,
-        height: layerHeight,
-        tessellation: 6
-      }, scene);
-      layer.parent = root;
-      const baseY = umbrella ? 1.75 : sparse ? 1.82 : tall ? 2.35 : 1.92;
-      const spacing = umbrella ? 0.42 : tall ? 0.76 : 0.68;
-      layer.position.set((i % 2 ? 0.16 : -0.1) * (variant % 2), baseY + i * spacing, (i % 2 ? -0.1 : 0.12));
-      layer.rotation.y = variant * 0.21 + i * 0.38;
-      layer.material = mat(`${object.id}-crown-${i}-mat`, crownColor.scale(0.88 + i * 0.07));
-    }
-    root.scaling.setAll(scale);
+    tree(root,variant,lowSpecMode);
+    groundedShadows(root);
+    root.scaling.setAll(object.radius || 1);
   } else if (object.type === "bush") {
     const variant = object.variant || 0;
     const radius = object.radius || 0.7;
@@ -3040,17 +3106,7 @@ function createMapObject(object: MapObject) {
     water.position.y = 1.03;
     water.material = transparentMat(`${object.id}-water-mat`, new Color3(0.22, 0.62, 1), 0.58);
   } else if (object.type === "rock") {
-    const radius = object.radius || 0.8;
-    const variant = (object.variant || 0) % 3;
-    addContactShadow(root, `${object.id}-shadow`, radius * 1.85, 0.15);
-    const main = MeshBuilder.CreateSphere(`${object.id}-rock-main`, { diameter: radius * 1.45, segments: 6 }, scene);
-    main.parent = root; main.position.y = radius * (variant === 1 ? 0.3 : 0.23);
-    main.scaling.set(variant === 2 ? 0.86 : 1.18, variant === 1 ? 0.9 : 0.62, variant === 2 ? 1.24 : 0.86);
-    main.rotation.y = variant * 0.48;
-    main.material = mat(`${object.id}-rock-main-mat`, palette.stone.scale(0.88 + variant * 0.08));
-    const chip = MeshBuilder.CreateSphere(`${object.id}-rock-chip`, { diameter: radius * 0.8, segments: 5 }, scene);
-    chip.parent = root; chip.position.set(radius * (variant === 2 ? -0.42 : 0.42), radius * 0.18, -radius * 0.16);
-    chip.scaling.set(0.82, variant === 1 ? 0.7 : 0.48, 0.7); chip.material = mat(`${object.id}-rock-chip-mat`, palette.stoneLight.scale(0.86 + variant * 0.06));
+    rock(root, object.variant || 0, object.radius || 0.8, lowSpecMode);
   } else if (object.type === "ruin") {
     const radius = object.radius || 1.5;
     addContactShadow(root, `${object.id}-shadow`, radius * 2.25, 0.17, 0.8);
@@ -3081,21 +3137,7 @@ function meTargetKind(id: string): "enemy" | "ally" | "none" {
 }
 
 function updateSelectionRing(node: TransformNode, kind: "self" | "enemy" | "ally" | "none") {
-  const ring = cachedChild(node, "selectionRing", (mesh) => mesh.name.endsWith("-ring"));
-  if (!ring) return;
-  const material = ring.material as StandardMaterial;
-  const colors = {
-    self: playerColor3(node.name),
-    enemy: new Color3(1, 0, 0),
-    ally: new Color3(1, 0.78, 0.18),
-    none: new Color3(0.35, 0.38, 0.45)
-  };
-  material.diffuseColor = colors[kind];
-  material.emissiveColor = kind === "none" ? Color3.Black() : colors[kind].scale(kind === "enemy" ? 1 : 0.72);
-  material.alpha = kind === "none" ? 0.12 : kind === "enemy" ? 1 : 0.72;
-  const scale = kind === "enemy" || kind === "ally" ? 1.62 + Math.sin(performance.now() / 110) * 0.12 : kind === "self" ? 1.12 : 1;
-  ring.scaling.set(scale, 1, scale);
-  ring.isVisible = kind !== "none" || node.name.startsWith(state?.you || "---");
+  paintFooting(node,kind);
   let arrow = node.metadata?.targetArrow as TransformNode | undefined;
   if (arrow?.isDisposed()) arrow = undefined;
   if (kind !== "enemy" && kind !== "ally") {
@@ -3107,8 +3149,8 @@ function updateSelectionRing(node: TransformNode, kind: "self" | "enemy" | "ally
   if (!arrow) {
     arrow = new TransformNode(`${node.name}-target-arrow`, scene);
     arrow.parent = node;
-    arrow.metadata = { baseY: 2.55 };
-    const blue = new Color3(0.08, 0.48, 1);
+    arrow.metadata = { baseY: node.metadata.size ? node.metadata.size*2.15+.72 : 2.8 };
+    const blue = new Color3(.64,.36,.065);
     const yellow = new Color3(1, 0.84, 0.05);
     const blueMat = mat(`${node.name}-target-arrow-blue-mat`, blue);
     blueMat.emissiveColor = blue.scale(0.9);
@@ -3125,116 +3167,7 @@ function updateSelectionRing(node: TransformNode, kind: "self" | "enemy" | "ally
   const pulse = Math.sin(performance.now() / 130);
   arrow.position.y = Number(arrow.metadata?.baseY || 2.55) + pulse * 0.16;
   arrow.rotation.y += 0.075;
-  arrow.scaling.setAll(1.08 + pulse * 0.08);
-}
-
-function updateEnemyFov(node: TransformNode, enemy: EnemyState) {
-  const cone = cachedChild(node, "fov", (mesh) => mesh.name.endsWith("-fov")) || createFovCone(`${enemy.id}-fov`);
-  node.metadata.visualCache.fov = cone;
-  cone.parent = node;
-  cone.position.set(0, 0.025, 0);
-  cone.rotation.y = enemy.facing || 0;
-  const now = performance.now();
-  const previous = node.metadata.fovState as { x: number; z: number; facing: number; mapRevision?: number; updatedAt: number } | undefined;
-  const facing = enemy.facing || 0;
-  const geometryChanged = !previous
-    || Math.hypot(enemy.position.x - previous.x, enemy.position.z - previous.z) > 0.025
-    || Math.abs(angleDelta(previous.facing, facing)) > 0.015
-    || previous.mapRevision !== state?.mapRevision;
-  if (!previous || previous.mapRevision !== state?.mapRevision || (geometryChanged && now - previous.updatedAt >= 1000 / 15)) {
-    updateFovCone(cone, enemy);
-    node.metadata.fovState = { x: enemy.position.x, z: enemy.position.z, facing, mapRevision: state?.mapRevision, updatedAt: now };
-  }
-  const material = cone.material as StandardMaterial;
-  const color = enemy.alerted ? FOV_ALERT_COLOR : FOV_IDLE_COLOR;
-  material.diffuseColor.copyFrom(color);
-  material.emissiveColor.copyFrom(enemy.alerted ? FOV_ALERT_EMISSIVE : FOV_IDLE_EMISSIVE);
-  material.alpha = enemy.alerted ? 0.34 : 0.22;
-}
-
-function createFovCone(name: string) {
-  const mesh = new Mesh(name, scene);
-  mesh.material = transparentMat(`${name}-mat`, new Color3(1, 0.7, 0.1), 0.22);
-  (mesh.material as StandardMaterial).backFaceCulling = false;
-  mesh.isPickable = false;
-  return mesh;
-}
-
-function updateFovCone(mesh: Mesh, enemy: EnemyState) {
-  const range = 11;
-  const halfAngle = Math.PI * 55 / 180;
-  const segments = 36;
-  const positions = [0, 0, 0];
-  const indices: number[] = [];
-  const mapObs = state?.mapObjects || [];
-  const ex = enemy.position.x;
-  const ez = enemy.position.z;
-  const facing = enemy.facing || 0;
-  for (let i = 0; i <= segments; i++) {
-    const angle = -halfAngle + (halfAngle * 2 * i) / segments;
-    const localX = Math.sin(angle) * range;
-    const localZ = Math.cos(angle) * range;
-    const world = rotateFovPoint(localX, localZ, facing);
-    const hit = losHitDist(ex, ez, ex + world.x, ez + world.z, mapObs);
-    const visibleDistance = Math.max(0.5, Math.min(range, hit === null ? range : hit - 0.18));
-    positions.push(Math.sin(angle) * visibleDistance, 0, Math.cos(angle) * visibleDistance);
-    if (i > 0) indices.push(0, i, i + 1);
-  }
-  const vertexData = new VertexData();
-  vertexData.positions = positions;
-  vertexData.indices = indices;
-  vertexData.applyToMesh(mesh, true);
-}
-
-function rotateFovPoint(x: number, z: number, facing: number) {
-  const s = Math.sin(facing);
-  const c = Math.cos(facing);
-  return { x: x * c + z * s, z: z * c - x * s };
-}
-
-function losHitDist(x1: number, z1: number, x2: number, z2: number, mapObs: MapObject[]): number | null {
-  let best: number | null = null;
-  for (const obj of mapObs) {
-    if (!obj.blocksSight) continue;
-    const hit = segHitDist(x1, z1, x2, z2, obj);
-    if (hit !== null && (best === null || hit < best)) best = hit;
-  }
-  return best;
-}
-
-function segHitDist(x1: number, z1: number, x2: number, z2: number, obj: MapObject): number | null {
-  if (obj.width != null && obj.depth != null) {
-    const minX = obj.x - obj.width / 2;
-    const maxX = obj.x + obj.width / 2;
-    const minZ = obj.z - obj.depth / 2;
-    const maxZ = obj.z + obj.depth / 2;
-    const dx = x2 - x1;
-    const dz = z2 - z1;
-    let tMin = 0;
-    let tMax = 1;
-    for (const [start, delta, low, high] of [[x1, dx, minX, maxX], [z1, dz, minZ, maxZ]] as [number, number, number, number][]) {
-      if (Math.abs(delta) < 0.0001) {
-        if (start < low || start > high) return null;
-      } else {
-        const t1 = (low - start) / delta;
-        const t2 = (high - start) / delta;
-        tMin = Math.max(tMin, Math.min(t1, t2));
-        tMax = Math.min(tMax, Math.max(t1, t2));
-        if (tMin > tMax) return null;
-      }
-    }
-    return tMin * Math.hypot(dx, dz);
-  }
-  const r = obj.radius || 0.8;
-  const dx = x2 - x1;
-  const dz = z2 - z1;
-  const lSq = dx * dx + dz * dz;
-  if (lSq <= 0) return Math.hypot(obj.x - x1, obj.z - z1) <= r ? 0 : null;
-  const t = Math.max(0, Math.min(1, ((obj.x - x1) * dx + (obj.z - z1) * dz) / lSq));
-  const cx = x1 + t * dx;
-  const cz = z1 + t * dz;
-  if (Math.hypot(obj.x - cx, obj.z - cz) <= r) return t * Math.hypot(dx, dz);
-  return null;
+  arrow.scaling.setAll(.52 + pulse * 0.04);
 }
 
 function animateWorld() {
@@ -3251,107 +3184,12 @@ function animateWorld() {
     if (spinning) node.rotation.y += 0.34;
     const casting = Boolean(player.casting);
     const autoSwing = Math.max(0, (autoSwings.get(id) || 0) - performance.now()) / 320;
-    const body = cachedChild(node, "body", (mesh) => mesh.name.endsWith("-body"));
-    const head = cachedChild(node, "head", (mesh) => mesh.name.endsWith("-head"));
-    const leftArm = cachedChild(node, "leftArm", (mesh) => mesh.name.endsWith("-left-arm"));
-    const rightArm = cachedChild(node, "rightArm", (mesh) => mesh.name.endsWith("-right-arm"));
     const moveBlend = Number(node.metadata?.moveBlend || 0) + ((moving ? 1 : 0) - Number(node.metadata?.moveBlend || 0)) * Math.min(1, dt * 12);
     const gaitPhase = Number(node.metadata?.gaitPhase || 0) + dt * (3.5 + moveBlend * 6.5);
     node.metadata = { ...(node.metadata || {}), moveBlend, gaitPhase };
-    const gait = Math.sin(gaitPhase);
-    const bob = Math.abs(gait) * 0.12 * moveBlend + Math.sin(t * 2) * 0.025 * (1 - moveBlend);
-    if (body) {
-      const baseY = Number(body.metadata?.baseY ?? 0.7);
-      body.position.y = lerpValue(body.position.y, baseY + bob, poseBlend);
-      body.rotation.z = lerpValue(body.rotation.z, gait * 0.08 * moveBlend, poseBlend);
-    }
-    if (head) {
-      const baseY = Number(head.metadata?.baseY ?? 1.45);
-      head.position.y = lerpValue(head.position.y, baseY + bob * 0.8, poseBlend);
-    }
-    const catTailBase = cachedChild(node, "catTailBase", (mesh) => mesh.name.endsWith("-cat-tail-base"));
-    const catTailTip = cachedChild(node, "catTailTip", (mesh) => mesh.name.endsWith("-cat-tail-tip"));
-    if (catTailBase) catTailBase.rotation.z = -0.28 + Math.sin(t * 3.2 + id.length) * 0.18;
-    if (catTailTip) catTailTip.rotation.z = -0.38 + Math.sin(t * 3.2 + id.length + 0.65) * 0.26;
-    const quadrupedRig = node.metadata?.quadrupedRig as {
-      form: "bear" | "cat";
-      front: TransformNode[];
-      back: TransformNode[];
-      paws: TransformNode[];
-      chest?: TransformNode;
-      rump?: TransformNode;
-    } | undefined;
-    if (quadrupedRig) {
-      const stride = quadrupedRig.form === "cat" ? 0.72 : 0.54;
-      const lift = quadrupedRig.form === "cat" ? 0.16 : 0.1;
-      const crouch = quadrupedRig.form === "cat" ? 0.07 : 0.035;
-      quadrupedRig.front.forEach((leg, index) => {
-        const step = Math.sin(gaitPhase + (index === 0 ? 0 : Math.PI));
-        leg.rotation.x = lerpValue(leg.rotation.x, step * stride * moveBlend, poseBlend);
-        leg.rotation.z = lerpValue(leg.rotation.z, (index === 0 ? -1 : 1) * 0.035, poseBlend);
-      });
-      quadrupedRig.back.forEach((leg, index) => {
-        const step = Math.sin(gaitPhase + (index === 0 ? Math.PI : 0));
-        leg.rotation.x = lerpValue(leg.rotation.x, step * stride * 0.92 * moveBlend, poseBlend);
-        leg.rotation.z = lerpValue(leg.rotation.z, (index === 0 ? -1 : 1) * 0.055, poseBlend);
-      });
-      quadrupedRig.paws.forEach((paw, index) => {
-        const diagonalOffset = index === 1 || index === 2 ? Math.PI : 0;
-        const step = Math.sin(gaitPhase + diagonalOffset);
-        paw.rotation.x = lerpValue(paw.rotation.x, Math.max(0, step) * -0.38 * moveBlend, poseBlend);
-        paw.position.y = lerpValue(paw.position.y, lift * Math.max(0, step) * moveBlend, poseBlend);
-      });
-      if (quadrupedRig.chest) quadrupedRig.chest.rotation.x = lerpValue(quadrupedRig.chest.rotation.x, -gait * crouch * moveBlend, poseBlend);
-      if (quadrupedRig.rump) quadrupedRig.rump.rotation.x = lerpValue(quadrupedRig.rump.rotation.x, gait * crouch * moveBlend, poseBlend);
-      if (catTailBase) catTailBase.rotation.x = -1.02 - gait * 0.09 * moveBlend;
-      if (catTailTip) catTailTip.rotation.x = -0.58 + gait * 0.13 * moveBlend;
-    }
-    if (leftArm && rightArm) {
-      let leftX = gait * 0.55 * moveBlend - 0.06 * (1 - moveBlend);
-      let rightX = -gait * 0.55 * moveBlend - 0.06 * (1 - moveBlend);
-      let leftZ = -0.16;
-      let rightZ = 0.16;
-      let leftY = 0.92 + bob * 0.6;
-      let rightY = 0.92 + bob * 0.6;
-      if (spinning) {
-        leftX = -1.35;
-        rightX = -1.35;
-        leftZ = -0.75;
-        rightZ = 0.75;
-      } else if (casting) {
-        const pulse = Math.sin(t * 14) * 0.12;
-        leftX = -1.95 + pulse;
-        rightX = -1.95 - pulse;
-        leftZ = -0.55;
-        rightZ = 0.55;
-        leftY = 1.1 + Math.abs(pulse) * 0.25;
-        rightY = 1.1 + Math.abs(pulse) * 0.25;
-      } else if (autoSwing > 0) {
-        const swing = Math.sin((1 - autoSwing) * Math.PI);
-        const hand = player.classId === "rogue" ? autoSwingHands.get(id) || "right" : "right";
-        if (hand === "left") {
-          leftX = -1.6 * swing - 0.18;
-          leftZ = -0.35 - swing * 0.35;
-          rightX = -gait * 0.35 * moveBlend - 0.05 * (1 - moveBlend);
-          leftY = 0.95 + swing * 0.18 + bob * 0.45;
-        } else {
-          rightX = -1.6 * swing - 0.18;
-          rightZ = 0.35 + swing * 0.35;
-          leftX = gait * 0.35 * moveBlend - 0.05 * (1 - moveBlend);
-          rightY = 0.95 + swing * 0.18 + bob * 0.45;
-        }
-      }
-      leftArm.rotation.x = lerpValue(leftArm.rotation.x, leftX, poseBlend);
-      rightArm.rotation.x = lerpValue(rightArm.rotation.x, rightX, poseBlend);
-      leftArm.rotation.z = lerpValue(leftArm.rotation.z, leftZ, poseBlend);
-      rightArm.rotation.z = lerpValue(rightArm.rotation.z, rightZ, poseBlend);
-      leftArm.position.x = lerpValue(leftArm.position.x, Number(leftArm.metadata?.restX ?? -0.58), poseBlend);
-      rightArm.position.x = lerpValue(rightArm.position.x, Number(rightArm.metadata?.restX ?? 0.58), poseBlend);
-      leftArm.position.y = lerpValue(leftArm.position.y, leftY, poseBlend);
-      rightArm.position.y = lerpValue(rightArm.position.y, rightY, poseBlend);
-      leftArm.position.z = lerpValue(leftArm.position.z, 0, poseBlend);
-      rightArm.position.z = lerpValue(rightArm.position.z, 0, poseBlend);
-    }
+    if (node.metadata.beastRig) animateBeast(node,t,gaitPhase,moveBlend,autoSwing);
+    else poseHero(node,t,gaitPhase,moveBlend,autoSwing,casting,spinning,
+      player.classId==="rogue" ? autoSwingHands.get(id)||"right" : "right",false);
     const shield = cachedChild(node, "activeShield", (mesh) => mesh.name.endsWith("-active-shield"));
     if (shield) {
       const pulse = 1 + Math.sin(t * 8) * 0.045;
@@ -3362,12 +3200,6 @@ function animateWorld() {
       const pulse = 1 + Math.sin(t * 6) * 0.025;
       iceBlockMesh.scaling.setAll(pulse);
       iceBlockMesh.rotation.y += dt * 0.25;
-    }
-    const halo = cachedChild(node, "halo", (mesh) => mesh.name.endsWith("-halo"));
-    if (halo) {
-      halo.rotation.z += dt * 0.7;
-      const material = halo.material as StandardMaterial;
-      material.emissiveColor = new Color3(0.58, 0.44, 0.08).scale(0.8 + Math.sin(t * 3.2) * 0.18);
     }
     const blessing = cachedChild(node, "blessingHalo", (mesh) => mesh.name.endsWith("-blessing-might-halo"));
     if (blessing) {
@@ -3395,15 +3227,6 @@ function animateWorld() {
       spark.position.z = Math.sin(phase) * 0.72;
       spark.position.y = 1.35 + Math.sin(t * 5.2) * 0.12;
     }
-    const staffGem = cachedChild(node, "staffGem", (mesh) => mesh.name.endsWith("-staff-gem"));
-    if (staffGem) {
-      const material = staffGem.material as StandardMaterial;
-      material.emissiveColor = new Color3(0.16, 0.48, 0.7).scale(0.85 + Math.sin(t * 4.4) * 0.22);
-    }
-    for (const orb of cachedChildren(node, "arcaneOrbs", (mesh) => mesh.name.includes("-arcane-orb-"))) {
-      orb.position.y = 1.18 + Math.sin(t * 2.8 + orb.name.length) * 0.08;
-      orb.rotation.y += dt * 1.4;
-    }
   }
   for (const [id, node] of meshes) {
     const enemy = state?.enemies[id];
@@ -3412,7 +3235,12 @@ function animateWorld() {
     const head = cachedChild(node, "head", (mesh) => mesh.name.endsWith("-head"));
     const leftFist = cachedChild(node, "leftFist", (mesh) => mesh.name.endsWith("-left-fist") || mesh.name.endsWith("-left-claw"));
     const rightFist = cachedChild(node, "rightFist", (mesh) => mesh.name.endsWith("-right-fist") || mesh.name.endsWith("-right-claw"));
-    const speedBob = enemy.alerted ? 8.5 : 3.5;
+    const speedBob = enemy.casting ? 2 : enemy.alerted ? 8.5 : 3.5;
+    const windup=enemy.casting ? Math.sin(Math.PI*.5*enemy.casting.progress) : 0;
+    const slam=Math.max(0,((autoSwings.get(id)||0)-performance.now())/360);
+    node.rotation.x=lerpValue(node.rotation.x,windup*.19-slam*.29,poseBlend);
+    const wings=node.metadata.wings as Mesh[]|undefined;
+    wings?.forEach((w,i)=>w.rotation.z=(i?1:-1)*(.18+.35*Math.sin(t*4.5)+windup*.4));
     const bob = Math.abs(Math.sin(t * speedBob + id.length)) * (enemy.alerted ? 0.13 : 0.055);
     if (body) {
       body.position.y = Number(body.metadata?.baseY || body.position.y) + bob;
@@ -3499,134 +3327,14 @@ function animateWorld() {
 
 function createPlayer(p: PlayerState) {
   const root = new TransformNode(p.id, scene);
-  root.metadata = { entityId: p.id, classId: p.classId, form: p.form || null, modelSource: "shared-class-model" };
-  if (p.classId === "druid" && p.form) {
-    createDruidFormModel(root, p.id, p.form);
-    const ring = MeshBuilder.CreateCylinder(`${p.id}-ring`, { diameter: p.form === "bear" ? 1.9 : 1.45, height: 0.025, tessellation: 48 }, scene); ring.parent = root; ring.material = transparentMat(`${p.id}-ringmat`, new Color3(0.1, 0.55, 1), 0.22); ring.metadata = { entityId: p.id };
-    ring.position.y = 0.015;
-    meshes.set(p.id, root);
-    markEntityMeshes(root, p.id);
-    rememberCoverMeshes(root);
-    return root;
-  }
-  const color = p.classId === "warrior" ? new Color3(0.7, 0.15, 0.1) : p.classId === "hunter" ? new Color3(0.1, 0.45, 0.18) : p.classId === "priest" ? new Color3(0.95, 0.9, 0.72) : p.classId === "rogue" ? new Color3(0.16, 0.12, 0.2) : p.classId === "druid" ? new Color3(0.22, 0.43, 0.18) : p.classId === "shaman" ? new Color3(0.16, 0.42, 0.6) : p.classId === "paladin" ? new Color3(0.72, 0.62, 0.38) : new Color3(0.15, 0.2, 0.85);
-  const build = playerBuild(p.classId);
-  addContactShadow(root, `${p.id}-contact-shadow`, 1.25, 0.2, 0.78);
-  const body = box(`${p.id}-body`, { width: build.bodyWidth, height: build.bodyHeight, depth: build.bodyDepth }, color); body.parent = root; body.position.y = 0.7;
-  const head = box(`${p.id}-head`, { width: build.headWidth, height: 0.45, depth: build.headDepth }, build.skin); head.parent = root; head.position.y = 1.45;
-  const leftArm = box(`${p.id}-left-arm`, { width: build.armWidth, height: build.armHeight, depth: build.armDepth }, color.scale(0.85)); leftArm.parent = root; leftArm.position.set(-build.armX, 0.92, 0); leftArm.rotation.z = -0.16; leftArm.metadata = { restX: -build.armX };
-  const rightArm = box(`${p.id}-right-arm`, { width: build.armWidth, height: build.armHeight, depth: build.armDepth }, color.scale(0.85)); rightArm.parent = root; rightArm.position.set(build.armX, 0.92, 0); rightArm.rotation.z = 0.16; rightArm.metadata = { restX: build.armX };
-  const legColor = color.scale(0.58);
-  for (const side of [-1, 1]) {
-    const leg = box(`${p.id}-leg-${side}`, { width: 0.25, height: 0.5, depth: 0.3 }, legColor); leg.parent = root; leg.position.set(side * 0.22, 0.27, 0.02);
-    const boot = box(`${p.id}-boot-${side}`, { width: 0.29, height: 0.16, depth: 0.4 }, legColor.scale(0.58)); boot.parent = root; boot.position.set(side * 0.22, 0.08, -0.05);
-  }
-  for (const side of [-1, 1]) {
-    const eye = box(`${p.id}-eye-${side}`, { width: 0.075, height: 0.055, depth: 0.025 }, new Color3(0.055, 0.045, 0.04)); eye.parent = root; eye.position.set(side * build.headWidth * 0.22, 1.49, -build.headDepth * 0.51);
-  }
-  addClassDetails(root, p.id, p.classId, color);
-  const ring = MeshBuilder.CreateCylinder(`${p.id}-ring`, { diameter: 1.45, height: 0.025, tessellation: 48 }, scene); ring.parent = root; ring.material = transparentMat(`${p.id}-ringmat`, new Color3(0.1, 0.55, 1), 0.22); ring.metadata = { entityId: p.id };
-  ring.position.y = 0.015;
+  root.metadata = { entityId: p.id, classId: p.classId, form: p.form || null, relic:p.relic, modelSource: "shared-class-model" };
+  if (p.classId === "druid" && p.form) createDruidFormModel(root, p.id, p.form);
+  else createHero(root, p.classId || "warrior", p.relic);
+  if (!p.id.startsWith("preview-")) makeFooting(root, p.form === "bear" ? 1.12 : p.form ? .95 : .82);
   meshes.set(p.id, root);
   markEntityMeshes(root, p.id);
   rememberCoverMeshes(root);
   return root;
-}
-
-function createDruidFormModel(root: TransformNode, id: string, form: string) {
-  const rig = { form: (form === "bear" ? "bear" : "cat") as "bear" | "cat", front: [] as TransformNode[], back: [] as TransformNode[], paws: [] as TransformNode[], chest: undefined as TransformNode | undefined, rump: undefined as TransformNode | undefined };
-  const sphere = (name: string, diameter: number, material: StandardMaterial, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
-    const mesh = MeshBuilder.CreateSphere(name, { diameter, segments: 6 }, scene);
-    mesh.parent = root;
-    mesh.position.set(x, y, z);
-    mesh.scaling.set(sx, sy, sz);
-    mesh.material = material;
-    return mesh;
-  };
-  const limb = (name: string, height: number, diameter: number, material: StandardMaterial, x: number, y: number, z: number, group: "front" | "back") => {
-    const pivot = new TransformNode(`${name}-pivot`, scene);
-    pivot.parent = root;
-    pivot.position.set(x, y + height * 0.5, z);
-    const mesh = MeshBuilder.CreateCylinder(name, { height, diameterTop: diameter * 0.82, diameterBottom: diameter, tessellation: 6 }, scene);
-    mesh.parent = pivot;
-    mesh.position.y = -height * 0.5;
-    mesh.material = material;
-    rig[group].push(pivot);
-    return pivot;
-  };
-  const paw = (name: string, diameter: number, material: StandardMaterial, sx: number, sy: number, sz: number, leg: TransformNode) => {
-    const pivot = new TransformNode(`${name}-pivot`, scene);
-    pivot.parent = leg;
-    const legHeight = Math.abs((leg.getChildMeshes()[0]?.position.y || -0.25) * 2);
-    pivot.position.set(0, -legHeight, 0.07);
-    const mesh = sphere(name, diameter, material, 0, 0, 0.08, sx, sy, sz);
-    mesh.parent = pivot;
-    rig.paws.push(pivot);
-    return pivot;
-  };
-  if (form === "bear") {
-    addContactShadow(root, `${id}-bear-contact-shadow`, 2.15, 0.26, 0.8);
-    const furMat = mat(`${id}-bear-fur-mat`, new Color3(0.3, 0.17, 0.075));
-    const darkFurMat = mat(`${id}-bear-dark-fur-mat`, new Color3(0.19, 0.095, 0.035));
-    const muzzleMat = mat(`${id}-bear-muzzle-mat`, new Color3(0.43, 0.27, 0.13));
-    const blackMat = mat(`${id}-bear-black-mat`, new Color3(0.035, 0.025, 0.02));
-    const body = sphere(`${id}-bear-body`, 1.25, furMat, 0, 0.72, -0.08, 1.08, 0.78, 1.25);
-    body.metadata = { baseY: body.position.y };
-    rig.chest = sphere(`${id}-bear-shoulders`, 1.05, darkFurMat, 0, 0.9, 0.32, 1.14, 0.88, 0.92);
-    rig.rump = sphere(`${id}-bear-rump`, 1.02, furMat, 0, 0.73, -0.62, 1.05, 0.84, 0.9);
-    const head = sphere(`${id}-bear-head`, 0.76, furMat, 0, 1.08, 0.72, 1.04, 0.92, 1.0);
-    head.metadata = { baseY: head.position.y };
-    sphere(`${id}-bear-muzzle`, 0.48, muzzleMat, 0, 0.96, 1.03, 1.0, 0.65, 0.78);
-    sphere(`${id}-bear-nose`, 0.19, blackMat, 0, 1.0, 1.23, 1.15, 0.72, 0.72);
-    for (const side of [-1, 1]) {
-      sphere(`${id}-bear-ear-${side}`, 0.27, darkFurMat, side * 0.29, 1.39, 0.66, 0.86, 1, 0.5);
-      sphere(`${id}-bear-eye-${side}`, 0.09, blackMat, side * 0.21, 1.14, 1.06, 0.8, 1, 0.55);
-      const frontLeg = limb(`${id}-bear-front-leg-${side}`, 0.62, 0.3, darkFurMat, side * 0.43, 0.34, 0.43, "front");
-      const backLeg = limb(`${id}-bear-back-leg-${side}`, 0.58, 0.34, furMat, side * 0.46, 0.32, -0.55, "back");
-      paw(`${id}-bear-front-paw-${side}`, 0.36, darkFurMat, 1.05, 0.55, 1.28, frontLeg);
-      paw(`${id}-bear-back-paw-${side}`, 0.38, darkFurMat, 1.08, 0.55, 1.18, backLeg);
-    }
-  } else {
-    addContactShadow(root, `${id}-cat-contact-shadow`, 1.62, 0.21, 0.72);
-    const furMat = mat(`${id}-cat-fur-mat`, new Color3(0.075, 0.085, 0.07));
-    const highlightMat = mat(`${id}-cat-highlight-mat`, new Color3(0.16, 0.2, 0.12));
-    const blackMat = mat(`${id}-cat-black-mat`, new Color3(0.02, 0.025, 0.018));
-    const eyeMat = mat(`${id}-cat-eye-mat`, new Color3(0.66, 0.95, 0.16));
-    eyeMat.emissiveColor = new Color3(0.18, 0.48, 0.025);
-    const body = sphere(`${id}-cat-body`, 0.92, furMat, 0, 0.56, -0.06, 0.9, 0.58, 1.38);
-    body.metadata = { baseY: body.position.y };
-    rig.chest = sphere(`${id}-cat-chest`, 0.68, highlightMat, 0, 0.67, 0.43, 0.9, 0.92, 0.86);
-    rig.rump = sphere(`${id}-cat-haunches`, 0.72, furMat, 0, 0.58, -0.57, 1.08, 0.9, 0.88);
-    const head = sphere(`${id}-cat-head`, 0.55, furMat, 0, 0.86, 0.72, 1.04, 0.9, 1.02);
-    head.metadata = { baseY: head.position.y };
-    sphere(`${id}-cat-muzzle`, 0.3, highlightMat, 0, 0.78, 0.98, 1.02, 0.62, 0.7);
-    sphere(`${id}-cat-nose`, 0.1, blackMat, 0, 0.81, 1.12, 1.05, 0.7, 0.65);
-    const tailBase = MeshBuilder.CreateCylinder(`${id}-cat-tail-base`, { diameterTop: 0.11, diameterBottom: 0.15, height: 0.78, tessellation: 7 }, scene);
-    tailBase.parent = root; tailBase.position.set(0.18, 0.75, -0.88); tailBase.rotation.x = -1.02; tailBase.rotation.z = -0.28; tailBase.material = furMat;
-    const tailTip = MeshBuilder.CreateCylinder(`${id}-cat-tail-tip`, { diameterTop: 0.055, diameterBottom: 0.11, height: 0.66, tessellation: 7 }, scene);
-    tailTip.parent = root; tailTip.position.set(0.37, 1.0, -1.25); tailTip.rotation.x = -0.58; tailTip.rotation.z = -0.38; tailTip.material = highlightMat;
-    for (const side of [-1, 1]) {
-      const ear = MeshBuilder.CreateCylinder(`${id}-cat-ear-${side}`, { diameterTop: 0, diameterBottom: 0.21, height: 0.34, tessellation: 4 }, scene);
-      ear.parent = root; ear.position.set(side * 0.2, 1.17, 0.7); ear.rotation.z = side * -0.3; ear.material = highlightMat;
-      sphere(`${id}-cat-eye-${side}`, 0.09, eyeMat, side * 0.16, 0.91, 1.0, 0.72, 1, 0.5);
-      const frontLeg = limb(`${id}-cat-front-leg-${side}`, 0.48, 0.17, furMat, side * 0.29, 0.3, 0.42, "front");
-      const backLeg = limb(`${id}-cat-back-leg-${side}`, 0.45, 0.2, highlightMat, side * 0.32, 0.29, -0.5, "back");
-      paw(`${id}-cat-front-paw-${side}`, 0.22, highlightMat, 1.0, 0.5, 1.35, frontLeg);
-      paw(`${id}-cat-back-paw-${side}`, 0.25, furMat, 1.12, 0.5, 1.4, backLeg);
-    }
-  }
-  root.metadata = { ...(root.metadata || {}), quadrupedRig: rig };
-}
-
-function playerBuild(classId: string | null) {
-  if (classId === "warrior") return { bodyWidth: 0.92, bodyHeight: 1.02, bodyDepth: 0.52, headWidth: 0.56, headDepth: 0.54, armWidth: 0.26, armHeight: 0.78, armDepth: 0.26, armX: 0.68, skin: new Color3(0.78, 0.55, 0.38) };
-  if (classId === "hunter") return { bodyWidth: 0.72, bodyHeight: 0.96, bodyDepth: 0.42, headWidth: 0.48, headDepth: 0.5, armWidth: 0.18, armHeight: 0.76, armDepth: 0.2, armX: 0.52, skin: new Color3(0.84, 0.62, 0.43) };
-  if (classId === "priest") return { bodyWidth: 0.82, bodyHeight: 1.06, bodyDepth: 0.48, headWidth: 0.5, headDepth: 0.5, armWidth: 0.2, armHeight: 0.72, armDepth: 0.22, armX: 0.58, skin: new Color3(0.88, 0.68, 0.5) };
-  if (classId === "rogue") return { bodyWidth: 0.66, bodyHeight: 0.92, bodyDepth: 0.38, headWidth: 0.46, headDepth: 0.46, armWidth: 0.16, armHeight: 0.72, armDepth: 0.18, armX: 0.5, skin: new Color3(0.78, 0.56, 0.42) };
-  if (classId === "druid") return { bodyWidth: 0.76, bodyHeight: 1.0, bodyDepth: 0.46, headWidth: 0.5, headDepth: 0.5, armWidth: 0.2, armHeight: 0.74, armDepth: 0.22, armX: 0.56, skin: new Color3(0.76, 0.56, 0.38) };
-  if (classId === "shaman") return { bodyWidth: 0.78, bodyHeight: 1.02, bodyDepth: 0.48, headWidth: 0.5, headDepth: 0.5, armWidth: 0.2, armHeight: 0.78, armDepth: 0.22, armX: 0.58, skin: new Color3(0.74, 0.56, 0.4) };
-  if (classId === "paladin") return { bodyWidth: 0.9, bodyHeight: 1.04, bodyDepth: 0.54, headWidth: 0.54, headDepth: 0.52, armWidth: 0.24, armHeight: 0.78, armDepth: 0.24, armX: 0.66, skin: new Color3(0.82, 0.62, 0.44) };
-  return { bodyWidth: 0.74, bodyHeight: 0.98, bodyDepth: 0.44, headWidth: 0.5, headDepth: 0.5, armWidth: 0.18, armHeight: 0.74, armDepth: 0.2, armX: 0.54, skin: new Color3(0.84, 0.64, 0.48) };
 }
 
 function markEntityMeshes(root: TransformNode, entityId: string) {
@@ -3636,182 +3344,12 @@ function markEntityMeshes(root: TransformNode, entityId: string) {
   });
 }
 
-function addClassDetails(root: TransformNode, id: string, classId: string | null, baseColor: Color3) {
-  const leftArm = root.getChildMeshes().find((mesh) => mesh.name.endsWith("-left-arm"));
-  const rightArm = root.getChildMeshes().find((mesh) => mesh.name.endsWith("-right-arm"));
-  if (classId === "warrior") {
-    const leftShoulder = box(`${id}-left-shoulder`, { width: 0.46, height: 0.24, depth: 0.46 }, new Color3(0.42, 0.42, 0.46)); leftShoulder.parent = root; leftShoulder.position.set(-0.63, 1.24, 0); leftShoulder.rotation.z = -0.12;
-    const rightShoulder = box(`${id}-right-shoulder`, { width: 0.32, height: 0.18, depth: 0.38 }, new Color3(0.32, 0.31, 0.33)); rightShoulder.parent = root; rightShoulder.position.set(0.62, 1.22, 0); rightShoulder.rotation.z = 0.18;
-    const chestStrap = box(`${id}-chest-strap`, { width: 0.18, height: 1.1, depth: 0.54 }, new Color3(0.22, 0.11, 0.04)); chestStrap.parent = root; chestStrap.position.set(-0.08, 0.77, -0.03); chestStrap.rotation.z = -0.48;
-    const belt = box(`${id}-belt`, { width: 0.96, height: 0.14, depth: 0.56 }, new Color3(0.18, 0.1, 0.04)); belt.parent = root; belt.position.y = 0.43;
-    const sword = box(`${id}-sword`, { width: 0.12, height: 1.18, depth: 0.08 }, new Color3(0.8, 0.82, 0.86)); sword.parent = rightArm || root; sword.position.set(0.06, -0.52, -0.18); sword.rotation.z = -0.18;
-    const swordGrip = box(`${id}-sword-grip`, { width: 0.34, height: 0.08, depth: 0.1 }, new Color3(0.18, 0.1, 0.04)); swordGrip.parent = sword; swordGrip.position.set(0, -0.48, 0); swordGrip.rotation.z = Math.PI / 2;
-    const shield = box(`${id}-shield`, { width: 0.5, height: 0.64, depth: 0.12 }, new Color3(0.24, 0.26, 0.32)); shield.parent = leftArm || root; shield.position.set(-0.12, -0.12, -0.16); shield.rotation.z = 0.18;
-    const crest = box(`${id}-shield-crest`, { width: 0.18, height: 0.42, depth: 0.13 }, new Color3(0.95, 0.78, 0.16)); crest.parent = shield; crest.position.set(0, 0, -0.08);
-    const boots = box(`${id}-heavy-boots`, { width: 0.9, height: 0.18, depth: 0.52 }, new Color3(0.12, 0.08, 0.05)); boots.parent = root; boots.position.y = 0.1;
-    const helmet = MeshBuilder.CreateCylinder(`${id}-helmet`, { diameterTop: 0.48, diameterBottom: 0.62, height: 0.28, tessellation: 6 }, scene); helmet.parent = root; helmet.position.y = 1.7; helmet.material = mat(`${id}-helmet-mat`, new Color3(0.3, 0.31, 0.34));
-    const helmetCrest = box(`${id}-helmet-crest`, { width: 0.12, height: 0.44, depth: 0.5 }, new Color3(0.72, 0.12, 0.07)); helmetCrest.parent = root; helmetCrest.position.set(0, 1.9, 0.04);
-    const shoulderFur = box(`${id}-shoulder-fur`, { width: 1.08, height: 0.12, depth: 0.58 }, new Color3(0.24, 0.15, 0.09)); shoulderFur.parent = root; shoulderFur.position.y = 1.29; shoulderFur.rotation.z = -0.04;
-  } else if (classId === "hunter") {
-    const cloak = box(`${id}-cloak`, { width: 0.66, height: 0.9, depth: 0.08 }, new Color3(0.04, 0.18, 0.08)); cloak.parent = root; cloak.position.set(0, 0.76, 0.31); cloak.rotation.x = -0.14;
-    const quiver = box(`${id}-quiver`, { width: 0.28, height: 0.86, depth: 0.24 }, new Color3(0.32, 0.18, 0.08)); quiver.parent = root; quiver.position.set(-0.28, 0.95, -0.34); quiver.rotation.z = 0.25;
-    const bowPath = Array.from({ length: 17 }, (_, i) => {
-      const angle = -Math.PI * 0.72 + (Math.PI * 1.44 * i) / 16;
-      return new Vector3(Math.cos(angle) * 0.24, Math.sin(angle) * 0.72, 0);
-    });
-    const bow = MeshBuilder.CreateTube(`${id}-bow`, { path: bowPath, radius: 0.035, tessellation: 8 }, scene); bow.parent = rightArm || root; bow.position.set(0.12, -0.12, -0.16); bow.rotation.set(0, 0, 0); bow.material = mat(`${id}-bow-mat`, new Color3(0.42, 0.24, 0.1));
-    for (let i = 0; i < 3; i++) { const arrow = box(`${id}-quiver-arrow-${i}`, { width: 0.035, height: 0.58, depth: 0.035 }, new Color3(0.92, 0.82, 0.58)); arrow.parent = root; arrow.position.set(-0.35 + i * 0.07, 1.36, -0.42); arrow.rotation.z = 0.22; }
-    const hood = MeshBuilder.CreateCylinder(`${id}-hood`, { diameterTop: 0.34, diameterBottom: 0.62, height: 0.32, tessellation: 6 }, scene); hood.parent = root; hood.position.y = 1.65; hood.material = mat(`${id}-hood-mat`, baseColor.scale(0.75));
-    const chestBand = box(`${id}-chest-band`, { width: 0.12, height: 0.92, depth: 0.46 }, new Color3(0.45, 0.29, 0.08)); chestBand.parent = root; chestBand.position.set(0.05, 0.78, -0.04); chestBand.rotation.z = 0.42;
-    const knife = box(`${id}-knife`, { width: 0.07, height: 0.48, depth: 0.06 }, new Color3(0.78, 0.82, 0.76)); knife.parent = leftArm || root; knife.position.set(-0.04, -0.52, -0.16); knife.rotation.z = 0.28;
-    const bowString = MeshBuilder.CreateTube(`${id}-bow-string`, { path: [new Vector3(0.24, 0.7, 0), new Vector3(-0.1, 0, 0), new Vector3(0.24, -0.7, 0)], radius: 0.009, tessellation: 4 }, scene); bowString.parent = bow; bowString.material = mat(`${id}-bow-string-mat`, new Color3(0.82, 0.78, 0.63));
-    const cloakPin = MeshBuilder.CreateSphere(`${id}-cloak-pin`, { diameter: 0.16, segments: 6 }, scene); cloakPin.parent = root; cloakPin.position.set(-0.25, 1.18, -0.24); cloakPin.material = mat(`${id}-cloak-pin-mat`, new Color3(0.72, 0.58, 0.16));
-  } else if (classId === "priest") {
-    const robeSkirt = MeshBuilder.CreateCylinder(`${id}-robe-skirt`, { diameterTop: 0.76, diameterBottom: 0.98, height: 0.62, tessellation: 6 }, scene); robeSkirt.parent = root; robeSkirt.position.y = 0.34; robeSkirt.material = mat(`${id}-robe-skirt-mat`, new Color3(0.93, 0.9, 0.78));
-    const halo = MeshBuilder.CreateTorus(`${id}-halo`, { diameter: 0.68, thickness: 0.035, tessellation: 36 }, scene); halo.parent = root; halo.position.y = 1.85; halo.rotation.x = Math.PI / 2; halo.material = mat(`${id}-halo-mat`, new Color3(1, 0.86, 0.28));
-    (halo.material as StandardMaterial).emissiveColor = new Color3(0.55, 0.42, 0.08);
-    const sash = box(`${id}-sash`, { width: 0.14, height: 1.08, depth: 0.48 }, new Color3(0.95, 0.78, 0.22)); sash.parent = root; sash.position.y = 0.72; sash.rotation.z = -0.28;
-    const book = box(`${id}-book`, { width: 0.34, height: 0.24, depth: 0.1 }, new Color3(0.42, 0.18, 0.09)); book.parent = leftArm || root; book.position.set(-0.18, -0.12, -0.14); book.rotation.z = -0.1;
-    const bookClasp = box(`${id}-book-clasp`, { width: 0.08, height: 0.26, depth: 0.12 }, new Color3(0.98, 0.78, 0.22)); bookClasp.parent = book; bookClasp.position.set(0, 0, -0.06);
-    const stole = box(`${id}-stole`, { width: 0.46, height: 0.08, depth: 0.5 }, new Color3(1, 0.95, 0.72)); stole.parent = root; stole.position.y = 1.18;
-    const prayerBeads = MeshBuilder.CreateTorus(`${id}-prayer-beads`, { diameter: 0.46, thickness: 0.025, tessellation: 18 }, scene); prayerBeads.parent = root; prayerBeads.position.set(0, 1.03, -0.25); prayerBeads.scaling.y = 0.65; prayerBeads.material = mat(`${id}-prayer-beads-mat`, new Color3(0.88, 0.72, 0.24));
-    const glow = MeshBuilder.CreateCylinder(`${id}-holy-glow`, { diameter: 1.18, height: 0.02, tessellation: 48 }, scene); glow.parent = root; glow.position.y = 0.04; glow.material = transparentMat(`${id}-holy-glow-mat`, new Color3(1, 0.88, 0.38), 0.16);
-    const sunEmblem = MeshBuilder.CreateCylinder(`${id}-sun-emblem`, { diameter: 0.26, height: 0.045, tessellation: 8 }, scene); sunEmblem.parent = root; sunEmblem.position.set(0, 0.9, -0.27); sunEmblem.rotation.x = Math.PI / 2; sunEmblem.material = mat(`${id}-sun-emblem-mat`, new Color3(1, 0.76, 0.18));
-    const censer = MeshBuilder.CreateSphere(`${id}-censer`, { diameter: 0.24, segments: 6 }, scene); censer.parent = rightArm || root; censer.position.set(0.08, -0.52, -0.12); censer.scaling.y = 0.72; const censerMat = mat(`${id}-censer-mat`, new Color3(0.78, 0.62, 0.2)); censerMat.emissiveColor = new Color3(0.22, 0.12, 0.02); censer.material = censerMat;
-  } else if (classId === "mage") {
-    const collar = MeshBuilder.CreateCylinder(`${id}-collar`, { diameterTop: 0.92, diameterBottom: 0.6, height: 0.28, tessellation: 5 }, scene); collar.parent = root; collar.position.y = 1.22; collar.rotation.y = Math.PI / 5; collar.material = mat(`${id}-collar-mat`, new Color3(0.1, 0.07, 0.28));
-    const hat = MeshBuilder.CreateCylinder(`${id}-hat`, { diameterTop: 0.08, diameterBottom: 0.72, height: 0.72, tessellation: 4 }, scene); hat.parent = root; hat.position.y = 1.95; hat.rotation.y = Math.PI / 4; hat.material = mat(`${id}-hat-mat`, baseColor.scale(0.7));
-    const hatBand = box(`${id}-hat-band`, { width: 0.62, height: 0.08, depth: 0.62 }, new Color3(0.86, 0.26, 0.08)); hatBand.parent = root; hatBand.position.y = 1.65; hatBand.rotation.y = Math.PI / 4;
-    const staff = box(`${id}-staff`, { width: 0.08, height: 1.45, depth: 0.08 }, new Color3(0.38, 0.2, 0.08)); staff.parent = rightArm || root; staff.position.set(0.2, -0.12, 0.06); staff.rotation.z = 0.16;
-    const gem = MeshBuilder.CreateSphere(`${id}-staff-gem`, { diameter: 0.22, segments: 8 }, scene); gem.parent = staff; gem.position.set(0.12, 0.72, 0); gem.material = mat(`${id}-staff-gem-mat`, new Color3(0.45, 0.95, 1));
-    (gem.material as StandardMaterial).emissiveColor = new Color3(0.16, 0.48, 0.7);
-    const cape = box(`${id}-cape`, { width: 0.72, height: 0.92, depth: 0.08 }, baseColor.scale(0.48)); cape.parent = root; cape.position.set(0, 0.78, 0.33); cape.rotation.x = -0.12;
-    const beltGem = MeshBuilder.CreateSphere(`${id}-belt-gem`, { diameter: 0.16, segments: 8 }, scene); beltGem.parent = root; beltGem.position.set(0, 0.72, -0.26); beltGem.material = mat(`${id}-belt-gem-mat`, new Color3(0.9, 0.35, 1));
-    for (const side of [-1, 1]) {
-      const orb = MeshBuilder.CreateSphere(`${id}-arcane-orb-${side}`, { diameter: 0.12, segments: 8 }, scene);
-      orb.parent = root; orb.position.set(side * 0.46, 1.18, -0.28); const orbMat = mat(`${id}-arcane-orb-${side}-mat`, new Color3(0.6, 0.3, 1)); orbMat.emissiveColor = new Color3(0.28, 0.12, 0.62); orb.material = orbMat;
-    }
-    const hatBrim = MeshBuilder.CreateCylinder(`${id}-hat-brim`, { diameter: 0.9, height: 0.07, tessellation: 8 }, scene); hatBrim.parent = root; hatBrim.position.y = 1.66; hatBrim.rotation.y = Math.PI / 8; hatBrim.material = mat(`${id}-hat-brim-mat`, baseColor.scale(0.58));
-    const spellbook = box(`${id}-spellbook`, { width: 0.38, height: 0.5, depth: 0.12 }, new Color3(0.24, 0.08, 0.34)); spellbook.parent = root; spellbook.position.set(-0.42, 0.72, 0.24); spellbook.rotation.z = -0.18;
-  } else if (classId === "rogue") {
-    const hood = MeshBuilder.CreateCylinder(`${id}-shadow-hood`, { diameterTop: 0.32, diameterBottom: 0.58, height: 0.34, tessellation: 6 }, scene); hood.parent = root; hood.position.y = 1.62; hood.material = mat(`${id}-shadow-hood-mat`, baseColor.scale(0.62));
-    const mask = box(`${id}-mask`, { width: 0.42, height: 0.12, depth: 0.05 }, new Color3(0.04, 0.035, 0.055)); mask.parent = root; mask.position.set(0, 1.43, -0.24);
-    const cloak = box(`${id}-shadow-cloak`, { width: 0.58, height: 0.84, depth: 0.07 }, new Color3(0.06, 0.04, 0.08)); cloak.parent = root; cloak.position.set(0, 0.72, 0.28); cloak.rotation.x = -0.18;
-    const sash = box(`${id}-rogue-sash`, { width: 0.11, height: 0.86, depth: 0.4 }, new Color3(0.34, 0.08, 0.42)); sash.parent = root; sash.position.set(-0.02, 0.75, -0.02); sash.rotation.z = 0.36;
-    for (const side of [-1, 1]) {
-      const arm = side < 0 ? leftArm : rightArm;
-      const dagger = box(`${id}-dagger-${side}`, { width: 0.055, height: 0.72, depth: 0.045 }, new Color3(0.78, 0.82, 0.86)); dagger.parent = arm || root; dagger.position.set(side * 0.08, -0.5, -0.16); dagger.rotation.z = side * -0.22;
-      const grip = box(`${id}-dagger-grip-${side}`, { width: 0.16, height: 0.055, depth: 0.06 }, new Color3(0.12, 0.07, 0.04)); grip.parent = dagger; grip.position.set(0, -0.3, 0); grip.rotation.z = Math.PI / 2;
-    }
-    const shadow = MeshBuilder.CreateCylinder(`${id}-rogue-shadow`, { diameter: 1.0, height: 0.018, tessellation: 40 }, scene); shadow.parent = root; shadow.position.y = 0.035; shadow.material = transparentMat(`${id}-rogue-shadow-mat`, new Color3(0.38, 0.12, 0.6), 0.14);
-    const poisonVial = MeshBuilder.CreateCylinder(`${id}-poison-vial`, { diameter: 0.13, height: 0.28, tessellation: 6 }, scene); poisonVial.parent = root; poisonVial.position.set(0.34, 0.58, -0.18); poisonVial.rotation.z = -0.18; const poisonMat = mat(`${id}-poison-vial-mat`, new Color3(0.42, 0.92, 0.14)); poisonMat.emissiveColor = new Color3(0.12, 0.34, 0.03); poisonVial.material = poisonMat;
-    const hoodTail = box(`${id}-hood-tail`, { width: 0.16, height: 0.52, depth: 0.1 }, baseColor.scale(0.48)); hoodTail.parent = root; hoodTail.position.set(0.12, 1.32, 0.27); hoodTail.rotation.z = -0.22;
-  } else if (classId === "druid") {
-    const leafMantle = box(`${id}-leaf-mantle`, { width: 0.84, height: 0.16, depth: 0.52 }, new Color3(0.1, 0.31, 0.09)); leafMantle.parent = root; leafMantle.position.y = 1.18;
-    const vine = box(`${id}-vine-sash`, { width: 0.1, height: 0.98, depth: 0.48 }, new Color3(0.18, 0.42, 0.13)); vine.parent = root; vine.position.set(0.08, 0.76, -0.02); vine.rotation.z = -0.38;
-    const antlerColor = new Color3(0.62, 0.48, 0.28);
-    function createAntler(side: number) {
-      const base = MeshBuilder.CreateCylinder(`${id}-antler-base-${side}`, { diameterTop: 0.07, diameterBottom: 0.12, height: 0.32, tessellation: 6 }, scene);
-      base.parent = root; base.position.set(side * 0.16, 1.88, -0.02); base.rotation.z = side * 0.52; base.rotation.x = -0.22; base.material = mat(`${id}-antler-base-${side}-mat`, antlerColor);
-      const mid = MeshBuilder.CreateCylinder(`${id}-antler-mid-${side}`, { diameterTop: 0.05, diameterBottom: 0.08, height: 0.34, tessellation: 6 }, scene);
-      mid.parent = root; mid.position.set(side * 0.32, 2.04, 0.02); mid.rotation.z = side * 0.42; mid.rotation.x = 0.12; mid.material = mat(`${id}-antler-mid-${side}-mat`, antlerColor);
-      const tip = MeshBuilder.CreateCylinder(`${id}-antler-tip-${side}`, { diameterTop: 0.02, diameterBottom: 0.05, height: 0.3, tessellation: 6 }, scene);
-      tip.parent = root; tip.position.set(side * 0.46, 2.2, 0.02); tip.rotation.z = side * 0.26; tip.rotation.x = 0.18; tip.material = mat(`${id}-antler-tip-${side}-mat`, antlerColor);
-      const browTine = MeshBuilder.CreateCylinder(`${id}-antler-brow-${side}`, { diameterTop: 0.02, diameterBottom: 0.05, height: 0.22, tessellation: 5 }, scene);
-      browTine.parent = root; browTine.position.set(side * 0.26, 1.96, -0.04); browTine.rotation.z = side * -0.35; browTine.rotation.x = -0.3; browTine.material = mat(`${id}-antler-brow-${side}-mat`, antlerColor);
-      const frontTine = MeshBuilder.CreateCylinder(`${id}-antler-front-${side}`, { diameterTop: 0.015, diameterBottom: 0.04, height: 0.2, tessellation: 5 }, scene);
-      frontTine.parent = root; frontTine.position.set(side * 0.4, 2.1, 0.06); frontTine.rotation.z = side * 0.05; frontTine.rotation.x = 0.52; frontTine.material = mat(`${id}-antler-front-${side}-mat`, antlerColor);
-    }
-    createAntler(-1);
-    createAntler(1);
-    const charm = MeshBuilder.CreateSphere(`${id}-nature-charm`, { diameter: 0.16, segments: 8 }, scene); charm.parent = root; charm.position.set(0, 1.04, -0.28); const charmMat = mat(`${id}-nature-charm-mat`, new Color3(0.45, 0.95, 0.28)); charmMat.emissiveColor = new Color3(0.12, 0.42, 0.08); charm.material = charmMat;
-    const leafCrown = box(`${id}-leaf-crown`, { width: 0.52, height: 0.1, depth: 0.56 }, new Color3(0.18, 0.5, 0.12)); leafCrown.parent = root; leafCrown.position.y = 1.72; leafCrown.rotation.y = Math.PI / 4;
-    const sicklePath = Array.from({ length: 11 }, (_, index) => { const angle = -Math.PI * 0.65 + index * Math.PI * 1.3 / 10; return new Vector3(Math.cos(angle) * 0.27, Math.sin(angle) * 0.27, 0); });
-    const moonSickle = MeshBuilder.CreateTube(`${id}-moon-sickle`, { path: sicklePath, radius: 0.035, tessellation: 6 }, scene); moonSickle.parent = rightArm || root; moonSickle.position.set(0.05, -0.48, -0.16); moonSickle.material = mat(`${id}-moon-sickle-mat`, new Color3(0.68, 0.84, 0.74));
-  } else if (classId === "shaman") {
-    const featherColor = new Color3(0.92, 0.62, 0.18);
-    const furColor = new Color3(0.32, 0.22, 0.16);
-    const boneColor = new Color3(0.92, 0.86, 0.72);
-    const turquoise = new Color3(0.18, 0.74, 0.78);
-    // Fur mantle over the shoulders
-    const mantle = box(`${id}-shaman-mantle`, { width: 0.86, height: 0.22, depth: 0.5 }, furColor); mantle.parent = root; mantle.position.y = 1.18;
-    // Tribal chest band (tied diagonally)
-    const band = box(`${id}-shaman-band`, { width: 0.12, height: 1.05, depth: 0.5 }, turquoise); band.parent = root; band.position.set(0.06, 0.78, -0.02); band.rotation.z = 0.42;
-    // Bone necklace
-    const necklace = MeshBuilder.CreateTorus(`${id}-shaman-necklace`, { diameter: 0.5, thickness: 0.022, tessellation: 16 }, scene);
-    necklace.parent = root; necklace.position.set(0, 1.0, -0.22); necklace.scaling.y = 0.55;
-    necklace.material = mat(`${id}-shaman-necklace-mat`, boneColor);
-    // Two feathers sticking up from the back of the head
-    for (let i = 0; i < 2; i++) {
-      const feather = box(`${id}-shaman-feather-${i}`, { width: 0.06, height: 0.42, depth: 0.025 }, featherColor);
-      feather.parent = root;
-      feather.position.set(-0.08 + i * 0.16, 1.78, -0.18);
-      feather.rotation.x = 0.45 + i * 0.18;
-      feather.rotation.z = (i === 0 ? 0.18 : -0.18);
-    }
-    // Face mask / war paint bar
-    const warpaint = box(`${id}-shaman-warpaint`, { width: 0.44, height: 0.08, depth: 0.04 }, new Color3(0.9, 0.32, 0.08));
-    warpaint.parent = root; warpaint.position.set(0, 1.49, -0.24);
-    // Tribal totem staff (in right hand)
-    const staff = box(`${id}-shaman-staff`, { width: 0.08, height: 1.55, depth: 0.08 }, new Color3(0.28, 0.16, 0.08));
-    staff.parent = rightArm || root; staff.position.set(0.2, -0.2, 0.06); staff.rotation.z = 0.18;
-    // Carved animal skull at the top of the staff
-    const skull = box(`${id}-shaman-skull`, { width: 0.18, height: 0.16, depth: 0.16 }, boneColor);
-    skull.parent = staff; skull.position.set(0, 0.78, 0);
-    const eyeL = box(`${id}-shaman-skull-eye-l`, { width: 0.05, height: 0.05, depth: 0.04 }, turquoise); eyeL.parent = skull; eyeL.position.set(-0.04, 0.02, -0.07);
-    const eyeR = box(`${id}-shaman-skull-eye-r`, { width: 0.05, height: 0.05, depth: 0.04 }, turquoise); eyeR.parent = skull; eyeR.position.set(0.04, 0.02, -0.07);
-    // Glowing turquoise element at the tip (the elemental focus)
-    const focusGem = MeshBuilder.CreateSphere(`${id}-shaman-focus`, { diameter: 0.16, segments: 10 }, scene);
-    const focusMat = mat(`${id}-shaman-focus-mat`, new Color3(0.55, 0.95, 1)); focusMat.emissiveColor = new Color3(0.22, 0.62, 0.78);
-    focusGem.material = focusMat;
-    focusGem.parent = staff; focusGem.position.set(0, 0.62, 0);
-    // Small belt pouch
-    const pouch = box(`${id}-shaman-pouch`, { width: 0.22, height: 0.18, depth: 0.12 }, furColor);
-    pouch.parent = root; pouch.position.set(-0.32, 0.62, 0.06);
-    pouch.rotation.z = 0.18;
-    // Elemental aura at the feet (subtle, matches turquoise)
-    const aura = MeshBuilder.CreateCylinder(`${id}-shaman-aura`, { diameter: 1.35, height: 0.02, tessellation: 48 }, scene);
-    aura.parent = root; aura.position.y = 0.025;
-    const auraMat = transparentMat(`${id}-shaman-aura-mat`, new Color3(0.32, 0.78, 0.88), 0.18);
-    aura.material = auraMat;
-    const lightningRune = box(`${id}-lightning-rune`, { width: 0.13, height: 0.48, depth: 0.035 }, new Color3(0.38, 0.9, 1)); lightningRune.parent = root; lightningRune.position.set(0, 0.92, -0.27); lightningRune.rotation.z = 0.38; const runeMat = lightningRune.material as StandardMaterial; runeMat.emissiveColor = new Color3(0.12, 0.46, 0.62);
-  } else if (classId === "paladin") {
-    const gold = new Color3(0.95, 0.72, 0.18);
-    const steel = new Color3(0.58, 0.58, 0.56);
-    const darkSteel = new Color3(0.28, 0.29, 0.31);
-    const leftShoulder = box(`${id}-paladin-left-shoulder`, { width: 0.5, height: 0.24, depth: 0.5 }, steel); leftShoulder.parent = root; leftShoulder.position.set(-0.66, 1.24, 0); leftShoulder.rotation.z = -0.12;
-    const rightShoulder = box(`${id}-paladin-right-shoulder`, { width: 0.5, height: 0.24, depth: 0.5 }, steel); rightShoulder.parent = root; rightShoulder.position.set(0.66, 1.24, 0); rightShoulder.rotation.z = 0.12;
-    const chestPlate = box(`${id}-paladin-chest-plate`, { width: 0.76, height: 0.56, depth: 0.58 }, darkSteel); chestPlate.parent = root; chestPlate.position.y = 0.92;
-    const crest = box(`${id}-paladin-crest`, { width: 0.18, height: 0.62, depth: 0.6 }, gold); crest.parent = root; crest.position.set(0, 0.92, -0.03);
-    const belt = box(`${id}-paladin-belt`, { width: 0.92, height: 0.14, depth: 0.58 }, new Color3(0.16, 0.1, 0.05)); belt.parent = root; belt.position.y = 0.46;
-    const helmBand = MeshBuilder.CreateCylinder(`${id}-paladin-crown`, { diameterTop: 0.46, diameterBottom: 0.58, height: 0.16, tessellation: 8 }, scene); helmBand.parent = root; helmBand.position.y = 1.68; helmBand.material = mat(`${id}-paladin-crown-mat`, steel);
-    const halo = MeshBuilder.CreateTorus(`${id}-paladin-halo`, { diameter: 0.72, thickness: 0.035, tessellation: 36 }, scene); halo.parent = root; halo.position.y = 1.9; halo.rotation.x = Math.PI / 2; halo.material = mat(`${id}-paladin-halo-mat`, gold); (halo.material as StandardMaterial).emissiveColor = gold.scale(0.75);
-    const mace = new TransformNode(`${id}-twohand-mace`, scene);
-    mace.parent = rightArm || root;
-    mace.position.set(0.12, -0.44, -0.18);
-    mace.rotation.z = -0.34;
-    const handle = box(`${id}-mace-handle`, { width: 0.09, height: 1.45, depth: 0.09 }, new Color3(0.2, 0.12, 0.06)); handle.parent = mace;
-    const head = MeshBuilder.CreateCylinder(`${id}-mace-head`, { diameterTop: 0.48, diameterBottom: 0.38, height: 0.42, tessellation: 6 }, scene); head.parent = mace; head.position.y = 0.78; head.rotation.y = Math.PI / 6; head.material = mat(`${id}-mace-head-mat`, steel);
-    const headBand = box(`${id}-mace-gold-band`, { width: 0.58, height: 0.1, depth: 0.58 }, gold); headBand.parent = head; headBand.position.y = 0;
-    const glow = MeshBuilder.CreateCylinder(`${id}-paladin-ground-glow`, { diameter: 1.25, height: 0.02, tessellation: 48 }, scene); glow.parent = root; glow.position.y = 0.04; glow.material = transparentMat(`${id}-paladin-ground-glow-mat`, gold, 0.16);
-    for (const side of [-1, 1]) {
-      const wingGuard = box(`${id}-wing-guard-${side}`, { width: 0.16, height: 0.52, depth: 0.16 }, gold); wingGuard.parent = root; wingGuard.position.set(side * 0.77, 1.39, 0.04); wingGuard.rotation.z = side * -0.55;
-    }
-  }
-}
-
 function createEnemy(e: EnemyState) {
   const root = new TransformNode(e.id, scene);
-  root.metadata = { entityId: e.id };
-  const color = enemyColor(e.type, e.boss);
-  const size = e.boss ? 2.2 : e.type === "brute" ? 1.4 : e.type === "pyromancer" ? 1.12 : e.type === "archer" ? 1.08 : 0.9;
-  addContactShadow(root, `${e.id}-contact-shadow`, size * 1.7, e.boss ? 0.24 : 0.2, 0.82);
-  const body = box(`${e.id}-body`, { width: size, height: size, depth: size }, color); body.parent = root; body.position.y = size / 2; body.metadata = { entityId: e.id, baseY: body.position.y };
-  const head = box(`${e.id}-head`, { width: size * 0.72, height: size * 0.46, depth: size * 0.62 }, color.scale(1.12)); head.parent = root; head.position.y = size * 1.12; head.metadata = { entityId: e.id, baseY: head.position.y };
-  addEnemyIdentityDetails(root, e, size, color);
-  addEnemyDetails(root, e, size, color);
-  const ring = MeshBuilder.CreateCylinder(`${e.id}-ring`, { diameter: size * 1.55, height: 0.025, tessellation: 48 }, scene); ring.parent = root; ring.material = transparentMat(`${e.id}-ringmat`, new Color3(0.9, 0.1, 0.08), 0.24); ring.metadata = { entityId: e.id };
-  ring.position.y = 0.015;
+  const size = e.boss ? 2.4 : (e.elite ? 1.18 : 1) * (["brute","warden"].includes(e.type) ? 1.42 : ["runner","goblin"].includes(e.type) ? .98 : 1.15);
+  root.metadata = { entityId: e.id, size };
+  sculptEnemy(root, e.type, size, !!e.elite);
+  makeFooting(root, size * .86);
   meshes.set(e.id, root);
   markEntityMeshes(root, e.id);
   rememberCoverMeshes(root);
@@ -3826,144 +3364,23 @@ function rememberCoverMeshes(root: TransformNode) {
   });
 }
 
-function addEnemyIdentityDetails(root: TransformNode, e: EnemyState, size: number, color: Color3) {
-  const eyeColor = e.boss ? new Color3(1, 0.08, 0.02) : e.type === "sorcerer" ? new Color3(0.8, 0.28, 1) : e.type === "archer" ? new Color3(1, 0.78, 0.18) : new Color3(0.9, 1, 0.42);
-  for (const side of [-1, 1]) {
-    const eye = MeshBuilder.CreateBox(`${e.id}-eye-${side}`, { width: size * 0.1, height: size * 0.065, depth: size * 0.035 }, scene);
-    eye.parent = root;
-    eye.position.set(side * size * 0.17, size * 1.18, -size * 0.33);
-    const eyeMat = mat(`${e.id}-eye-${side}-mat`, eyeColor);
-    eyeMat.emissiveColor = eyeColor.scale(e.boss ? 0.9 : 0.65);
-    eye.material = eyeMat;
-  }
-  const footColor = color.scale(0.7);
-  for (const side of [-1, 1]) {
-    const foot = box(`${e.id}-foot-${side}`, { width: size * 0.28, height: size * 0.14, depth: size * 0.42 }, footColor);
-    foot.parent = root;
-    foot.position.set(side * size * 0.24, size * 0.08, -size * 0.2);
-    foot.rotation.y = side * 0.12;
-  }
-  if (e.type === "goblin") {
-    const teeth = box(`${e.id}-teeth`, { width: size * 0.28, height: size * 0.06, depth: size * 0.045 }, new Color3(0.96, 0.9, 0.72));
-    teeth.parent = root; teeth.position.set(0, size * 1.03, -size * 0.36);
-    const satchel = box(`${e.id}-satchel`, { width: size * 0.32, height: size * 0.28, depth: size * 0.16 }, new Color3(0.28, 0.14, 0.06));
-    satchel.parent = root; satchel.position.set(-size * 0.45, size * 0.56, size * 0.18); satchel.rotation.z = -0.18;
-  } else if (e.type === "runner") {
-    root.scaling.z = 1.18;
-    root.scaling.x = 0.86;
-    const snout = box(`${e.id}-snout`, { width: size * 0.28, height: size * 0.18, depth: size * 0.34 }, color.scale(0.88));
-    snout.parent = root; snout.position.set(0, size * 1.1, -size * 0.48);
-    for (const side of [-1, 1]) {
-      const claw = MeshBuilder.CreateCylinder(`${e.id}-claw-${side}`, { diameterTop: 0, diameterBottom: size * 0.08, height: size * 0.24, tessellation: 4 }, scene);
-      claw.parent = root; claw.position.set(side * size * 0.25, size * 0.11, -size * 0.48); claw.rotation.x = Math.PI / 2; claw.material = mat(`${e.id}-claw-${side}-mat`, new Color3(0.92, 0.86, 0.65));
-    }
-  } else if (e.type === "archer") {
-    const leather = new Color3(0.28, 0.12, 0.045);
-    const fletching = new Color3(1, 0.48, 0.06);
-    const quiver = MeshBuilder.CreateCylinder(`${e.id}-enemy-quiver`, { diameterTop: size * 0.24, diameterBottom: size * 0.31, height: size * 0.88, tessellation: 7 }, scene);
-    quiver.parent = root; quiver.position.set(-size * 0.42, size * 0.82, size * 0.5); quiver.rotation.z = 0.2; quiver.material = mat(`${e.id}-enemy-quiver-mat`, leather);
-    const quiverBand = MeshBuilder.CreateTorus(`${e.id}-quiver-band`, { diameter: size * 0.28, thickness: size * 0.035, tessellation: 12 }, scene);
-    quiverBand.parent = quiver; quiverBand.position.y = size * 0.4; quiverBand.rotation.x = Math.PI / 2; quiverBand.material = mat(`${e.id}-quiver-band-mat`, new Color3(0.72, 0.46, 0.12));
-    for (let i = 0; i < 6; i++) {
-      const arrow = box(`${e.id}-enemy-quiver-arrow-${i}`, { width: size * 0.035, height: size * 0.68, depth: size * 0.035 }, new Color3(0.9, 0.78, 0.42));
-      arrow.parent = root; arrow.position.set(-size * (0.5 - i * 0.045), size * (1.28 + (i % 2) * 0.04), size * (0.48 + (i % 3) * 0.035)); arrow.rotation.z = 0.2;
-      const feather = box(`${e.id}-enemy-arrow-feather-${i}`, { width: size * 0.12, height: size * 0.16, depth: size * 0.035 }, fletching);
-      feather.parent = root; feather.position.set(arrow.position.x, arrow.position.y + size * 0.31, arrow.position.z); feather.rotation.z = 0.2;
-    }
-    const chestStrap = box(`${e.id}-archer-chest-strap`, { width: size * 0.11, height: size * 1.08, depth: size * 0.68 }, new Color3(0.72, 0.42, 0.09));
-    chestStrap.parent = root; chestStrap.position.set(0, size * 0.68, -size * 0.03); chestStrap.rotation.z = -0.55;
-  } else if (e.type === "sorcerer") {
-    const pendant = MeshBuilder.CreateSphere(`${e.id}-pendant`, { diameter: size * 0.18, segments: 7 }, scene);
-    pendant.parent = root; pendant.position.set(0, size * 0.74, -size * 0.53);
-    const pendantMat = mat(`${e.id}-pendant-mat`, eyeColor); pendantMat.emissiveColor = eyeColor.scale(0.55); pendant.material = pendantMat;
-    for (const side of [-1, 1]) {
-      const bone = box(`${e.id}-bone-${side}`, { width: size * 0.08, height: size * 0.34, depth: size * 0.06 }, new Color3(0.86, 0.8, 0.62));
-      bone.parent = root; bone.position.set(side * size * 0.34, size * 0.82, -size * 0.48); bone.rotation.z = side * 0.38;
-    }
-  } else if (e.type === "brute") {
-    const leftPlate = box(`${e.id}-left-plate`, { width: size * 0.38, height: size * 0.22, depth: size * 0.48 }, new Color3(0.18, 0.17, 0.16));
-    leftPlate.parent = root; leftPlate.position.set(-size * 0.52, size * 0.98, 0); leftPlate.rotation.z = -0.18;
-    const rightPlate = box(`${e.id}-right-plate`, { width: size * 0.38, height: size * 0.22, depth: size * 0.48 }, new Color3(0.18, 0.17, 0.16));
-    rightPlate.parent = root; rightPlate.position.set(size * 0.52, size * 0.98, 0); rightPlate.rotation.z = 0.18;
-  }
-  if (e.boss) {
-    const jaw = box(`${e.id}-boss-jaw`, { width: size * 0.62, height: size * 0.16, depth: size * 0.18 }, color.scale(0.72));
-    jaw.parent = root; jaw.position.set(0, size * 1.0, -size * 0.42);
-    const gem = MeshBuilder.CreateSphere(`${e.id}-boss-gem`, { diameter: size * 0.18, segments: 8 }, scene);
-    gem.parent = root; gem.position.set(0, size * 1.55, -size * 0.36);
-    const gemMat = mat(`${e.id}-boss-gem-mat`, eyeColor); gemMat.emissiveColor = eyeColor; gem.material = gemMat;
-  }
-}
-
-function addEnemyDetails(root: TransformNode, e: EnemyState, size: number, color: Color3) {
-  if (e.boss) {
-    const crown = MeshBuilder.CreateCylinder(`${e.id}-crown`, { diameterTop: size * 0.35, diameterBottom: size * 0.85, height: size * 0.38, tessellation: 6 }, scene); crown.parent = root; crown.position.y = size * 1.55; crown.material = mat(`${e.id}-crown-mat`, new Color3(0.18, 0.02, 0.02));
-    const leftHorn = MeshBuilder.CreateCylinder(`${e.id}-left-horn`, { diameterTop: 0, diameterBottom: size * 0.18, height: size * 0.82, tessellation: 5 }, scene); leftHorn.parent = root; leftHorn.position.set(-size * 0.48, size * 1.65, 0); leftHorn.rotation.z = 0.75; leftHorn.material = mat(`${e.id}-left-horn-mat`, new Color3(0.95, 0.88, 0.65));
-    const rightHorn = MeshBuilder.CreateCylinder(`${e.id}-right-horn`, { diameterTop: 0, diameterBottom: size * 0.18, height: size * 0.82, tessellation: 5 }, scene); rightHorn.parent = root; rightHorn.position.set(size * 0.48, size * 1.65, 0); rightHorn.rotation.z = -0.75; rightHorn.material = mat(`${e.id}-right-horn-mat`, new Color3(0.95, 0.88, 0.65));
-    const chest = box(`${e.id}-boss-chest`, { width: size * 1.05, height: size * 0.24, depth: size * 1.08 }, new Color3(0.08, 0.08, 0.1)); chest.parent = root; chest.position.y = size * 0.78;
-    const banner = box(`${e.id}-boss-banner`, { width: size * 0.22, height: size * 1.05, depth: size * 0.08 }, new Color3(0.55, 0.02, 0.02)); banner.parent = root; banner.position.set(0, size * 1.0, size * 0.68);
-    return;
-  }
-  if (e.type === "goblin") {
-    const leftEar = MeshBuilder.CreateCylinder(`${e.id}-left-ear`, { diameterTop: 0, diameterBottom: size * 0.2, height: size * 0.42, tessellation: 4 }, scene); leftEar.parent = root; leftEar.position.set(-size * 0.48, size * 1.2, 0); leftEar.rotation.z = 1.15; leftEar.material = mat(`${e.id}-left-ear-mat`, color.scale(1.18));
-    const rightEar = MeshBuilder.CreateCylinder(`${e.id}-right-ear`, { diameterTop: 0, diameterBottom: size * 0.2, height: size * 0.42, tessellation: 4 }, scene); rightEar.parent = root; rightEar.position.set(size * 0.48, size * 1.2, 0); rightEar.rotation.z = -1.15; rightEar.material = mat(`${e.id}-right-ear-mat`, color.scale(1.18));
-    const dagger = box(`${e.id}-dagger`, { width: size * 0.08, height: size * 0.62, depth: size * 0.06 }, new Color3(0.82, 0.86, 0.78)); dagger.parent = root; dagger.position.set(size * 0.58, size * 0.58, -size * 0.18); dagger.rotation.z = -0.55;
-    const nose = box(`${e.id}-nose`, { width: size * 0.14, height: size * 0.1, depth: size * 0.18 }, color.scale(0.9)); nose.parent = root; nose.position.set(0, size * 1.15, -size * 0.38);
-  } else if (e.type === "runner") {
-    const crest = MeshBuilder.CreateCylinder(`${e.id}-crest`, { diameterTop: 0, diameterBottom: size * 0.38, height: size * 0.55, tessellation: 5 }, scene); crest.parent = root; crest.position.y = size * 1.5; crest.rotation.x = -0.35; crest.material = mat(`${e.id}-crest-mat`, new Color3(1, 0.82, 0.22));
-    const leftBoot = box(`${e.id}-left-boot`, { width: size * 0.22, height: size * 0.18, depth: size * 0.48 }, new Color3(0.18, 0.12, 0.08)); leftBoot.parent = root; leftBoot.position.set(-size * 0.24, size * 0.1, size * 0.18);
-    const rightBoot = box(`${e.id}-right-boot`, { width: size * 0.22, height: size * 0.18, depth: size * 0.48 }, new Color3(0.18, 0.12, 0.08)); rightBoot.parent = root; rightBoot.position.set(size * 0.24, size * 0.1, -size * 0.18);
-    const tail = MeshBuilder.CreateCylinder(`${e.id}-tail`, { diameterTop: size * 0.08, diameterBottom: size * 0.14, height: size * 0.8, tessellation: 6 }, scene); tail.parent = root; tail.position.set(0, size * 0.48, size * 0.62); tail.rotation.x = 1.1; tail.material = mat(`${e.id}-tail-mat`, color.scale(0.9));
-  } else if (e.type === "archer") {
-    const archerGreen = new Color3(0.08, 0.3, 0.12);
-    const brightLeather = new Color3(0.58, 0.31, 0.07);
-    const hood = MeshBuilder.CreateCylinder(`${e.id}-hood`, { diameterTop: size * 0.3, diameterBottom: size * 0.78, height: size * 0.56, tessellation: 6 }, scene); hood.parent = root; hood.position.y = size * 1.4; hood.material = mat(`${e.id}-hood-mat`, archerGreen);
-    const hoodTip = MeshBuilder.CreateCylinder(`${e.id}-hood-tip`, { diameterTop: 0, diameterBottom: size * 0.24, height: size * 0.48, tessellation: 5 }, scene); hoodTip.parent = root; hoodTip.position.set(0, size * 1.72, size * 0.12); hoodTip.rotation.x = 0.48; hoodTip.material = mat(`${e.id}-hood-tip-mat`, archerGreen.scale(0.85));
-    const leftPauldron = box(`${e.id}-archer-left-pauldron`, { width: size * 0.4, height: size * 0.18, depth: size * 0.5 }, brightLeather); leftPauldron.parent = root; leftPauldron.position.set(-size * 0.55, size * 1.0, 0); leftPauldron.rotation.z = -0.15;
-    const bowRig = new TransformNode(`${e.id}-archer-bow-rig`, scene); bowRig.parent = root; bowRig.position.set(size * 0.68, size * 0.82, -size * 0.5); bowRig.rotation.z = -0.08;
-    const bowWood = new Color3(0.62, 0.3, 0.055);
-    const upperLimb = MeshBuilder.CreateCylinder(`${e.id}-bow-upper`, { diameter: size * 0.07, height: size * 1.0, tessellation: 7 }, scene); upperLimb.parent = bowRig; upperLimb.position.set(size * 0.12, size * 0.44, 0); upperLimb.rotation.z = -0.25; upperLimb.material = mat(`${e.id}-bow-upper-mat`, bowWood);
-    const lowerLimb = MeshBuilder.CreateCylinder(`${e.id}-bow-lower`, { diameter: size * 0.07, height: size * 1.0, tessellation: 7 }, scene); lowerLimb.parent = bowRig; lowerLimb.position.set(size * 0.12, -size * 0.44, 0); lowerLimb.rotation.z = 0.25; lowerLimb.material = mat(`${e.id}-bow-lower-mat`, bowWood);
-    const grip = box(`${e.id}-bow-grip`, { width: size * 0.13, height: size * 0.34, depth: size * 0.12 }, new Color3(0.2, 0.09, 0.03)); grip.parent = bowRig;
-    const bowStringPoints = [new Vector3(size * 0.24, size * 0.94, 0), new Vector3(-size * 0.18, 0, size * 0.16), new Vector3(size * 0.24, -size * 0.94, 0)];
-    const bowString = MeshBuilder.CreateLines(`${e.id}-bow-string`, { points: bowStringPoints }, scene);
-    bowString.parent = bowRig; bowString.color = new Color3(0.94, 0.88, 0.68); bowString.alpha = 0.92;
-    const heldArrow = box(`${e.id}-held-arrow`, { width: size * 0.045, height: size * 1.42, depth: size * 0.045 }, new Color3(0.95, 0.82, 0.42)); heldArrow.parent = bowRig; heldArrow.position.set(-size * 0.16, 0, -size * 0.68); heldArrow.rotation.x = Math.PI / 2;
-    const arrowHead = MeshBuilder.CreateCylinder(`${e.id}-held-arrow-head`, { diameterTop: 0, diameterBottom: size * 0.16, height: size * 0.28, tessellation: 4 }, scene); arrowHead.parent = bowRig; arrowHead.position.set(-size * 0.16, 0, -size * 1.38); arrowHead.rotation.x = -Math.PI / 2; arrowHead.material = mat(`${e.id}-held-arrow-head-mat`, new Color3(0.72, 0.76, 0.72));
-    const cloak = box(`${e.id}-cloak`, { width: size * 0.86, height: size * 0.92, depth: size * 0.1 }, archerGreen.scale(0.7)); cloak.parent = root; cloak.position.set(0, size * 0.68, size * 0.54); cloak.rotation.x = -0.12;
-    const archerMarker = MeshBuilder.CreateTorus(`${e.id}-archer-marker`, { diameter: size * 1.75, thickness: size * 0.055, tessellation: 36 }, scene); archerMarker.parent = root; archerMarker.position.y = 0.055; archerMarker.rotation.x = Math.PI / 2; const markerMat = transparentMat(`${e.id}-archer-marker-mat`, new Color3(1, 0.58, 0.06), 0.42); markerMat.emissiveColor = new Color3(0.65, 0.22, 0.01); archerMarker.material = markerMat;
-    root.metadata = { ...(root.metadata || {}), archerBow: { bowRig, bowString, bowStringPoints, heldArrow, size } };
-  } else if (e.type === "sorcerer") {
-    const mask = box(`${e.id}-mask`, { width: size * 0.58, height: size * 0.42, depth: size * 0.12 }, new Color3(0.92, 0.86, 0.58)); mask.parent = root; mask.position.set(0, size * 1.15, -size * 0.34);
-    const staff = box(`${e.id}-sorcerer-staff`, { width: size * 0.08, height: size * 1.45, depth: size * 0.08 }, new Color3(0.24, 0.12, 0.05)); staff.parent = root; staff.position.set(size * 0.62, size * 0.72, 0); staff.rotation.z = -0.2;
-    const orb = MeshBuilder.CreateSphere(`${e.id}-orb`, { diameter: size * 0.24, segments: 8 }, scene); orb.parent = root; orb.position.set(size * 0.48, size * 1.45, 0); const orbMat = mat(`${e.id}-orb-mat`, new Color3(0.72, 0.2, 1)); orbMat.emissiveColor = new Color3(0.42, 0.05, 0.72); orb.material = orbMat;
-    const charms = box(`${e.id}-charms`, { width: size * 0.52, height: size * 0.08, depth: size * 0.1 }, new Color3(0.94, 0.72, 0.24)); charms.parent = root; charms.position.set(0, size * 0.88, -size * 0.52);
-  } else if (e.type === "cultist") {
-    const hood = MeshBuilder.CreateCylinder(`${e.id}-plague-hood`, { diameterTop: size * 0.18, diameterBottom: size * 0.88, height: size * 0.72, tessellation: 7 }, scene); hood.parent = root; hood.position.y = size * 1.35; hood.material = mat(`${e.id}-plague-hood-mat`, new Color3(0.05, 0.18, 0.08));
-    const censer = MeshBuilder.CreateSphere(`${e.id}-plague-censer`, { diameter: size * 0.32, segments: 7 }, scene); censer.parent = root; censer.position.set(size * 0.62, size * 0.46, -size * 0.18); const censerMat = mat(`${e.id}-plague-censer-mat`, new Color3(0.22, 0.8, 0.28)); censerMat.emissiveColor = new Color3(0.08, 0.48, 0.1); censer.material = censerMat;
-    const chain = box(`${e.id}-plague-chain`, { width: size * 0.045, height: size * 0.72, depth: size * 0.045 }, new Color3(0.48, 0.5, 0.4)); chain.parent = root; chain.position.set(size * 0.62, size * 0.84, -size * 0.18);
-  } else if (e.type === "pyromancer") {
-    const crown = MeshBuilder.CreateCylinder(`${e.id}-flame-crown`, { diameterTop: 0, diameterBottom: size * 0.72, height: size * 0.82, tessellation: 6 }, scene); crown.parent = root; crown.position.y = size * 1.64; crown.material = mat(`${e.id}-flame-crown-mat`, new Color3(1, 0.25, 0.03)); (crown.material as StandardMaterial).emissiveColor = new Color3(0.7, 0.08, 0.01);
-    for (const side of [-1, 1]) {
-      const flame = MeshBuilder.CreateSphere(`${e.id}-hand-flame-${side}`, { diameter: size * 0.28, segments: 8 }, scene); flame.parent = root; flame.position.set(side * size * 0.72, size * 0.82, -size * 0.18); const flameMat = mat(`${e.id}-hand-flame-${side}-mat`, new Color3(1, 0.42, 0.04)); flameMat.emissiveColor = new Color3(0.9, 0.15, 0.01); flame.material = flameMat;
-    }
-  } else if (e.type === "brute") {
-    const leftFist = box(`${e.id}-left-fist`, { width: size * 0.32, height: size * 0.32, depth: size * 0.36 }, color.scale(0.82)); leftFist.parent = root; leftFist.position.set(-size * 0.72, size * 0.42, 0);
-    const rightFist = box(`${e.id}-right-fist`, { width: size * 0.32, height: size * 0.32, depth: size * 0.36 }, color.scale(0.82)); rightFist.parent = root; rightFist.position.set(size * 0.72, size * 0.42, 0);
-    const belt = box(`${e.id}-belt`, { width: size * 1.05, height: size * 0.16, depth: size * 1.08 }, new Color3(0.12, 0.07, 0.03)); belt.parent = root; belt.position.y = size * 0.48;
-    const spikes = box(`${e.id}-back-spikes`, { width: size * 0.9, height: size * 0.14, depth: size * 0.18 }, new Color3(0.14, 0.14, 0.16)); spikes.parent = root; spikes.position.set(0, size * 1.05, size * 0.58); spikes.rotation.x = 0.35;
-  }
-}
-
 function updateOverheadUi() {
   if (!state) return;
+  resetNameplates();
   const me = state.players[state.you];
-  const isPvpOpponent = (player: PlayerState | undefined) => Boolean(isPvpMode && player && me && (player as any).team && (player as any).team !== (me as any).team);
-  for (const [id, element] of enemyBars) {
-    if (!state.enemies[id] && !isPvpOpponent(state.players[id])) removeEnemyBar(id);
-    else element.dataset.live = "false";
+  const hero = meshes.get(state.you);
+  if (hero && me && !me.dead && !me.spectator) {
+    // Reserve the local hero's projected body before stacking nearby health bars.
+    const bottom = projectToScreen(hero.position);
+    const top = projectToScreen(hero.position.add(new Vector3(0,playerNameHeight(me),0)));
+    bottom.y += me.form ? 28 : 15;
+    placeNameplate(bottom,bottom.y-top.y+7);
   }
-  for (const [id, element] of playerNameLabels) {
+  const isPvpOpponent = (player: PlayerState | undefined) => Boolean(isPvpMode && player && me && (player as any).team && (player as any).team !== (me as any).team);
+  for (const id of enemyBars.keys()) {
+    if (!state.enemies[id] && !isPvpOpponent(state.players[id])) removeEnemyBar(id);
+  }
+  for (const id of playerNameLabels.keys()) {
     if (!state.players[id]) removePlayerNameLabel(id);
   }
   for (const player of Object.values(state.players)) {
@@ -3979,18 +3396,30 @@ function updateOverheadUi() {
     if (!node) continue;
     const opponent = isPvpOpponent(player);
     const enemyTargeted = opponent && me?.targetId === player.id;
-    if (enemyTargeted) {
+    if (opponent && player.stealthed) {
       removePlayerNameLabel(player.id);
-      updateActorHealthBar(player, node, true, playerNameHeight(player));
+      removeEnemyBar(player.id);
+      continue;
+    }
+    if (opponent && !player.dead) {
+      removePlayerNameLabel(player.id);
+      updateActorHealthBar(player, node, enemyTargeted, playerNameHeight(player));
       continue;
     }
     if (opponent) removeEnemyBar(player.id);
     const element = playerNameLabels.get(player.id) || createPlayerNameLabel(player);
     const allyTargeted = state.players[state.you]?.allyTargetId === player.id;
-    element.textContent = allyTargeted ? `◆ ALLY: ${player.name}` : player.name;
+    const displayName = allyTargeted ? `◆ ${player.name}` : player.name;
+    if (element.textContent !== displayName) element.textContent = displayName;
     element.classList.toggle("targetedAlly", allyTargeted);
     const screen = projectToScreen(node.position.add(new Vector3(0, playerNameHeight(player), 0)));
-    element.style.transform = `translate3d(${screen.x}px, ${screen.y}px, 0) translate(-50%, -50%)`;
+    // Keep a screen-space gap even when the camera is zoomed out. The druid's
+    // snout and ears can reach beyond the projected centre of the model.
+    // Reserve from the bottom edge like enemy health bars. This keeps the
+    // label clear even when a turn lines up two fighters under the bridge.
+    screen.y -= player.form ? 10 : 2;
+    placeNameplate(screen, 26);
+    element.style.transform = `translate3d(${screen.x}px, ${screen.y}px, 0) translate(-50%, -100%)`;
     element.style.display = screen.visible ? "block" : "none";
   }
   for (const enemy of Object.values(state.enemies)) {
@@ -4002,13 +3431,14 @@ function updateOverheadUi() {
     }
     const node = meshes.get(enemy.id);
     if (!node) continue;
-    updateActorHealthBar(enemy, node, targeted, enemy.boss ? 2.7 : enemy.type === "brute" ? 2.0 : 1.45);
+    updateActorHealthBar(enemy, node, targeted, node.metadata.size * (enemy.boss ? 1.94 : 1.7));
   }
 }
 
 function updateActorHealthBar(actor: EnemyState | PlayerState, node: TransformNode, targeted: boolean, height: number) {
     const element = enemyBars.get(actor.id) || createEnemyBar(actor);
     const screen = projectToScreen(node.position.add(new Vector3(0, height, 0)));
+    placeNameplate(screen, actor.casting ? 43 : 32);
     if (screen.visible) element.style.transform = `translate3d(${screen.x}px, ${screen.y}px, 0) translate(-50%, -100%)`;
     element.style.display = screen.visible ? "block" : "none";
     const currentPercent = Math.max(0, actor.hp / actor.maxHealth) * 100;
@@ -4023,16 +3453,19 @@ function updateActorHealthBar(actor: EnemyState | PlayerState, node: TransformNo
         loss.style.transition = "width 620ms cubic-bezier(0.22, 0.8, 0.22, 1)";
         loss.style.width = `${currentPercent}%`;
       }, 80);
-    } else {
+    } else if (currentPercent > previousPercent || !loss.style.width) {
       loss.style.width = `${currentPercent}%`;
     }
-    element.dataset.hpPercent = `${currentPercent}`;
+    if (previousPercent !== currentPercent) element.dataset.hpPercent = `${currentPercent}`;
     element.classList.toggle("targetedEnemy", targeted);
     element.classList.toggle("pvpEnemyPlayer", isPvpMode && Boolean(state?.players[actor.id]));
-    element.querySelector<HTMLElement>(".enemyHpName")!.textContent = targeted ? `▼ TARGET: ${actor.name}` : actor.name;
+    const label = element.querySelector<HTMLElement>(".enemyHpName")!;
+    const displayName = targeted ? `▼ TARGET: ${actor.name}` : actor.name;
+    if (label.textContent !== displayName) label.textContent = displayName;
     const casting = "casting" in actor ? actor.casting || null : null;
     element.classList.toggle("castingOnly", Boolean(casting && !targeted && currentPercent >= 100));
     const cast = element.querySelector<HTMLElement>(".enemyCastBar")!;
+    if (!casting && cast.style.display === "none") return;
     const visual = updateSmoothCastBar({
       container: cast,
       fill: element.querySelector<HTMLElement>(".enemyCastFill")!,
@@ -4041,12 +3474,11 @@ function updateActorHealthBar(actor: EnemyState | PlayerState, node: TransformNo
       snapshotReceivedAt,
       previousProgress: Number(cast.dataset.progress || 0),
       previousAbilityId: cast.dataset.abilityId || "",
-      abilityName: casting ? enemyAbilityNames[casting.abilityId] || "Casting" : "",
+      abilityName: casting ? casting.name || enemyAbilityNames[casting.abilityId] || state?.abilities[casting.abilityId]?.name || "Casting" : "",
       visibleDisplay: "block",
     });
     cast.dataset.progress = String(visual.progress);
     cast.dataset.abilityId = visual.abilityId;
-    element.dataset.live = "true";
 }
 
 function createEnemyBar(enemy: EnemyState | PlayerState) {
@@ -4083,24 +3515,25 @@ function removePlayerNameLabel(id: string) {
 }
 
 function playerNameHeight(player: PlayerState) {
-  if (player.classId === "druid" && player.form === "bear") return 1.75;
-  if (player.classId === "druid" && player.form === "cat") return 1.35;
-  return 2.05;
+  if (player.classId === "druid" && player.form === "bear") return 2.85;
+  if (player.classId === "druid" && player.form === "cat") return 2.4;
+  return player.classId === "rogue" || player.classId === "hunter" ? 2.14 : 2.33;
 }
 
+// Update the view and read layout once per frame, even when many health bars,
+// casts and damage numbers share the same screen.
+const screenSpace = { frame: -1, width: 0, height: 0, viewport: camera.viewport.toGlobal(1,1) };
+const worldOrigin = Matrix.Identity();
 function projectToScreen(position: Vector3) {
-  camera.getViewMatrix(true);
-  const renderWidth = engine.getRenderWidth();
-  const renderHeight = engine.getRenderHeight();
-  const projected = Vector3.Project(position, Matrix.Identity(), scene.getTransformMatrix(), camera.viewport.toGlobal(renderWidth, renderHeight));
-  const x = projected.x * (canvas.clientWidth / renderWidth);
-  const y = projected.y * (canvas.clientHeight / renderHeight);
-  const finite = Number.isFinite(projected.x) && Number.isFinite(projected.y) && Number.isFinite(projected.z) && Number.isFinite(x) && Number.isFinite(y);
-  return {
-    x,
-    y,
-    visible: finite && projected.z >= 0 && projected.z <= 1 && x >= 0 && x <= canvas.clientWidth && y >= 0 && y <= canvas.clientHeight
-  };
+  if (screenSpace.frame !== scene.getFrameId()) {
+    screenSpace.frame = scene.getFrameId();
+    screenSpace.width = canvas.clientWidth;
+    screenSpace.height = canvas.clientHeight;
+    screenSpace.viewport = camera.viewport.toGlobal(screenSpace.width, screenSpace.height);
+    scene.updateTransformMatrix();
+  }
+  const {x,y,z} = Vector3.Project(position, worldOrigin, scene.getTransformMatrix(), screenSpace.viewport);
+  return {x,y,visible:z >= 0 && z <= 1 && x >= 0 && x <= screenSpace.width && y >= 0 && y <= screenSpace.height};
 }
 
 function playCastEffect(event: CombatEvent) {
@@ -4249,9 +3682,13 @@ function playAutoAttackEffect(event: CombatEvent) {
   }
   const isArrow = sourcePlayer?.classId === "hunter" || sourceEnemy?.type === "archer";
   const isSorcerer = sourceEnemy?.type === "sorcerer";
-  if (isArrow) {
+  if (sourcePlayer?.classId === "mage" || sourcePlayer?.classId === "priest") {
+    const holy=sourcePlayer.classId === "priest";
+    projectile(source.position,target.position,Color3.FromHexString(holy?"#ffdb79":"#89bcff"),220,target);
+    gliss(holy ? 588 : 340,holy ? 880 : 688,.12,"sine",.028);
+  } else if (isArrow) {
     arrow(source.position, target.position, new Color3(0.95, 0.75, 0.22), 180);
-    hunterTwang(0, 0.035);
+    if (sourceEnemy) looseArrow(event);
   } else if (isSorcerer) {
     purpleSpellBall(source.position, target, 420);
     shadowPulse(0.028);
@@ -4260,8 +3697,6 @@ function playAutoAttackEffect(event: CombatEvent) {
     if (sourcePlayer?.classId === "warrior") warriorClang(0.04);
     else if (sourcePlayer?.classId === "paladin") warriorClang(0.045);
     else if (sourcePlayer?.classId === "rogue") rogueSlice(0.04);
-    else if (sourcePlayer?.classId === "priest") priestChoir(0.025);
-    else if (sourcePlayer?.classId === "mage") mageSparkle();
     else if (sourcePlayer?.classId === "druid") sourcePlayer.form === "bear" ? beastSwipe("bear", 0.05) : beastSwipe("cat", 0.04);
     else if (sourcePlayer?.classId === "shaman") { warriorClang(0.032); electricZap(0.018); }
     else if (sourceEnemy?.type === "brute") beastSwipe("bear", 0.045);
@@ -4279,29 +3714,6 @@ function playImpactEffect(event: CombatEvent, healing: boolean) {
   impactFlash(target.position, color, critical ? 1.65 : healing ? 1.1 : 1.25, critical ? 520 : 360);
   voxelBurst(target.position.add(new Vector3(0, 0.85, 0)), color, critical ? 18 : healing ? 7 : 10, critical ? 1.45 : 0.9, healing ? "rise" : "burst");
   if (critical || (event.amount || 0) >= 50) cameraImpact(critical ? 0.22 : 0.1, critical ? 260 : 180);
-  const pieces = Array.from({ length: critical ? 26 : healing ? 8 : 14 }, (_, index) => {
-    const piece = MeshBuilder.CreateBox(`pixel-shard-${event.id}-${index}`, { size: critical ? 0.2 : healing ? 0.18 : 0.14 }, scene);
-    piece.position = target.position.add(new Vector3((Math.random() - 0.5) * (critical ? 1.05 : 0.7), 1 + Math.random() * (critical ? 0.85 : 0.5), (Math.random() - 0.5) * (critical ? 1.05 : 0.7)));
-    const material = mat(`pixel-shard-${event.id}-${index}-mat`, color);
-    material.emissiveColor = color.scale(critical ? 1.25 : 0.65);
-    piece.material = material;
-    return { piece, material, velocity: new Vector3((Math.random() - 0.5) * (critical ? 7 : 4), (critical ? 2.6 : 1.5) + Math.random() * (critical ? 3.2 : 2), (Math.random() - 0.5) * (critical ? 7 : 4)), spin: Math.random() * (critical ? 0.45 : 0.25) };
-  });
-  const started = performance.now();
-  const observer = scene.onBeforeRenderObservable.add(() => {
-    const progress = (performance.now() - started) / 520;
-    for (const shard of pieces) {
-      shard.piece.position.addInPlace(shard.velocity.scale(scene.getEngine().getDeltaTime() / 1000));
-      shard.velocity.y -= 7 * scene.getEngine().getDeltaTime() / 1000;
-      shard.piece.rotation.x += shard.spin;
-      shard.piece.rotation.z += shard.spin * 0.7;
-      shard.material.alpha = Math.max(0, 1 - progress);
-    }
-    if (progress >= 1) {
-      scene.onBeforeRenderObservable.remove(observer);
-      pieces.forEach((shard) => shard.piece.dispose());
-    }
-  });
 }
 
 function spawnCriticalBurst(target: TransformNode, event: CombatEvent, color: Color3) {
@@ -4320,7 +3732,7 @@ function spawnCriticalBurst(target: TransformNode, event: CombatEvent, color: Co
     material.alpha = Math.max(0, 1 - progress);
     if (progress >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      ring.dispose();
+      ring.dispose(false,true);
     }
   });
 }
@@ -4345,12 +3757,14 @@ function spawnFloatingNumber(target: TransformNode, event: CombatEvent, healing:
   document.querySelector("#overhead")!.appendChild(element);
   const started = performance.now();
   const lastValidPosition = target.position.clone();
+  const personal = target.name === state?.you;
   const observer = scene.onBeforeRenderObservable.add(() => {
     const progress = (performance.now() - started) / (event.critical ? 1180 : 950);
     const punch = event.critical ? 1 + Math.sin(Math.min(1, progress) * Math.PI) * 0.42 : 1;
     const sway = event.critical ? Math.sin(progress * Math.PI * 2.2) * 10 : 0;
     if (!target.isDisposed() && Number.isFinite(target.position.x) && Number.isFinite(target.position.y) && Number.isFinite(target.position.z)) lastValidPosition.copyFrom(target.position);
     const screen = projectToScreen(lastValidPosition.add(new Vector3(0, (event.critical ? 1.95 : 1.65) + progress * (event.critical ? 1.35 : 1.15), 0)));
+    if (personal) screen.x += (healing ? -1 : 1) * ((event.critical ? 83 : 53) + 24 * progress);
     if (screen.visible) element.style.transform = `translate(${screen.x + sway}px, ${screen.y}px) translate(-50%, -50%) scale(${punch})`;
     element.style.opacity = `${Math.max(0, 1 - progress)}`;
     element.style.display = screen.visible ? "block" : "none";
@@ -4368,9 +3782,6 @@ function playerCombatColor(sourceId: string) {
   return palette[Math.max(0, ids.indexOf(sourceId)) % palette.length];
 }
 
-function playerColor3(sourceId: string) {
-  return Color3.FromHexString(playerCombatColor(sourceId) || "#60a5fa");
-}
 
 function playChargeEffect(event: CombatEvent) {
   const source = event.sourceId ? meshes.get(event.sourceId) : null;
@@ -4393,7 +3804,7 @@ function playChargeEffect(event: CombatEvent) {
     material.alpha = Math.max(0, 1 - progress);
     if (progress >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      ring.dispose();
+      ring.dispose(false,true);
     }
   });
 }
@@ -4420,62 +3831,19 @@ function impactFlash(center: Vector3, color: Color3, size: number, duration: num
     ringMat.alpha = Math.max(0, 1 - progress);
     if (progress >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      flash.dispose();
-      ring.dispose();
+      flash.dispose(false,true);
+      ring.dispose(false,true);
     }
   });
 }
 
 function voxelBurst(center: Vector3, color: Color3, count: number, force: number, mode: "burst" | "rise" | "smoke" = "burst") {
-  const actualCount = lowSpecMode ? Math.ceil(count * 0.5) : count;
-  for (let i = 0; i < actualCount; i++) {
-    const size = mode === "smoke" ? 0.18 + Math.random() * 0.3 : 0.09 + Math.random() * 0.18;
-    const voxel = MeshBuilder.CreateBox(`vfx-voxel-${i}`, { size }, scene);
-    voxel.position = center.add(new Vector3((Math.random() - 0.5) * 0.45, (Math.random() - 0.5) * 0.28, (Math.random() - 0.5) * 0.45));
-    const smokeColor = Color3.Lerp(color, new Color3(0.16, 0.13, 0.14), 0.68 + Math.random() * 0.25);
-    const voxelColor = mode === "smoke" ? smokeColor : Color3.Lerp(color, Color3.White(), Math.random() * 0.35);
-    const voxelMat = mode === "smoke"
-      ? mat(`vfx-voxel-${i}-mat`, voxelColor)
-      : transparentMat(`vfx-voxel-${i}-mat`, voxelColor, 0.95);
-    voxelMat.emissiveColor = mode === "smoke" ? color.scale(0.08) : voxelColor.scale(0.9);
-    voxel.material = voxelMat;
-    const angle = Math.random() * Math.PI * 2;
-    const horizontal = mode === "rise" ? 0.28 : force * (0.45 + Math.random() * 0.7);
-    const velocity = mode === "smoke"
-      ? new Vector3((Math.random() - 0.5) * 0.45, 0.6 + Math.random() * 0.75, (Math.random() - 0.5) * 0.45)
-      : new Vector3(Math.cos(angle) * horizontal, (mode === "rise" ? 0.8 : 0.45) + Math.random() * force, Math.sin(angle) * horizontal);
-    const duration = mode === "smoke" ? 620 + Math.random() * 420 : 420 + Math.random() * 260;
-    const started = performance.now();
-    const observer = scene.onBeforeRenderObservable.add(() => {
-      const dt = scene.getEngine().getDeltaTime() / 1000;
-      const progress = Math.min(1, (performance.now() - started) / duration);
-      voxel.position.addInPlace(velocity.scale(dt));
-      if (mode === "burst") velocity.y -= 2.8 * dt;
-      voxel.rotation.x += dt * 4;
-      voxel.rotation.y += dt * 3;
-      const scale = mode === "smoke" ? Math.max(0.08, 0.72 + Math.sin(progress * Math.PI) * 0.72 - progress * 0.6) : 1 - progress * 0.45;
-      voxel.scaling.setAll(scale);
-      if (mode !== "smoke") voxelMat.alpha = Math.max(0, 0.95 * (1 - progress));
-      if (progress >= 1) {
-        scene.onBeforeRenderObservable.remove(observer);
-        voxel.dispose();
-      }
-    });
-  }
+  burst(center,color,count,force,mode);
 }
 
 function cameraImpact(strength: number, duration: number) {
-  if (lowSpecMode) return;
-  const baseRadius = camera.radius;
-  const started = performance.now();
-  const observer = scene.onBeforeRenderObservable.add(() => {
-    const progress = Math.min(1, (performance.now() - started) / duration);
-    camera.radius = baseRadius - Math.sin(progress * Math.PI) * strength;
-    if (progress >= 1) {
-      scene.onBeforeRenderObservable.remove(observer);
-      camera.radius = baseRadius;
-    }
-  });
+  if (lowSpecMode || !settings.shake) return;
+  orbit.impact(strength, duration);
 }
 
 function fireballProjectile(from: Vector3, target: TransformNode) {
@@ -4517,7 +3885,7 @@ function fireballProjectile(from: Vector3, target: TransformNode) {
     }
     if (progress >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      root.dispose();
+      root.dispose(false,true);
       impactFlash(end.subtract(new Vector3(0, 0.8, 0)), flame, 1.8, 520);
       voxelBurst(end, flame, 22, 1.5, "burst");
       voxelBurst(end, flame, 12, 0.8, "smoke");
@@ -4563,7 +3931,7 @@ function projectile(from: Vector3, to: Vector3, color: Color3, duration: number,
     trailMat.alpha = Math.max(0, 0.34 * (1 - p * 0.25));
     if (p >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      root.dispose();
+      root.dispose(false,true);
     }
   });
 }
@@ -4608,7 +3976,7 @@ function purpleSpellBall(from: Vector3, to: Vector3 | TransformNode, duration: n
     trailMat.alpha = Math.max(0, 0.38 * (1 - p * 0.35));
     if (p >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      root.dispose();
+      root.dispose(false,true);
       shadowRing(end, 1.25, 520);
     }
   });
@@ -4662,7 +4030,7 @@ function arrow(from: Vector3, to: Vector3, color: Color3, duration: number) {
     root.position = Vector3.Lerp(start, end, p);
     if (p >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      root.dispose();
+      root.dispose(false,true);
     }
   });
 }
@@ -4701,7 +4069,7 @@ function bigArrow(from: Vector3, to: Vector3, color: Color3, duration: number) {
     root.position = Vector3.Lerp(start, end, p);
     if (p >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      root.dispose();
+      root.dispose(false,true);
     }
   });
 }
@@ -4725,8 +4093,8 @@ function beam(from: Vector3, to: Vector3, color: Color3, duration: number) {
     material.alpha = Math.max(0, 1 - progress);
     if (progress >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      line.dispose();
-      halo.dispose();
+      line.dispose(false,true);
+      halo.dispose(false,true);
     }
   });
 }
@@ -4755,8 +4123,8 @@ function lightningStrike(center: Vector3, duration: number) {
     flash.scaling.setAll(1 + progress * 1.8);
     if (progress >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      bolt.dispose();
-      flash.dispose();
+      bolt.dispose(false,true);
+      flash.dispose(false,true);
     }
   });
 }
@@ -4777,7 +4145,7 @@ function slashArc(center: Vector3, duration: number) {
     material.alpha = Math.max(0, 1 - progress);
     if (progress >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      slash.dispose();
+      slash.dispose(false,true);
     }
   });
 }
@@ -4835,7 +4203,7 @@ function frostBolt(from: Vector3, target: TransformNode) {
     trailMat.alpha = Math.max(0, 0.5 * (1 - p * 0.25));
     if (p >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      root.dispose();
+      root.dispose(false,true);
       frostSpikes(end, 700);
     }
   });
@@ -4885,9 +4253,9 @@ function moonfireStrike(center: Vector3, duration: number) {
     groundMat.alpha = Math.max(0, 0.58 * (1 - progress));
     if (progress >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      beam.dispose();
-      core.dispose();
-      ground.dispose();
+      beam.dispose(false,true);
+      core.dispose(false,true);
+      ground.dispose(false,true);
     }
   });
 }
@@ -4906,7 +4274,7 @@ function expandingDisc(name: string, center: Vector3, radius: number, color: Col
     material.alpha = Math.max(0, alpha * (1 - progress));
     if (progress >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      disc.dispose();
+      disc.dispose(false,true);
     }
   });
 }
@@ -4988,9 +4356,9 @@ function lightningBolt(from: Vector3, to: Vector3, color: Color3, duration: numb
     }
     if (p >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      for (const m of segmentMeshes) m.dispose();
-      tip.dispose();
-      flash.dispose();
+      for (const m of segmentMeshes) m.dispose(false,true);
+      tip.dispose(false,true);
+      flash.dispose(false,true);
     }
   });
 }
@@ -5015,7 +4383,7 @@ function chainLightning(from: Vector3, to: Vector3, color: Color3, duration: num
       m.alpha = Math.max(0, 1 - p);
       if (p >= 1) {
         scene.onBeforeRenderObservable.remove(observer);
-        spark.dispose();
+        spark.dispose(false,true);
       }
     });
   }
@@ -5032,7 +4400,7 @@ function chainLightning(from: Vector3, to: Vector3, color: Color3, duration: num
     fm.alpha = Math.max(0, (1 - p) * 0.9);
     if (p >= 1) {
       scene.onBeforeRenderObservable.remove(obs);
-      flash.dispose();
+      flash.dispose(false,true);
     }
   });
 }
@@ -5073,8 +4441,8 @@ function totemSummonEffect(center: Vector3, abilityId: string) {
     rm.alpha = Math.max(0, (1 - p) * 0.85);
     if (p >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      beam.dispose();
-      ring.dispose();
+      beam.dispose(false,true);
+      ring.dispose(false,true);
     }
   });
 }
@@ -5092,7 +4460,7 @@ function slashRing(center: Vector3, duration: number) {
       const progress = (performance.now() - started) / duration;
       slash.rotation.z += 0.36 + i * 0.08;
       material.alpha = Math.max(0, 1 - progress);
-      if (progress >= 1) { scene.onBeforeRenderObservable.remove(observer); slash.dispose(); }
+      if (progress >= 1) { scene.onBeforeRenderObservable.remove(observer); slash.dispose(false,true); }
     });
   }
 }
@@ -5122,7 +4490,7 @@ function bladeFlurryBurst(center: Vector3, radius: number, duration: number) {
       material.alpha = progress <= 0 ? 0 : Math.max(0, 1 - progress);
       if (progress >= 1) {
         scene.onBeforeRenderObservable.remove(observer);
-        blade.dispose();
+        blade.dispose(false,true);
       }
     });
   }
@@ -5173,7 +4541,7 @@ function holyHammerStrike(center: Vector3, duration: number) {
     glowMat.alpha = Math.max(0, 0.28 * (1 - Math.max(0, progress - 0.72) / 0.28));
     if (progress >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      root.dispose();
+      root.dispose(false,true);
       expandingDisc("judgement-impact", center, 2.0, gold, 700, 0.4);
       holyRing(center, 1.6, 620);
     }
@@ -5205,7 +4573,7 @@ function layOnHandsBurst(center: Vector3, duration: number) {
     columnMat.alpha = Math.max(0, 0.42 * (1 - progress));
     if (progress >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      column.dispose();
+      column.dispose(false,true);
     }
   });
 }
@@ -5234,7 +4602,7 @@ function flashOfLightBurst(center: Vector3, duration: number) {
     flashMat.alpha = Math.max(0, 0.46 * (1 - progress));
     if (progress >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      flash.dispose();
+      flash.dispose(false,true);
     }
   });
 }
@@ -5274,10 +4642,10 @@ function justiceStunVisual(center: Vector3, duration: number) {
     markMat.alpha = Math.max(0, 1 - Math.max(0, progress - 0.82) / 0.18);
     if (progress >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      ringA.dispose();
-      ringB.dispose();
-      mark.dispose();
-      dot.dispose();
+      ringA.dispose(false,true);
+      ringB.dispose(false,true);
+      mark.dispose(false,true);
+      dot.dispose(false,true);
     }
   });
 }
@@ -5299,7 +4667,7 @@ function blessingPulse(center: Vector3, duration: number) {
     material.alpha = Math.max(0, 0.7 * (1 - progress));
     if (progress >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      rune.dispose();
+      rune.dispose(false,true);
     }
   });
 }
@@ -5333,7 +4701,7 @@ function shieldBubble(center: Vector3, color: Color3, duration: number) {
     const progress = (performance.now() - started) / duration;
     bubble.scaling.setAll(1 + Math.sin(progress * Math.PI) * 0.2);
     material.alpha = Math.max(0, 0.24 * (1 - progress));
-    if (progress >= 1) { scene.onBeforeRenderObservable.remove(observer); bubble.dispose(); }
+    if (progress >= 1) { scene.onBeforeRenderObservable.remove(observer); bubble.dispose(false,true); }
   });
 }
 
@@ -5353,7 +4721,7 @@ function meteorStrike(center: Vector3, duration: number, scale = 1) {
     rock.position = Vector3.Lerp(start, center.add(new Vector3(0, 0.8 * scale, 0)), progress);
     if (progress >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      rock.dispose();
+      rock.dispose(false,true);
       for (let i = 0; i < scale; i++) fireBurst(center.add(new Vector3((Math.random() - 0.5) * 9, 0, (Math.random() - 0.5) * 9)), 1100);
       expandingDisc("meteor-scorch", center, 12.0, new Color3(1, 0.18, 0.02), 1200, 0.34);
     }
@@ -5400,7 +4768,7 @@ function iceBlock(center: Vector3, duration: number) {
     material.alpha = Math.max(0, 0.48 * (1 - progress));
     if (progress >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      block.dispose();
+      block.dispose(false,true);
     }
   });
 }
@@ -5414,7 +4782,7 @@ function animateParticle(mesh: Mesh, material: StandardMaterial, velocity: Vecto
     material.alpha = Math.max(0, 1 - progress);
     if (progress >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      mesh.dispose();
+      mesh.dispose(false,true);
     }
   });
 }
@@ -5436,6 +4804,15 @@ function effectColor(abilityId: string, school: string) {
 function unlockAudio() {
   audioContext ||= new AudioContext();
   if (audioContext.state === "suspended") void audioContext.resume();
+  if(!soundtrack) {
+    soundtrack=new Soundtrack(audioContext,()=>{
+      if (state?.matchState!=="running" || document.hidden) return "silent";
+      if (state.wave.state === "break" || (isPvpMode && state.wave.nextWaveIn)) return "rest";
+      if (state.wave.boss || (isPvpMode && (state as unknown as PvpState).tide?.warning)) return "boss";
+      return "battle";
+    }, !isPvpMode);
+    soundtrack.mix(settings.music,settings.effects,settings.voice);
+  }
   audioUnlocked = true;
 }
 
@@ -5443,8 +4820,6 @@ function playMatchStateSound(matchState: string) {
   if (previousMatchState === matchState) return;
   const last = previousMatchState;
   previousMatchState = matchState;
-  if (matchState === "running") startBattleMusic();
-  else stopBattleMusic();
   if (!last) return;
   if (matchState === "running") playStartSound();
   if (matchState === "victory") playVictorySound();
@@ -5464,7 +4839,7 @@ function playAmbientFoley(playerIsMoving: boolean) {
     const distance = Math.hypot(enemy.position.x - me.position.x, enemy.position.z - me.position.z);
     return distance < 7 && enemy.alerted;
   });
-  if (nearby.length && now - lastEnemyFoleyAt > 1350) {
+  if (nearby.length && now - lastEnemyFoleyAt > 4400) {
     lastEnemyFoleyAt = now;
     const closest = nearby.reduce((best, enemy) => {
       const distance = Math.hypot(enemy.position.x - me.position.x, enemy.position.z - me.position.z);
@@ -5475,85 +4850,59 @@ function playAmbientFoley(playerIsMoving: boolean) {
   }
 }
 
+function foley(event: CombatEvent, sample: Sample, level: number, rate = 1, delay = 0, group: string = sample) {
+  if (!state || !soundtrack) return false;
+  const me = state.players[state.you];
+  const id = event.sourceId || "";
+  const caster = state.players[id] || state.enemies[id];
+  const local = !me || me.spectator || id === state.you;
+  const dx = !local && caster ? caster.position.x - me.position.x : 0;
+  const dz = !local && caster ? caster.position.z - me.position.z : 0;
+  const distance = Math.hypot(dx, dz);
+  const gain = local ? 1 : (event.targetId === me.id ? .76 : .58) / (1 + distance * .07);
+  // Pan relative to the camera's right vector, even in a rotated PvP view.
+  const pan = Math.max(-.72, Math.min(.72, (-dx * Math.sin(camera.alpha) + dz * Math.cos(camera.alpha)) / 18));
+  return soundtrack.play(sample, level * gain, rate, delay, pan, group + (local ? "-own" : "-world"));
+}
+
+function looseArrow(event: CombatEvent) {
+  const id = event.abilityId || "";
+  const heavy = id === "hunter_power_shot";
+  const volley = id === "hunter_arrow_barrage" || id === "hunter_multishot";
+  const pitch = heavy ? .74 : id === "hunter_quick_shot" ? 1.17 : .97;
+  const aim = event.sourceId ? state?.players[event.sourceId] : null;
+  const target = event.targetId ? state?.enemies[event.targetId] || state?.players[event.targetId] : null;
+  const distance = aim && target ? Math.hypot(aim.position.x - target.position.x, aim.position.z - target.position.z) : 11;
+  const flight = .07 + Math.min(.18, distance * .011);
+  if (!foley(event, "release", heavy ? 1.02 : .81, pitch)) noise(.085, .08, 2500);
+  // The second recording contains the feather pass and wooden impact 145 ms in.
+  foley(event, "warbow", heavy ? .92 : .66, heavy ? .82 : 1, Math.max(.015, flight - .125));
+  if (volley) {
+    for (let i = 1; i <= 3; i++)
+      foley(event, "warbow", .39, .87 + i * .095, .09 + i * (id === "hunter_multishot" ? .055 : .13), "arrow-" + i);
+  }
+  if (id === "hunter_explosive_shot") foley(event, "ember", .7, .93, flight);
+}
+
+let lastGroundSound = 0;
+function playGroundSound(event: CombatEvent) {
+  const now = performance.now();
+  if (now - lastGroundSound < 75) return;
+  lastGroundSound = now;
+  const heavy = event.abilityId?.startsWith("boss") || event.abilityId?.startsWith("arena");
+  const school = event.school;
+  const sound = school === "frost" ? "frost" : school === "fire" ? "ember"
+    : school === "lightning" ? "storm" : school === "physical" ? "steel" : "shade";
+  if (event.abilityId === "enemy_volley") return looseArrow(event);
+  foley(event, sound, heavy ? .9 : .39, heavy ? .77 : .96, 0, "ground");
+  if (heavy) gliss(150, 43, .36, "sine", .068);
+}
+
 function enemyGrowl(type: string, volume: number) {
-  if (type === "runner") {
-    gliss(210, 360, 0.1, "sawtooth", volume * 0.75);
-    noise(0.08, volume * 0.45, 720, 0.03, "bandpass");
-  } else if (type === "sorcerer") {
-    tone(155, 0.22, "triangle", volume * 0.75);
-    tone(311, 0.18, "sine", volume * 0.45, 0.04);
-  } else if (type === "brute") {
-    gliss(105, 58, 0.22, "sawtooth", volume);
-    noise(0.12, volume * 0.55, 190, 0.02, "lowpass");
-  } else if (type === "archer") {
-    tone(280, 0.055, "square", volume * 0.55);
-    noise(0.08, volume * 0.35, 1100, 0.02, "bandpass");
-  } else {
-    gliss(260, 185, 0.12, "square", volume * 0.72);
-  }
-}
-
-function startBattleMusic() {
-  const ctx = soundContext();
-  if (!ctx || musicNodes) return;
-  const master = ctx.createGain();
-  master.gain.setValueAtTime(0.0001, ctx.currentTime);
-  master.gain.exponentialRampToValueAtTime(0.028, ctx.currentTime + 1.5);
-  master.connect(ctx.destination);
-  const bass = ctx.createOscillator();
-  const drone = ctx.createOscillator();
-  const fifth = ctx.createOscillator();
-  bass.type = "triangle";
-  drone.type = "sine";
-  fifth.type = "triangle";
-  bass.frequency.setValueAtTime(55, ctx.currentTime);
-  drone.frequency.setValueAtTime(110, ctx.currentTime);
-  fifth.frequency.setValueAtTime(164.81, ctx.currentTime);
-  const bassGain = ctx.createGain();
-  const droneGain = ctx.createGain();
-  const fifthGain = ctx.createGain();
-  bassGain.gain.setValueAtTime(0.42, ctx.currentTime);
-  droneGain.gain.setValueAtTime(0.18, ctx.currentTime);
-  fifthGain.gain.setValueAtTime(0.08, ctx.currentTime);
-  bass.connect(bassGain).connect(master);
-  drone.connect(droneGain).connect(master);
-  fifth.connect(fifthGain).connect(master);
-  bass.start();
-  drone.start();
-  fifth.start();
-  musicNodes = { oscillators: [bass, drone, fifth], gains: [master, bassGain, droneGain, fifthGain] };
-  // D-minor/Dorian war-march: low strings, open fifth drone, horns, harp and frame drums.
-  const roots = [73.42, 73.42, 65.41, 73.42, 58.27, 65.41, 55, 65.41];
-  const melody = [293.66, 349.23, 392, 440, 392, 349.23, 293.66, 261.63, 293.66, 329.63, 349.23, 293.66, 261.63, 220, 261.63, 293.66];
-  let step = 0;
-  musicStepTimer = window.setInterval(() => {
-    const musicCtx = soundContext();
-    if (!musicCtx || !musicNodes || state?.matchState !== "running") return;
-    const frequency = roots[Math.floor(step / 2) % roots.length];
-    const note = melody[step % melody.length];
-    step += 1;
-    bass.frequency.setTargetAtTime(frequency / 2, musicCtx.currentTime, 0.08);
-    drone.frequency.setTargetAtTime(frequency, musicCtx.currentTime, 0.12);
-    fifth.frequency.setTargetAtTime(frequency * 1.5, musicCtx.currentTime, 0.12);
-    tone(note, 0.34, "triangle", 0.009);
-    tone(note / 2, 0.42, "sine", 0.006, 0.015);
-    if (step % 2 === 1) noise(0.12, 0.012, 135, 0, "lowpass");
-    if (step % 4 === 0) { noise(0.2, 0.016, 82, 0, "lowpass"); tone(82, 0.18, "sine", 0.012); }
-    if (step % 8 === 0) [note * 2, note * 2.25, note * 2.5].forEach((n, i) => tone(n, 0.22, "sine", 0.006, i * 0.07));
-  }, 430);
-}
-
-function stopBattleMusic() {
-  if (musicStepTimer !== null) {
-    window.clearInterval(musicStepTimer);
-    musicStepTimer = null;
-  }
-  if (!musicNodes) return;
-  const ctx = audioContext;
-  const stopAt = (ctx?.currentTime || 0) + 0.8;
-  musicNodes.gains[0].gain.exponentialRampToValueAtTime(0.0001, stopAt);
-  musicNodes.oscillators.forEach((oscillator) => oscillator.stop(stopAt + 0.05));
-  musicNodes = null;
+  if (/archer|sunblade|warden/.test(type)) soundtrack?.play("draw", volume * 3);
+  else if (/brute|runner|hydra|drake|reaper|voidstalker|goblin/.test(type))
+    soundtrack?.play("beast", volume * 2.8, type === "runner" ? 1.33 : .82);
+  else soundtrack?.play("shade", volume * 1.8, .91);
 }
 
 function playUiClickSound() {
@@ -5562,94 +4911,58 @@ function playUiClickSound() {
 }
 
 function playStartSound() {
-  tone(196, 0.12, "sawtooth", 0.05);
-  tone(294, 0.14, "sawtooth", 0.055, 0.08);
-  tone(392, 0.22, "triangle", 0.07, 0.17);
+  soundtrack?.play("steel", .35, .76);
+  soundtrack?.play("radiance", .23, .86, .08);
 }
 
 function playVictorySound() {
-  [392, 494, 587, 784].forEach((frequency, index) => tone(frequency, 0.18, "triangle", 0.06, index * 0.09));
-  tone(988, 0.38, "sine", 0.045, 0.37);
+  soundtrack?.play("radiance", .51);
 }
 
 function playDefeatSound() {
-  tone(220, 0.28, "sawtooth", 0.07);
-  tone(165, 0.34, "triangle", 0.06, 0.18);
-  tone(110, 0.55, "sine", 0.08, 0.42);
-  noise(0.45, 0.04, 520, 0.08);
+  soundtrack?.play("shade", .64, .62);
+  gliss(110, 39, .62, "sine", .07);
 }
 
+const spellSample: Partial<Record<SoundFamily, Sample>> = {
+  fire: "ember", lightning: "storm", frost: "frost", holy: "radiance", healing: "radiance",
+  nature: "radiance", arcane: "shade", shadow: "shade", poison: "shade", physical: "steel",
+};
+
 function playCastStartSound(event: CombatEvent) {
-  const abilityId = event.abilityId || "";
-  const sourceClass = sourceClassId(event.sourceId);
+  const id = event.abilityId || "";
   const family = soundFamily(event);
-  if (family === "fire") {
-    fireWhoosh(0);
-    gliss(130, 240, 0.28, "sawtooth", 0.035);
-  } else if (family === "lightning") {
-    electricZap(0.035);
-  } else if (family === "frost") {
-    frostCrackle(0);
-    gliss(900, 1600, 0.22, "sine", 0.03);
-  } else if (family === "nature") {
-    natureRustle(0.032);
-  } else if (family === "holy" || family === "healing") {
-    priestChoir(0.04);
-  } else if (family === "shadow" || family === "poison") {
-    shadowPulse(0.032);
-  } else if (family === "arcane") {
-    arcaneShimmer(0.032);
-  } else if (family === "bow") {
-    hunterTwang(0, 0.035);
-  } else if (sourceClass === "warrior") {
-    warriorGrunt(0.03);
-  } else if (sourceClass === "rogue") {
-    rogueSlice(0.025);
+  if (family === "bow") {
+    foley(event, "draw", .78, .85);
+  } else if (id.startsWith("boss_")) {
+    foley(event, /breaths|devour|fangs|fork/.test(id) ? "beast" : "shade", .48, .74);
+  } else if (family === "holy" || family === "healing" || family === "nature") {
+    foley(event, "radiance", .17, 1.26);
   } else {
-    tone(250, 0.08, "triangle", 0.035);
+    foley(event, "shade", .18, family === "arcane" ? 1.44 : .86);
   }
 }
 
 function playCastReleaseSound(event: CombatEvent) {
-  const abilityId = event.abilityId || "";
-  const sourceClass = sourceClassId(event.sourceId);
+  const id = event.abilityId || "";
   const family = soundFamily(event);
-  if (family === "fire") {
-    fireWhoosh(0);
-    gliss(320, 82, 0.24, "sawtooth", 0.08);
-    noise(0.22, 0.07, 520, 0.02, "lowpass");
-    fireSizzle(0.04);
-  } else if (family === "lightning") {
-    electricZap(0.07);
-  } else if (family === "frost") {
-    frostCrackle(0);
-    tone(1450, 0.05, "sine", 0.04);
-    tone(2110, 0.11, "triangle", 0.035, 0.035);
-  } else if (family === "holy" || family === "healing") {
-    [740, 988, 1318].forEach((frequency, index) => tone(frequency, 0.16, "sine", 0.035, index * 0.045));
-    if (abilityId.includes("judgement") || abilityId.includes("hammer")) warriorClang(0.045);
-  } else if (family === "nature") {
-    natureRustle(0.05);
-  } else if (family === "shadow" || family === "poison") {
-    shadowPulse(0.05);
-  } else if (family === "arcane") {
-    arcaneShimmer(0.05);
-  } else if (family === "bow") {
-    hunterTwang(0, 0.045);
-  } else if (sourceClass === "hunter" && abilityId.includes("raptor_strike")) {
-    rogueSlice(0.04);
-  } else if (sourceClass === "warrior") {
-    warriorClang(0.055);
-  } else if (sourceClass === "priest") {
-    priestChoir(0.045);
-  } else if (sourceClass === "mage") {
-    mageSparkle();
-  } else if (sourceClass === "rogue") {
-    rogueSlice(0.04);
+  if (family === "bow") return looseArrow(event);
+  if (id === "hunter_snare_trap") {
+    foley(event, "draw", .87, 1.47);
+  } else if (/bear_form|maul|cat_form/.test(id)) {
+    foley(event, "beast", .39, id.includes("cat") ? 1.45 : .89);
+  } else if (/adrenaline|sprint|disengage|blink/.test(id)) {
+    foley(event, "shade", .32, 1.48);
   } else {
-    tone(180, 0.08, "square", 0.045);
+    const sample = spellSample[family] || "steel";
+    const heavy = /slam|execute|leap|meteor|hammer|whirlwind/.test(id);
+    const pitch = heavy ? .76 : family === "arcane" ? 1.36 : family === "nature" ? .78
+      : sourceClassId(event.sourceId) === "rogue" ? 1.28 : 1;
+    foley(event, sample, family === "physical" ? .58 : .49, pitch);
+    if (/judgement|hammer|divine_storm/.test(id)) foley(event, "steel", .47, .92);
+    if (family === "arcane") arcaneShimmer(.025);
   }
-  playAbilityAccent(abilityId);
+  playAbilityAccent(id);
 }
 
 function playAbilityAccent(id: string) {
@@ -5696,34 +5009,7 @@ function sourceClassId(sourceId: string | undefined) {
 }
 
 function warriorClang(volume = 0.05) {
-  noise(0.06, volume, 1800, 0, "bandpass");
-  noise(0.1, volume * 0.7, 420, 0.02, "lowpass");
-  tone(165, 0.09, "square", volume, 0.01);
-}
-
-function warriorGrunt(volume = 0.04) {
-  gliss(110, 75, 0.14, "sawtooth", volume);
-  noise(0.08, volume * 0.6, 240, 0.03, "lowpass");
-}
-
-function hunterTwang(delay = 0, volume = 0.04) {
-  gliss(880, 220, 0.09, "triangle", volume, delay);
-  tone(330, 0.05, "sine", volume * 0.6, delay + 0.03);
-  noise(0.04, volume * 0.35, 1400, delay + 0.01, "bandpass");
-}
-
-function priestChoir(volume = 0.035) {
-  [523, 659, 784].forEach((frequency, index) => tone(frequency, 0.18, "sine", volume, index * 0.035));
-  tone(1047, 0.12, "triangle", volume * 0.5, 0.08);
-}
-
-function holyCharge() {
-  gliss(660, 990, 0.18, "sine", 0.035);
-  tone(1320, 0.1, "triangle", 0.025, 0.08);
-}
-
-function mageSparkle() {
-  [880, 1100, 1320, 1760].forEach((frequency, index) => tone(frequency, 0.06, "sine", 0.025, index * 0.02));
+  soundtrack?.play("steel", volume * 7, .95);
 }
 
 function rogueSlice(volume = 0.035) {
@@ -5736,7 +5022,9 @@ type SoundFamily = "fire" | "lightning" | "frost" | "holy" | "healing" | "nature
 function soundFamily(event: CombatEvent): SoundFamily {
   const id = event.abilityId || "";
   const school = event.school || state?.abilities[id]?.effects?.find((effect) => effect.school)?.school || "";
-  if (/raptor_strike/.test(id)) return "physical";
+  if (/^hunter_(power_shot|quick_shot|explosive_shot|multishot|arrow_barrage)$|^enemy_volley$/.test(id)) return "bow";
+  if (/^hunter_|kidney_shot/.test(id)) return "physical";
+  if (/moonfire|starfall/.test(id)) return "arcane";
   if (/lightning|thunder|storm/.test(id) && !/divine_storm/.test(id)) return "lightning";
   if (/fire|flame|meteor|searing|explosive/.test(id) || school === "fire") return "fire";
   if (/frost|ice|blizzard|cold/.test(id) || school === "frost") return "frost";
@@ -5746,12 +5034,7 @@ function soundFamily(event: CombatEvent): SoundFamily {
   if (/heal|renew|rejuvenation|riptide|wild_growth|lay_on_hands/.test(id)) return "healing";
   if (/priest|paladin|holy|sanctify|consecration|blessing|divine|judgement/.test(id) || school === "holy") return "holy";
   if (/druid|moonfire|starfall/.test(id) || school === "nature") return "nature";
-  if (/hunter|shot|arrow|volley|barrage/.test(id)) return "bow";
   return "physical";
-}
-
-function fireSizzle(volume = 0.04) {
-  for (let i = 0; i < 5; i++) noise(0.035 + Math.random() * 0.045, volume * (0.45 + Math.random() * 0.5), 1800 + Math.random() * 2600, i * 0.035, "highpass");
 }
 
 function electricZap(volume = 0.055) {
@@ -5759,12 +5042,6 @@ function electricZap(volume = 0.055) {
   gliss(2800, 180, 0.085, "sawtooth", volume * 0.7, 0.006);
   noise(0.025, volume * 0.65, 6500, 0.055, "highpass");
   tone(72, 0.14, "sine", volume * 0.55, 0.025);
-}
-
-function natureRustle(volume = 0.04) {
-  noise(0.28, volume * 0.55, 1100, 0, "bandpass");
-  gliss(310, 510, 0.24, "sine", volume * 0.6, 0.02);
-  tone(760, 0.12, "triangle", volume * 0.45, 0.11);
 }
 
 function shadowPulse(volume = 0.04) {
@@ -5784,55 +5061,31 @@ function beastSwipe(kind: "bear" | "cat", volume: number) {
 }
 
 function playStatusSound(event: CombatEvent) {
-  const family = soundFamily(event);
-  if (family === "fire") fireSizzle(0.028);
-  else if (family === "lightning") electricZap(0.03);
-  else if (family === "frost") frostCrackle(0);
-  else if (family === "holy" || family === "healing") priestChoir(0.03);
-  else if (family === "nature") natureRustle(0.026);
-  else if (family === "shadow" || family === "poison") shadowPulse(0.028);
-  else if (family === "arcane") arcaneShimmer(0.025);
+  if (event.status === "stunned") foley(event, "steel", .28, .77, .05);
+  if (event.status === "slowed") foley(event, "frost", .23, 1.32);
 }
 
+let lastHitAt = 0;
 function playHitSound(event: CombatEvent) {
-  const hitMe = event.targetId === state?.you;
-  const hitPlayer = Boolean(event.targetId && state?.players[event.targetId]);
-  const sourceClass = sourceClassId(event.sourceId);
-  if (hitMe) {
-    noise(0.18, 0.075, 460);
-    tone(92, 0.12, "sawtooth", 0.055);
-  } else if (hitPlayer) {
-    noise(0.11, 0.045, 620);
-    tone(145, 0.06, "triangle", 0.03);
-  } else if (soundFamily(event) === "fire") {
-    fireWhoosh(0);
-    fireSizzle(0.035);
-    tone(118, 0.08, "sawtooth", 0.045);
-  } else if (soundFamily(event) === "lightning") {
-    electricZap(0.055);
-  } else if (soundFamily(event) === "frost") {
-    frostCrackle(0);
-    tone(930, 0.05, "sine", 0.03);
-  } else if (soundFamily(event) === "arcane") {
-    arcaneShimmer(0.035);
-  } else if (soundFamily(event) === "shadow" || soundFamily(event) === "poison") {
-    shadowPulse(0.035);
-  } else if (sourceClass === "warrior") {
-    warriorClang(0.04);
-  } else if (sourceClass === "hunter") {
-    if (event.abilityId?.includes("raptor_strike")) rogueSlice(0.04);
-    else hunterTwang(0, 0.03);
-  } else if (sourceClass === "rogue") {
-    rogueSlice(0.035);
-  } else {
-    noise(0.08, 0.04, 850);
-    tone(150, 0.05, "square", 0.03);
+  if (event.targetId === state?.you) {
+    // A compact body impact remains audible even in a crowd.
+    const now = performance.now();
+    if (now - lastHitAt < 120) return;
+    lastHitAt = now;
+    noise(.15, .082, 560);
+    gliss(102, 52, .12, "sine", .083);
+  } else if (event.abilityId === "hunter_arrow_barrage") {
+    foley(event, "warbow", .33, .9, .06, "rain");
+  } else if (event.critical && event.sourceId === state?.you) {
+    noise(.085, .068, 490, .17, "lowpass");
   }
 }
 
-function playHealSound() {
-  tone(660, 0.13, "sine", 0.035);
-  tone(990, 0.18, "triangle", 0.035, 0.06);
+let lastHealAt = 0;
+function playHealSound(event: CombatEvent) {
+  if (event.targetId !== state?.you || performance.now() - lastHealAt < 1150) return;
+  lastHealAt = performance.now();
+  foley(event, "radiance", .24, 1.18, .04);
 }
 
 function tone(frequency: number, duration: number, type: OscillatorType, volume: number, delay = 0) {
@@ -5846,7 +5099,7 @@ function tone(frequency: number, duration: number, type: OscillatorType, volume:
   gain.gain.setValueAtTime(0.0001, start);
   gain.gain.exponentialRampToValueAtTime(volume, start + 0.012);
   gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-  oscillator.connect(gain).connect(ctx.destination);
+  oscillator.connect(gain).connect(soundtrack!.effects);
   oscillator.start(start);
   oscillator.stop(start + duration + 0.03);
 }
@@ -5863,35 +5116,16 @@ function gliss(from: number, to: number, duration: number, type: OscillatorType,
   gain.gain.setValueAtTime(0.0001, start);
   gain.gain.exponentialRampToValueAtTime(volume, start + 0.01);
   gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-  oscillator.connect(gain).connect(ctx.destination);
+  oscillator.connect(gain).connect(soundtrack!.effects);
   oscillator.start(start);
   oscillator.stop(start + duration + 0.03);
-}
-
-function fireWhoosh(delay = 0) {
-  noise(0.28, 0.055, 420, delay, "lowpass");
-  noise(0.12, 0.035, 1300, delay + 0.04, "bandpass");
-}
-
-function frostCrackle(delay = 0) {
-  noise(0.11, 0.035, 2600, delay, "highpass");
-  tone(1840, 0.05, "sine", 0.022, delay + 0.02);
-  tone(2460, 0.04, "triangle", 0.02, delay + 0.07);
-}
-
-function lightningSnap() {
-  noise(0.08, 0.08, 3200, 0, "highpass");
-  gliss(1800, 420, 0.11, "sawtooth", 0.05, 0.015);
-  tone(90, 0.16, "sine", 0.045, 0.04);
 }
 
 function noise(duration: number, volume: number, frequency: number, delay = 0, filterType: BiquadFilterType = "bandpass") {
   const ctx = soundContext();
   if (!ctx) return;
   const start = ctx.currentTime + delay;
-  const buffer = ctx.createBuffer(1, Math.max(1, Math.floor(ctx.sampleRate * duration)), ctx.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+  const buffer=soundtrack!.noise;
   const source = ctx.createBufferSource();
   const filter = ctx.createBiquadFilter();
   const gain = ctx.createGain();
@@ -5901,13 +5135,13 @@ function noise(duration: number, volume: number, frequency: number, delay = 0, f
   filter.Q.setValueAtTime(1.7, start);
   gain.gain.setValueAtTime(volume, start);
   gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-  source.connect(filter).connect(gain).connect(ctx.destination);
-  source.start(start);
+  source.connect(filter).connect(gain).connect(soundtrack!.effects);
+  source.start(start,Math.random()*.35);
   source.stop(start + duration + 0.02);
 }
 
 function soundContext() {
-  if (!audioUnlocked) return null;
+  if (!audioUnlocked || document.hidden || !settings.effects) return null;
   audioContext ||= new AudioContext();
   return audioContext.state === "running" ? audioContext : null;
 }
@@ -5951,30 +5185,19 @@ function cast(slot: number) {
   const me = state?.players[state.you];
   const abilityId = me?.abilities.find((id) => abilitySlot(me, id) === slot);
   const ability = abilityId ? state?.abilities[abilityId] : undefined;
+  if (groundAim.slot === slot) return groundAim.cancel();
   if (me && ability && abilityResourceShortfall(me, ability) > 0) {
     const button = document.querySelector<HTMLButtonElement>(`#action [data-ability-id="${CSS.escape(ability.id)}"]`);
     if (button) showAbilityTooltip(button);
     return;
   }
   if (ability?.targetType === "ground") {
-    if (pendingGroundAbilitySlot === slot) {
-      cancelGroundTargeting();
-      return;
-    }
-    pendingGroundAbilitySlot = slot;
-    const radius = ability.effects?.find((effect) => effect.radius)?.radius || 5.2;
-    groundTargetMarker.scaling.setAll(radius / 5.2);
-    groundTargetMarker.setEnabled(false);
-    document.querySelector<HTMLElement>("#target .targetSummary")!.textContent = "Choose a ground location";
+    hideAbilityTooltip();
+    groundAim.begin(ability, slot);
     return;
   }
-  cancelGroundTargeting();
+  if (groundAim.slot) groundAim.cancel();
   send({ type: "cast_ability", abilitySlot: slot });
-}
-
-function cancelGroundTargeting() {
-  pendingGroundAbilitySlot = null;
-  groundTargetMarker.setEnabled(false);
 }
 
 function coneOfColdVisual(center: Vector3, facing: number) {
@@ -6049,7 +5272,7 @@ function coneOfColdVisual(center: Vector3, facing: number) {
     });
     if (progress >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
-      root.dispose();
+      root.dispose(false,true);
     }
   });
 }
@@ -6176,7 +5399,7 @@ function dragonBreathVisual(center: Vector3, facing: number) {
     });
     if (progress >= 1.25) {
       scene.onBeforeRenderObservable.remove(observer);
-      root.dispose();
+      root.dispose(false,true);
     }
   });
 }
@@ -6186,6 +5409,13 @@ function flushSendQueue() {
   }
 }
 function send(msg: unknown) {
+  // A stale cast, move or vote should never replay after reconnection.
+  if (state && ws.readyState !== WebSocket.OPEN) return;
+  if (msg && typeof msg === "object" && "type" in msg && msg.type === "input") {
+    lastInputYaw = orbit.yaw;
+    lastInputAt = performance.now();
+    msg = { ...msg, direction: movementDirection() };
+  }
   sendQueue.push(msg);
   flushSendQueue();
 }

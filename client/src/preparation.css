@@ -1,0 +1,990 @@
+/* Co-op only. The stage rectangle doubles as the camera's framing guide. */
+body:not(.pvpUnified) #lobby {
+  --side: clamp(330px, 31vw, 460px);
+  --gutter: clamp(18px, 3vw, 72px);
+  --roof: 68px;
+  --roster: clamp(194px, 18vw, 276px);
+}
+#prepare {
+  pointer-events: auto;
+  position: absolute;
+  z-index: 5;
+  box-sizing: border-box;
+  width: var(--side);
+  right: var(--gutter);
+  top: calc(50% + var(--roof) / 2);
+  transform: translateY(-50%);
+  max-height: calc(100% - var(--roof) - 36px);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(12px, 2.4vh, 24px);
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: clamp(18px, 2vw, 32px);
+  border: 1px solid #dcb87585;
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse at 30% 0%, #28435acc, transparent 58%), linear-gradient(152deg, #11273afa, #071321fa 66%);
+  box-shadow:
+    inset 0 1px #fff2,
+    0 22px 65px #02091665;
+  color: #f6fafc;
+}
+#toggleParty,
+#lobby .lobbyIdentity > .panelEyebrow {
+  display: none;
+}
+#prepare button {
+  margin: 0;
+  cursor: pointer;
+  line-height: 1.26;
+  font-weight: 600;
+  transition:
+    background 0.16s,
+    border-color 0.16s,
+    color 0.16s;
+}
+#prepare button:disabled {
+  cursor: default;
+}
+#prepare button:focus-visible {
+  outline: 2px solid #ffdc97;
+  outline-offset: -2px;
+}
+#prepare .setupSteps {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 0 clamp(12px, 2vh, 21px);
+  border-bottom: 1px solid #d7edff24;
+}
+#prepare .setupSteps button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0;
+  color: #9eb2c4;
+  font-size: clamp(12px, 1vw, 15px);
+  border: none;
+  box-shadow: none;
+  background: none;
+  opacity: 1;
+}
+#prepare .setupSteps button i {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid #7d95ab77;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+#prepare .setupSteps [aria-current] {
+  color: #ffe1a3;
+}
+#prepare .setupSteps [aria-current] i {
+  background: #f9d38c;
+  border-color: #ffe8b2;
+  color: #132231;
+  box-shadow: 0 0 16px #fbc87844;
+}
+#prepare .setupSteps button.done {
+  color: #91e6d6;
+}
+#prepare .setupSteps .done i {
+  font-size: 0;
+  border-color: currentColor;
+}
+#prepare .setupSteps .done i::before {
+  content: "✓";
+  font-size: 13px;
+}
+#prepare .stepIntro {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px;
+}
+#prepare .stepIntro h2 {
+  margin: 0;
+  font:
+    500 clamp(26px, 2.25vw, 36px)/1.14 Georgia,
+    serif;
+  color: #fff4db;
+}
+#prepare .stepIntro p {
+  grid-column: 1/-1;
+  color: #c0d0df;
+  font: 400 clamp(13px, 1vw, 15px)/1.4 system-ui;
+  margin: 0;
+}
+#prepare .pointsLeft {
+  padding: 5px 9px;
+  color: #ffe0a2;
+  background: #efb45814;
+  border: 1px solid #fabb5e5e;
+  border-radius: 6px;
+  font-size: 13px;
+}
+#prepare .classes {
+  position: static;
+  transform: none;
+  width: auto;
+  height: auto;
+  display: grid;
+  gap: 10px;
+  overflow: visible;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+}
+#prepare .classes button,
+#prepare #lobbyUpgradeChoices button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-width: 0;
+  border: 1px solid #7e9eb943;
+  background: linear-gradient(120deg, #284054ad, #172a3a99);
+  box-shadow: inset 0 1px #ffffff08;
+  border-radius: 9px;
+  color: #f5f7fb;
+  text-align: left;
+  min-height: 0;
+  padding: clamp(8px, 1.3vh, 16px) 9px;
+}
+#prepare .classes button {
+  flex-direction: row;
+  position: relative;
+  overflow: visible;
+}
+#prepare .classes button:is(:hover, :focus-visible, .selectedClass),
+#prepare #lobbyUpgradeChoices button:hover {
+  border-color: var(--class-color, #f3d9a1);
+  background: linear-gradient(110deg, #3b4e5e, #1c344b) !important;
+}
+#prepare .classes .classPortrait {
+  margin: 0;
+  display: block;
+  width: clamp(39px, 3.8vw, 60px);
+  height: auto;
+  flex-shrink: 0;
+  aspect-ratio: 1;
+}
+#prepare .classCardCopy {
+  display: block;
+  min-width: 0;
+  text-align: left;
+  overflow: visible;
+}
+#prepare .classCardCopy b {
+  font-size: clamp(13px, 1vw, 16px);
+}
+#prepare .classCardCopy small {
+  display: block;
+  white-space: normal;
+  color: #b9c9d8;
+  font-size: clamp(10px, 0.8vw, 13px);
+  line-height: 1.16;
+  font-weight: 480;
+  margin-top: 3px;
+}
+#prepare #lobbyUpgrades {
+  position: static;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  max-height: none;
+  min-height: 0;
+  height: auto;
+  overflow: visible;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+#prepare #blessingSlots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+#prepare #blessingSlots :where(.emptySlot, button) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px dashed #6e8aa377;
+  border-radius: 8px;
+  font-size: 12px;
+  text-align: center;
+  min-height: 50px;
+  color: #a6bbc9;
+  box-sizing: border-box;
+}
+#prepare #blessingSlots button {
+  background: #80ecdb12;
+  color: #b5f9e9;
+  box-shadow: none;
+  border: 1px solid #78f3db57;
+  padding: 5px 15px 5px 4px;
+  opacity: 1;
+}
+#prepare #blessingSlots button:enabled:hover {
+  border-color: #e8bc78;
+}
+#prepare #blessingSlots button b {
+  font-size: 17px;
+  font-weight: 400;
+  position: absolute;
+  right: 4px;
+  top: 0;
+}
+#prepare #blessingSlots button svg {
+  display: none;
+}
+#prepare:is([data-current="3"], .editing) #blessingSlots {
+  grid-template-columns: 1fr;
+}
+#prepare:is([data-current="3"], .editing) #blessingSlots button {
+  justify-content: start;
+  padding: 9px 16px;
+  gap: 12px;
+  font-size: 14px;
+}
+#prepare:is([data-current="3"], .editing) #blessingSlots button b {
+  position: static;
+  margin-left: auto;
+}
+#prepare:is([data-current="3"], .editing) #blessingSlots button svg {
+  display: block;
+}
+#prepare .bonusTools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#prepare .bonusTools span {
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  font-size: 11px;
+  color: #f3d18f;
+  font-weight: 650;
+}
+#prepare :is(#moreBlessings, #resetLobbyUpgrades) {
+  display: block;
+  border: none;
+  background: none;
+  padding: 6px 0;
+  min-height: 30px;
+  text-align: left;
+  color: #ccdfef;
+  font-size: 13px;
+  box-shadow: none;
+  width: auto;
+}
+#prepare #moreBlessings:after {
+  content: " ↓";
+  color: #efd69d;
+}
+#prepare #moreBlessings[aria-expanded="true"]:after {
+  content: " ↑";
+}
+#prepare #lobbyUpgradeChoices {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: 1fr;
+  overflow: auto;
+  scrollbar-width: thin;
+  min-height: 112px;
+  max-height: clamp(154px, 24vh, 240px);
+  padding: 0;
+  margin: 0;
+  scroll-snap-type: none;
+  mask-image: none;
+}
+#prepare #lobbyUpgradeChoices button {
+  padding: 8px 13px;
+  font-size: 14px;
+  min-height: 46px;
+  scroll-snap-align: none;
+}
+#prepare #lobbyUpgradeChoices b {
+  margin-left: auto;
+  font-size: 20px;
+  font-weight: 400;
+  color: #ffe2af;
+}
+#prepare svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  color: #f0d09a;
+  flex-shrink: 0;
+}
+#prepare .lobbyActions {
+  position: static;
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  width: 100%;
+  height: auto;
+}
+#prepare #quickBlessings,
+#prepare #ready {
+  width: auto;
+  flex: auto;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid #efcc8891;
+  border-radius: 9px;
+  box-shadow: none;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 15px;
+}
+#prepare #quickBlessings {
+  color: #ffe1a6;
+  background: #c78d3518;
+}
+#prepare #quickBlessings:hover {
+  background: #c78d3533;
+}
+#prepare #ready {
+  background: linear-gradient(#ffe5a9, #dba556);
+  color: #142232;
+  box-shadow: 0 3px 20px #ecbc531f;
+}
+#prepare #ready:hover {
+  filter: brightness(1.09);
+}
+#lobby .heroStage {
+  inset: calc(var(--roof) + 10px) calc(var(--side) + var(--gutter)) 18px calc(var(--roster) + var(--gutter));
+}
+#lobby .heroTitle {
+  display: block;
+  top: 0;
+  max-width: 100%;
+  width: 100%;
+  padding: 12px 0 30px;
+}
+#lobby .heroTitle h2 {
+  font-size: clamp(27px, 4.7vh, 51px);
+  line-height: 1.14;
+}
+#lobby .heroKicker {
+  display: block;
+  font-size: 11px;
+}
+#lobby .stageHint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  white-space: nowrap;
+  bottom: 4px;
+  height: 34px;
+  width: 100%;
+  pointer-events: none;
+}
+#lobby .stageHint span {
+  color: #ffedc7;
+  margin: 0;
+}
+#lobby .stageHint #lobbyStatsToggle {
+  padding: 7px 12px;
+  min-height: 34px;
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  background: #0b1c2aeb;
+  box-shadow: 0 2px 6px #0004;
+  color: #fff;
+  border-radius: 7px;
+}
+#lobby .lobbyIdentity {
+  top: calc(var(--roof) + var(--gutter));
+  left: var(--gutter);
+  width: var(--roster);
+  padding: 16px;
+  max-height: calc(100% - var(--roof) - 60px);
+}
+#lobby #nameField {
+  display: block;
+  margin: 0;
+}
+#lobby #nameField label {
+  position: static;
+  display: block;
+  font-size: 10px;
+  clip-path: none;
+  letter-spacing: 0.09em;
+}
+#lobby .connectionPill {
+  display: flex;
+  font-size: 10px;
+}
+#lobby #playerName {
+  font-size: 16px;
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 6px;
+}
+#lobby #lobbyPlayers {
+  margin-top: 16px;
+}
+body:not(.groupLobby):not(.rosterOpen) #lobbyPlayers {
+  display: none;
+}
+body:not(.pvpUnified) #lobbyStatsDrawer {
+  top: calc(8vh + 16px);
+  left: 2vw;
+  bottom: 4vh;
+  right: auto;
+  width: min(390px, 46vw);
+  height: auto;
+  max-height: none;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#lobbyStatsDrawer #classPreviewInfo {
+  position: static;
+  inset: auto;
+  display: block;
+  min-width: 0;
+  width: auto;
+  max-height: none;
+  height: auto;
+  padding: 16px 0 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+  pointer-events: auto;
+}
+#lobbyStatsDrawer #classPreviewInfo :is(.classPowerProfile, .classAbilities) {
+  display: block;
+}
+#lobbyStatsDrawer .statDetails {
+  display: none;
+}
+#lobbyStatsDrawer #closeLobbyStats {
+  z-index: 3;
+}
+#lobbyStatsDrawer .classStats > div,
+#lobbyStatsDrawer #classPreviewInfo .classAbility p {
+  font-size: 12px;
+}
+#lobby #countdown:not(:empty) {
+  z-index: 9;
+  bottom: 10%;
+}
+@media (min-width: 851px) and (max-width: 1180px) {
+  #prepare .classes button {
+    gap: 6px;
+    padding: 9px 6px;
+  }
+  #prepare .classes .classPortrait {
+    width: 36px;
+  }
+}
+@media (max-width: 850px) and (orientation: portrait), (max-width: 620px) {
+  body:not(.pvpUnified) #lobby {
+    --roof: 50px;
+    --setup: clamp(279px, 37dvh, 350px);
+  }
+  #lobby .lobbyIdentity {
+    inset: calc(var(--roof) + 6px) 10px auto;
+    width: auto;
+    z-index: 7;
+    display: flex;
+    gap: 10px;
+    justify-content: space-between;
+    align-items: center;
+    padding: 5px 9px;
+    height: 46px;
+    max-height: none;
+    overflow: visible;
+  }
+  #lobby #nameField {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: auto;
+    min-width: 0;
+  }
+  #lobby #nameField label {
+    font-size: 0;
+    white-space: nowrap;
+  }
+  #lobby #nameField label::before {
+    content: "Name";
+    font-size: 10px;
+  }
+  #lobby #playerName {
+    min-height: 0;
+    margin: 0;
+    padding: 5px 8px;
+    min-width: 0;
+  }
+  #lobby .connectionPill {
+    display: none;
+  }
+  #lobby #toggleParty {
+    display: block;
+    border: 0;
+    background: none;
+    color: #fce0a7;
+    box-shadow: none;
+    padding: 6px;
+    min-height: 32px;
+    font-size: 12px;
+  }
+  #toggleParty:after {
+    content: " ▾";
+  }
+  #lobby #lobbyPlayers {
+    display: none;
+  }
+  .rosterOpen #lobby #lobbyPlayers {
+    display: grid;
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    margin: 0;
+    width: min(280px, 80vw);
+    max-height: 40dvh;
+    background: #0d2135fa;
+    border-radius: 10px;
+    padding: 12px;
+    border: 1px solid #dfb46b77;
+    gap: 6px;
+  }
+  #lobby .heroStage {
+    inset: calc(var(--roof) + 57px) 0 var(--setup);
+  }
+  #lobby .heroTitle {
+    padding: 3px 0 16px;
+  }
+  #lobby .heroTitle h2 {
+    font-size: clamp(20px, 3dvh, 32px);
+  }
+  #lobby .heroTitle .heroKicker {
+    font-size: 9px;
+  }
+  #lobby .stageHint {
+    bottom: 6px;
+    gap: 12px;
+  }
+  #lobby .stageHint span {
+    font-size: 9px;
+  }
+  #lobby .stageHint #lobbyStatsToggle {
+    font-size: 11px;
+    width: auto;
+    min-height: 30px;
+  }
+  #prepare {
+    top: auto;
+    transform: none;
+    bottom: 0;
+    right: 0;
+    border-radius: 17px 17px 0 0;
+    height: var(--setup);
+    width: 100%;
+    padding: 10px max(14px, calc((100vw - 460px) / 2)) max(12px, env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+  #prepare .setupSteps {
+    padding: 0 6px 6px;
+    flex-shrink: 0;
+  }
+  #prepare .setupSteps button {
+    font-size: 12px;
+    min-height: 26px;
+  }
+  #prepare .setupSteps button i {
+    width: 22px;
+    height: 22px;
+  }
+  #prepare .stepIntro {
+    gap: 3px;
+  }
+  #prepare .stepIntro h2 {
+    font-size: 22px;
+  }
+  #prepare .stepIntro p {
+    font-size: 12px;
+  }
+  #prepare .pointsLeft {
+    padding: 3px 8px;
+    font-size: 12px;
+  }
+  #prepare .classes {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 7px;
+    flex: 1;
+  }
+  #prepare .classes button {
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 1px;
+    min-height: 0;
+    flex-basis: auto;
+    height: auto;
+  }
+  #prepare .classes .classPortrait {
+    width: clamp(38px, 5.3dvh, 56px);
+  }
+  #prepare .classCardCopy b {
+    font-size: 12px;
+    text-align: center;
+  }
+  #prepare .classCardCopy small {
+    display: none;
+  }
+  #prepare #lobbyUpgrades {
+    gap: 5px;
+    flex: 1;
+    min-height: 124px;
+  }
+  #prepare #blessingSlots {
+    gap: 5px;
+  }
+  #prepare #blessingSlots :where(.emptySlot, button) {
+    min-height: 32px;
+    font-size: 11px;
+  }
+  #prepare #blessingSlots button {
+    padding: 5px 15px 5px 4px;
+  }
+  #prepare #blessingSlots button b {
+    font-size: 14px;
+    top: 2px;
+  }
+  #prepare :is(#moreBlessings, #resetLobbyUpgrades) {
+    padding: 4px 0;
+    min-height: 22px;
+    font-size: 12px;
+  }
+  #prepare #lobbyUpgradeChoices {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    flex: 1;
+    min-height: 60px;
+    max-height: none;
+    grid-auto-rows: minmax(62px, 1fr);
+  }
+  #prepare #lobbyUpgradeChoices button {
+    font-size: 12px;
+    min-width: 0;
+    width: 100%;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    text-align: center;
+    padding: 4px;
+    line-height: 1.13;
+  }
+  #prepare #lobbyUpgradeChoices button b {
+    position: absolute;
+    top: 3px;
+    right: 6px;
+    font-size: 16px;
+  }
+  #prepare #lobbyUpgradeChoices button svg {
+    width: 17px;
+    height: 17px;
+  }
+  #prepare #quickBlessings,
+  #prepare #ready {
+    min-height: 40px;
+    padding: 7px 10px;
+    font-size: 14px;
+  }
+  #prepare:is([data-current="3"], .editing) #blessingSlots button {
+    min-height: 38px;
+    padding: 6px 11px;
+    font-size: 13px;
+  }
+  #prepare .lobbyActions {
+    gap: 15px;
+    flex-shrink: 0;
+  }
+  body:not(.pvpUnified) #lobbyStatsDrawer {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    max-height: 78dvh;
+    width: 100%;
+  }
+}
+@media (max-height: 720px) and (orientation: portrait) {
+  #lobby .heroTitle .heroKicker {
+    display: none;
+  }
+  #lobby .stageHint {
+    right: 14px;
+    left: auto;
+    top: 6px;
+    transform: none;
+    width: auto;
+    height: auto;
+  }
+  #lobby .stageHint span {
+    display: none;
+  }
+}
+@media (orientation: landscape) and (max-width: 1050px), (orientation: landscape) and (max-height: 565px) {
+  body:not(.pvpUnified) #lobby {
+    --roof: 46px;
+    --side: 44vw;
+    --gutter: 10px;
+  }
+  #lobby .lobbyHeader {
+    height: var(--roof);
+  }
+  #lobby .heroStage {
+    inset: calc(var(--roof) + 58px) calc(var(--side) + 2 * var(--gutter)) 4px 0;
+  }
+  #lobby .heroTitle {
+    padding-top: 0;
+  }
+  #lobby .heroTitle h2 {
+    font-size: 24px;
+  }
+  #lobby .heroKicker,
+  #lobby .stageHint span {
+    display: none;
+  }
+  #lobby .stageHint {
+    width: auto;
+    right: 4px;
+    bottom: 8px;
+    left: auto;
+    transform: none;
+  }
+  #lobby .lobbyIdentity {
+    inset: calc(var(--roof) + 6px) calc(var(--side) + 2 * var(--gutter)) auto 10px;
+    width: auto;
+    padding: 6px 10px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    justify-content: space-between;
+    overflow: visible;
+  }
+  #lobby #nameField {
+    flex: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  #lobby #nameField label {
+    font-size: 9px;
+    white-space: nowrap;
+  }
+  #lobby #playerName {
+    font-size: 15px;
+    width: 100%;
+    margin: 0;
+    padding: 5px 7px;
+  }
+  #lobby .connectionPill,
+  #lobby #lobbyPlayers {
+    display: none;
+  }
+  #lobby #toggleParty {
+    display: block;
+    background: none;
+    padding: 5px 0;
+    min-height: 26px;
+    white-space: nowrap;
+    color: #ffe0a2;
+    box-shadow: none;
+  }
+  .rosterOpen #lobby #lobbyPlayers {
+    display: grid;
+    position: absolute;
+    top: 100%;
+    right: 0;
+    background: #0a1c2cf9;
+    padding: 14px;
+    max-height: 52vh;
+    width: 240px;
+    overflow: auto;
+    z-index: 3;
+  }
+  #prepare {
+    padding: 12px;
+    max-height: calc(100% - var(--roof) - 12px);
+    gap: 10px;
+  }
+  #prepare .setupSteps {
+    padding-bottom: 5px;
+  }
+  #prepare .setupSteps button {
+    min-height: 24px;
+  }
+  #prepare .stepIntro {
+    gap: 3px;
+  }
+  #prepare .stepIntro h2 {
+    font-size: 22px;
+  }
+  #prepare .stepIntro p {
+    font-size: 12px;
+  }
+  #prepare .classes {
+    gap: 6px;
+  }
+  #prepare .classes button {
+    padding: 4px;
+    gap: 7px;
+  }
+  #prepare .classes .classPortrait {
+    width: clamp(32px, 8vh, 45px);
+  }
+  #prepare .classes .classCardCopy b {
+    font-size: 12px;
+  }
+  #prepare #lobbyUpgrades {
+    gap: 5px;
+    min-height: 127px;
+  }
+  #prepare #blessingSlots :where(.emptySlot, button) {
+    min-height: 32px;
+    font-size: 11px;
+  }
+  #prepare #lobbyUpgradeChoices {
+    grid-template-columns: repeat(3, 1fr);
+    grid-auto-rows: 66px;
+    min-height: 66px;
+  }
+  #prepare #lobbyUpgradeChoices button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    padding: 3px;
+    font-size: 12px;
+    text-align: center;
+  }
+  #prepare #lobbyUpgradeChoices button b {
+    display: none;
+  }
+  #prepare #quickBlessings,
+  #prepare #ready {
+    min-height: 38px;
+    font-size: 14px;
+    padding: 8px;
+  }
+  #prepare:is([data-current="3"], .editing) #blessingSlots button {
+    min-height: 32px;
+    padding: 6px 9px;
+    font-size: 12px;
+  }
+}
+#lobby #prepare [hidden],
+#lobby #prepare:not([data-current="1"]) .classes,
+#lobby #prepare[data-current="1"] #lobbyUpgrades,
+body:not([data-spectator="true"]) #lobby #prepare[data-current="1"] .lobbyActions,
+#lobby #prepare:not([data-current="2"]) :is(.pointsLeft, .bonusTools, #quickBlessings, #lobbyUpgradeChoices),
+#lobby #prepare:not([data-current="3"]) #ready,
+.choosing #lobby .stageHint #lobbyStatsToggle {
+  display: none;
+}
+#prepare .classes .classCardCopy small {
+  overflow: visible;
+}
+#lobby .heroStage .stageHint button {
+  pointer-events: auto;
+}
+#lobby .lobbyIdentity {
+  height: auto;
+}
+@media (orientation: portrait) and (max-width: 850px) {
+  body:not(.pvpUnified) #lobby {
+    --setup: calc(clamp(300px, 37dvh, 350px) + max(0px, env(safe-area-inset-bottom) - 12px));
+  }
+  #lobby .lobbyIdentity {
+    height: 46px;
+  }
+}
+@media (max-height: 720px) and (orientation: portrait) {
+  #lobby .heroStage .stageHint {
+    top: auto;
+    bottom: 2px;
+    right: 6px;
+    max-width: 86px;
+  }
+}
+@media (max-height: 565px) and (orientation: landscape) {
+  #lobby .heroStage .stageHint {
+    display: flex !important;
+    right: 3px;
+    bottom: 0;
+  }
+  #lobby .lobbyIdentity {
+    max-height: 46px;
+  }
+  #prepare .classes .classCardCopy small {
+    font-size: 10px;
+  }
+}
+
+#lobby #prepare.editing :is(.pointsLeft, .bonusTools, #lobbyUpgradeChoices) {
+  display: none;
+}
+#lobby .stageHint button {
+  pointer-events: auto;
+}
+#prepare .classes button:active,
+#prepare #lobbyUpgradeChoices button:active {
+  transform: scale(0.965);
+}
+@media (max-height: 695px) and (orientation: portrait) {
+  #lobby .heroStage .stageHint button {
+    padding: 5px 7px;
+    font-size: 10px;
+  }
+  #prepare .stepIntro p {
+    font-size: 11px;
+  }
+}
+/* Spectators can claim a seat before entering the class selection. */
+body[data-spectator="true"] #lobby #prepare[data-current="1"] .lobbyActions {
+  display: flex;
+  justify-content: center;
+}
+body[data-spectator="true"] #lobby #prepare .classes {
+  display: none;
+}
+#lobby #toggleParty {
+  white-space: nowrap;
+}
+@media (max-width: 850px) and (orientation: portrait) {
+  #prepare:has(#moreBlessings[aria-expanded="true"]):not(.editing)[data-current="2"] {
+    height: min(615px, calc(100dvh - 106px));
+    background: linear-gradient(152deg, #11273a, #071321 66%);
+  }
+}

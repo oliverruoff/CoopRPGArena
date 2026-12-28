@@ -1,0 +1,22 @@
+#renderCanvas[data-aim] { cursor: crosshair; }
+#renderCanvas[data-aim="blocked"] { cursor: not-allowed; }
+#hud #target.aiming {
+  color: #b6ffda;
+  border-color: #62eca8;
+  background: linear-gradient(155deg,#102e29f5,#06151ced);
+  box-shadow: inset 0 1px #ffffff18, 0 3px 14px #0006;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+#target:not(.aiming) .aimFeedback, #target.aiming #targetEffects { display: none; }
+#hud #target.aiming .aimFeedback { margin-top: 2px; font-size: .95em; color: #e4f6ed; font-weight: 500; }
+#hud #target.aiming.misplaced {
+  background: linear-gradient(155deg,#452120f5,#200f1aef);
+  color: #ffe8d9;
+  border-color: #ff8869;
+}
+#hud #target.aiming.misplaced .aimFeedback { color: #ffb79b; font-weight: 730; }
+#hud #action button.placing {
+  border-color: #a0ffcf;
+  box-shadow: 0 0 0 2px #0f4438,0 0 0 3px #79ffbd,0 0 19px #2ce1997d;
+}
