@@ -26,13 +26,24 @@ def start_duel(game: PvPGame, blue_class: str = "priest", red_class: str = "warr
     return blue, red
 
 
-def test_mage_starts_with_160_mana_and_keeps_it_during_preparation():
+@pytest.mark.parametrize("hero,coop,arena", [
+    ("priest", 170, 170), ("mage", 180, 210), ("druid", 165, 165),
+    ("shaman", 170, 170), ("paladin", 160, 175), ("warlock", 180, 180),
+])
+def test_full_starting_mana_in_both_modes_and_during_preparation(hero, coop, arena):
+    from app.game import Game
+
+    party = Game()
+    caster = party.add_player_locked()
+    caster.class_id = hero
+    party._start_match_locked()
+    assert caster.resource == caster.stats["maxResource"] == party.classes[hero]["startingResource"] == coop
     game = PvPGame()
-    mage, _ = start_duel(game, "mage")
-    assert mage.resource == mage.stats["maxResource"] == 160
+    caster, _ = start_duel(game, hero)
+    assert caster.resource == caster.stats["maxResource"] == arena
     game.gates_open_at = time.monotonic() + 5
-    game._tick_player_locked(mage, time.monotonic(), .05)
-    assert mage.resource == game.classes["mage"]["startingResource"] == 160
+    game._tick_player_locked(caster, time.monotonic(), .05)
+    assert caster.resource == game.classes[hero]["startingResource"] == arena
 
 
 @pytest.mark.parametrize("cancel", [True, False])

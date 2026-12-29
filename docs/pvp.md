@@ -12,7 +12,7 @@ Open `/pvp` on the same server as your friends. Everyone shares one PvP lobby. C
 
 Movement, jumps, displacement and hostile channels unlock when the gates open. A direct attack can start winding up in the cage if it finishes at or after the opening. No one takes damage during preparation.
 
-Mages start with 160 mana before attribute upgrades. Once the global cooldown ends, tap Ice Block again or press its hotkey to leave the ice early. Cancelling costs no mana and leaves the original spell cooldown running. Paladins cannot equip Lay on Hands in the arena.
+Before attribute upgrades, mages start with 210 mana, warlocks with 180, paladins with 175, priests and shamans with 170 and druids with 165. Once the global cooldown ends, tap Ice Block again or press its hotkey to leave the ice early. Cancelling costs no mana and leaves the original spell cooldown running. Paladins cannot equip Lay on Hands in the arena.
 
 Select **+ Bots** and switch between **Allies** and **Opponents**. Pick a class or select **Random** to roll an independent class for that bot at the start of every match, including rematches. The same class can appear more than once. Remove individuals with **×** or remove all bots with **Clear bots**. In free-for-all each bot fights alone. Large groups increase rendering and server load.
 

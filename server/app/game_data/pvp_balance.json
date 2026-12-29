@@ -9,11 +9,11 @@
     "warrior": {"maxHealth": 148, "autoAttackDamage": 10},
     "hunter": {"autoAttackDamage": 7},
     "priest": {"maxHealth": 110},
-    "mage": {"maxHealth": 117, "maxResource": 160, "spellPower": 27},
+    "mage": {"maxHealth": 117, "maxResource": 210, "spellPower": 27},
     "rogue": {"maxHealth": 107, "autoAttackDamage": 5},
     "deathknight": {"maxHealth": 144},
     "shaman": {"maxHealth": 112},
-    "paladin": {"maxHealth": 143, "maxResource": 125, "spellPower": 17},
+    "paladin": {"maxHealth": 143, "maxResource": 175, "spellPower": 17},
     "warlock": {"maxHealth": 122, "spellPower": 26}
   },
   "effects": {

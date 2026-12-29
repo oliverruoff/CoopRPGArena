@@ -263,7 +263,7 @@ New spells are assigned to the next free keyboard slot (1–4, Q, E, R).
 
 Snare traps persist on the ground and trigger when an enemy walks into them.
 
-### 5.3 Priest (Mana — starts at 120, regenerates 2/s)
+### 5.3 Priest (Mana — starts at 170, regenerates 2/s)
 
 | Ability | Slot | Type | Cast | CD | Cost | Effect | Scaling |
 |---|---|---|---|---|---|---|---|
@@ -271,9 +271,9 @@ Snare traps persist on the ground and trigger when an enemy walks into them.
 | **Smite** | 2 | enemy, range 18 | 1.2s | 2.5s | 16 mana | 24 holy | SP × 0.65 |
 | **Renew** | 3 | ally, range 18 | instant | 4s | 18 mana | HoT 10/tick for 6s | SP × 0.18 |
 | **Sanctify** | 4 | self (caster) | 0.8s | 10s | 34 mana | Heal 24 + Damage 18 holy in 5m | SP × 0.45 / SP × 0.35 |
-| **Barrier** | 5 | ally, range 18 | instant | 12s | 28 mana | Shield 38 for 6s | SP × 0.7 |
+| **Barrier** | 5 | ally, range 18 | instant | 12s | 28 mana | Shield 52 for 6s | SP × 0.9 |
 
-### 5.4 Mage (Mana — starts at 130 in co-op or 160 in PvP, regenerates 2/s)
+### 5.4 Mage (Mana — starts at 180 in co-op or 210 in PvP, regenerates 2/s)
 
 | Ability | Slot | Type | Cast | CD | Cost | Effect | Scaling |
 |---|---|---|---|---|---|---|---|
@@ -283,6 +283,7 @@ Snare traps persist on the ground and trigger when an enemy walks into them.
 | **Meteor** | 4 | enemy, range 18 | 1.8s | 10s | 42 mana | 36 fire in 12m + DoT 7/s for 3s | SP × 0.75 / SP × 0.1 |
 | **Arcane Blast** | 5 | self (caster) | instant | 8s | 48 mana | 34 arcane in 4m | SP × 0.62 |
 | **Ice Block** | 6 | self | instant | 24s | 30 mana | Immobile and immune for up to 4s. Reuse after the global cooldown to exit for free. | — |
+| **Frost Shield** | free slot | self | instant | 18s | 24 mana | Shield 35 for 6s. Slows melee attackers by 25% for 2.5s. | SP × 0.6 |
 
 ---
 

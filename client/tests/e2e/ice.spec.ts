@@ -26,7 +26,7 @@ test("Frost Nova pins enemies in ice spikes and Ice Block encases the mage until
   await expect(page.locator("#hud")).toBeVisible();
   const state = await (await request.get(api + "/state")).json();
   const mage = Object.values<any>(state.players).find(p => !p.isBot);
-  expect(mage.maxResource).toBe(160);
+  expect(mage.maxResource).toBe(210);
   await debug("place_player", {playerId: mage.id, x: -2, z: 0});
   await debug("place_player", {playerId: foe.playerId, x: 3, z: 0});
   await debug("cast_ability", {playerId: mage.id, slot: 3});

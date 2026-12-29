@@ -4,7 +4,7 @@
 
 [PvP overrides](server/app/game_data/pvp_balance.json) apply to the server's arena copies of class stats and spells, including the values sent to clients. Co-op progression stays separate. A ten-point build can include up to six spells. The opening five seconds allow preparation, with movement and damage locked. A warrior gets 25 temporary rage for this window. Spending it costs a normal cooldown and any leftover reserve expires when the gates lift.
 
-Arena damage uses a multiplier of 0.64 before shield absorption, a further 20% reduction from 0.80. This applies to attacks against players and summons. Plague Presence derives its damage from the reduced hit. Death Pact costs 12% of maximum health over eight seconds in the arena. Mages start with 160 mana and Polymorph lasts up to six seconds. Lay on Hands is unavailable.
+Arena damage uses a multiplier of 0.64 before shield absorption, a further 20% reduction from 0.80. This applies to attacks against players and summons. Plague Presence derives its damage from the reduced hit. Death Pact costs 12% of maximum health over eight seconds in the arena. Mages start with 210 mana and Polymorph lasts up to six seconds. Lay on Hands is unavailable.
 
 In both modes, Frost Nova freezes enemies within 6 m for three seconds. Blessing of Might lasts five minutes. Chain Lightning takes 1.5 seconds to cast and Thunderstorm interrupts attacks on knockback.
 
@@ -247,7 +247,7 @@ classId = priest
 resource = mana
 
 maxHealth = 115
-maxResource = 120
+maxResource = 170
 attackPower = 0
 spellPower = 20
 armor = 8
@@ -274,7 +274,7 @@ classId = mage
 resource = mana
 
 maxHealth = 105
-maxResource = 130
+maxResource = 180
 attackPower = 0
 spellPower = 26
 armor = 6
@@ -328,7 +328,16 @@ Focus regenerates during combat and out of combat.
 
 ### 5.3 Mana
 
-Used by Priest and Mage.
+All six mana classes enter the match at full capacity. These are the starting values before upgrades.
+
+| Class | Co-op | PvP |
+| --- | ---: | ---: |
+| Priest | 170 | 170 |
+| Mage | 180 | 210 |
+| Druid | 165 | 165 |
+| Shaman | 170 | 170 |
+| Paladin | 160 | 175 |
+| Warlock | 180 | 180 |
 
 ```text
 startingMana = maxMana
@@ -807,10 +816,9 @@ Frostbolt Slow Duration +2s
 Mana Regeneration +20%
 Spell Crit Chance +6%
 Unlock Flame Wave
-Unlock Ice Barrier
+Unlock Frost Shield
 Unlock Arcane Surge
 Flame Wave Damage +20%
-Ice Barrier Strength +25%
 Arcane Surge Cooldown -20%
 ```
 
@@ -830,15 +838,16 @@ damage = 32 + spellPower * 0.75
 effect = area damage
 ```
 
-#### Unlock: Ice Barrier
+#### Unlock: Frost Shield
 
 ```text
-id = mage_ice_barrier
-slot = E
+id = mage_frost_shield
+slot = first available
 targetType = self
-cooldown = 24.0 seconds
-resourceCost = 25 mana
-effect = absorb 45 + spellPower * 0.8 damage for 6 seconds
+cooldown = 18.0 seconds
+resourceCost = 24 mana
+effect = absorb 35 + spellPower * 0.6 damage for 6 seconds
+melee slow = 25% for 2.5 seconds
 ```
 
 #### Unlock: Arcane Surge

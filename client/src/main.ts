@@ -66,15 +66,15 @@ type IncomingSnapshot = Omit<Snapshot, "mapObjects" | "abilities" | "classes" | 
 
 const classInfo: Record<string, { name: string; description: string; stats: string[] }> = {
   deathknight: {name:"Death Knight",description:"Pull enemies into your runeblade. Blood heals, Plague poisons and Frost hardens your armor.",stats:["HP 146","Energy 100","Armor 25","Runeblade / tank"]},
-  warlock: {name:"Warlock",description:"Terrify enemies, harvest curses and bind an imp or a void warden to your side.",stats:["HP 103","Mana 130","Spell Power 20","Demon / curse caster"]},
+  warlock: {name:"Warlock",description:"Terrify enemies, harvest curses and bind an imp or a void warden to your side.",stats:["HP 103","Mana 180","Spell Power 20","Demon / curse caster"]},
   warrior: { name: "Warrior", description: "A durable frontliner. Great at surviving, holding enemy attention, and smashing threats up close.", stats: ["HP 162", "Rage", "Armor 32", "Melee bruiser / tank"] },
   hunter: { name: "Hunter", description: "A mobile ranged damage dealer. Keeps pressure from afar with fast shots and strong uptime.", stats: ["HP 112", "Focus", "Attack Power 20", "Ranged sustained DPS"] },
-  priest: { name: "Priest", description: "A holy support caster. Heals allies, deals holy damage, and can keep a group alive through pressure.", stats: ["HP 103", "Mana 120", "Spell Power 18", "Healer / holy caster"] },
-  mage: { name: "Mage", description: "A fragile elemental nuker. Firebolt burns enemies over time; Frostbolt can be learned later to help the team kite.", stats: ["HP 94", "Mana 130", "Spell Power 23", "Burst / control caster"] },
+  priest: { name: "Priest", description: "A holy support caster. Heals allies, deals holy damage, and can keep a group alive through pressure.", stats: ["HP 103", "Mana 170", "Spell Power 18", "Healer / holy caster"] },
+  mage: { name: "Mage", description: "A fragile elemental nuker. Firebolt burns enemies over time; Frostbolt can be learned later to help the team kite.", stats: ["HP 94", "Mana 180", "Spell Power 23", "Burst / control caster"] },
   rogue: { name: "Rogue", description: "A fast dual-dagger assassin. Backstep blinks behind a target for a brutal strike, while Vanish drops enemy attention for a short window.", stats: ["HP 106", "Energy", "Attack Power 22", "Dual-dagger assassin"] },
-  druid: { name: "Druid", description: "A shapeshifting hybrid. Bear Form turns the druid into a durable bruiser, while Cat Form becomes a fast melee predator.", stats: ["HP 118", "Mana 115", "Hybrid scaling", "Bear / Cat shapeshifter"] },
-  shaman: { name: "Shaman", description: "A spiritual caster bonded to the elements. Calls down lightning, heals allies with totems, and wades into melee with elemental strikes.", stats: ["HP 108", "Mana 120", "Spell Power 19 / Attack Power 9", "Lightning + Totem caster"] },
-  paladin: { name: "Paladin", description: "A heavily armored holy bruiser with a two-handed mace. Calls down judgement, protects allies with blessings, and survives through divine miracles.", stats: ["HP 132", "Mana 110", "Attack Power 18 / Spell Power 14", "Two-handed holy bruiser"] }
+  druid: { name: "Druid", description: "A shapeshifting hybrid. Bear Form turns the druid into a durable bruiser, while Cat Form becomes a fast melee predator.", stats: ["HP 118", "Mana 165", "Hybrid scaling", "Bear / Cat shapeshifter"] },
+  shaman: { name: "Shaman", description: "A spiritual caster bonded to the elements. Calls down lightning, heals allies with totems, and wades into melee with elemental strikes.", stats: ["HP 108", "Mana 170", "Spell Power 19 / Attack Power 9", "Lightning + Totem caster"] },
+  paladin: { name: "Paladin", description: "A heavily armored holy bruiser with a two-handed mace. Calls down judgement, protects allies with blessings, and survives through divine miracles.", stats: ["HP 132", "Mana 160", "Attack Power 18 / Spell Power 14", "Two-handed holy bruiser"] }
 };
 const classPresentation: Record<string, { role: string; fantasy: string; glyph: string; color: string; profile: [number, number, number, number] }> = {
   deathknight: {role:"Rune Knight",fantasy:"Command the grave",glyph:"D",color:"#da3858",profile:[88,75,38,33]},

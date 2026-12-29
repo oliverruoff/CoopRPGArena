@@ -48,7 +48,7 @@ test("co-op Frost Nova spikes disappear when a frozen enemy dies", async ({page,
   const state = await (await request.get(api + "/state")).json();
   const playerId = Object.keys(state.players)[0];
   const mage = state.players[playerId];
-  expect(mage.maxResource).toBe(130);
+  expect(mage.maxResource).toBe(180);
   await debug("give_xp", {playerId, amount: mage.xpToNextLevel});
   await debug("choose_upgrade", {playerId, upgradeId: "learn:mage_frost_nova"});
   const {x, z} = mage.position;
