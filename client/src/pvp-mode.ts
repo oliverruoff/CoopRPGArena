@@ -64,8 +64,7 @@ function statDescription(a: Attribute) {
   return `+${number(a.stat, a.value)} ${label} per point`;
 }
 
-export function pvpWsUrl(defaultUrl: string) {
-  const token = sessionStorage.getItem("cooprpg_pvp_reconnect_token");
+export function pvpWsUrl(defaultUrl: string, token: string) {
   const base = defaultUrl.replace(/\/ws(?:\?.*)?$/, "/ws/pvp");
   return token ? `${base}?token=${encodeURIComponent(token)}` : base;
 }

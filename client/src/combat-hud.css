@@ -370,6 +370,9 @@ body:not(.pvpUnified) #hud #target.idle { display: none !important; }
   border-radius: 8px;
   box-shadow: inset 0 -18px 12px #020818ce, inset 0 1px 1px #fff3;
 }
+#hud #action button.returnDruid[data-ability-id]::before {
+  background: #193928 url("/art/druid.svg") center / cover;
+}
 #hud #action button[data-ability-id=""] {
   display: none;
   position: absolute;

@@ -328,6 +328,85 @@ def test_spectators_do_not_scale_waves_and_enemy_count_stays_bounded():
         assert larger.wave["boss"] == (number % 5 == 0)
 
 
+@pytest.mark.parametrize("wave", [1, 5, 6, 21, 49, 50, 51])
+def test_each_extra_player_increases_enemy_health_even_in_full_packs(wave):
+    previous = 0
+    for size in range(1, 7):
+        game, _ = party(*(["mage"] * size))
+        game._start_wave_locked(wave)
+        first = next(iter(game.enemies.values()))
+        assert first.max_health > previous
+        if first.boss:
+            assert first.hp == pytest.approx(first.max_health)
+            if size > 1:
+                assert first.max_health == pytest.approx(previous * size / (size - 1), abs=.2)
+        if wave == 1:
+            assert first.max_health == pytest.approx(70 * (1 + .4 * (size - 1)))
+        previous = first.max_health
+
+
+@pytest.mark.parametrize("kind,ability,hp,damage", [
+    ("brute", "enemy_charge", 210, 30), ("warden", "enemy_quake", 180, 26),
+    ("tidecaller", "boss_tidal_cross", 620, 27), ("storm_drake", "boss_tempest", 1030, 41),
+])
+def test_heavy_attacks_use_the_new_damage_for_both_basic_and_special(kind, ability, hp, damage):
+    game, (target,) = party("warrior")
+    enemy = game.spawn_enemy_locked(kind)
+    assert enemy.max_health == hp and enemy.damage == damage
+    game._start_enemy_cast_locked(enemy, target, ability, time.monotonic())
+    assert game.ground_effects[0]["damage"] == pytest.approx(damage * game.enemy_attacks[ability]["power"])
+
+
+@pytest.mark.asyncio
+async def test_jump_lands_on_rock_walks_off_and_cannot_walk_back_or_jump_through_tree():
+    game, (hero,) = party("mage")
+    game._generate_map_locked()
+    rock = max((o for o in game.map_objects if o["type"] == "rock"), key=lambda o: o["radius"])
+    rock.update(x=0, z=0)
+    game.map_objects = [rock]
+    edge = rock["radius"] + .55
+    hero.x, hero.z = -edge, 0
+    hero.input = {"right": True}
+    hero.stats["moveSpeed"] = 5
+    now = time.monotonic()
+    game._tick_players_locked(now, .05)
+    assert hero.x == pytest.approx(-edge)
+    assert not game._line_of_sight_blocked_locked(-3, 0, 3, 0)
+    await game.handle_message(hero.id, {"type": "jump"})
+    land = hero.jump_until
+    for i in range(7):
+        game._tick_players_locked(land - .32 + i * .05, .05)
+    hero.input = {}
+    game._tick_players_locked(land + .2, .05)
+    position = game._player_dict(hero, land + .2)["position"]
+    assert abs(hero.x) < .3 and position["y"] > .5
+    hero.input = {"right": True}
+    for i in range(9):
+        game._tick_players_locked(land + .3 + i * .05, .05)
+    assert hero.x > edge and hero.on_rock is None
+    hero.input = {"left": True}
+    for i in range(5):
+        game._tick_players_locked(land + 1 + i * .05, .05)
+    assert hero.x == pytest.approx(edge)
+    game.map_objects = [dict(rock, type="tree", blocksSight=True)]
+    await game.handle_message(hero.id, {"type": "jump"})
+    game._tick_players_locked(hero.jump_until - .1, .05)
+    assert hero.x == pytest.approx(edge)
+    assert game._line_of_sight_blocked_locked(-3, 0, 3, 0)
+
+
+def test_standing_on_a_rock_still_allows_melee_attacks():
+    game, (hero,) = party("warrior")
+    game.map_objects = [{"type": "rock", "radius": 1.2, "blocksMovement": True, "x": 0, "z": 0}]
+    game._push_out_of_map_objects_locked(hero, jumping=True)
+    runner = game.spawn_enemy_locked("runner", {"x": -4, "z": 0})
+    for i in range(25):
+        game._tick_enemies_locked(100 + .05 * i, .05)
+        if runner.casting:
+            break
+    assert runner.casting and runner.casting["abilityId"] == "enemy_swing"
+
+
 def test_melee_pack_rounds_cover_and_reaches_player_under_20_seconds():
     state = random.getstate()
     try:
@@ -445,7 +524,8 @@ def test_arena_rotation_preserves_timing_and_hits_once(number, name):
         game._tick_arena_surge_locked(now)
         zone = game.ground_effects[0]
         assert zone["abilityId"] == "arena_" + name
-        assert zone["damage"] == pytest.approx((14 + number * 1.5) * 1.2)
+        assert zone["damage"] == pytest.approx((14 + number * 1.5) * 2.4)
+        player.hp = player.stats["maxHealth"]
         assert game._surge_at - now == pytest.approx(15 - number * .35)
         assert zone["impactAt"] - now == pytest.approx(2.6)
         hp = player.hp

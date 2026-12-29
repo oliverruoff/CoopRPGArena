@@ -1201,6 +1201,26 @@ body[data-mode="lobby"]:not(.pvpUnified)::after {
     max-height: 55dvh;
   }
 }
+#rejoin:not([hidden]) {
+  position: fixed;
+  z-index: 98;
+  bottom: max(32px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 8px;
+}
+#rejoin button {
+  padding: 14px 24px;
+  border: 1px solid #f9db95;
+  border-radius: 9px;
+  color: #ffedc5;
+  background: #102a36;
+  font: 700 16px system-ui;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px #0009;
+}
+#rejoin button:hover { background: #1c4859; }
 #reconnecting {
   position: fixed;
   top: 21%;

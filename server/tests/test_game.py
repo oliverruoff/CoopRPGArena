@@ -25,7 +25,8 @@ def test_generated_arena_only_contains_trees_and_rocks():
     game._generate_map_locked()
     assert game.map_objects
     assert {item["type"] for item in game.map_objects} == {"tree", "rock"}
-    assert all(item.get("blocksSight") for item in game.map_objects)
+    assert all(item["blocksMovement"] for item in game.map_objects)
+    assert all(item["blocksSight"] == (item["type"] == "tree") for item in game.map_objects)
     assert 27 <= sum(item["type"] == "tree" for item in game.map_objects) <= 36
 
 
@@ -238,7 +239,7 @@ def test_druid_forms_toggle_back_to_humanoid_and_can_switch_directly():
 
     game._apply_shapeshift_locked(player, cat)
     assert player.shapeshift_form == "cat"
-    assert player.stats["moveSpeed"] > player.base_stats["moveSpeed"]
+    assert math.isclose(player.stats["moveSpeed"], player.base_stats["moveSpeed"] * 1.30)
     game._apply_shapeshift_locked(player, bear)
     assert player.shapeshift_form == "bear"
     game._apply_shapeshift_locked(player, bear)
@@ -1703,7 +1704,7 @@ async def _reconnect_clears_no_active_players_reset_timer():
     token = player.reconnect_token
     await game.remove_player(player.id)
     async with game._lock:
-        game.no_active_players_since = time.monotonic() - 31
+        game.no_active_players_since = time.monotonic() - 29
     reconnected = await game.add_player(token)
     assert reconnected.id == player.id
     await game.tick()

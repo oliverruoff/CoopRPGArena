@@ -16,11 +16,10 @@ from .charge import Charge, HeroicLeap
 from .food import collect_roll, conjure_rolls, tick_roll
 from .inputs import combat_events, ground_coordinates, input_direction, is_moving, movement_keys, movement_vector
 from .legacy import Legacy, ProfileStore, Run, rebuild_lobby_stats
+from .reconnect import RECONNECT_SECONDS, empty_since, new_ticket, returning_player
 
 
 DATA_DIR = Path(__file__).parent / "game_data"
-NO_ACTIVE_PLAYERS_RESET_SECONDS = 30
-RECONNECT_SECONDS = 30
 MAX_ABILITY_SLOTS = 15
 MAX_PARTY_SIZE = 6
 
@@ -39,6 +38,7 @@ class Player:
     spectator: bool = False
     disconnected_at: float | None = None
     reconnect_token: str = field(default_factory=secrets.token_urlsafe)
+    rejoin_ticket: str | None = None
     was_active: bool = True
     x: float = 0
     z: float = 0
@@ -57,6 +57,7 @@ class Player:
     last_cast_error: float = 0
     auto_attack_at: float = 0
     jump_until: float = 0
+    on_rock: dict[str, Any] | None = None
     battle: tactics.Battle = field(default_factory=tactics.Battle)
     bond: dark.Bond = field(default_factory=dark.Bond)
     charge: Charge | HeroicLeap | None = None
@@ -202,11 +203,10 @@ class Game:
         return max(0, MAX_PARTY_SIZE - sum(not player.spectator for player in self.players.values()))
 
     def add_player_locked(self, reconnect_token: str | None = None) -> Player:
+        if self.no_active_players_since is not None:
+            self._check_abandoned_match_locked(time.monotonic())
         if reconnect_token:
-            existing = next(
-                (p for p in self.players.values() if p.reconnect_token == reconnect_token),
-                None,
-            )
+            existing = returning_player(self.players.values(), reconnect_token, self.match_state == "running")
             if existing:
                 existing.disconnected_at = None
                 if self.match_state != "lobby" and existing.was_active and existing.class_id is not None:
@@ -234,20 +234,20 @@ class Game:
             player = self.players.get(player_id)
             if player is None:
                 return
-            if self.match_state == "lobby":
+            if self.match_state == "lobby" or player.spectator:
                 if player.name != player.legacy.journal.name or player.legacy.error:
                     self.profiles.save(player)
                 self.players.pop(player_id, None)
-                self._update_countdown_locked()
+                if self.match_state == "lobby":
+                    self._update_countdown_locked()
             else:
                 player.charge = None
+                player.input = {}
+                player.direction = None
+                player.casting = None
+                player.next_wave_ready = False
                 player.disconnected_at = time.monotonic()
-
-    def _expire_disconnections_locked(self, now: float) -> None:
-        # A reconnect clears the timestamp. Only the most recent drop can expire a seat.
-        for player in list(self.players.values()):
-            if player.disconnected_at is not None and now - player.disconnected_at >= RECONNECT_SECONDS:
-                self.players.pop(player.id)
+                self.no_active_players_since = empty_since(self.players.values())
 
     def _is_present_locked(self, player: Player) -> bool:
         return not player.spectator and player.disconnected_at is None
@@ -406,6 +406,7 @@ class Game:
             self.players.pop(player_id, None)
         open_seats = self._open_seats_locked()
         for player in self.players.values():
+            player.rejoin_ticket = None
             if player.spectator:
                 if keep_connected_spectators or not open_seats:
                     continue
@@ -432,6 +433,7 @@ class Game:
             player.global_cooldown_until = 0
             player.auto_attack_at = 0
             player.jump_until = 0
+            player.on_rock = None
             player.charge = None
             player.stats = {}
             player.base_stats = {}
@@ -520,7 +522,10 @@ class Game:
                 radius = round(layout.uniform(low, high), 2)
                 spot = place_spot(5.5 + radius, arena - radius, radius, attempts=90)
                 if spot:
-                    add(kind, *spot, radius=radius, variant=layout.randrange(variants), blocksSight=True)
+                    variant = layout.randrange(variants)
+                    obj = add(kind, *spot, radius=radius, variant=variant, blocksSight=kind == "tree")
+                    if kind == "rock":
+                        obj["height"] = (0.79, 1.08, 0.61)[variant] * radius
 
     def _start_match_locked(self) -> None:
         active = [p for p in self.players.values() if self._is_present_locked(p)]
@@ -541,6 +546,7 @@ class Game:
         self._generate_map_locked()
         radius = self.constants["playerSpawnRadius"]
         for index, player in enumerate(active):
+            player.rejoin_ticket = new_ticket()
             angle = index * math.tau / max(1, len(active))
             player.x = math.cos(angle) * radius
             player.z = math.sin(angle) * radius
@@ -628,7 +634,7 @@ class Game:
         if not boss_wave and number >= 6:
             # Keep the relative durability of each role and its elite modifier.
             effective_hp = sum(e.max_health * (1 + e.armor / 100) for e in self.enemies.values())
-            scale = pack_health_budget(number, size) / effective_hp
+            scale = pack_health_budget(number, size, self.constants["pveHealthPerAlly"]["regular"]) / effective_hp
             for enemy in self.enemies.values():
                 enemy.hp = enemy.max_health = round(enemy.max_health * scale, 1)
 
@@ -692,11 +698,11 @@ class Game:
         allies = max(0, sum(self._is_present_locked(p) for p in self.players.values()) - 1)
         late = max(0, number - 7)
         health_multiplier, damage_multiplier = wave_multipliers(number)
-        health_multiplier *= 1 + allies * (0.82 if boss else 0.17)
+        health_multiplier *= 1 + allies * self.constants["pveHealthPerAlly"]["boss" if boss else "regular"]
         elite = not boss and number >= 8 and (slot + 1) % 5 == 0
         if elite:
             health_multiplier *= 1.3
-            damage_multiplier *= 1.15
+            damage_multiplier *= self.constants["pveEliteDamageMultiplier"]
         speed_multiplier = 1 + min(0.22, max(0, number - 6) * 0.012)
         # On repeat rotations the first boss must not revert to its tutorial stats.
         base_hp, base_damage = data["maxHealth"], data["damage"]
@@ -725,7 +731,6 @@ class Game:
             now = time.monotonic()
             dt = min(0.1, now - self._last_tick)
             self._last_tick = now
-            self._expire_disconnections_locked(now)
             if self.match_state == "lobby" and self.countdown_until and now >= self.countdown_until:
                 if self._all_ready_locked():
                     self._start_match_locked()
@@ -792,7 +797,7 @@ class Game:
                 speed *= 1.10
             player.x += dx * speed * dt
             player.z += dz * speed * dt
-            self._push_out_of_map_objects_locked(player)
+            self._push_out_of_map_objects_locked(player, jumping=now < player.jump_until)
             arena = self.constants["arenaRadius"] - 1
             dist = math.hypot(player.x, player.z)
             if dist > arena:
@@ -921,7 +926,7 @@ class Game:
             if not obj.get("blocksMovement") or "radius" not in obj:
                 continue
             ox, oz = obj["x"] - enemy.x, obj["z"] - enemy.z
-            clearance = obj["radius"] + 0.55
+            clearance = self._prop_clearance(enemy, obj)
             if ox * ox + oz * oz > (clearance + 0.42) ** 2:
                 continue
             ahead, side = dx * ox + dz * oz, dx * oz - dz * ox
@@ -1113,7 +1118,7 @@ class Game:
                 second = max((getattr(p, axis) for p in active), key=lambda v: abs(v - origin))
                 if abs(second - origin) >= 8:
                     shapes.append({**lane, axis: second, "from" + axis.upper(): second})
-        damage = 1.2 * (14 + min(24, self.wave["number"]) * 1.5)
+        damage = self.constants["pveArenaDamageMultiplier"] * (14 + min(24, self.wave["number"]) * 1.5)
         self._warn_locked("arena", ability, shapes, damage, now)
         self._surge_count += 1
         self._surge_at = now + max(9, 15 - self.wave["number"] * 0.35)
@@ -1214,7 +1219,7 @@ class Game:
                 if source and effect["school"] == "physical" and tactics.active(source, tactics.DISARM, now):
                     scale *= .7 if source.boss else 0
                 raw = self._mitigate(effect["damage"] * scale, player.stats.get(mitigation, 0))
-                damage = self._incoming_hit_locked(player, raw, now)
+                damage = self._incoming_hit_locked(player, raw, now, heavy=source_id == "arena" or ability.startswith("boss_"))
                 player.damage_taken += damage
                 if player.class_id == "warrior":
                     player.resource = min(player.stats["maxResource"], player.resource + damage * 0.35)
@@ -1328,9 +1333,23 @@ class Game:
         enemy.wander_x = math.cos(angle) * radius
         enemy.wander_z = math.sin(angle) * radius
 
-    def _push_out_of_map_objects_locked(self, entity: Any) -> None:
+    @staticmethod
+    def _prop_clearance(entity: Any, obj: dict) -> float:
+        edge = obj["radius"] + .55
+        # A melee attacker must be able to reach a player atop even the largest rock.
+        if isinstance(entity, Enemy) and obj.get("type") == "rock":
+            return min(edge, entity.attack_range - .05)
+        return edge
+
+    def _push_out_of_map_objects_locked(self, entity: Any, *, jumping: bool = False) -> None:
+        # A jump grants passage only across the rock entered. Keep supporting
+        # the player after landing until their whole footprint clears its rim.
+        player = entity if isinstance(entity, Player) else None
+        previous = player.on_rock if player else None
         for _ in range(3):
             moved = False
+            if player:
+                player.on_rock = None
             for obj in self.map_objects:
                 if not obj.get("blocksMovement"):
                     continue
@@ -1351,10 +1370,13 @@ class Game:
                 dx = entity.x - obj["x"]
                 dz = entity.z - obj["z"]
                 dist = math.hypot(dx, dz)
-                min_dist = obj["radius"] + 0.55
-                if 0 < dist < min_dist:
-                    entity.x = obj["x"] + dx / dist * min_dist
-                    entity.z = obj["z"] + dz / dist * min_dist
+                min_dist = self._prop_clearance(entity, obj)
+                if dist < min_dist:
+                    if player and obj.get("type") == "rock" and (jumping or previous is obj):
+                        player.on_rock = obj
+                        continue
+                    entity.x = obj["x"] + (dx / dist if dist else 1) * min_dist
+                    entity.z = obj["z"] + (dz / dist if dist else 0) * min_dist
                     moved = True
             if not moved:
                 break
@@ -2187,13 +2209,13 @@ class Game:
                         self._damage_enemy_locked(player, enemy, aura["amount"], aura["school"], aura["threatMultiplier"])
                 aura["nextTick"] = now + aura["tickInterval"]
 
-    def _incoming_hit_locked(self, player: Player, damage: float, now: float) -> float:
+    def _incoming_hit_locked(self, player: Player, damage: float, now: float, *, heavy: bool = False) -> float:
         # Hit values are already mitigated. Shields still absorb the bounded impact.
         # A rolling window also handles staggered server ticks and curse damage.
         maximum = player.stats["maxHealth"]
         player.recent_hits = [(at, hit) for at, hit in player.recent_hits if now - at < .75]
         room = .56 * maximum - sum(hit for _, hit in player.recent_hits)
-        bounded = min(damage, .40 * maximum, max(0, room))
+        bounded = min(damage, (.50 if heavy else .40) * maximum, max(0, room))
         if bounded <= 0 or self._is_ice_blocked_locked(player, now):
             return 0
         player.recent_hits.append((now, bounded))
@@ -2427,13 +2449,7 @@ class Game:
         player.pending_upgrade_count = max(0, player.pending_upgrade_count - 1)
         player.pending_upgrades = self._level_choices_locked(player) if player.pending_upgrade_count else []
 
-    @staticmethod
-    def _ability_cost_locked(player: Player, ability: dict[str, Any]) -> float:
-        cost = ability.get("resourceCost", {})
-        amount = cost.get("amount", 0)
-        if "amount" in cost:
-            return max(0, amount * player.stats.get("resourceCostMultiplier", 1))
-        return amount
+    _ability_cost_locked = staticmethod(tactics.ability_cost)
 
     @staticmethod
     def _ability_form_allowed_locked(player: Player, ability: dict[str, Any]) -> bool:
@@ -2492,17 +2508,12 @@ class Game:
         if self.match_state != "running":
             self.no_active_players_since = None
             return False
-        active = [p for p in self.players.values() if self._is_present_locked(p)]
-        if active:
-            self.no_active_players_since = None
-            return False
         if self.no_active_players_since is None:
-            self.no_active_players_since = now
             return False
-        if now - self.no_active_players_since >= NO_ACTIVE_PLAYERS_RESET_SECONDS:
+        if now - self.no_active_players_since >= RECONNECT_SECONDS:
             self._restart_to_lobby_locked(keep_connected_spectators=False)
-            return True
-        return False
+        # No combat, AI or wave transitions while the last player is away.
+        return True
 
     def _compute_match_stats_locked(self) -> dict[str, dict[str, Any]]:
         stats: dict[str, dict[str, Any]] = {}
@@ -2573,15 +2584,23 @@ class Game:
         ]
 
     def _player_dict(self, p: Player, now: float) -> dict[str, Any]:
+        position = {"x": round(p.x, 2), "z": round(p.z, 2)}
+        if p.on_rock and not isinstance(p.charge, HeroicLeap):
+            rock = p.on_rock
+            distance = math.hypot(p.x - rock["x"], p.z - rock["z"])
+            # Slope down to floor level as the player's feet leave the top.
+            support = min(1., max(0., (rock["radius"] + .35 - distance) / (.65 * rock["radius"] + .35)))
+            position["y"] = round(rock.get("height", rock["radius"]) * support, 2)
         return {
             "id": p.id, "name": p.name, "classId": p.class_id, "ready": p.ready,
             "nextWaveReady": p.next_wave_ready,
+            **({"rejoinId": p.rejoin_ticket.split(".")[0]} if p.disconnected_at is not None and p.rejoin_ticket else {}),
             "hp": round(p.hp, 1), "maxHealth": round(p.stats.get("maxHealth", 1), 1),
             "resource": round(p.resource, 1), "maxResource": round(p.stats.get("maxResource", 100), 1),
             **p.bond.snapshot(), **tactics.summons(p, now),
             "resourceType": self.classes.get(p.class_id or "", {}).get("resourceType"),
             "level": p.level, "xp": p.xp, "dead": p.dead, "targetId": p.target_id,
-            "allyTargetId": p.ally_target_id, "position": {"x": round(p.x, 2), "z": round(p.z, 2)}, "facing": round(p.facing, 2),
+            "allyTargetId": p.ally_target_id, "position": position, "facing": round(p.facing, 2),
             "charging": isinstance(p.charge, Charge),
             **({"leapTime": round(p.charge.elapsed, 3)} if isinstance(p.charge, HeroicLeap) else {}),
             "damageDealt": round(p.damage_dealt, 1),
@@ -2687,6 +2706,7 @@ class Game:
                 self.players[payload["playerId"]].target_id = payload["targetId"]
             elif action == "reset_match":
                 self.players.clear(); self.enemies.clear(); self.ground_effects.clear(); self.match_state = "lobby"; self.wave = {"number": 0, "state": "lobby", "aliveEnemies": 0}; self.countdown_until = None
+                self.no_active_players_since = None
             elif action == "add_bot":
                 player = self.add_player_locked()
                 class_id = payload.get("classId", "warrior")

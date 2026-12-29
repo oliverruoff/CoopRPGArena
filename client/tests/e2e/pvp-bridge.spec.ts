@@ -18,6 +18,7 @@ test("Blade Gorge keeps the deck and ramps solid while a fighter moves underneat
   await expect(page.locator("#hud")).toBeVisible();
   const state = await (await request.get(api + "/state")).json();
   const playerId = Object.values<any>(state.players).find((p) => !p.isBot).id;
+  const foeId = Object.values<any>(state.players).find((p) => p.isBot).id;
   const inspect = () =>
     page.evaluate((id) => {
       const scene = (document.querySelector("#renderCanvas") as any).scene;
@@ -43,6 +44,17 @@ test("Blade Gorge keeps the deck and ramps solid while a fighter moves underneat
       };
     }, playerId);
 
+  // The deck blocks casts from above. Its depth still occludes the model
+  // from that camera angle, without disabling the fighter or painting it over the deck.
+  await action("place_player", { playerId, x: 0, y: 5, z: 0 });
+  await action("place_player", { playerId: foeId, x: 0, y: 0, z: 0 });
+  await expect.poll(() => page.evaluate(id => {
+    const scene = (document.querySelector("#renderCanvas") as any).scene;
+    const foe = scene.getTransformNodeByName(id);
+    return foe?.isEnabled() && foe.position.y < 1 && Math.abs(foe.position.x) < 4 &&
+      foe.metadata.coverMeshes.every((m: any) => m.renderingGroupId === 0 && !m.renderOutline);
+  }, foeId)).toBe(true);
+  await expect(page.getByTestId("enemy-hp-bar").first()).toBeVisible();
   await action("place_player", { playerId, x: 0, y: 0, z: 3 });
   await expect.poll(async () => (await inspect()).x).toBeCloseTo(0, 1);
   await expect.poll(async () => (await inspect()).z).toBeCloseTo(3, 1);

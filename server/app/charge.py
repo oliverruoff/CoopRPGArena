@@ -49,7 +49,7 @@ class HeroicLeap:
             game._resolve_arena_position_locked(actor, 1)
         else:
             game._clamp_actor_to_arena_locked(actor)
-            game._push_out_of_map_objects_locked(actor)
+            game._push_out_of_map_objects_locked(actor, jumping=True)
         skill = game.abilities["warrior_heroic_leap"]
         effect = skill["effects"][0]
         radius = effect["radius"]

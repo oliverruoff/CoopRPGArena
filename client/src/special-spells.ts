@@ -41,8 +41,9 @@ export function sigil(id: string) {
   return cache.get(id)!;
 }
 
-export type Visibility = {occluded?: boolean; stealthed?: boolean; activeEffects?: {abilityId:string; sourceId:string}[]};
+export type Visibility = {stealthed?: boolean; activeEffects?: {abilityId:string; sourceId:string}[]};
 export function concealedFrom(p: Visibility, viewer: string) {
-  return p.occluded || (p.stealthed && !p.activeEffects?.some(e =>
-    e.abilityId === "hunter_hunters_mark" && e.sourceId === viewer));
+  // Combat line of sight is measured from the fighter. The camera has its own view.
+  return p.stealthed && !p.activeEffects?.some(e =>
+    e.abilityId === "hunter_hunters_mark" && e.sourceId === viewer);
 }

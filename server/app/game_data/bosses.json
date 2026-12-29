@@ -1,36 +1,36 @@
 {
   "tidecaller": {
-    "id":"tidecaller","name":"Neris, the Tidecaller","maxHealth":535,"damage":19,"attackInterval":2.5,"attackRange":11,"moveSpeed":3.6,"armor":8,"resistance":15,"xp":490,"basic":"enemy_bolt",
+    "id":"tidecaller","name":"Neris, the Tidecaller","maxHealth":620,"damage":27,"attackInterval":2.5,"attackRange":11,"moveSpeed":3.6,"armor":8,"resistance":15,"xp":490,"basic":"enemy_bolt",
     "hint":"Dodge diagonally. Hold the eye of the whirlpool.",
     "rotation":["boss_tidal_cross","boss_maelstrom"],"veteran":"boss_breakers"
   },
   "arena_overlord": {
-    "id":"arena_overlord","name":"Arena Overlord","maxHealth":765,"damage":26,"attackInterval":2.15,"attackRange":2.4,"moveSpeed":3.8,"armor":20,"resistance":12,"xp":800,
+    "id":"arena_overlord","name":"Arena Overlord","maxHealth":885,"damage":36,"attackInterval":2.15,"attackRange":2.4,"moveSpeed":3.8,"armor":20,"resistance":12,"xp":800,
     "hint":"Spread for meteors. Sidestep the charge.",
     "rotation":["boss_triple_meteor","boss_fault"],"veteran":"boss_aftershock"
   },
   "storm_drake": {
-    "id":"storm_drake","name":"Vael, the Storm Drake","maxHealth":890,"damage":29,"attackInterval":2.1,"attackRange":9,"moveSpeed":4.2,"armor":14,"resistance":18,"xp":1000,"basic":"enemy_volley",
+    "id":"storm_drake","name":"Vael, the Storm Drake","maxHealth":1030,"damage":41,"attackInterval":2.1,"attackRange":9,"moveSpeed":4.2,"armor":14,"resistance":18,"xp":1000,"basic":"enemy_volley",
     "hint":"Slip between bolts. Move off both lines.",
     "rotation":["boss_fork","boss_tempest"],"veteran":"boss_storm_eye"
   },
   "thorn_king": {
-    "id":"thorn_king","name":"The Thorn King","maxHealth":890,"damage":29,"attackInterval":2.4,"attackRange":3.1,"moveSpeed":3.8,"armor":18,"resistance":12,"xp":1100,
+    "id":"thorn_king","name":"The Thorn King","maxHealth":1030,"damage":41,"attackInterval":2.4,"attackRange":3.1,"moveSpeed":3.8,"armor":18,"resistance":12,"xp":1100,
     "hint":"Find a gap in the thorns. Stand between petals.",
     "rotation":["boss_briar_wall","boss_bloom"],"phaseTwo":"boss_uproot"
   },
   "sun_empress": {
-    "id":"sun_empress","name":"Aurea, the Sun Empress","maxHealth":890,"damage":29,"attackInterval":2.3,"attackRange":12,"moveSpeed":3.5,"armor":10,"resistance":20,"xp":1200,"basic":"enemy_bolt",
+    "id":"sun_empress","name":"Aurea, the Sun Empress","maxHealth":1030,"damage":41,"attackInterval":2.3,"attackRange":12,"moveSpeed":3.5,"armor":10,"resistance":20,"xp":1200,"basic":"enemy_bolt",
     "hint":"Step into the clear band. Dodge between sun rays.",
     "rotation":["boss_corona","boss_sunburst"],"phaseTwo":"boss_zenith"
   },
   "void_hydra": {
-    "id":"void_hydra","name":"Nyx, the Void Hydra","maxHealth":890,"damage":29,"attackInterval":2.25,"attackRange":8,"moveSpeed":4.1,"armor":14,"resistance":17,"xp":1300,"basic":"enemy_volley",
+    "id":"void_hydra","name":"Nyx, the Void Hydra","maxHealth":1030,"damage":41,"attackInterval":2.25,"attackRange":8,"moveSpeed":4.1,"armor":14,"resistance":17,"xp":1300,"basic":"enemy_volley",
     "hint":"Dodge three breaths. Leave the eye before the bite.",
     "rotation":["boss_breaths","boss_abyss","boss_devour"],"phaseTwo":"boss_fangs"
   },
   "hourglass": {
-    "id":"hourglass","name":"Orin, the Timekeeper","maxHealth":890,"damage":29,"attackInterval":2.2,"attackRange":11,"moveSpeed":3.7,"armor":14,"resistance":18,"xp":1400,"basic":"enemy_bolt",
+    "id":"hourglass","name":"Orin, the Timekeeper","maxHealth":1030,"damage":41,"attackInterval":2.2,"attackRange":11,"moveSpeed":3.7,"armor":14,"resistance":18,"xp":1400,"basic":"enemy_bolt",
     "hint":"The clock strikes twice at the same spot.",
     "rotation":["boss_clock","boss_rewind","boss_hourglass"],"phaseTwo":"boss_midnight"
   }

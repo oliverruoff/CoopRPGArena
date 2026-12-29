@@ -73,6 +73,7 @@ class Connections:
 
     async def _write(self, player_id: str, client: Connection) -> None:
         revision = cursor = None
+        last_ticket = None
         while self.clients.get(player_id) is client:
             await client.dirty.wait()
             client.dirty.clear()
@@ -87,6 +88,10 @@ class Connections:
                 full = revision is None or revision != frame.revision
                 events = combat_events(world.events, player_id, 20 if isinstance(world, Game) else 30, cursor)
                 snapshot = world._personalize_locked(frame.for_viewer(player_id, events), player_id, full)
+                viewer = world.players.get(player_id)
+                ticket = viewer.rejoin_ticket if viewer and world.match_state == "running" else None
+                if ticket and ticket != last_ticket:
+                    snapshot["rejoinTicket"] = ticket
                 if not full:
                     snapshot.pop("reconnectToken", None)
             if self.clients.get(player_id) is not client:
@@ -95,7 +100,7 @@ class Connections:
                 await client.ws.send_json(snapshot)
             # Advance only after successful delivery. Never retain socket-specific
             # tokens, hidden enemies or event cursors in the common frame.
-            revision, cursor = frame.revision, newest
+            revision, cursor, last_ticket = frame.revision, newest, ticket
 
     async def _read(self, player_id: str, client: Connection) -> None:
         while self.clients.get(player_id) is client:
@@ -149,6 +154,8 @@ class Connections:
                             del self.clients[player.id]
                             await self.world.remove_player(player.id)
                             self.frame = None
+                        else:
+                            close_code = 4001  # superseded, stop retrying in the old tab
                     if close_code is not None:
                         with suppress(WebSocketDisconnect, OSError, TimeoutError, RuntimeError):
                             async with asyncio.timeout(SEND_TIMEOUT):

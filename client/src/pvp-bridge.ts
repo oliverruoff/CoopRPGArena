@@ -232,8 +232,7 @@ function obscured(camera: Vector3, position: Vector3, height: number) {
 }
 
 const self = Color3.FromHexString("#73fff2"),
-  friend = Color3.FromHexString("#ffdb87"),
-  foe = Color3.FromHexString("#ff6750");
+  friend = Color3.FromHexString("#ffdb87");
 const slopes = [-incline, 0, incline].map((angle) => Quaternion.FromEulerAngles(angle, 0, 0));
 
 // Use the live model for the cut-through instead of a second silhouette rig.
@@ -251,13 +250,15 @@ export function showBridgeFighters(scene: Scene, state: GorgeState) {
     const actor = scene.getTransformNodeByName(id);
     if (!actor || !actor.isEnabled()) continue;
     const pos = actor.position;
-    const hidden = !player.dead && (obscured(camera.position, pos, 0.34) || obscured(camera.position, pos, 1.36));
+    // Keep opponents in the terrain depth pass, even under the bridge.
+    const friendly = id === state.you || (me?.team && player.team === me.team);
+    const hidden = !!friendly && !player.dead && (obscured(camera.position, pos, 0.34) || obscured(camera.position, pos, 1.36));
     if (hidden || actor.metadata.behindDeck) {
       actor.metadata.behindDeck = hidden;
       for (const mesh of actor.getChildMeshes()) mesh.renderingGroupId = hidden ? 2 : 0;
       for (const mesh of actor.metadata.coverMeshes as Mesh[]) {
         mesh.renderOutline = hidden;
-        mesh.outlineColor = id === state.you ? self : player.team === me?.team ? friend : foe;
+        mesh.outlineColor = id === state.you ? self : friend;
         mesh.outlineWidth = 0.032;
       }
     }

@@ -24,6 +24,34 @@ def start_duel(game: PvPGame, blue_class: str = "priest", red_class: str = "warr
     return blue, red
 
 
+def test_druid_can_return_from_cat_without_mana():
+    game = PvPGame()
+    druid, _ = start_duel(game, "druid")
+    druid.ability_slots = {"druid_cat_form": 1}
+    speed = druid.stats["moveSpeed"]
+    druid.resource = 12
+    game._cast_locked(druid, 1, None)
+    assert druid.resource == 0 and druid.stats["moveSpeed"] == speed * 1.30
+    druid.cooldowns.clear()
+    druid.global_cooldown_until = 0
+    game._cast_locked(druid, 1, None)
+    assert druid.shapeshift_form is None and druid.stats["moveSpeed"] == speed
+
+
+def test_bot_cannot_keep_abandoned_duel_running():
+    from app.reconnect import RECONNECT_SECONDS
+
+    game = PvPGame()
+    human, bot = start_duel(game)
+    bot.is_bot = True
+    asyncio.run(game.remove_player(human.id))
+    asyncio.run(game.tick())
+    assert game.match_state == "running"
+    human.disconnected_at -= RECONNECT_SECONDS + 1
+    asyncio.run(game.tick())
+    assert game.match_state == "lobby" and not game.players
+
+
 def test_summon_visibility_is_independent_of_owner():
     from app import tactics
 
@@ -599,8 +627,16 @@ def test_disconnect_grace_and_late_spectator_rejoins_lobby():
     asyncio.run(game.remove_player(b.id))
     b.disconnected_at -= RECONNECT_SECONDS + 1
     asyncio.run(game.tick())
-    assert game.winner == a.id
-    message(game, a, "restart_match")
+    assert game.match_state == "running" and not b.surrendered
+    assert game.add_player_locked(b.reconnect_token) is b
+    asyncio.run(game.remove_player(b.id))
+    asyncio.run(game.remove_player(a.id))
+    asyncio.run(game.tick())
+    assert game.match_state == "running"
+    a.disconnected_at -= RECONNECT_SECONDS + 1
+    b.disconnected_at -= RECONNECT_SECONDS + 1
+    asyncio.run(game.tick())
+    assert game.match_state == "lobby"
     assert not visitor.spectator and b.id not in game.players
 
 

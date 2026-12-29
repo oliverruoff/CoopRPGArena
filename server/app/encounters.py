@@ -55,7 +55,7 @@ def wave_multipliers(number: int) -> tuple[float, float]:
     return health + .9 * math.log1p(late / 6), damage + .98 * late / (late + 14)
 
 
-def pack_health_budget(number: int, party_size: int) -> float:
+def pack_health_budget(number: int, party_size: int, health_per_ally: float) -> float:
     """Total raw physical damage required to clear a post-tutorial pack."""
     # Between five and twelve standard enemies for a solo run. Allow fractional
     # steps so adding a unit or swapping in a heavy doesn't spike the clear time.
@@ -63,7 +63,7 @@ def pack_health_budget(number: int, party_size: int) -> float:
     allies = party_size - 1
     units = min(MAX_ENEMIES, units * (1 + allies * .25))
     health, _ = wave_multipliers(number)
-    return units * 110 * health * (1 + allies * .17)
+    return units * 110 * health * (1 + allies * health_per_ally)
 
 
 def danger_shapes(attack: dict, x: float, z: float, tx: float, tz: float, rotation: float) -> list[dict]:

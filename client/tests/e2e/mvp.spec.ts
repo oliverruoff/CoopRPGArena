@@ -393,9 +393,12 @@ test("priest can heal ally and create threat", async ({ browser, request }) => {
   const state = await (await request.get("http://127.0.0.1:8000/debug/state")).json();
   const priestId = Object.values<any>(state.players).find((p) => p.classId === "priest").id;
   const warriorId = Object.values<any>(state.players).find((p) => p.classId === "warrior").id;
+  // Sentries face the center. Either socket can get the spawn on the left.
+  const priestX = state.players[priestId].position.x;
   const {enemyId} = await (await request.post("http://127.0.0.1:8000/debug/action", {
-    data: {action:"spawn_enemy", payload:{type:"goblin", position:{x:state.players[priestId].position.x + 2,z:0}}}
+    data: {action:"spawn_enemy", payload:{type:"goblin", position:{x:priestX + Math.sign(priestX) * 2,z:0}}}
   })).json();
+  await expect.poll(async () => (await (await request.get("http://127.0.0.1:8000/debug/state")).json()).enemies[enemyId]?.targetId).toBe(priestId);
   await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "set_player_hp", payload: { playerId: warriorId, hp: 40 } } });
   await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "set_ally_target", payload: { playerId: priestId, targetId: warriorId } } });
   await priest.waitForTimeout(200);
@@ -460,6 +463,28 @@ test("rogue can backstep and vanish from enemies", async ({ page, request }) => 
   expect(vanished.enemies[spawn.enemyId].threat[playerId] || 0).toBe(0);
 });
 
+test("rejoin the same fighter after back navigation and after closing the tab", async ({ page, context, request }) => {
+  test.setTimeout(90_000);
+  const state = async () => (await request.get("http://127.0.0.1:8000/debug/state")).json();
+  await page.goto("/favicon.svg");
+  await startMage(page);
+  const hero = Object.keys((await state()).players)[0];
+  await page.goBack();
+  await expect.poll(async () => (await state()).players[hero]?.spectator).toBe(true);
+  await page.goForward();
+  await expect(page.getByTestId("ability-slot-1")).toBeVisible({timeout: 15000});
+  await expect.poll(async () => (await state()).players[hero]?.spectator).toBe(false);
+  const other = await context.newPage();
+  await other.goto("/");
+  await expect(other.locator("body")).toHaveAttribute("data-spectator", "true");
+  await expect(other.getByTestId("rejoin-match")).toBeHidden();
+  await page.close();
+  await other.getByTestId("rejoin-match").click();
+  await expect(other.getByTestId("ability-slot-1")).toBeVisible({timeout: 15000});
+  expect(Object.keys((await state()).players)).toEqual([hero]);
+  expect((await state()).players[hero].spectator).toBe(false);
+});
+
 test("druid can shift into bear and cat forms", async ({ page, request }) => {
   await page.goto("/");
   await expect(page.getByTestId("lobby")).toBeVisible();
@@ -495,17 +520,27 @@ test("druid can shift into bear and cat forms", async ({ page, request }) => {
 
   await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "give_xp", payload: { playerId, amount: 180 } } });
   await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "choose_upgrade", payload: { playerId, upgradeId: "learn:druid_cat_form" } } });
-  await page.waitForTimeout(1000);
+  const skills = page.locator("#action button:visible .abilityName");
+  await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "give_xp", payload: { playerId, amount: 1500 } } });
+  for (const id of ["maul", "rake", "wild_charge"]) {
+    await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "choose_upgrade", payload: { playerId, upgradeId: "learn:druid_" + id } } });
+  }
+  await expect(skills).toHaveText(["Druid Form", "Maul", "Wild Charge"]);
+  await expect(page.getByTestId("ability-slot-2")).not.toHaveClass(/onCooldown/);
+  await page.keyboard.press("2");
+  await expect(skills).toHaveText(["Moonfire", "Bear Form", "Cat Form", "Wild Charge"]);
+  await expect(page.getByTestId("ability-slot-3")).not.toHaveClass(/onCooldown/);
   await page.getByTestId("ability-slot-3").click();
-  await page.waitForTimeout(250);
+  await expect(skills).toHaveText(["Druid Form", "Rake", "Wild Charge"]);
   const cat = await (await request.get("http://127.0.0.1:8000/debug/state")).json();
   expect(cat.players[playerId].form).toBe("cat");
-  expect(cat.players[playerId].stats.moveSpeed).toBeGreaterThan(base.stats.moveSpeed);
+  expect(cat.players[playerId].stats.moveSpeed).toBeCloseTo(base.stats.moveSpeed * 1.30);
   expect(cat.players[playerId].stats.autoAttackInterval).toBeLessThan(base.stats.autoAttackInterval);
 
-  await page.waitForTimeout(1000);
+  await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "set_player_resource", payload: { playerId, resource: 0 } } });
+  await expect(page.getByTestId("ability-slot-3")).not.toHaveClass(/onCooldown|insufficientResource/);
   await page.getByTestId("ability-slot-3").click();
-  await page.waitForTimeout(250);
+  await expect(skills).toHaveText(["Moonfire", "Bear Form", "Cat Form", "Wild Charge"]);
   const humanoid = await (await request.get("http://127.0.0.1:8000/debug/state")).json();
   expect(humanoid.players[playerId].form).toBeNull();
   expect(humanoid.players[playerId].stats.moveSpeed).toBeCloseTo(base.stats.moveSpeed, 4);

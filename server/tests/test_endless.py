@@ -130,7 +130,7 @@ def test_burst_budget_includes_dot_lane_and_multiple_attackers_across_ticks():
     game._start_enemy_cast_locked(boss, player, "boss_sunburst", now)
     impact = boss.casting["endAt"]
     game._tick_ground_effects_locked(impact)
-    assert player.hp == pytest.approx(maximum * .60)
+    assert player.hp == pytest.approx(maximum * .50)
     game._warn_locked("arena", "arena_lava", [{"x": 0, "z": 0}], 999, impact - 2.5)
     game._tick_ground_effects_locked(impact + .11)
     assert player.hp == pytest.approx(maximum * .44)

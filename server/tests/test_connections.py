@@ -177,7 +177,7 @@ async def test_request_scope_cancellation_releases_the_player_and_both_workers()
 
 
 @pytest.mark.asyncio
-async def test_second_disconnect_gets_a_fresh_thirty_seconds(monkeypatch):
+async def test_seats_survive_until_thirty_seconds_after_the_last_participant_leaves(monkeypatch):
     now = 100.0
     monkeypatch.setattr("app.game.time", SimpleNamespace(monotonic=lambda: now))
     game = Game()
@@ -196,7 +196,41 @@ async def test_second_disconnect_gets_a_fresh_thirty_seconds(monkeypatch):
         assert game.players[hero.id] is hero
     now = 150
     await game.tick()
-    assert hero.id not in game.players and game.players[friend.id] is friend
+    assert game.players[hero.id] is hero and game.players[friend.id] is friend
+    now = 600
+    await game.remove_player(friend.id)
+    now = 629.99
+    await game.tick()
+    assert await game.add_player(hero.reconnect_token) is hero
+    await game.remove_player(hero.id)
+    now += 30
+    # Expiry also applies to a transport arriving before the next tick.
+    assert await game.add_player(hero.reconnect_token) is not hero
+    assert game.match_state == "lobby" and friend.id not in game.players
+
+
+@pytest.mark.asyncio
+async def test_rejoin_ticket_is_private_and_only_redeemable_once_for_a_disconnected_fighter():
+    game = Game()
+    hero = await game.add_player()
+    hero.class_id = "mage"
+    game._start_match_locked()
+    hero.input = {"right": True}
+    hero.casting = {"abilityId": "mage_fireball"}
+    hero.hp = 41
+    token, ticket = hero.reconnect_token, hero.rejoin_ticket
+    spectator = await game.add_player(ticket)
+    assert spectator.spectator and hero.reconnect_token == token
+    await game.remove_player(hero.id)
+    snapshot = await game.snapshot(spectator.id)
+    assert ticket not in str(snapshot) and token not in str(snapshot)
+    assert ticket.startswith(snapshot["players"][hero.id]["rejoinId"] + ".")
+    assert await game.add_player(ticket) is hero
+    assert not hero.input and not hero.casting and hero.hp == 41
+    await game.remove_player(hero.id)
+    assert (await game.add_player(ticket)).spectator
+    assert (await game.add_player(token)).spectator
+    assert await game.add_player(hero.reconnect_token) is hero
 
 
 @pytest.mark.asyncio

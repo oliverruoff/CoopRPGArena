@@ -8,6 +8,9 @@
   "tankThreatMultiplier": 2.0,
   "waveBreakDuration": 20,
   "pveOpeningRage": 20,
+  "pveHealthPerAlly": {"regular": 0.40, "boss": 1.0},
+  "pveArenaDamageMultiplier": 2.4,
+  "pveEliteDamageMultiplier": 1.25,
   "pveWands": {
     "warlock": {"range":13,"school":"shadow","scaling":0.23,"mana":2},
     "mage": {"range":14,"school":"arcane","scaling":0.29,"mana":2},

@@ -27,6 +27,7 @@ import { installLegacy, renderLegacy, resumeLegacy, type LegacyState } from "./l
 import { companionMeshes, type Summon } from "./companions";
 import { sigil, concealedFrom } from "./special-spells";
 import { abilityIcon, updateEncounter } from "./battle-ui";
+import { installRejoin } from "./rejoin";
 import { Soundtrack, type Sample } from "./soundtrack";
 import { settings, installSettings, mobileGraphics } from "./settings";
 import { FrameBudget } from "./frame-budget";
@@ -118,6 +119,7 @@ const skillButtons = slotKeys.slice(1).map((key, index) => {
 const root = document.querySelector<HTMLDivElement>("#app")!;
 root.innerHTML = `
   <div id="reconnecting" role="status" hidden>Connection lost · Rejoining the arena…</div>
+  <div id="rejoin" hidden></div>
   <canvas id="renderCanvas" data-testid="arena"></canvas>
   <section id="lobby" data-testid="lobby">
     <header class="lobbyHeader">
@@ -558,18 +560,20 @@ function isLocalhostOnlyUrl(url: string): boolean {
   }
 }
 
+const rejoin = installRejoin(isPvpMode, () => {
+  ws.close();
+});
 function getWsUrl(): string {
   const base = configuredWsUrl && !isLocalhostOnlyUrl(configuredWsUrl) ? configuredWsUrl : defaultWsUrl;
-  // A reconnect identity belongs to one tab. localStorage is shared between
-  // tabs and caused two lobby tabs to repeatedly take over the same player.
-  if (isPvpMode) return pvpWsUrl(base);
-  const token = sessionStorage.getItem("cooprpg_reconnect_token");
+  const token = rejoin.token();
+  if (isPvpMode) return pvpWsUrl(base, token);
   if (!token) return base;
   const sep = base.includes("?") ? "&" : "?";
   return `${base}${sep}token=${encodeURIComponent(token)}`;
 }
 
 let stateBeforeDisconnect = false;
+let away = false;
 function connect() {
   if (reconnectTimer !== null) {
     window.clearTimeout(reconnectTimer);
@@ -602,9 +606,7 @@ function connect() {
     } else unfinishedMotion.clear();
     previousState = state;
     const incoming = adaptPvpSnapshot(JSON.parse(event.data), state) as IncomingSnapshot;
-    if (incoming.reconnectToken) {
-      sessionStorage.setItem(isPvpMode ? "cooprpg_pvp_reconnect_token" : "cooprpg_reconnect_token", incoming.reconnectToken);
-    }
+    rejoin.update(incoming);
     const incomingHasStatic = incoming.mapObjects !== undefined;
     state = mergeSnapshot(incoming);
     const staticWorldSignature = incomingHasStatic ? worldStaticSignature(state) : lastStaticWorldSignature;
@@ -625,10 +627,15 @@ function connect() {
     stateBeforeDisconnect = false;
     processEvents(state.events);
   });
-  ws.addEventListener("close", () => {
+  ws.addEventListener("close", (event) => {
     soundtrack?.announcer?.clear();
     stateBeforeDisconnect = true;
+    if (away) return;
     document.querySelector<HTMLElement>("#reconnecting")!.hidden = false;
+    if (event.code === 4001) {
+      text("reconnecting", "This fighter is active in another tab.");
+      return;
+    }
     text("connection", "Disconnected — reconnecting...");
     reconnectTimer = window.setTimeout(() => {
       reconnectDelay = Math.min(8000, reconnectDelay * 1.5);
@@ -640,6 +647,15 @@ function connect() {
   });
 }
 
+window.addEventListener("pagehide", () => {
+  away = true;
+  if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+  ws.close();
+});
+window.addEventListener("pageshow", event => {
+  away = false;
+  if (event.persisted) connect();
+});
 connect();
 
 let abilityDragGesture: { pointerId: number; abilityId: string; x: number; y: number } | null = null;
@@ -1391,7 +1407,9 @@ function renderUi() {
     btn.classList.toggle("bondActive", Boolean(summoned?.length || (me.presence && abilityId === `deathknight_${me.presence}_presence`) ||
       (me.pet && abilityId === `warlock_summon_${me.pet}`)));
     const hint = lacksResource ? `${formatResourceAmount(resourceShortfall)} more ${resourceLabel(ability?.resourceCost?.type || me.resourceType)} required` : "";
-    const label = returning ? "Return" : ability?.name || "Empty";
+    const revert = !!ability && returnsToDruid(me, ability);
+    btn.classList.toggle("returnDruid", revert);
+    const label = revert ? "Druid Form" : returning ? "Return" : ability?.name || "Empty";
     if (btn.title !== hint) btn.title = hint;
     if (name.textContent !== label) {
       name.textContent = label;
@@ -1409,6 +1427,7 @@ function renderUi() {
   if (hoveredAbilityId) {
     const hoveredButton = document.querySelector<HTMLButtonElement>(`#action [data-ability-id="${CSS.escape(hoveredAbilityId)}"]`);
     if (hoveredButton) showAbilityTooltip(hoveredButton);
+    else hideAbilityTooltip();
   }
   const panel = document.querySelector<HTMLElement>("#levelPanel")!;
   const upgradeSignature = `${me.level}-${me.pendingUpgradeCount || 0}-` + me.pendingUpgrades.map((u) => u.id).join(",");
@@ -1713,8 +1732,17 @@ function markSelectedPartyFrame(playerId: string | null) {
   });
 }
 
+function returnsToDruid(player: PlayerState, ability: Ability) {
+  return !!player.form && ability.id === `druid_${player.form}_form`;
+}
+
 function abilitySlot(player: PlayerState, abilityId: string) {
-  return player.abilitySlots?.[abilityId] ?? state?.abilities[abilityId]?.slot;
+  const ability = state?.abilities[abilityId];
+  if (!ability) return;
+  if (ability.requiredForm && ability.requiredForm !== (player.form || "none")) return;
+  // Keep the learned bindings intact. The current shift key doubles as the way back.
+  if (player.form && ability.effects?.[0]?.type === "shapeshift" && !returnsToDruid(player, ability)) return;
+  return player.abilitySlots?.[abilityId] ?? ability.slot;
 }
 
 function slotNumber(slot: string | undefined) {
@@ -2068,7 +2096,9 @@ function processEvents(events: CombatEvent[]) {
     if (!event.id || event.id <= lastEventId) continue;
     lastEventId = event.id;
     if (!isPvpMode && event.type === "death" && event.targetId) defeatedEnemies.add(event.targetId);
-    const hidden = event.sourceId && state.players[event.sourceId]?.occluded;
+    const source = event.sourceId && state.players[event.sourceId];
+    const hidden = isPvpMode && source && concealedFrom(source, state.you) &&
+      (source as any).team !== (state.players[state.you] as any)?.team;
     if (!hidden || event.status==="summon_attack" || event.status==="summon_fear") magic.event(event);
     if (hidden && event.type !== "death" && event.targetId !== state.you) continue;
     if(event.type==="grip" && event.sourceId && event.targetId && event.x!==undefined && event.z!==undefined){
@@ -2201,6 +2231,7 @@ function showAbilityTooltip(button: HTMLButtonElement) {
   hoveredAbilityId = abilityId;
   const ability = state.abilities[abilityId];
   const tooltip = document.querySelector<HTMLElement>("#abilityTooltip")!;
+  const revert = returnsToDruid(me, ability);
   const cost = currentAbilityCost(me, ability);
   const cooldown = effectiveAbilityCooldown(ability, me.stats);
   const effectText = (ability.effects || []).map((effect) => {
@@ -2227,7 +2258,7 @@ function showAbilityTooltip(button: HTMLButtonElement) {
     if (effect.type === "charge") return `Charge: ${total} ${effect.school || "physical"} damage${effect.stunDuration ? `, stun ${effect.stunDuration}s` : ""}`;
     if (effect.type === "revive") return `Revive: ${total} health`;
     if (effect.type === "stealth") return `Vanish: undetectable for ${effect.duration || 0}s`;
-    if (effect.type === "shapeshift") return effect.form ? `Shapeshift: ${effect.form}` : "Return to humanoid form";
+    if (effect.type === "shapeshift") return revert ? "" : `Shapeshift: ${effect.form}`;
     if (effect.type === "slow") return `Slow: ${Math.round((effect.slowPercent || 0) * 100)}% for ${effect.duration || 0}s`;
     return effect.type === "tactical" ? "" : effect.type;
   }).filter(Boolean).join(" • ");
@@ -2235,7 +2266,8 @@ function showAbilityTooltip(button: HTMLButtonElement) {
   const resourceWarning = resourceShortfall > 0
     ? `<div class="resourceWarning">Unavailable: <b>${formatResourceAmount(resourceShortfall)} more ${resourceLabel(ability.resourceCost?.type || me.resourceType)} required</b></div>`
     : "";
-  tooltip.innerHTML = `<h3>${ability.name} <kbd>${button.getAttribute("aria-keyshortcuts")?.split(" ").join(" / ")}</kbd></h3><p>${abilityDescription(abilityId)}</p><div>Cost: <b>${cost} ${resourceLabel(ability.resourceCost?.type || "resource")}</b></div><div>Cooldown: <b>${formatAbilityCooldown(cooldown)}</b> • Cast: <b>${ability.castTime || 0}s</b> • Range: <b>${ability.range || "-"}</b></div>${resourceWarning}${effectText ? `<div>${effectText}</div>` : ""}`;
+  const description = revert ? "Return to druid form and regain your humanoid abilities." : abilityDescription(abilityId);
+  tooltip.innerHTML = `<h3>${revert ? "Druid Form" : ability.name} <kbd>${button.getAttribute("aria-keyshortcuts")?.split(" ").join(" / ")}</kbd></h3><p>${description}</p><div>Cost: <b>${cost} ${resourceLabel(ability.resourceCost?.type || "resource")}</b></div><div>Cooldown: <b>${formatAbilityCooldown(cooldown)}</b> • Cast: <b>${ability.castTime || 0}s</b> • Range: <b>${ability.range || "-"}</b></div>${resourceWarning}${effectText ? `<div>${effectText}</div>` : ""}`;
   const rect = button.getBoundingClientRect();
   tooltip.style.display = "block";
   const pad = tooltip.offsetWidth / 2 + 8;
@@ -2304,6 +2336,7 @@ function abilityIndicatorRadius(ability: Ability) {
 }
 
 function currentAbilityCost(player: PlayerState, ability: Ability) {
+  if (returnsToDruid(player, ability)) return 0;
   const cost = ability.resourceCost;
   if (!cost) return 0;
   const multiplier = player.stats.resourceCostMultiplier || 1;
@@ -2777,6 +2810,7 @@ let lastCoverHighlightAt = 0;
 const fadedCoverMaterials = new Map<StandardMaterial, { alpha: number; transparencyMode: number | null }>();
 
 function updateCoverHighlights(force = false) {
+  if (isPvpMode) return;
   const now = performance.now();
   if (!state || (!force && now - lastCoverHighlightAt < 90)) return;
   lastCoverHighlightAt = now;
@@ -3351,7 +3385,7 @@ function animateWorld() {
   for (const [id, node] of meshes) {
     if (!state?.players[id]) continue;
     const player = state.players[id];
-    if (player.occluded) continue;
+    if (!node.isEnabled()) continue;
     const charging = !!player.charging && !player.dead;
     if ((charging || player.leapTime!==undefined) && node.isEnabled()) ribbons.charge(node);
     node.metadata.charging = charging;
@@ -4633,6 +4667,7 @@ function cast(slot: number) {
   const me = state?.players[state.you];
   const abilityId = me?.abilities.find((id) => abilitySlot(me, id) === slot);
   const ability = abilityId ? state?.abilities[abilityId] : undefined;
+  if (!ability) return;
   if (groundAim.slot === slot) return groundAim.cancel();
   if (me && ability && abilityResourceShortfall(me, ability) > 0) {
     const button = document.querySelector<HTMLButtonElement>(`#action [data-ability-id="${CSS.escape(ability.id)}"]`);

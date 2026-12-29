@@ -55,6 +55,13 @@ class Battle:
     heal_budget: float = 0
 
 
+def ability_cost(player, ability: dict) -> float:
+    if player.shapeshift_form and ability["id"] == f"druid_{player.shapeshift_form}_form":
+        return 0
+    amount = ability.get("resourceCost", {}).get("amount", 0)
+    return max(0, amount * player.stats.get("resourceCostMultiplier", 1))
+
+
 def active(actor, key, now, owner=None):
     return next((e for e in actor.active_effects if e["abilityId"] == key
                  and (not owner or e["sourceId"] == owner)

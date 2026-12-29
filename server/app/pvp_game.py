@@ -14,6 +14,7 @@ from . import dark_classes as dark, tactics
 from .charge import Charge, HeroicLeap
 from .food import collect_roll, conjure_rolls, tick_roll
 from .inputs import combat_events, ground_coordinates, input_direction, is_moving, movement_keys, movement_vector
+from .reconnect import RECONNECT_SECONDS, empty_since, new_ticket, returning_player
 
 
 DATA_DIR = Path(__file__).parent / "game_data"
@@ -21,7 +22,6 @@ MAX_TEAM_SIZE = 3
 BUILD_POINTS = 10
 PVP_DAMAGE_MULTIPLIER = 0.8
 PREPARATION_SECONDS = 5.0
-RECONNECT_SECONDS = 10.0
 FFA_RADIUS = 21.0
 ARENA_POOLS = {"teams": ("blade_ridge", "skyreach"), "ffa": ("tidevault", "skyreach")}
 SKYREACH_PILLARS = tuple((x, z) for x in (-7.0, 7.0) for z in (-7.0, 7.0))
@@ -78,6 +78,7 @@ class PvPPlayer:
     id: str
     name: str
     reconnect_token: str = field(default_factory=secrets.token_urlsafe)
+    rejoin_ticket: str | None = None
     team: str | None = None
     class_id: str | None = None
     ready: bool = False
@@ -175,8 +176,9 @@ class PvPGame:
             self._reset_locked()
 
     def add_player_locked(self, reconnect_token: str | None = None) -> PvPPlayer:
+        self._check_abandoned_match_locked(time.monotonic())
         if reconnect_token:
-            existing = next((p for p in self.players.values() if p.reconnect_token == reconnect_token), None)
+            existing = returning_player(self.players.values(), reconnect_token, self.match_state == "running")
             if existing:
                 existing.disconnected_at = None
                 return existing
@@ -196,11 +198,12 @@ class PvPGame:
             player = self.players.get(player_id)
             if not player:
                 return
-            if self.match_state == "lobby":
+            if self.match_state == "lobby" or player.spectator:
                 self.players.pop(player_id, None)
-                if not any(not p.is_bot for p in self.players.values()):
+                if self.match_state == "lobby" and not any(not p.is_bot for p in self.players.values()):
                     self._reset_locked()
-                self._update_countdown_locked()
+                if self.match_state == "lobby":
+                    self._update_countdown_locked()
             else:
                 player.charge = None
                 player.disconnected_at = time.monotonic()
@@ -460,6 +463,7 @@ class PvPGame:
         if self.mode == "ffa":
             random.shuffle(active)
         for index, player in enumerate(active):
+            player.rejoin_ticket = None if player.is_bot else new_ticket()
             self._preview_stats_locked(player)
             player.abilities = [choice[6:] for choice in player.build if choice.startswith("spell:")]
             if set(player.ability_slots) != set(player.abilities):
@@ -517,6 +521,7 @@ class PvPGame:
         for player_id in [pid for pid, p in self.players.items() if p.disconnected_at is not None]:
             self.players.pop(player_id, None)
         for player in self.players.values():
+            player.rejoin_ticket = None
             player.spectator = False
             player.ready = player.is_bot
             player.dead = False
@@ -534,6 +539,19 @@ class PvPGame:
             player.input = {}
             player.direction = None
 
+    def _check_abandoned_match_locked(self, now: float) -> bool:
+        if self.match_state not in ("running", "victory"):
+            return False
+        since = empty_since(self.players.values())
+        if since is None:
+            return False
+        if now - since >= RECONNECT_SECONDS:
+            if any(p.disconnected_at is None and not p.is_bot for p in self.players.values()):
+                self._restart_lobby_locked()
+            else:
+                self._reset_locked()
+        return True
+
     async def tick(self) -> None:
         async with self._lock:
             now = time.monotonic()
@@ -541,19 +559,7 @@ class PvPGame:
             self._last_tick = now
             if self.match_state == "lobby" and self.countdown_until and now >= self.countdown_until:
                 self._start_match_locked()
-            if self.match_state in ("running", "victory"):
-                for p in self.players.values():
-                    if p.disconnected_at is not None and not p.spectator and now - p.disconnected_at >= RECONNECT_SECONDS:
-                        if self.match_state == "running" and not p.dead:
-                            p.surrendered = True
-                            self._eliminate_locked(p)
-                humans = [p for p in self.players.values() if not p.is_bot and
-                          (p.disconnected_at is None or now - p.disconnected_at < RECONNECT_SECONDS)]
-                if not humans:
-                    self._reset_locked()
-                elif all(p.spectator for p in humans):
-                    self._restart_lobby_locked()
-            if self.match_state != "running":
+            if self._check_abandoned_match_locked(now) or self.match_state != "running":
                 return
             for player in list(self.players.values()):
                 self._tick_player_locked(player, now, dt)
@@ -882,7 +888,7 @@ class PvPGame:
                 return self._reject_cast_locked(player, ability_id, "stunned")
         if now < player.global_cooldown_until or now < player.cooldowns.get(ability_id, 0):
             return self._reject_cast_locked(player, ability_id, "cooldown")
-        cost = ability.get("resourceCost", {}).get("amount", 0) * player.stats.get("resourceCostMultiplier", 1)
+        cost = tactics.ability_cost(player, ability)
         if player.resource < cost:
             return self._reject_cast_locked(player, ability_id, "resource")
         if ability.get("castTime", 0) > 0 and (is_moving(player.input) or now < player.jump_until):
@@ -985,7 +991,7 @@ class PvPGame:
     def _finish_cast_locked(self, player: PvPPlayer, ability_id: str, target_id: str | None, ground: dict[str, Any] | None, started: bool) -> None:
         ability = self.abilities[ability_id]
         now = time.monotonic()
-        cost = ability.get("resourceCost", {}).get("amount", 0) * player.stats.get("resourceCostMultiplier", 1)
+        cost = tactics.ability_cost(player, ability)
         if player.dead or player.resource < cost or now < player.cooldowns.get(ability_id, 0):
             return
         target = self.players.get(target_id or "") if target_id else player if ability["targetType"] == "self" else None
@@ -1536,6 +1542,7 @@ class PvPGame:
         return {
             "id": p.id, "name": p.name, "team": p.team, "classId": p.class_id, "ready": p.ready,
             "isBot": p.is_bot, "wins": p.wins, "surrendered": p.surrendered,
+            **({"rejoinId": p.rejoin_ticket.split(".")[0]} if p.disconnected_at is not None and p.rejoin_ticket else {}),
             "spectator": p.spectator, "disconnected": p.disconnected_at is not None, "build": p.build,
             "stats": p.stats, "abilities": p.abilities, "abilitySlots": p.ability_slots,
             "position": {"x": round(p.x, 2), "y": round(p.y, 2), "z": round(p.z, 2)}, "facing": round(p.facing, 2),

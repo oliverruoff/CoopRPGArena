@@ -6,7 +6,7 @@ The browser remembers a private recovery key for this site. Use **Show key** or 
 
 If the browser already remembers a different profile, a second key is kept in the current tab only. Copy that key before closing the tab so you can restore the second profile later.
 
-To move devices, sign out in the original lobby, then choose **Journal → Profile → Restore** on the same game server. Restoring replaces the current guest session. One profile can play in one session at a time. If you lose your connection during combat, reopen the same tab promptly to resume the active run. The server holds your place for up to 30 seconds.
+To move devices, sign out in the original lobby, then choose **Journal → Profile → Restore** on the same game server. Restoring replaces the current guest session. One profile can play in one session at a time. If you lose your connection during combat, reopen the same tab or choose **Rejoin as …** in the same browser profile and game mode. Your place stays available while others keep playing. The match closes 30 seconds after the last player disconnects.
 
 Joining during a run puts you in spectator mode. When the party returns to the lobby after a wipe, choose **Join party** to claim a free seat. Up to six heroes can fight together. You can manage your journal in the lobby even while waiting for a seat.
 

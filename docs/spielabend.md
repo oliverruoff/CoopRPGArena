@@ -37,9 +37,9 @@ Im Koop kündigt der Sprecher unter anderem Wellen, Bosse, gefallene Helden und 
 
 Fällt ein Held im Kampf unter 10 % Leben, ruft der Sprecher beispielsweise „Warrior needs healing!“. Bleibt derselbe Held nach dem Hilferuf mindestens 0,65 Sekunden über 30 %, folgt „Warrior saved!“. Bei mehreren Helden in Gefahr hört ihr einen gemeinsamen Ruf. Zwischen Hilferufen liegen mindestens 8 Sekunden, für dieselbe Klasse mindestens 20 Sekunden. Ein Wiederbeleben zählt als eigener Moment. Ansagen zu vier schnellen Abschüssen oder zum letzten Stück des Bosskampfs kommen nur in Sprechpausen.
 
-Ein gelber Kegel zeigt, wohin ein Gegner gerade schaut. Bäume, Ruinen und Felsen bieten Deckung. Sieht der Gegner jemanden oder wird er getroffen, wird der Kegel rot. Gestreifte Flächen markieren, wo der nächste Angriff einschlägt.
+Ein gelber Kegel zeigt, wohin ein Gegner gerade schaut. Hinter Bäumen könnt ihr euch verstecken. Über Steine sehen Gegner hinweg. Sieht der Gegner jemanden oder wird er getroffen, wird der Kegel rot. Gestreifte Flächen markieren, wo der nächste Angriff einschlägt.
 
-1. Ohne gewähltes Gegnerziel trifft eine gezielte Angriffsfähigkeit den nächsten erreichbaren Gegner mit freier Sicht. Ein bewusst gewähltes lebendes Ziel bleibt ausgewählt. Heilung und Bodenzauber behalten ihre eigene Zielwahl.
+1. Ohne gewähltes Gegnerziel trifft eine gezielte Angriffsfähigkeit den nächsten erreichbaren Gegner mit freier Sicht. Ein bewusst gewähltes lebendes Ziel bleibt ausgewählt. Im Koop könnt ihr über Steine hinweg zaubern und schießen. Springt mit der Leertaste oder **Jump** auf einen Stein und lauft auf der anderen Seite herunter. Bäume versperren weiterhin Weg und Sicht.
 2. Bewegt euch mit WASD. Tab wechselt das gegnerische Ziel, Umschalt+Tab das verbündete. Ihr könnt auch eine Figur oder einen Gruppenrahmen anklicken. Das Kürzel oben links am Zauber zeigt seine Taste. Nutzt **1–9**, **0** und **V**. Statt 5 bis 0 gehen auch **Q, E, R, F, G, C**. Im Koop sind die Plätze 12 bis 15 mit **X, T, B, H** belegt. Mit der Maus könnt ihr Fähigkeiten umsortieren. Am Handy nutzt ihr den Stick und tippt auf Ziel und Fähigkeit.
 3. **Bodenzauber** wie Arrow Barrage zeigen alle erreichbaren Stellen in Grün. Der Leuchtring zeigt, was ihr trefft. Klickt oder lasst den Finger auf einer gültigen Stelle los. Bei Rot seht ihr oben den Grund und könnt das Ziel korrigieren. Mit Esc, Rechtsklick oder erneutem Tippen auf die Fähigkeit brecht ihr ab.
 4. Achtet auf die Füße eurer Figur. Verlasst rot gestreifte Flächen, bevor der Countdown endet. Beim ersten Boss in Welle 5 weicht ihr dem Kreuz am besten diagonal aus. Unter dem Bossnamen steht, wie ihr den nächsten Spezialangriff übersteht.
@@ -65,9 +65,11 @@ Im Koop lernt ihr diese Fähigkeiten beim Stufenaufstieg. Im PvP könnt ihr sie 
 
 Im PvP wirken wiederholte Kontrollzauber kürzer. Im Koop widerstehen Bosse unter anderem Blind, Polymorph und Cyclone.
 
+Als Druide seht ihr auf der Aktionsleiste die Fähigkeiten eurer aktuellen Gestalt. Eure Tastenbelegung bleibt erhalten. Dieselbe Taste, mit der ihr euch verwandelt habt, bringt euch über **Druid Form** ohne Manakosten zurück. Als Katze lauft ihr 30 % schneller als in normaler Gestalt.
+
 ## Die späteren Wellen
 
-Jede fünfte Welle ist ein Bosskampf. Bei gleicher Gruppengröße kommen die Gegner in derselben Zusammenstellung wieder. Erst nach dem letzten besiegten Gegner beginnt die Pause. Ihr könnt euch also auch für einen schwierigen Kampf Zeit nehmen.
+Jede fünfte Welle ist ein Bosskampf. Die Zahl der verbundenen Mitspieler zu Wellenbeginn bestimmt die Größe und das Leben der Gegnergruppen. Bosse haben zu zweit doppelt so viel Leben wie allein, zu dritt dreimal so viel und so weiter. Achtet besonders auf die Warnflächen der Karte und die Spezialangriffe der Bosse. Ein Treffer kann die Hälfte eures maximalen Lebens kosten.
 
 | Welle | Boss | So weicht ihr aus |
 | --- | --- | --- |
@@ -81,6 +83,10 @@ Ab Welle 51 kehren die Formationen aus Welle 16 bis 50 in fester Reihenfolge wie
 
 ## Wiederkommen
 
+**Verbindung weg oder versehentlich zurückgegangen?** Öffnet dieselbe Spieladresse im selben Tab erneut. Der Browser verbindet euch automatisch. Habt ihr den Tab geschlossen, könnt ihr im selben Browserprofil über **Rejoin as …** eure Figur übernehmen. Wählt dafür wieder denselben Spielmodus.
+
+Solange andere Spieler in der laufenden Runde sind, bleibt euer Platz reserviert. Wenn der letzte Spieler die Verbindung verliert, bleiben 30 Sekunden zur Rückkehr. Zuschauer und Trainingsbots zählen dabei nicht mit. Im PvP bleibt eure Figur angreifbar, während die anderen weiterspielen. **End game** beendet die Koop-Runde für alle.
+
 Vor dem Schließen des Tabs in der Lobby **Journal → Profile → Create profile** wählen. Das geht auch nach eurer ersten Niederlage. Kopiert den Wiederherstellungsschlüssel über **Show key** oder **Copy** und verwahrt ihn privat. Wer den Schlüssel kennt, kann das Profil nutzen. Mit **Restore** könnt ihr es auf demselben Server wiederherstellen. Der Anzeigename allein reicht dafür nicht.
 
 Nach insgesamt 1, 5 und 15 geschafften Wellen bekommt ihr je einen Talentpunkt. Ihr könnt die drei Punkte in der Lobby neu verteilen. Im PvP haben Talente und Relikte keine Wirkung.
@@ -89,6 +95,6 @@ Nach insgesamt 1, 5 und 15 geschafften Wellen bekommt ihr je einen Talentpunkt. 
 
 - Unter **Random arena** könnt ihr euch vor dem Bereitmachen auf eine Karte einigen. Sonst zieht der Server vor jeder Runde eine zufällige Karte. **Skyreach Highlands** bietet in beiden Modi vier Säulen als Deckung. Bei **Teams** bis 3 gegen 3 gibt es außerdem die Brücke von Blade Gorge, bei **Free-for-all** für zwei bis sechs Spieler die Insel Tidevault.
 - **Quick build** verteilt alle zehn Punkte, **+ Training Bot** füllt die Arena zum Üben. Sobald der Ring schrumpft, haltet euch innerhalb der Markierung. Für eine Revanche stimmen alle mit **Rematch** ab.
-- **Verbindung weg?** Öffnet dieselbe Adresse im selben Tab erneut. Im Koop ist der Platz für 30 Sekunden reserviert, im PvP für 10 Sekunden.
+- **Gegner sichtbar, Zauber blockiert?** Die Kamera kann über Hindernisse hinwegsehen. Für Angriffe zählt die Sichtlinie eurer Figur. Rampen und Säulen bleiben undurchsichtig.
 - **Es ruckelt?** Im Zahnrad-Menü die automatische Auflösung aktivieren. Für einfachere Grafik hängt `?q=low` an die Spieladresse. Musik und Effekte haben getrennte Regler.
 - **Neuer Host?** Die [Installationsanleitung](../DEVELOPMENT.md#host-a-game-night) beschreibt die Voraussetzungen und die Ersteinrichtung.
