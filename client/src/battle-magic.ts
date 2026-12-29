@@ -4,7 +4,7 @@ import { bindWings, crown, cyclone, flyingLinks, glyph, reflector } from "./sigi
 import { spriteBatch, Stamp as S } from "./spell-atlas";
 import { smooth } from "./techniques";
 import { setBattleDetail } from "./sculpt";
-import { sculptIce } from "./ice";
+import { frostShield, sculptIce } from "./ice";
 
 type Event = {
   sourceId?: string;
@@ -19,11 +19,13 @@ type Event = {
   fromZ?: number;
   summonId?: string;
 };
-type Status = { abilityId: string; sourceId: string; remaining: number | null; duration: number | null };
+type Status = { abilityId: string; sourceId: string; kind: "buff" | "debuff"; remaining: number | null; duration: number | null };
 type Entity = {
   id: string;
   dead?: boolean;
   hp: number;
+  shield?: number;
+  iceBlocked?: boolean;
   activeEffects?: Status[];
   casting?: { abilityId: string; targetId: string | null } | null;
   summons?: Summon[];
@@ -430,6 +432,29 @@ export function battleMagic(scene: Scene, actors: Map<string, TransformNode>, lo
         };
         break;
       }
+      case "mage_frost_shield": {
+        const shell = frostShield(node);
+        const start = now;
+        update = (t) => {
+          const age = t - start;
+          const scale = .68 + .32 * smooth(age / .21) + .016 * sin(age * 4);
+          node.position.set(p.x, p.y + 1.15, p.z);
+          node.scaling.setAll(scale);
+          node.rotation.y = age * .28;
+          shell.renderingGroupId = actor.metadata.behindDeck ? 2 : 0;
+          if (age < .67) stamp(S.Shield, node.position, .94, 0x7ceeff, 1 - age / .67);
+          for (let i = 0; i < count(9); i++) {
+            const u = (rnd(i) + age * .52) % 1;
+            const angle = i * 2.4 + age * .78;
+            const height = 1.7 * (u - .5);
+            const radius = Math.sqrt(1.3 ** 2 - height ** 2);
+            const q = point(node.position, angle, scale * radius, scale * height);
+            stamp(S.Ice, q, .085, 0x77ddff, sin(PI * u), sin(angle) * .5, false, .18);
+            stamp(S.Star, q, .19, 0xe7ffff, sin(PI * u) ** 6, angle);
+          }
+        };
+        break;
+      }
       case "mage_frost_nova":
       case "mage_ice_block": {
         const block = id === "mage_ice_block";
@@ -731,6 +756,7 @@ export function battleMagic(scene: Scene, actors: Map<string, TransformNode>, lo
 
   const persistent = new Set([
     "mage_frost_nova",
+    "mage_frost_shield",
     "mage_ice_block",
     "warrior_spell_reflection",
     "warrior_intervene",
@@ -808,6 +834,8 @@ export function battleMagic(scene: Scene, actors: Map<string, TransformNode>, lo
     for (const status of info.activeEffects ?? []) {
       const id = status.abilityId;
       if (!persistent.has(id)) continue;
+      if (id === "mage_frost_shield" && (status.kind !== "buff" || (info.shield ?? 0) <= 0 ||
+          info.iceBlocked || (status.remaining ?? 0) <= 0)) continue;
       const key = info.id + "|" + id;
       let slot = statuses.get(key);
       if (slot?.actor !== actor) {

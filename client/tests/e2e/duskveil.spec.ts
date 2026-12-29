@@ -61,6 +61,13 @@ test("Duskveil renders on touch, honors remapped spells and holds the caster unt
   const me = Object.values<any>(opening.players).find(p => !p.isBot);
   expect(opening.arena.id).toBe("duskveil");
   expect(opening.arena.pillars).toHaveLength(5);
+  const camera = await page.getByTestId("arena").evaluate(el => {
+    const {radius, target} = (el as any).scene.activeCamera;
+    return {radius, x: target.x, z: target.z};
+  });
+  expect(camera.radius).toBeCloseTo(54 * .54, 2);
+  expect(camera.x).toBeCloseTo(me.position.x, 1);
+  expect(camera.z).toBeCloseTo(me.position.z, 1);
   expect((await first.boundingBox())!.x).toBeLessThan((await last.boundingBox())!.x);
   await expect.poll(async () => {
     const s = await snapshot();

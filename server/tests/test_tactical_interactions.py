@@ -39,6 +39,58 @@ def arena(monkeypatch):
     return game, add, cast, stamp
 
 
+@pytest.mark.parametrize("pvp", [False, True])
+def test_execute_requires_strictly_less_than_35_percent_before_spending_rage(arena, pvp):
+    key = "warrior_execute"
+    if pvp:
+        game, add, _, _ = arena
+        warrior, victim = add("warrior"), add("mage", "red")
+        victim.stats["maxHealth"] = 1000
+        use = game._cast_locked
+    else:
+        game = Game()
+        warrior = game.add_player_locked()
+        warrior.class_id = "warrior"
+        game._start_match_locked()
+        game.map_objects.clear()
+        warrior.x = warrior.z = 0
+        victim = game.spawn_enemy_locked("brute", {"x": 1, "z": 0})
+        victim.max_health = 1000
+        use = game._cast_ability_locked
+    warrior.abilities, warrior.ability_slots = [key], {key: 1}
+    warrior.resource, warrior.target_id = 80, victim.id
+    for health in [1000, 351, 350]:
+        victim.hp = health
+        use(warrior, 1, None)
+        assert victim.hp == health and warrior.resource == 80
+        assert not warrior.global_cooldown_until and key not in warrior.cooldowns
+    victim.hp = 349
+    use(warrior, 1, None)
+    assert victim.hp < 349 and warrior.resource < 80
+    assert warrior.global_cooldown_until and key in warrior.cooldowns
+
+
+def test_frost_shield_and_barrier_have_independent_absorption_and_expiry(arena):
+    game, add, cast, stamp = arena
+    mage, priest, foe = add("mage"), add("priest"), add("hunter", "red")
+    cast(priest, "priest_barrier", mage)
+    barrier = 52 + .9 * priest.stats["spellPower"]
+    assert mage.shield == pytest.approx(barrier)
+    stamp[0] += 2
+    cast(mage, tactics.FROST_SHIELD, priest)
+    frost = 35 + .6 * mage.stats["spellPower"]
+    assert not priest.shield and not tactics.frost_shield_active(priest, stamp[0])
+    assert game._snapshot_locked(mage.id)["players"][mage.id]["shield"] == round(barrier + frost, 1)
+    game._damage_locked(foe, mage, 10, "physical", "hunter_power_shot")
+    assert mage.shield == pytest.approx(barrier) and not foe.slow_until
+    stamp[0] += 4.1
+    game._tick_player_locked(mage, stamp[0], .05)
+    assert 0 < game._snapshot_locked(mage.id)["players"][mage.id]["shield"] < frost
+    stamp[0] += 2
+    game._tick_player_locked(mage, stamp[0], .05)
+    assert not game._snapshot_locked(mage.id)["players"][mage.id]["shield"]
+
+
 def test_reflected_fear_and_consumable_grounding(arena):
     game, add, cast, stamp = arena
     warrior, shaman, foe = add("warrior"), add("shaman"), add("warlock", "red")
@@ -94,6 +146,56 @@ def test_thunderstorm_cancels_only_affected_enemy_warnings():
     assert near.x == 8 and not near.casting and not near.stun_until
     assert far.x == -6 and far.casting
     assert {e["sourceId"] for e in game.ground_effects} == {far.id}
+
+
+@pytest.mark.parametrize("cancel", [True, False])
+def test_pve_ice_block_recast_after_gcd_or_natural_expiry(monkeypatch, cancel):
+    now = 100.
+    monkeypatch.setattr(time, "monotonic", lambda: now)
+    game = Game()
+    mage = game.add_player_locked()
+    mage.class_id = "mage"
+    game._start_match_locked()
+    key = "mage_ice_block"
+    mage.abilities, mage.ability_slots = [key], {key: 3}
+    game._cast_ability_locked(mage, 3)
+    gcd = mage.global_cooldown_until
+    assert now < gcd < 104 and mage.cooldowns[key] == 124
+    now = gcd - .001
+    game._cast_ability_locked(mage, 3)
+    if not cancel:
+        now = 103.999
+    x = mage.x
+    mage.input = {"right": True}
+    game._tick_players_locked(now, .05)
+    assert mage.x == x and game._damage_player_locked(mage, 10) == 0
+    assert game._player_dict(mage, now)["iceBlocked"] and tactics.active(mage, key, now)
+    now = gcd if cancel else 104.
+    if cancel:
+        mage.resource = 0
+        game._cast_ability_locked(mage, 3)
+        assert mage.resource == 0
+    mage.input = {"right": True}
+    game._tick_players_locked(now, .05)
+    assert mage.cooldowns[key] == 124 and mage.global_cooldown_until <= now
+    assert not game._player_dict(mage, now)["iceBlocked"] and not tactics.active(mage, key, now)
+    assert mage.x > x and not mage.shield and game._damage_player_locked(mage, 10) == 10
+
+
+def test_pve_cancelling_ice_block_preserves_a_separate_barrier():
+    game = Game()
+    mage = game.add_player_locked()
+    mage.class_id = "mage"
+    game._start_match_locked()
+    mage.abilities, mage.ability_slots = ["mage_ice_block"], {"mage_ice_block": 2}
+    mage.shield, mage.shield_until = 20, time.monotonic() + 6
+    expires = mage.shield_until
+    game._cast_ability_locked(mage, 2)
+    assert game._damage_player_locked(mage, 30) == 0
+    mage.global_cooldown_until = 0
+    game._cast_ability_locked(mage, 2)
+    assert mage.shield == 20 and mage.shield_until == expires
+    assert game._damage_player_locked(mage, 30) == 10
 
 
 def test_freedom_can_break_own_root_but_not_stun(arena):

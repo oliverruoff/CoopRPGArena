@@ -52,13 +52,13 @@ type Vec = { x: number; z: number; y?: number };
 type CastState = { name?: string; hint?: string; abilityId: string; targetId: string | null; duration: number; remaining: number; progress: number };
 type AutoAttackState = { remaining: number; interval: number; progress: number };
 type ActiveEffect = { id: string; abilityId: string; sourceId: string; kind: "buff" | "debuff"; duration: number | null; remaining: number | null; permanent: boolean; stacks: number };
-type PlayerState = { isBot?: boolean; team?: string | null; summons?: Summon[]; occluded?: boolean; leapTime?:number; petPosition?:Vec; petFacing?:number; presence?:string; pet?:string; feared?:boolean; stunRemaining?: number; damageDealt?: number; waveDamage?: number; charging?: boolean; nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; xpToNextLevel?: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
+type PlayerState = { isBot?: boolean; randomClass?: boolean; team?: string | null; summons?: Summon[]; occluded?: boolean; leapTime?:number; petPosition?:Vec; petFacing?:number; presence?:string; pet?:string; feared?:boolean; stunRemaining?: number; damageDealt?: number; waveDamage?: number; charging?: boolean; nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; xpToNextLevel?: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
 type EnemyState = { feared?:boolean; stunRemaining?: number; elite?: boolean; phase?: number; targetId?: string; id: string; type: string; name: string; hp: number; maxHealth: number; position: Vec; boss: boolean; alerted?: boolean; facing?: number; activeEffects?: ActiveEffect[]; casting?: CastState | null };
 type MapObject = { id: string; type: string; x: number; z: number; radius?: number; width?: number; depth?: number; blocksSight?: boolean; variant?: number; rotation?: number };
 type GroundEffect = Danger & { id: string; type: string; sourceId?: string; abilityId?: string; x: number; z: number; radius: number; remaining?: number; totemType?: string };
 type Upgrade = { rank?: number; maxRank?: number; id: string; name: string; choiceType?: string; abilityId?: string; description?: string; stat?: string; mode?: string; value?: number };
-type ClassData = { id: string; name: string; description: string; resourceType: string; startingResource: number; baseStats: Record<string, number>; statGrowth: Record<string, number>; startingAbilities: string[] };
-type Ability = { pveLevel?: number; id: string; name: string; classId: string; slot: number; targetType: string; cooldown: number; resourceCost?: { type: string; amount: number }; castTime?: number; range?: number; requiredForm?: string; description?: string; effects?: Array<{ type: string; amount?: number; percent?: number; school?: string; scaling?: { stat: string; coefficient: number }; duration?: number; tickInterval?: number; slowPercent?: number; angle?: number; radius?: number; multiplier?: number; add?: number; stat?: string; center?: string; behindDistance?: number; stopDistance?: number; stunDuration?: number; form?: string; statMultipliers?: Record<string, number>; statAdds?: Record<string, number> }> };
+type ClassData = { id: string; name: string; description: string; resourceType: string; startingResource: number; baseStats: Record<string, number>; statGrowth: Record<string, number>; startingAbilities: string[]; damageMultipliers?: { auto: number; ability: number } };
+type Ability = { pveLevel?: number; formSkill?: boolean; id: string; name: string; classId: string; slot: number; targetType: string; cooldown: number; resourceCost?: { type: string; amount: number }; castTime?: number; range?: number; requiredForm?: string; description?: string; effects?: Array<{ type: string; amount?: number; percent?: number; school?: string; scaling?: { stat: string; coefficient: number }; duration?: number; tickInterval?: number; slowPercent?: number; angle?: number; radius?: number; multiplier?: number; add?: number; stat?: string; center?: string; behindDistance?: number; stopDistance?: number; stunDuration?: number; form?: string; statMultipliers?: Record<string, number>; statAdds?: Record<string, number> }> };
 type CombatEvent = Partial<Danger> & { y?:number; firstBlood?:boolean; streak?:number; killerClass?:string; id: number; type: string; sourceId?: string; targetId?: string; abilityId?: string; castTime?: number; duration?: number; amount?: number; mana?: number; school?: string; status?: string; critical?: boolean; x?: number; z?: number; radius?: number };
 type MatchStats = { name: string; classId: string | null; spectator: boolean; level: number; damageDealt: number; healingDone: number; damageTaken: number; kills: number; deaths: number; biggestHit: number };
 type Snapshot = { mode?: string; arenaRadius?: number; enemyVision?: {range: number; halfAngle: number}; legacy?: LegacyState; type: string; you: string; reconnectToken?: string; matchState: string; countdown: number | null; players: Record<string, PlayerState>; enemies: Record<string, EnemyState>; mapObjects: MapObject[]; mapRevision?: number; groundEffects?: GroundEffect[]; wave: Wave & { zone?: Region }; abilities: Record<string, Ability>; classes: Record<string, ClassData>; upgrades: Upgrade[]; events: CombatEvent[]; matchStats: Record<string, MatchStats> };
@@ -104,7 +104,7 @@ const enemyAbilityNames: Record<string, string> = {
 const SNAPSHOT_INTERVAL_MS = 1000 / 20;
 
 // Binding, tooltip, keyboard handling and dragged slots must always agree.
-const slotKeys = isPvpMode ? arenaKeys : [...arenaKeys, "x", "t", "b", "h"];
+const slotKeys = isPvpMode ? arenaKeys : [...arenaKeys, "x", "t", "b", "h", "n"];
 const MAX_ABILITY_SLOTS = slotKeys.length - 1;
 const keySlots: Record<string, number> = {};
 const skillButtons = slotKeys.slice(1).map((key, index) => {
@@ -214,7 +214,7 @@ root.innerHTML = `
     <div id="bars">
       <div id="selfEffects" data-testid="self-effects"></div>
       <div data-testid="player-level" id="level">Level 1</div>
-      <div class="bar"><span id="hp" data-testid="player-health-bar"></span><b id="hpLabel" data-testid="hp-label">HP</b></div>
+      <div class="bar"><span id="hp" data-testid="player-health-bar"></span><b class="hpReadout"><span id="hpLabel" data-testid="hp-label">HP</span><span id="shieldAmount" data-testid="shield-amount" title="Damage absorption remaining" hidden></span></b></div>
       <div class="bar resource"><span id="res" data-testid="player-resource-bar"></span><b id="resLabel" data-testid="resource-label">Resource</b></div>
       <div class="xp" id="xp" role="progressbar" aria-label="Experience" data-testid="xp-bar"></div>
       <div class="bar swing" aria-label="Auto attack timer"><span id="swing" data-testid="auto-attack-bar"></span></div>
@@ -310,8 +310,7 @@ const scene = new Scene(engine);
 scene.clearColor = new Color4(0.13, 0.16, 0.17, 1);
 const CAMERA_ALPHA = -Math.PI / 2;
 const CAMERA_BETA = isPvpMode ? .62 : .9;
-// PvP's rectangular Blade Gorge is substantially wider than the co-op arena.
-// Keep its full playable bounds visible instead of inheriting the closer hero camera.
+// The lobby and PvP spectators use a wider view than active fighters.
 const DESKTOP_CAMERA_RADIUS = isPvpMode ? 60 : 34;
 const PORTRAIT_CAMERA_RADIUS = isPvpMode ? 68 : 44;
 const camera = new ArcRotateCamera("camera", CAMERA_ALPHA, CAMERA_BETA, DESKTOP_CAMERA_RADIUS, Vector3.Zero(), scene);
@@ -1166,31 +1165,17 @@ function movementDirection() {
   return { x: x * cos - z * sin, z: x * sin + z * cos };
 }
 let lastInputYaw = 0, lastInputAt = 0;
-const reduceCameraMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-let arenaArrival = 0;
 function updateCamera(immediate = false) {
   const portrait = document.body.classList.contains("mobilePortrait");
   const me = state?.players[state.you];
   const playing = state?.matchState === "running";
-  const close = isPvpMode && playing && !state?.wave.nextWaveIn && !me?.spectator;
+  // Keep the fighter centered at the same zoom before and after the gates lift.
+  const close = isPvpMode && playing && !me?.spectator;
   const radius = close ? (portrait ? 54 : 42) : (portrait ? PORTRAIT_CAMERA_RADIUS : DESKTOP_CAMERA_RADIUS);
   const floor = playing && !me?.spectator ? me?.position.y ?? 0 : 0;
   const lift = playing && me && !me.dead && me.leapTime !== undefined
     ? leapFrame(leapElapsed(me))?.height : 0;
-  // Reveal the arena during preparation. Ease back to the fighter
-  // before movement unlocks without turning their controls or changing zoom.
-  const approach = playing && isPvpMode && !me?.spectator && !reduceCameraMotion.matches
-    && ["skyreach","duskveil"].includes((state as unknown as PvpState).arena?.id ?? "") && (state?.wave.nextWaveIn ?? 0) > 0;
-  if (approach) {
-    const progress = Math.max(0, Math.min(1, ((state!.wave.nextWaveIn ?? 0) - 1.15) / 3.42));
-    const target = progress*progress*(3-2*progress);
-    arenaArrival = target === 1 ? 1 : lerpValue(arenaArrival, target, 1-Math.exp(-engine.getDeltaTime()*.011));
-    // Keep the caster and their cage visible during a portrait intro.
-    const pan = portrait ? arenaArrival * .27 : arenaArrival;
-    camera.target.x *= 1-pan;
-    camera.target.z *= 1-pan;
-  } else arenaArrival = 0;
-  orbit.update(engine.getDeltaTime(), radius, floor, immediate || !playing, lift, arenaArrival);
+  orbit.update(engine.getDeltaTime(), radius, floor, immediate || !playing, lift);
   // Refresh projection before the world-space HUD, ground reticle and terrain update.
   camera.getViewMatrix();
   if (playing && !me?.spectator && (orbit.running || input.up || input.down || input.left || input.right)
@@ -1282,7 +1267,7 @@ function renderUi() {
   if (!isPvpMode && inLobby) {
     const currentState = state;
     const lobbyPlayerList=document.querySelector<HTMLElement>("#lobbyPlayers")!;
-    const roster=Object.values(currentState.players).map(p=>[p.id,p.name,p.classId,p.ready,p.spectator]);
+    const roster=Object.values(currentState.players).map(p=>[p.id,p.name,p.classId,p.randomClass,p.ready,p.spectator]);
     const rosterKey=JSON.stringify(roster);
     if(lobbyPlayerList.dataset.roster!==rosterKey) {
       lobbyPlayerList.dataset.roster = rosterKey;
@@ -1290,11 +1275,11 @@ function renderUi() {
       lobbyPlayerList.innerHTML = `<h3 data-testid="lobby-player-count">Players connected: ${Object.keys(currentState.players).length}</h3>` + Object.values(currentState.players).map((p) => {
       const isYou = p.id === you;
       const classes = currentState.classes;
-      const className = p.spectator ? "spectator" : p.classId ? classes[p.classId]?.name || p.classId : "choosing class";
-      const classLabel = p.spectator ? "spectator" : p.classId || "none";
+      const className = p.randomClass ? "Random" : p.spectator ? "spectator" : p.classId ? classes[p.classId]?.name || p.classId : "choosing class";
+      const classLabel = p.randomClass ? "random" : p.spectator ? "spectator" : p.classId || "none";
       const status = p.spectator ? "Spectator" : p.ready ? "Ready" : p.classId ? "Preparing" : "";
       return `<div class="lobbyPlayer${p.ready ? " ready" : ""}${isYou ? " you" : ""}${p.spectator ? " spectator" : ""}" data-testid="lobby-player" data-id="${p.id}">
-        <b>${escapeHtml(p.name)}${isYou ? " (you)" : ""}</b>
+        <b>${p.randomClass ? "Training Bot" : escapeHtml(p.name)}${isYou ? " (you)" : ""}</b>
         <span data-class-label="${classLabel}">${className}</span>
         <span class="lobbyStatus">${status}</span>
       </div>`;
@@ -1374,6 +1359,10 @@ function renderUi() {
   xpRing.setAttribute("aria-valuenow", String(Math.round(percent)));
   xpRing.setAttribute("aria-valuetext", xpToNextLevel ? me.xp + " / " + xpToNextLevel + " XP" : "Max level");
   text("hpLabel", `HP ${Math.round(me.hp)}/${Math.round(me.maxHealth)}`);
+  const shield = document.getElementById("shieldAmount")!;
+  const amount = me.shield ?? 0;
+  shield.hidden = !amount || amount > 10000;
+  if (!shield.hidden) setLabel(shield, String(amount));
   text("resLabel", `${resourceLabel(me.resourceType)} ${Math.round(me.resource)}/${Math.round(me.maxResource)}`);
   syncEffectGroups(document.querySelector<HTMLElement>("#selfEffects")!, me.activeEffects || [], "self");
   renderStatsPanel(me);
@@ -1394,12 +1383,18 @@ function renderUi() {
   for (let slot = 1; slot <= MAX_ABILITY_SLOTS; slot++) {
     const abilityId = me.abilities.find((id) => abilitySlot(me, id) === slot);
     const {button: btn, name, cooldown: cooldownLabel, overlay} = hotbar[slot - 1];
-    const cooldown = abilityId ? me.cooldowns[abilityId] || 0 : 0;
+    // The active block turns its own slot into a free exit after the GCD.
+    // Preserve the spell's real cooldown for when the block ends.
+    const releaseIce = releasesIceBlock(me, abilityId);
+    const cooldown = abilityId && !releaseIce ? me.cooldowns[abilityId] || 0 : 0;
     const globalCooldown = abilityId ? me.globalCooldown || 0 : 0;
     const shownCooldown = Math.max(cooldown, globalCooldown);
     const ability = abilityId ? state.abilities[abilityId] : undefined;
     const resourceShortfall = ability ? abilityResourceShortfall(me, ability) : 0;
     const lacksResource = resourceShortfall > 0;
+    const executeLocked = abilityId === "warrior_execute" && !!me.targetId && !!target &&
+      target.hp / Math.max(1, target.maxHealth) >= .35;
+    btn.classList.toggle("executeLocked", executeLocked);
     const revert = !!ability && returnsToDruid(me, ability);
     const iconId = revert ? "druid_return" : abilityId || "";
     if (btn.dataset.icon !== iconId) {
@@ -1409,18 +1404,19 @@ function renderUi() {
     }
     btn.classList.toggle("onCooldown", shownCooldown > 0);
     btn.classList.toggle("globalCooldown", globalCooldown > 0 && cooldown <= globalCooldown);
+    btn.classList.toggle("releaseIce", releaseIce);
     btn.classList.toggle("insufficientResource", lacksResource);
     const summoned = me.summons?.filter(s => s.abilityId === abilityId);
     const returning = abilityId === "warlock_demonic_circle" && summoned?.length;
     btn.classList.toggle("bondActive", Boolean(summoned?.length || (me.presence && abilityId === `deathknight_${me.presence}_presence`) ||
       (me.pet && abilityId === `warlock_summon_${me.pet}`)));
-    const hint = lacksResource ? `${formatResourceAmount(resourceShortfall)} more ${resourceLabel(ability?.resourceCost?.type || me.resourceType)} required` : "";
+    const hint = executeLocked ? castFailures.execute : lacksResource ? `${formatResourceAmount(resourceShortfall)} more ${resourceLabel(ability?.resourceCost?.type || me.resourceType)} required` : "";
 
-    const label = revert ? "Druid Form" : returning ? "Return" : ability?.name || "Empty";
+    const label = releaseIce ? "Cancel" : revert ? "Druid Form" : returning ? "Return" : ability?.name || "Empty";
     if (btn.title !== hint) btn.title = hint;
     if (name.textContent !== label) {
       name.textContent = label;
-      btn.setAttribute("aria-label", label);
+      btn.setAttribute("aria-label", releaseIce ? "Cancel Ice Block" : label);
     }
     const count = summoned?.length ? String(summoned.length) : undefined;
     if (btn.dataset.summoned !== count) {
@@ -1669,7 +1665,8 @@ function syncPartyFrames(players: PlayerState[], selectedAllyId: string | null) 
     setLabel(frame.querySelector<HTMLElement>(".partyName")!, player.name);
     setLabel(frame.querySelector<HTMLElement>(".partyClass")!, player.classId || "No class");
     frame.querySelector<HTMLElement>(".partyHealth > span")!.style.width = `${Math.max(0, player.hp / player.maxHealth * 100)}%`;
-    setLabel(frame.querySelector<HTMLElement>(".partyHealth .partyMeterLabel")!, `HP ${Math.round(player.hp)}/${Math.round(player.maxHealth)}`);
+    const absorb = player.shield && player.shield < 10000 ? ` +${player.shield}` : "";
+    setLabel(frame.querySelector<HTMLElement>(".partyHealth .partyMeterLabel")!, `HP ${Math.round(player.hp)}/${Math.round(player.maxHealth)}${absorb}`);
     const resource = frame.querySelector<HTMLElement>(".partyResource")!;
     const resourcePercent = player.maxResource > 0 ? Math.max(0, Math.min(100, player.resource / player.maxResource * 100)) : 0;
     resource.querySelector<HTMLElement>(":scope > span")!.style.width = `${resourcePercent}%`;
@@ -1747,6 +1744,10 @@ function markSelectedPartyFrame(playerId: string | null) {
 
 function returnsToDruid(player: PlayerState, ability: Ability) {
   return !!player.form && ability.id === `druid_${player.form}_form`;
+}
+
+function releasesIceBlock(player: PlayerState, abilityId?: string) {
+  return !!player.iceBlocked && abilityId === "mage_ice_block";
 }
 
 function abilitySlot(player: PlayerState, abilityId: string) {
@@ -1879,7 +1880,13 @@ const STAT_DESCRIPTIONS: Record<string, { title: string; body: string; formula: 
 };
 
 function statTooltipInfo(stat: string) {
-  return STAT_DESCRIPTIONS[stat] || { title: statLabel(stat), body: "", formula: "" };
+  const info = STAT_DESCRIPTIONS[stat] || { title: statLabel(stat), body: "", formula: "" };
+  const hero = selectedClassId && state?.classes[selectedClassId];
+  if (hero && hero.damageMultipliers && ["autoAttackDamage", "attackPower", "spellPower"].includes(stat)) {
+    const {auto, ability} = hero.damageMultipliers;
+    return {...info, formula: info.formula + `\n${hero.name} damage multipliers · Auto ×${auto} · Abilities ×${ability}`};
+  }
+  return info;
 }
 
 let statTooltipHideTimer: number | null = null;
@@ -2225,6 +2232,16 @@ function processEvents(events: CombatEvent[]) {
   }
 }
 
+type AbilityEffect = NonNullable<Ability["effects"]>[number];
+
+function abilityEffectAmount(ability: Ability, effect: AbilityEffect, stats?: Record<string, number>) {
+  const { scaling } = effect;
+  const bonus = scaling ? (stats?.[scaling.stat] ?? 0) * scaling.coefficient : 0;
+  const damage = ["damage", "dot", "aura_damage", "ground_aoe", "trap", "backstep", "channel_damage", "charge"].includes(effect.type);
+  const factor = damage ? state?.classes[ability.classId]?.damageMultipliers?.ability ?? 1 : 1;
+  return Math.round(((effect.amount ?? 0) + bonus) * factor * 10) / 10;
+}
+
 function showAbilityTooltip(button: HTMLButtonElement) {
   if (!state) return;
   const me = state.players[state.you];
@@ -2238,11 +2255,9 @@ function showAbilityTooltip(button: HTMLButtonElement) {
   const cost = currentAbilityCost(me, ability);
   const cooldown = effectiveAbilityCooldown(ability, me.stats);
   const effectText = (ability.effects || []).map((effect) => {
-    const amount = effect.amount || 0;
-    const scaling = effect.scaling;
-    const scaled = scaling ? me.stats[scaling.stat] * scaling.coefficient : 0;
-    const total = Math.round((amount + scaled) * 10) / 10;
+    const total = abilityEffectAmount(ability, effect, me.stats);
     if (effect.type === "damage") return `Damage: ${total} ${effect.school || ""}${effect.radius ? ` in ${effect.radius}m` : ""}`;
+    if (effect.type === "ground_aoe") return `Area damage: ${total} every ${effect.tickInterval}s for ${effect.duration}s`;
     if (effect.type === "aura_damage") return `Aura damage: ${total} every ${effect.tickInterval || 0}s for ${effect.duration || 0}s`;
     if (effect.type === "dot") return `DoT: ${total} ${effect.school || ""} over ${effect.duration || 0}s${effect.radius ? ` in ${effect.radius}m` : ""}`;
     if (effect.type === "channel_damage") return `Channel: ${total} ${effect.school || ""} every ${effect.tickInterval || 0}s while casting`;
@@ -2250,7 +2265,8 @@ function showAbilityTooltip(button: HTMLButtonElement) {
     if (effect.type === "heal_percent") return `Heal: ${(effect.percent || 0) * 100}% of max health`;
     if (effect.type === "heal_percent") return `Heal: ${Math.round((effect.percent || 1) * 100)}% max HP`;
     if (effect.type === "hot") return `Heal over time: ${total}/tick for ${effect.duration || 0}s`;
-    if (effect.type === "shield") return `Shield: ${total}`;
+    if (effect.type === "shield") return total > 10000 ? "Damage immunity" : `Absorbs ${total} damage for ${effect.duration}s`;
+    if (effect.type === "execute_damage" && abilityId === "warrior_execute") return "Requires a target below 35% health";
     if (effect.type === "stun") return `Freeze/Stun: ${effect.duration || 0}s${effect.radius ? ` in ${effect.radius}m` : ""}`;
     if (effect.type === "resource") return `Restore: ${total} resource`;
     if (effect.type === "auto_haste") return `Auto-shot speed x${(effect as any).multiplier || 1} for ${effect.duration || 0}s`;
@@ -2270,7 +2286,10 @@ function showAbilityTooltip(button: HTMLButtonElement) {
     ? `<div class="resourceWarning">Unavailable: <b>${formatResourceAmount(resourceShortfall)} more ${resourceLabel(ability.resourceCost?.type || me.resourceType)} required</b></div>`
     : "";
   const description = revert ? "Return to druid form and regain your humanoid abilities." : abilityDescription(abilityId);
-  tooltip.innerHTML = `<h3>${revert ? "Druid Form" : ability.name} <kbd>${button.getAttribute("aria-keyshortcuts")?.split(" ").join(" / ")}</kbd></h3><p>${description}</p><div>Cost: <b>${cost} ${resourceLabel(ability.resourceCost?.type || "resource")}</b></div><div>Cooldown: <b>${formatAbilityCooldown(cooldown)}</b> • Cast: <b>${ability.castTime || 0}s</b> • Range: <b>${ability.range || "-"}</b></div>${resourceWarning}${effectText ? `<div>${effectText}</div>` : ""}`;
+  const shortcut = `<kbd>${button.getAttribute("aria-keyshortcuts")?.split(" ").join(" / ")}</kbd>`;
+  tooltip.innerHTML = releasesIceBlock(me, abilityId)
+    ? `<h3>Cancel Ice Block ${shortcut}</h3><p>Use again after the global cooldown to leave the ice. This costs no mana and keeps the original cooldown.</p>`
+    : `<h3>${revert ? "Druid Form" : ability.name} ${shortcut}</h3><p>${description}</p><div>Cost: <b>${cost} ${resourceLabel(ability.resourceCost?.type || "resource")}</b></div><div>Cooldown: <b>${formatAbilityCooldown(cooldown)}</b> • Cast: <b>${ability.castTime || 0}s</b> • Range: <b>${ability.range || "-"}</b></div>${resourceWarning}${effectText ? `<div>${effectText}</div>` : ""}`;
   const rect = button.getBoundingClientRect();
   tooltip.style.display = "block";
   const pad = tooltip.offsetWidth / 2 + 8;
@@ -2339,7 +2358,7 @@ function abilityIndicatorRadius(ability: Ability) {
 }
 
 function currentAbilityCost(player: PlayerState, ability: Ability) {
-  if (returnsToDruid(player, ability)) return 0;
+  if (returnsToDruid(player, ability) || releasesIceBlock(player, ability.id)) return 0;
   const cost = ability.resourceCost;
   if (!cost) return 0;
   const multiplier = player.stats.resourceCostMultiplier || 1;
@@ -2395,8 +2414,8 @@ function abilityDescription(abilityId: string) {
     rogue_kidney_shot: "A precise dagger strike that briefly stuns one enemy.",
     rogue_blade_flurry: "Whirl with both daggers, cutting nearby enemies.",
     rogue_vanish: "Disappear for 5 seconds so enemies cannot discover or target you.",
-    druid_bear_form: "Shift into a bear: much tougher, slower, and better at brawling in melee.",
-    druid_cat_form: "Shift into a cat: faster movement, faster claws, and much higher crit pressure.",
+    druid_bear_form: "Shift into a tough bear and gain Bear Bash to stun nearby enemies.",
+    druid_cat_form: "Shift into a swift cat and gain Maim to stun one enemy.",
     druid_moonfire: "Call lunar nature magic onto an enemy, dealing instant damage and a short damage over time.",
     druid_maul: "A heavy bear swipe that hits hard and creates extra threat.",
     druid_rake: "A cat-form claw rake that cuts the enemy and leaves a bleed.",
@@ -2422,7 +2441,7 @@ function abilityDescription(abilityId: string) {
     hunter_explosive_shot: "Fire an explosive arrow that bursts and burns enemies.",
     priest_resurrection: "Call a fallen ally back to life with holy light.",
     priest_shadow_word_pain: "Brand an enemy with shadow pain over time.",
-    mage_ice_block: "Encase yourself in solid ice and absorb huge damage.",
+    mage_ice_block: "Block incoming damage for 4 seconds. Use again after the global cooldown to leave the ice early.",
     mage_arcane_missiles: "Channel a volley of arcane bolts into one enemy.",
     rogue_sprint: "Massively increase movement speed for a short time.",
     rogue_eviscerate: "A brutal finishing strike for heavy physical damage."
@@ -2511,9 +2530,9 @@ function renderClassStatRows(classId: string) {
 
 function renderClassAbility(ability: Ability) {
   const me = state?.players[state.you];
-  const key = slotKeys[me?.abilitySlots?.[ability.id] ?? ability.slot] || String(ability.slot);
+  const key = ability.formSkill ? "Auto" : slotKeys[me?.abilitySlots?.[ability.id] ?? ability.slot] || String(ability.slot);
   const cost = ability.resourceCost ? `${ability.resourceCost.amount} ${resourceLabel(ability.resourceCost.type)}` : "None";
-  const effects = (ability.effects || []).map((effect) => formatAbilityEffectSummary(effect)).filter(Boolean).join(" • ");
+  const effects = (ability.effects || []).map(effect => formatAbilityEffectSummary(ability, effect)).filter(Boolean).join(" • ");
   const school = ability.effects?.find((effect) => effect.school)?.school || ability.targetType;
   return `<div class="classAbility"><span class="abilitySigil" data-ability-id="${ability.id}" style="--sigil:${sigil(ability.id)}"></span><div class="abilityCopy">
     <div class="classAbilityHeader"><b>${ability.name}</b><span class="classAbilityKey">${key.toUpperCase()}</span></div>
@@ -2523,23 +2542,25 @@ function renderClassAbility(ability: Ability) {
   </div>`;
 }
 
-function formatAbilityEffectSummary(effect: NonNullable<Ability["effects"]>[number]) {
-  if (effect.type === "damage") return `${effect.amount || 0} ${effect.school || ""} damage${effect.radius ? ` in ${effect.radius}m` : ""}`;
-  if (effect.type === "dot") return `${effect.amount || 0} ${effect.school || ""} DoT over ${effect.duration || 0}s`;
+function formatAbilityEffectSummary(ability: Ability, effect: AbilityEffect) {
+  const amount = abilityEffectAmount(ability, effect);
+  if (effect.type === "damage") return `${amount} ${effect.school || ""} damage${effect.radius ? ` in ${effect.radius}m` : ""}`;
+  if (effect.type === "ground_aoe") return `${amount} area damage every ${effect.tickInterval}s for ${effect.duration}s`;
+  if (effect.type === "dot") return `${amount} ${effect.school || ""} DoT over ${effect.duration || 0}s`;
   if (effect.type === "channel_damage") return `${effect.amount || 0} ${effect.school || ""} every ${effect.tickInterval || 0}s while casting`;
   if (effect.type === "heal") return `${effect.amount || 0} heal${effect.radius ? ` in ${effect.radius}m` : ""}`;
   if (effect.type === "heal_percent") return `${(effect.percent || 0) * 100}% max-health heal`;
   if (effect.type === "heal_percent") return `${Math.round((effect.percent || 1) * 100)}% max HP heal`;
   if (effect.type === "hot") return `${effect.amount || 0} HoT over ${effect.duration || 0}s`;
-  if (effect.type === "shield") return `${effect.amount || 0} shield for ${effect.duration || 0}s`;
+  if (effect.type === "shield") return amount > 10000 ? "Damage immunity" : `Absorbs ${amount} base damage for ${effect.duration}s`;
   if (effect.type === "stun") return `stun ${effect.duration || 0}s${effect.radius ? ` in ${effect.radius}m` : ""}`;
   if (effect.type === "slow") return `slow ${Math.round((effect.slowPercent || 0) * 100)}% for ${effect.duration || 0}s`;
-  if (effect.type === "aura_damage") return `aura ${effect.amount || 0} damage for ${effect.duration || 0}s`;
+  if (effect.type === "aura_damage") return `aura ${amount} damage for ${effect.duration || 0}s`;
   if (effect.type === "auto_haste") return `auto attack haste x${effect.multiplier || 1} for ${effect.duration || 0}s`;
   if (effect.type === "stat_buff") return `${effect.stat || "stat"} x${effect.multiplier || 1} for ${effect.duration || 0}s`;
   if (effect.type === "immobilize") return `immobile for ${effect.duration || 0}s`;
   if (effect.type === "trap") return `trap ${effect.radius || 0}m for ${effect.duration || 0}s`;
-  if (effect.type === "backstep") return `${effect.amount || 0} backstep damage`;
+  if (effect.type === "backstep") return `${amount} backstep damage`;
   if (effect.type === "charge") return `${effect.amount || 0} charge damage${effect.stunDuration ? ` + ${effect.stunDuration}s stun` : ""}`;
   if (effect.type === "revive") return `revive for ${effect.amount || 0} health`;
   if (effect.type === "stealth") return `vanish ${effect.duration || 0}s`;
@@ -2884,7 +2905,8 @@ function coverObjectsBetween(position: Vector3) {
 
 function updateActiveShield(node: TransformNode, player: PlayerState) {
   const existing = cachedChild(node, "activeShield", (mesh) => mesh.name.endsWith("-active-shield"));
-  const shieldActive = !player.iceBlocked && (player.shield || 0) > 0 && (player.shieldRemaining || 0) > 0;
+  const frost = player.activeEffects?.some(e => e.abilityId === "mage_frost_shield" && e.kind === "buff");
+  const shieldActive = !player.iceBlocked && !frost && (player.shield || 0) > 0 && (player.shieldRemaining || 0) > 0;
   if (!shieldActive) {
     existing?.dispose(false,true);
     return;
@@ -4402,6 +4424,8 @@ const specialReleases: Record<string, [Sample, number, number?, number?][]> = {
   rogue_dismantle: [["steel", .61, 1.21], ["steel", .45, .87, .1]],
   druid_cyclone: [["cyclone", .56, 1.2]],
   druid_wild_charge: [["wild", .41, .83], ["release", .32, 1.22]],
+  druid_bear_bash: [["grounding", .6, .76], ["beast", .47, .77]],
+  druid_maim: [["whip", .56, 1.28], ["beast", .29, 1.6]],
   shaman_grounding_totem: [["grounding", .69], ["storm", .24, 1.51, .12]],
   shaman_spirit_wolves: [["spirits", .49, .85], ["spirits", .25, 1.11, .13]],
   paladin_hand_of_freedom: [["freedom", .44], ["steel", .24, 1.53]],
@@ -4708,6 +4732,7 @@ function cast(slot: number) {
   const ability = abilityId ? state?.abilities[abilityId] : undefined;
   if (!ability) return;
   if (groundAim.slot === slot) return groundAim.cancel();
+  if (me && releasesIceBlock(me, ability.id) && me.globalCooldown > 0) return;
   if (me && ability && abilityResourceShortfall(me, ability) > 0) {
     const button = document.querySelector<HTMLButtonElement>(`#action [data-ability-id="${CSS.escape(ability.id)}"]`);
     if (button) showAbilityTooltip(button);

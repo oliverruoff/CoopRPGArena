@@ -1472,7 +1472,7 @@ def test_mage_can_learn_every_spell_with_a_unique_action_slot():
         game._choose_upgrade_locked(mage, f"learn:{ability_id}")
     assigned_slots = [mage.ability_slots.get(ability_id, game.abilities[ability_id]["slot"]) for ability_id in mage.abilities]
     assert set(mage.abilities) == {key for key, a in game.abilities.items() if a["classId"] == "mage"}
-    assert sorted(assigned_slots) == list(range(1, 16))
+    assert sorted(assigned_slots) == list(range(1, 17))
 
 
 def test_execute_bonus_and_heroic_leap_mechanics():
@@ -1491,13 +1491,13 @@ def test_execute_bonus_and_heroic_leap_mechanics():
     healthy_before, low_before = healthy.hp, low.hp
     warrior.target_id = healthy.id
     game._cast_ability_locked(warrior, 2)
-    normal_damage = healthy_before - healthy.hp
-    warrior.global_cooldown_until = 0
-    warrior.cooldowns.clear()
-    warrior.resource = warrior.stats["maxResource"]
+    assert healthy.hp == healthy_before
+    assert warrior.resource == warrior.stats["maxResource"]
+    assert not warrior.cooldowns and not warrior.global_cooldown_until
     warrior.target_id = low.id
     game._cast_ability_locked(warrior, 2)
-    assert low_before - low.hp > normal_damage * 2
+    damage = (28 + warrior.stats["attackPower"] * .85) * 2.5
+    assert math.isclose(low_before - low.hp, Game._mitigate(damage, low.armor))
     warrior.global_cooldown_until = 0
     warrior.resource = warrior.stats["maxResource"]
     game._cast_ability_locked(warrior, 6, {"x": 8, "z": 0})

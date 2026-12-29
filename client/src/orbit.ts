@@ -4,6 +4,7 @@ type Contact = { x: number; y: number; dragged: boolean; pinch: boolean };
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const desktopMaxTilt = 1.48; // About 5 degrees above the ground.
+const closestZoom = .54, farthestZoom = 1.33;
 
 // Only contacts that START on the playfield belong to the camera. The stick,
 // action bar and ground-spell preview own their own pointer IDs.
@@ -35,8 +36,8 @@ export function installOrbit(
     canvas.classList.remove("turning");
     if (locked()) document.exitPointerLock();
   }
-  const defaultZoom = (1 + .54) / 2;
-  let heading = home, tilt = pitch, zoom = defaultZoom;
+  let wasPlaying = false;
+  let heading = home, tilt = pitch, zoom = closestZoom;
   let radius = camera.radius, impact = 0, impactStart = 0, impactDuration = 1;
   let terrainY = camera.target.y;
   const cancel = () => {
@@ -55,7 +56,7 @@ export function installOrbit(
     // Take the short path home even after several full revolutions.
     heading = camera.alpha - wrap(camera.alpha - home);
     tilt = pitch;
-    zoom = defaultZoom;
+    zoom = closestZoom;
     if (immediate) {
       camera.alpha = heading = home;
       camera.beta = pitch;
@@ -86,7 +87,7 @@ export function installOrbit(
       point.x = e.clientX;
       point.y = e.clientY;
       const after = distance();
-      if (before > 12 && after > 12) zoom = clamp(zoom * before / after, .54, 1.33);
+      if (before > 12 && after > 12) zoom = clamp(zoom * before / after, closestZoom, farthestZoom);
       return;
     }
     const mouse = e.pointerType === "mouse";
@@ -129,7 +130,7 @@ export function installOrbit(
   canvas.addEventListener("wheel", e => {
     if (!playing() || e.ctrlKey) return;
     e.preventDefault();
-    zoom = clamp(zoom * Math.exp(e.deltaY * (e.deltaMode ? .026 : .001)), .54, 1.33);
+    zoom = clamp(zoom * Math.exp(e.deltaY * (e.deltaMode ? .026 : .001)), closestZoom, farthestZoom);
   }, { passive: false });
   window.addEventListener("keydown", e => {
     if (!playing() || e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open]") ||
@@ -157,18 +158,25 @@ export function installOrbit(
       impactDuration = duration;
       impactStart = performance.now();
     },
-    update(deltaMs: number, baseRadius: number, floor: number, immediate = false, leapHeight = 0, arrival = 0) {
+    update(deltaMs: number, baseRadius: number, floor: number, immediate = false, leapHeight = 0) {
       const dt = clamp(deltaMs, 0, 64) / 1000;
-      if (mouseDrag && (!playing() || aiming())) cancel();
+      const active = playing();
+      // Start each round at the closest distance on its very first frame.
+      if (active && !wasPlaying) {
+        reset(true);
+        immediate = true;
+      }
+      wasPlaying = active;
+      if (mouseDrag && (!active || aiming())) cancel();
       if (arrows.size) {
         heading += (Number(arrows.has("ArrowRight")) - Number(arrows.has("ArrowLeft"))) * 2.45 * dt;
         tilt = clamp(tilt + (Number(arrows.has("ArrowDown")) - Number(arrows.has("ArrowUp"))) * dt, .42, desktopMaxTilt);
       }
       const ease = immediate ? 1 : 1 - Math.exp(-dt * 26);
       camera.alpha += (heading - camera.alpha) * ease;
-      camera.beta += (tilt + (1.21 - tilt) * arrival - camera.beta) * ease;
+      camera.beta += (tilt - camera.beta) * ease;
       if (Math.abs(heading - camera.alpha) < .0001) camera.alpha = heading;
-      radius += (baseRadius * (playing() ? zoom : 1) - radius) * (immediate ? 1 : 1 - Math.exp(-dt * 10));
+      radius += (baseRadius * (active ? zoom : 1) - radius) * (immediate ? 1 : 1 - Math.exp(-dt * 10));
       const progress = (performance.now() - impactStart) / impactDuration;
       camera.radius = radius - (progress < 1 ? impact * Math.sin(progress * Math.PI) : 0);
       // Keep ground and apex in frame without feeding the leap into terrain smoothing.
@@ -177,7 +185,7 @@ export function installOrbit(
       camera.target.y = terrainY + leapHeight * (.39 + .16 * closeUp);
       camera.radius += leapHeight * .49 * closeUp;
       const yaw = wrap(camera.alpha - home);
-      const hide = !playing() || (Math.abs(yaw) < .005 && Math.abs(camera.beta - pitch) < .005 && Math.abs(zoom - defaultZoom) < .005);
+      const hide = !active || (Math.abs(yaw) < .005 && Math.abs(camera.beta - pitch) < .005 && Math.abs(zoom - closestZoom) < .005);
       if (compass.hidden !== hide) compass.hidden = hide;
       if (!hide) needle.style.transform = "rotate(" + yaw + "rad)";
     },

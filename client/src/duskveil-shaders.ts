@@ -1,3 +1,5 @@
+import { fighterCutout } from "./arena-visibility";
+
 // The same small repeatable texture supplies stone grain, moss and drifting fog.
 const air = `
 uniform sampler2D grain;
@@ -113,6 +115,7 @@ void main(){
 export const stonePixel = `
 precision highp float;
 ${air}
+${fighterCutout}
 uniform vec3 fighter;
 varying vec4 tint;
 varying vec3 n;
@@ -124,8 +127,7 @@ void main(){
   // the monument if the camera is directly behind it.
   float r=length(p.xz);
   if(r>21. && front>0. && dot(p.xz,axis.xz)>8. && length(p.xz-cameraPosition.xz)<29.) discard;
-  if(fighter.y>0. && front>0. && length(delta-axis*front)<1.82
-     && mod(gl_FragCoord.x+2.*gl_FragCoord.y,5.)>=1.) discard;
+  if(coversFighter(p,cameraPosition,fighter,1.82,5.)) discard;
   vec3 N=normalize(n);
   float key=max(0.,dot(N,normalize(vec3(.57,.86,.54))));
   vec2 uv=abs(N.y)>.68?p.xz:vec2(dot(p.xz,vec2(N.z,-N.x)),p.y);

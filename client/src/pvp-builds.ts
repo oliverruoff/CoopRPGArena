@@ -30,7 +30,7 @@ function available({build, abilitySlots}: Preset, state: PvpState, classId: stri
     spells.length <= state.maxSpells && new Set(spells).size === spells.length &&
     slots.length === spells.length && new Set(slots).size === slots.length &&
     slots.every(n => Number.isInteger(n) && n > 0 && n < arenaKeys.length) &&
-    spells.every(id => state.abilities[id]?.classId === classId && Object.hasOwn(abilitySlots, id)) &&
+    spells.every(id => state.abilities[id]?.classId === classId && !state.abilities[id].formSkill && Object.hasOwn(abilitySlots, id)) &&
     build.every(c => c.startsWith("spell:") || (c.startsWith("stat:") && availableAttribute(state, classId, c.slice(5))));
 }
 

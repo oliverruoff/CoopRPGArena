@@ -282,7 +282,7 @@ Snare traps persist on the ground and trigger when an enemy walks into them.
 | **Frost Nova** | 3 | self (caster) | instant | 11s | 32 mana | 18 frost (22 in PvP) in 6m + freeze 3s | SP × 0.35 |
 | **Meteor** | 4 | enemy, range 18 | 1.8s | 10s | 42 mana | 36 fire in 12m + DoT 7/s for 3s | SP × 0.75 / SP × 0.1 |
 | **Arcane Blast** | 5 | self (caster) | instant | 8s | 48 mana | 34 arcane in 4m | SP × 0.62 |
-| **Ice Block** | 6 | self | instant | 24s | 30 mana | Immobile and immune to damage for 4s | — |
+| **Ice Block** | 6 | self | instant | 24s | 30 mana | Immobile and immune for up to 4s. Reuse after the global cooldown to exit for free. | — |
 
 ---
 
@@ -367,7 +367,7 @@ Arena boundary: entities clamped to `arenaRadius - 1 = 27` units from center.
 ### 8.1 Rendering
 
 - **Engine**: Babylon.js with antialiasing
-- **Camera**: Fixed isometric-style `ArcRotateCamera` (alpha=-π/2, beta=0.9, radius=42). Follows the local player. No player-controlled camera rotation.
+- The `ArcRotateCamera` follows the local fighter at an initial angle of α = −π/2 and β = 0.9 in co-op or 0.62 in PvP. Each match and rematch starts at the closest zoom (0.54×), including the PvP preparation phase. Mouse wheel and pinch gestures adjust zoom up to 1.33× the base distance. Home or the compass restores the initial view.
 - **Lighting**: Hemispheric (intensity 0.42) + directional (intensity 0.66) with cascaded shadow maps (1024 resolution)
 - **Arena floor**: Three concentric cylinders — outer ground, fade ring, arena floor
 

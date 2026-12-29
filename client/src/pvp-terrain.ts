@@ -1,4 +1,5 @@
-import { Color3, Mesh, MeshBuilder, Scene, ShaderMaterial, StandardMaterial, Texture, TransformNode } from "@babylonjs/core";
+import { Color3, Mesh, MeshBuilder, Scene, ShaderMaterial, StandardMaterial, Texture, TransformNode, Vector3 } from "@babylonjs/core";
+import { trackFighter } from "./arena-visibility";
 import { fortress } from "./pvp-fortress";
 import type { PvpState } from "./pvp-mode";
 import { finishBridge, showBridgeFighters } from "./pvp-bridge";
@@ -123,9 +124,10 @@ export function installPvpTerrain(scene: Scene, firstArenaMesh: number, low: boo
   floor.diffuseTexture = flagstones;
   floor.diffuseColor.set(.59,.60,.71);
   floor.specularColor.set(.04,.04,.06);
-  const gorgeLights=fortress(scene,gorge,flagstones,false,low);
+  const fighter = new Vector3(0, -100, 0);
+  const gorgeLights=fortress(scene,gorge,flagstones,false,low,fighter);
   let seaLights:ReturnType<typeof fortress>|undefined;
-  finishBridge(scene,gorge,flagstones);
+  finishBridge(scene,gorge,flagstones,fighter);
   scene.getMeshByName("pvp-canyon-floor")!.setEnabled(false);
   const ocean = MeshBuilder.CreateGround("pvp-current",{width:220,height:220},scene);
   ocean.position.y=-5.4;
@@ -153,7 +155,10 @@ export function installPvpTerrain(scene: Scene, firstArenaMesh: number, low: boo
     const t=(performance.now()/1000)%2000;
     if(sky) { highlands!.update(t,state,reduced); return; }
     if(ruins) { abbey!.update(t,state,reduced); return; }
-    if(!sea) showBridgeFighters(scene,state);
+    if(bridge) {
+      trackFighter(scene,state,fighter);
+      showBridgeFighters(scene,state);
+    }
     if(sea && vault && !seaLights)seaLights=fortress(scene,vault,flagstones,true,low);
     (sea?seaLights:gorgeLights)?.(t);
     ocean.position.y=sea?-1.24:-5.4;

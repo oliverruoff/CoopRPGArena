@@ -1,4 +1,4 @@
-// Slot zero is unused. PvE extends this bar with four more bindings.
+// Slot zero is unused. PvE extends this bar with five more bindings.
 export const arenaKeys = ["", "1", "2", "3", "4", "q", "e", "r", "f", "g", "c", "v"];
 
 export function slotShortcuts(slot: number, key: string) {

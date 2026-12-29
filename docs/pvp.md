@@ -12,17 +12,23 @@ Open `/pvp` on the same server as your friends. Everyone shares one PvP lobby. C
 
 Movement, jumps, displacement and hostile channels unlock when the gates open. A direct attack can start winding up in the cage if it finishes at or after the opening. No one takes damage during preparation.
 
-Mages start with 160 mana before attribute upgrades. Paladins cannot equip Lay on Hands in the arena.
+Mages start with 160 mana before attribute upgrades. Once the global cooldown ends, tap Ice Block again or press its hotkey to leave the ice early. Cancelling costs no mana and leaves the original spell cooldown running. Paladins cannot equip Lay on Hands in the arena.
 
-Select **+ Bots** and switch between **Allies** and **Opponents**. Each click adds a fighter of that class, including duplicates. Remove individuals with **×** or remove all bots with **Clear bots**. In free-for-all each bot fights alone. Large groups increase rendering and server load.
+Select **+ Bots** and switch between **Allies** and **Opponents**. Pick a class or select **Random** to roll an independent class for that bot at the start of every match, including rematches. The same class can appear more than once. Remove individuals with **×** or remove all bots with **Clear bots**. In free-for-all each bot fights alone. Large groups increase rendering and server load.
 
 Bots use the same ten-point kits, resources, cooldowns and line-of-sight rules as other fighters. Priests, shamans, druids and paladins can help injured teammates or heal themselves. A cast or channel pauses automatic attacks.
 
 ## Combat and terrain
 
+Bear Form grants Bear Bash, which stuns nearby enemies within 3 m for 1.5 seconds. Cat Form grants Maim, a 2-second stun on one target within 2.2 m. Both come with the form for free and use the Moonfire key or the first open slot if you skipped Moonfire. Changing forms keeps their cooldowns running.
+
+Warriors can use Execute only below 35% target health. A priest can cast Barrier on an ally or themselves. Frost Shield protects only the mage and slows melee attackers by 25% for 2.5 seconds. The blue shield icon next to your health shows how much damage you can still absorb.
+
 Move with WASD, jump with Space and press Tab to cycle opponents. Shift + Tab selects allies. Select a character directly by clicking or tapping. The action bar uses 1–4, Q, E, R, F, G, C and V. Drag abilities between slots to change the order. The minimap shows your position in gold, allies in blue and visible opponents in red. A white ring identifies your target.
 
 Click or tap an enemy portrait below the minimap to target a fighter, even off-screen. A greyed-out portrait means the fighter is down or hidden from you. The target frame shows their current and maximum resource. A matching bar under their overhead health bar tracks mana, rage, energy or focus.
+
+In Skyreach Highlands, Blade Gorge and Duskveil Abbey, scenery between you and the camera fades to a dotted pattern around your fighter. The terrain still blocks shots.
 
 - **Duskveil Abbey** supports both modes. A raised crypt blocks the direct path between teams. Use the four burning pillars as cover while flanking the crypt or breaking a spell's line of sight.
 - **Skyreach Highlands** supports both modes. Four pillars form a square around the sun emblem on this floating island. The path between the gates gives ranged fighters a clear shot. To evade a spell, keep a pillar between you and the caster.

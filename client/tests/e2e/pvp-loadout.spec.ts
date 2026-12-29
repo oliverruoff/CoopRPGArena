@@ -37,6 +37,41 @@ test("six lobby spells, drag from the list, swap by key and keep bindings in com
   await expect(page.getByTestId("ability-slot-v")).toHaveAttribute("data-ability-id", "mage_frost_nova");
 });
 
+test("Cat Form grants Maim on Moonfire's custom key without spending a build point", async ({page, request}) => {
+  const api = "http://127.0.0.1:8000/debug/pvp";
+  const debug = async (action: string, payload = {}) =>
+    (await request.post(api + "/action", {data: {action, payload}})).json();
+  await page.goto("/pvp");
+  await page.getByTestId("pvp-choose-arena").click();
+  await page.getByTestId("pvp-arena-skyreach").click();
+  await page.getByTestId("team-blue").click();
+  await page.getByTestId("pvp-class-druid").click();
+  await expect(page.getByTestId("pvp-spell-druid_cat_form")).toContainText("Maim");
+  await expect(page.getByTestId("pvp-spell-druid_maim")).toHaveCount(0);
+  await expect(page.getByTestId("pvp-spell-druid_bear_bash")).toHaveCount(0);
+  await page.getByTestId("pvp-quick-build").click();
+  await expect(page.locator("#pvpPointsUsed")).toHaveText("10");
+  await page.getByTestId("pvp-slot-1").click();
+  await page.getByTestId("pvp-slot-v").click();
+  await expect(page.getByTestId("pvp-slot-v")).toHaveAttribute("data-pvp-spell", "druid_moonfire");
+  const foe = await debug("add_bot", {classId: "priest", team: "red"});
+  await debug("start_match");
+  await page.getByTestId("ability-slot-4").click();
+  const skill = page.getByTestId("ability-slot-v");
+  await expect(skill).toHaveAccessibleName("Maim");
+  await expect(skill).not.toHaveClass(/onCooldown/);
+  const state = await (await request.get(api + "/state")).json();
+  const druid = Object.values<any>(state.players).find(p => !p.isBot);
+  await debug("place_player", {playerId: druid.id, x: 0, z: 0});
+  await debug("place_player", {playerId: foe.playerId, x: 1, z: 0});
+  await page.keyboard.press("v");
+  await expect.poll(async () => (await (await request.get(api + "/state")).json()).players[foe.playerId].stunned).toBe(true);
+  await expect(skill).toHaveClass(/onCooldown/);
+  await expect(page.getByTestId("ability-slot-4")).not.toHaveClass(/onCooldown/);
+  await page.keyboard.press("4");
+  await expect(skill).toHaveAccessibleName("Moonfire");
+});
+
 test.describe("touch loadout", () => {
   test.use({isMobile: true, hasTouch: true, viewport: {width: 320, height: 568}});
   test("named builds survive reload and restore only the selected class's points and hotkeys", async ({page}) => {

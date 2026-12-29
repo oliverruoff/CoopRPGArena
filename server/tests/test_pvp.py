@@ -1,6 +1,8 @@
 import asyncio
 import time
 
+import pytest
+
 from app.pvp_game import BUILD_POINTS, PvPGame
 
 
@@ -31,6 +33,40 @@ def test_mage_starts_with_160_mana_and_keeps_it_during_preparation():
     game.gates_open_at = time.monotonic() + 5
     game._tick_player_locked(mage, time.monotonic(), .05)
     assert mage.resource == game.classes["mage"]["startingResource"] == 160
+
+
+@pytest.mark.parametrize("cancel", [True, False])
+def test_pvp_ice_block_recast_after_gcd_or_natural_expiry(monkeypatch, cancel):
+    now = 100.
+    monkeypatch.setattr(time, "monotonic", lambda: now)
+    game = PvPGame()
+    mage, foe = start_duel(game, "mage")
+    key = "mage_ice_block"
+    mage.abilities, mage.ability_slots = [key], {key: 3}
+    game._cast_locked(mage, 3, None)
+    gcd = mage.global_cooldown_until
+    assert now < gcd < 104 and mage.cooldowns[key] == 124
+    now = gcd - .001
+    game._cast_locked(mage, 3, None)
+    if not cancel:
+        now = 103.999
+    x, hp = mage.x, mage.hp
+    mage.input = {"right": True}
+    game._tick_player_locked(mage, now, .05)
+    game._damage_locked(foe, mage, 10, "physical", "auto_attack")
+    assert mage.x == x and mage.hp == hp
+    assert game._player_dict_locked(mage, now)["iceBlocked"] and any(e["abilityId"] == key for e in mage.active_effects)
+    now = gcd if cancel else 104.
+    if cancel:
+        mage.resource = 0
+        game._cast_locked(mage, 3, None)
+        assert mage.resource == 0
+    mage.input = {"right": True}
+    game._tick_player_locked(mage, now, .05)
+    game._damage_locked(foe, mage, 10, "physical", "auto_attack")
+    assert mage.cooldowns[key] == 124 and mage.global_cooldown_until <= now
+    assert not game._player_dict_locked(mage, now)["iceBlocked"] and not any(e["abilityId"] == key for e in mage.active_effects)
+    assert mage.x > x and not mage.shield and mage.hp < hp
 
 
 def test_druid_can_return_from_cat_without_mana():

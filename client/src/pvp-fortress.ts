@@ -8,8 +8,10 @@ import {
   StandardMaterial,
   Texture,
   TransformNode,
+  Vector3,
   VertexData,
 } from "@babylonjs/core";
+import { fighterCutout } from "./arena-visibility";
 
 // Static architecture is assembled into a single vertex-coloured mesh per map.
 // World-space shading keeps the masonry in scale even on the tall cliff faces.
@@ -30,8 +32,11 @@ varying vec3 p,n;
 varying vec4 tint;
 uniform sampler2D stone;
 uniform vec3 lightColor;
+uniform vec3 cameraPosition,fighter;
+${fighterCutout}
 uniform float time;
 void main(){
+ if(coversFighter(p,cameraPosition,fighter,1.56,4.))discard;
  vec3 N=normalize(n);
  vec2 uv=abs(N.y)>.6?p.xz:vec2(dot(p.xz,vec2(N.z,-N.x)),p.y);
  vec3 grain=texture2D(stone,uv*.057).rgb;
@@ -52,6 +57,7 @@ attribute vec3 position;
 attribute vec2 uv;
 attribute vec4 color;
 uniform mat4 view,projection;
+uniform vec3 cameraPosition,fighter;
 uniform float time;
 varying vec2 q;
 varying vec3 rgb;
@@ -65,6 +71,8 @@ void main(){
    p.y+=f*2.9;p.x+=.38*sin(seed+f*3.);rgb*=sin(f*3.14159);
  }else size*=1.+.059*sin(seed+time*8.)+.041*cos(seed+time*11.);
  vec4 v=view*vec4(p,1.);
+ vec3 axis=normalize(cameraPosition-fighter);
+ if(fighter.y>0. && dot(axis,p-fighter)>0. && length(cross(axis,p-fighter))<1.8)rgb=vec3(0.);
  v.xy+=q*size;
  gl_Position=projection*v;
 }`;
@@ -76,7 +84,7 @@ void main(){
  float d=max(0.,1.-length(q));
  gl_FragColor=vec4(rgb*d*d*(.48+pow(d,6.)*1.6),1.);
 }`;
-export function fortress(scene: Scene, root: TransformNode, stone: Texture, cold: boolean, low: boolean) {
+export function fortress(scene: Scene, root: TransformNode, stone: Texture, cold: boolean, low: boolean, fighter = new Vector3(0,-100,0)) {
   const pos: number[] = [],
     normals: number[] = [],
     colors: number[] = [],
@@ -360,12 +368,13 @@ export function fortress(scene: Scene, root: TransformNode, stone: Texture, cold
       { vertexSource: vs, fragmentSource: fs },
       {
         attributes: ["position", "color", alpha ? "uv" : "normal"],
-        uniforms: ["worldViewProjection", "view", "projection", "time", "lightColor"],
+        uniforms: ["worldViewProjection", "view", "projection", "time", "lightColor", "cameraPosition", "fighter"],
         samplers: alpha ? [] : ["stone"],
         needAlphaBlending: alpha,
       },
     );
     shader.backFaceCulling = false;
+    shader.setVector3("fighter", fighter);
     if (alpha) {
       shader.alphaMode = Constants.ALPHA_ONEONE;
       shader.disableDepthWrite = true;

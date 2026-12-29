@@ -17,6 +17,7 @@ type Context = {
 
 export const failures: Record<string, string> = {
   target: "No visible target in range",
+  execute: "Target must be below 35% health",
   disarmed: "Disarmed · Weapon skills unavailable",
   range: "Out of range · Move closer",
   sight: "Line of sight blocked · Move around cover",

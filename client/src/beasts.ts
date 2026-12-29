@@ -1,6 +1,7 @@
 import { Mesh, StandardMaterial, TransformNode, VertexData } from "@babylonjs/core";
 import type { JumpFrame } from "./jump";
 import { Sculpt, type Point, type Row } from "./sculpt";
+import { smooth } from "./techniques";
 
 const sides = [-1, 1];
 const bronze = "m#9d5328",
@@ -450,9 +451,11 @@ function tail(spine: TransformNode, coat: Coat, bear: boolean) {
   return mesh;
 }
 
+const bearHeight = .805, bearHipZ = .474, bearShoulderZ = -.429;
+
 function leg(root: TransformNode, coat: Coat, bear: boolean, side: number, front: boolean): Leg {
   const key = (front ? "front" : "back") + "-" + side;
-  const height = bear ? 0.805 : 0.609;
+  const height = bear ? bearHeight : 0.609;
   const length = bear ? 0.385 : 0.305;
   const w = bear ? 0.187 : 0.128;
   const upperPart = new Sculpt(root, key + "-thigh");
@@ -490,7 +493,7 @@ function leg(root: TransformNode, coat: Coat, bear: boolean, side: number, front
     upperPart.orb(coat.marking, [side * (w * 1.34 + 0.029), 0.04, 0.003], [0.029, w * 0.335, w * 0.247]);
   }
   const upper = upperPart.finish();
-  upper.position.set(side * (bear ? 0.359 : 0.214), height, front ? (bear ? -0.429 : -0.366) : bear ? 0.474 : 0.42);
+  upper.position.set(side * (bear ? 0.359 : 0.214), height, front ? (bear ? bearShoulderZ : -0.366) : bear ? bearHipZ : 0.42);
   const lowerPart = new Sculpt(upper, key + "-shin");
   lowerPart.loft(
     coat.dark,
@@ -551,34 +554,48 @@ export function createDruidFormModel(root: TransformNode, id: string, form: stri
 
 export function animateBeast(root: TransformNode, time: number, phase: number, blend: number, swing = 0) {
   const { bear, spine, head, tail, legs } = root.metadata.beastRig as BeastRig;
-  const bite = Math.sin(Math.PI * Math.min(1, swing));
+  const action = root.metadata.action;
+  // Both paws reach the floor at the quake's contact frame. Pivot the torso
+  // about the rear hips, then let the shoulders absorb the landing.
+  const bash = bear && action?.id === "druid_bear_bash" ? (1 - swing) / action.skill.contact : 0;
+  const rear = bash ? smooth(bash / .6) * (1 - smooth((bash - .6) / .4)) : 0;
+  const press = bash ? smooth((bash - .82) / .26) * (1 - smooth((bash - 1.08) / .72)) : 0;
+  const pitch = .48 * rear - .15 * press;
+  const rise = Math.sin(pitch), shift = 1 - Math.cos(pitch);
+  const bite = bash ? 0 : Math.sin(Math.PI * Math.min(1, swing));
   const jump: JumpFrame | undefined = root.metadata.jump;
   const tuck = jump?.tuck ?? 0;
   const landing = (jump?.compress ?? 0) * (bear ? .16 : .105);
   blend *= 1 - tuck;
+  if (bash) blend *= 1 - smooth(bash / .34) * (1 - smooth((bash - 1.08) / .72));
   const sway = Math.sin(phase) * blend;
   const bob = 0.016 * Math.sin(time * 2.7) * (1 - blend) + 0.032 * Math.cos(phase * 2) * blend;
-  spine.position.y = bob - landing;
-  const swipe = root.metadata.action?.skill.motion==="claw" ? bite : 0;
+  spine.position.y = bob - landing + bearHeight * shift + bearHipZ * rise;
+  spine.position.z = bearHipZ * shift - bearHeight * rise;
+  const swipe = action?.skill.motion==="claw" ? bite : 0;
   spine.rotation.z = sway * 0.039 + swipe*.18;
   spine.rotation.y = swipe*(swing-.5)*1.4;
-  spine.rotation.x = -bite * 0.19 + swipe*.29 + (jump?.pitch ?? 0) * (bear ? .48 : .74);
+  spine.rotation.x = -bite * 0.19 + swipe*.29 + (jump?.pitch ?? 0) * (bear ? .48 : .74) + pitch;
   head.rotation.x = 0.128 + 0.021 * Math.cos(time * 2.7) - bite * 0.128 + 0.045 * blend * Math.sin(phase * 2);
   head.rotation.y = 0.076 * Math.sin(time * 1.47) * (1 - blend) - 0.066 * sway;
   head.position.z = (bear ? -0.888 : -0.755) - bite * (bear ? 0.151 : 0.128);
   tail.rotation.y = Math.sin(time * 2.32) * 0.37 + sway * 0.39;
   tail.rotation.x = bear ? 0 : 0.092 * Math.sin(time * 2.77) - 0.15 * blend;
   tail.rotation.x += tuck * (bear ? .28 : .68);
-  head.rotation.x -= (jump?.pitch ?? 0) * .28;
+  head.rotation.x -= (jump?.pitch ?? 0) * .28 + pitch * .65;
   // A diagonal two-beat gait. Resolve both bones relative to a paw target
   // so feet stay level and do not tunnel through the floor at full stride.
   for (const { upper, lower, paw, height, length, front, side } of legs) {
     const sign = front ? -1 : 1;
     const stride = side * sign;
-    const z = -stride * sway * (bear ? 0.215 : 0.226) + sign * tuck * (bear ? .12 : .34);
+    const z = -stride * sway * (bear ? 0.215 : 0.226) + sign * tuck * (bear ? .12 : .34) - (front ? rear * .4 : 0);
     const lift = Math.max(0, stride * Math.cos(phase)) * blend;
-    const h = lift * (bear ? 0.116 : 0.149) + (front && side===1 ? swipe*.26 : 0);
+    const h = lift * (bear ? 0.116 : 0.149) + (front && side===1 ? swipe*.26 : 0) + (front ? rear * .81 : 0);
     upper.position.y = height + bob * 0.47 - landing;
+    if (front && bear) {
+      upper.position.y += (bearHipZ - bearShoulderZ) * rise;
+      upper.position.z = bearShoulderZ + (bearHipZ - bearShoulderZ) * shift;
+    }
     const drop = upper.position.y - (bear ? 0.108 : 0.075) - h - tuck * (bear ? .26 : .13);
     const halfBend = Math.acos(Math.min(1, Math.hypot(z, drop) / (2 * length)));
     upper.rotation.x = Math.atan2(-z, drop) + sign * halfBend + (front && side===1 ? swipe*.98 : 0);

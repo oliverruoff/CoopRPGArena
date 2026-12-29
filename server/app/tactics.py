@@ -16,6 +16,8 @@ FLAY = "priest_mind_flay"
 EMBRACE = "priest_vampiric_embrace"
 PAIN = "priest_shadow_word_pain"
 SHEEP = "mage_polymorph"
+ICE_BLOCK = "mage_ice_block"
+FROST_SHIELD = "mage_frost_shield"
 BLIND = "rogue_blind"
 DISARM = "rogue_dismantle"
 CYCLONE = "druid_cyclone"
@@ -56,6 +58,27 @@ class Battle:
     heal_budget: float = 0
 
 
+def form_skills(abilities):
+    return {spell["requiredForm"]: key for key, spell in abilities.items() if spell.get("formSkill")}
+
+
+def action_bar(player, skills):
+    """Return the same temporary bindings to the cast handler and the client."""
+    known, slots = player.abilities, player.ability_slots
+    bonus = skills.get(player.shapeshift_form)
+    if not bonus:
+        return known, slots
+    # Moonfire is humanoid-only. Reuse its key even if the player moved it.
+    # An arena build without Moonfire always has room (6 spells, 11 slots).
+    if "druid_moonfire" in slots:
+        keys = [bonus if key == "druid_moonfire" else key for key in known]
+        bindings = slots.copy()
+        bindings[bonus] = bindings.pop("druid_moonfire")
+        return keys, bindings
+    free = next(i for i in range(1, len(slots) + 2) if i not in slots.values())
+    return [*known, bonus], {**slots, bonus: free}
+
+
 def ability_cost(player, ability: dict) -> float:
     if player.shapeshift_form and ability["id"] == f"druid_{player.shapeshift_form}_form":
         return 0
@@ -67,6 +90,41 @@ def active(actor, key, now, owner=None):
     return next((e for e in actor.active_effects if e["abilityId"] == key
                  and (not owner or e["sourceId"] == owner)
                  and (e.get("endAt") or 0) > now), None)
+
+
+def grant_frost_shield(game, player, amount, duration, now, pvp):
+    # Keep the frost reserve on its own buff so a priest's Barrier can coexist.
+    status(game, player, player, FROST_SHIELD, duration, now, pvp)
+    player.active_effects[-1]["absorb"] = amount
+
+
+def frost_shield_active(player, now):
+    return active(player, FROST_SHIELD, now, player.id)
+
+
+def absorb_frost(player, damage, now):
+    frost = frost_shield_active(player, now)
+    if not frost or player.shield > 10000:
+        return damage
+    absorbed = min(frost["absorb"], damage)
+    frost["absorb"] -= absorbed
+    if frost["absorb"] <= 0:
+        player.active_effects.remove(frost)
+    return damage - absorbed
+
+
+def shield_snapshot(player, now):
+    frost = frost_shield_active(player, now)
+    amount = player.shield + (frost["absorb"] if frost else 0)
+    end = max(player.shield_until if player.shield else 0, frost["endAt"] if frost else 0)
+    return {"shield": round(amount, 1), "shieldRemaining": max(0, round(end - now, 2))}
+
+
+def execute_allowed(ability, target):
+    if ability["id"] != "warrior_execute":
+        return True
+    maximum = target.max_health if hasattr(target, "max_health") else target.stats["maxHealth"]
+    return 0 < target.hp / max(1, maximum) < ability["effects"][0]["executeThreshold"]
 
 
 def visible(player, target, now):
@@ -126,8 +184,9 @@ def clear_slows(game, target, now, include_roots):
         key = e["abilityId"]
         return e["kind"] == "debuff" and (
             (include_roots and key in ROOTS)
-            or key in {FLAY, "hunter_call_wolf", "shaman_spirit_wolves"}
+            or key in {FLAY, FROST_SHIELD, "hunter_call_wolf", "shaman_spirit_wolves"}
             or any(t["type"] in ("slow", "cone_slow") for t in game.abilities.get(key, {}).get("effects", [])))
+    target.slow_expirations.clear()
     target.slow_until = target.slow_percent = 0
     if include_roots:
         release(target, ROOTS, now)
@@ -139,6 +198,19 @@ def release(target, keys, now):
         return
     target.active_effects[:] = [e for e in target.active_effects if e["abilityId"] not in keys]
     target.stun_until = max((e["endAt"] for e in target.active_effects if e.get("stun")), default=0)
+
+
+def cancel_ice_block(game, player, now, pvp):
+    # Releasing an active block isn't another cast. Keep the original cooldown.
+    if now < player.global_cooldown_until:
+        return game._reject_cast_locked(player, ICE_BLOCK, "cooldown")
+    if pvp:
+        release(player, {ICE_BLOCK}, now)
+        if player.shield > 10000:
+            player.shield = player.shield_until = 0
+    else:
+        player.stat_buffs[:] = [b for b in player.stat_buffs if b["abilityId"] != ICE_BLOCK]
+        player.active_effects[:] = [e for e in player.active_effects if e["abilityId"] != ICE_BLOCK]
 
 
 def control_duration(target, key, duration, now):
@@ -179,14 +251,49 @@ def tick_control(game, target, now, dt, pvp):
         dark.displace(game, target, math.sin(now * 3) * 2.8, dt * .8, pvp)
 
 
+def refresh_slow(target, now):
+    # Each strength expires independently. A frost proc must not extend
+    # a stronger snare or the full root from Wild Charge.
+    target.slow_expirations = {rate: end for rate, end in target.slow_expirations.items() if end > now}
+    target.slow_percent = max(target.slow_expirations, default=0)
+    target.slow_until = target.slow_expirations.get(target.slow_percent, 0)
+
+
+def add_slow(target, fraction, duration, now):
+    target.slow_expirations[fraction] = max(now + duration, target.slow_expirations.get(fraction, 0))
+    refresh_slow(target, now)
+
+
 def slow(game, source, target, key, fraction, duration, now, pvp):
     if protected(target, now) or (pvp and (active(target, FREEDOM, now) or target.shield > 10000)):
         return
-    if now >= target.slow_until:
-        target.slow_percent = 0
-    target.slow_percent = max(target.slow_percent, fraction)
-    target.slow_until = max(target.slow_until, now + duration)
+    add_slow(target, fraction, duration, now)
     status(game, source, target, key, duration, now, pvp, "debuff")
+
+
+def melee_attack(game, source, ability_id):
+    # A bow fired at point-blank range is still ranged. Gap closers strike
+    # in melee even though they can be activated from farther away.
+    if ability_id == "auto_attack":
+        return source.stats.get("autoAttackRange", math.inf) <= 2.5
+    ability = game.abilities.get(ability_id, {})
+    return ability.get("targetType") == "enemy" and any(
+        e["type"] in ("backstep", "charge") or
+        (e["type"] in ("damage", "execute_damage") and not e.get("radius") and ability["range"] <= 2.5)
+        for e in ability["effects"])
+
+
+def frost_shield_slow(game, defender, attacker, now, pvp):
+    if not frost_shield_active(defender, now) or defender.shield > 10000 or active(defender, ICE_BLOCK, now):
+        return
+    effect = game.abilities[FROST_SHIELD]["effects"][0]
+    fraction, duration = effect["slowPercent"], effect["slowDuration"]
+    if isinstance(attacker, Summon):
+        # A companion strikes independently of its owner.
+        attacker.slow_percent = fraction
+        attacker.slow_until = now + duration
+    else:
+        slow(game, defender, attacker, FROST_SHIELD, fraction, duration, now, pvp)
 
 
 def moving_away(game, player, dx, dz, now, pvp):
@@ -306,6 +413,8 @@ class Summon:
     special_at: float
     slot: int
     target_id: str | None = None
+    slow_percent: float = 0
+    slow_until: float = 0
 
     def snapshot(self):
         return dict(id=self.id, abilityId=self.ability, kind=self.kind, targetId=self.target_id,
@@ -368,7 +477,22 @@ def find_pet(game, source, ident, now):
     return next((s for s in hostile_pets(game, source, now) if s.id == ident), None)
 
 
+def damage_factor(game, player, ability_id):
+    """Scale the whole hit, including power bonuses, once at the damage sink."""
+    factors = game.classes.get(player.class_id, {}).get("damageMultipliers")
+    if not factors:
+        return 1
+    if ability_id == "auto_attack":
+        return factors["auto"]
+    if game.abilities.get(ability_id, {}).get("classId") == player.class_id:
+        return factors["ability"]
+    return 1
+
+
 def hit_pet(game, source_id, pet, amount, ability_id):
+    source = game.players.get(source_id)
+    if source:
+        amount *= damage_factor(game, source, ability_id)
     pet.hp = max(0, pet.hp - amount)
     game._emit_locked(dict(type="damage", sourceId=source_id, targetId=pet.id, abilityId=ability_id,
                            amount=round(amount, 1), x=pet.x, z=pet.z))
@@ -394,6 +518,8 @@ def direct_pet_hit(game, source, pet, ability):
     for e in ability["effects"]:
         scaling = e.get("scaling", {})
         amount = e.get("amount", 0) + source.stats.get(scaling.get("stat"), 0) * scaling.get("coefficient", 0)
+        if e["type"] == "execute_damage" and pet.hp / max(1, pet.max_health) <= e["executeThreshold"]:
+            amount *= e["executeMultiplier"]
         if amount > 0:
             hit_pet(game, source.id, pet, amount * game.damage_multiplier, ability["id"])
             if pet.hp <= 0:
@@ -405,10 +531,10 @@ def pet_event(game, player, pet, target, action):
                            targetId=target.id, x=pet.x, z=pet.z, abilityId=pet.ability))
 
 
-def hit(game, player, target, amount, school, key, pvp):
+def hit(game, player, target, amount, school, key, pvp, pet=None):
     hp = target.hp
     if pvp:
-        game._damage_locked(player, target, amount, school, key)
+        game._damage_locked(player, target, amount, school, key, pet=pet)
     else:
         game._damage_enemy_locked(player, target, amount, school, .7, key)
     return max(0, hp - target.hp)
@@ -429,6 +555,8 @@ def tick_summons(game, player, now, dt, pvp):
     for pet in pets:
         if pet.kind in {"circle", "grounding"}:
             continue
+        if pet.slow_until and now >= pet.slow_until:
+            pet.slow_until = pet.slow_percent = 0
         reach = 14 if pet.kind == "image" else 2.7 if pet.kind == "succubus" else 1.9
         valid = [e for e in candidates if e.hp > 0 and game._distance(player, e) < 23
                  and game._distance(pet, e) < 23 and can_see(game, pet, e, pvp)]
@@ -459,7 +587,7 @@ def tick_summons(game, player, now, dt, pvp):
         if dist > .12:
             pet.facing = math.atan2(x - pet.x, z - pet.z)
             speed = 5.2 if pet.kind in {"image", "ghoul"} else 7
-            dark.displace(game, pet, pet.facing, min(dist, dt * speed), pvp)
+            dark.displace(game, pet, pet.facing, min(dist, dt * speed * (1 - pet.slow_percent)), pvp)
         if pvp:
             game._resolve_arena_position_locked(pet, dt, pet.x, pet.z)
         if not target:
@@ -500,7 +628,7 @@ def tick_summons(game, player, now, dt, pvp):
         else:
             raw, interval = 2.5 + magic * .09, 1.9
         pet.attack_at = now + interval
-        dealt = hit(game, player, target, raw, "arcane" if pet.kind == "image" else "physical", pet.ability, pvp)
+        dealt = hit(game, player, target, raw, "arcane" if pet.kind == "image" else "physical", pet.ability, pvp, pet)
         if pet.kind == "spirit" and not protected(player, now):
             dark.restore(game, player, dealt * .30, pet.ability, pvp)
 

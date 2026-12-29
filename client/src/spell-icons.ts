@@ -103,6 +103,7 @@ const art: Record<string, [string,string]> = {
   mage_conjure_food: [amber,shape("M8 27Q30 9 56 26V43Q33 62 8 44Z","#d5752a")+shape("M8 27Q9 11 34 12Q58 13 56 27Q54 43 29 40Q9 40 8 27Z","#ffcc79")+line("M12 30C19 42 57 33 49 23C45 16 21 15 20 25Q19 32 37 26","#813017",3.5)+spark],
   mage_frostbolt: [frost,at(motion,27,34,1,-45)+at(shard,35,27,1.14,45)+at(shard,16,24,.5,45)+at(shard,43,45,.4,45)],
   mage_frost_nova: [frost,flake+at(star,32,31,.35)],
+  mage_frost_shield: [blue,shield+at(flake,32,29,.58)+mirror(at(shard,9,16,.47,-26))],
   mage_meteor: [amber,shape("M10 31L31 7L30 19L57 4L49 25L60 23L32 51Z",gem)+dot(22,39,16,"#a73729")+shape("M11 39L19 27L33 33L24 35L27 43L16 48Z",gold,1)+line("M38 27L49 15",light,3)],
   mage_arcane_blast: [purple,hit+at(star,32,31,.89)+dot(32,31,6,light,1)],
   mage_blink: [blue,motion+at(hood,38,31,.93)+at(star,18,33,.52)],
@@ -129,7 +130,14 @@ const art: Record<string, [string,string]> = {
   druid_cat_form: [gold,shape("M8 6L23 16L41 16L56 6L52 37L39 51L32 55L25 51L12 37Z",gem)+mirror(shape("M14 25L28 30L28 35L20 34Z",ink,1)+line("M8 38L23 40M12 46L23 43",light,2.5))+shape("M27 40H37L32 46Z",ink,1)+line("M32 16V23",ink,3)],
   druid_moonfire: [blue,shape("M43 6Q6 38 55 45A25 25 0 1 1 43 6Z")+at(star,45,24,.53)],
   druid_maul: [red,paw+at(slash,35,32,.89)],
+  druid_bear_bash: [amber,mirror(
+    shape("M10 6H27L26 21Q34 25 29 38L17 43L5 38Q2 25 11 20Z","#bf6128")+
+    shape("M8 11L28 14L27 21L7 18Z",gold)+
+    shape("M6 32L12 30L10 43ZM14 32L21 32L17 46ZM23 30L29 32L25 43Z",metal,1.6)+
+    line("M3 38L7 44",gold,3))+crack+at(star,32,44,.45)],
   druid_rake: [blood,at(slash,21,28,.86)+at(slash,33,32,.87)+at(slash,44,36,.8)],
+  druid_maim: [teal,shape("M9 5Q15 35 58 45Q14 45 9 5ZM5 22Q14 45 46 54Q12 53 5 22ZM24 6Q33 24 57 33Q31 30 24 6Z")+
+    at(hit,46,36,.57)+at(star,46,36,.54)],
   druid_rejuvenation: [green,leaf+healMark],
   druid_starfall: [purple,at(star,20,20,.61)+at(star,44,31,.65)+at(star,19,46,.42)+line("M27 12L31 5M49 19L56 8M28 37L34 31",frost,3)],
   druid_wild_growth: [teal,sprout+at(cross,46,43,.52)],

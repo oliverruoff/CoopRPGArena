@@ -28,7 +28,15 @@
   display: flex; align-items: center; justify-content: space-between; gap: 7px;
 }
 #botPicker h2 { font: 600 clamp(20px,4vw,27px) Georgia, serif; color: #ffe2a6; margin: 0; }
-#botPicker p { color: #b6cddc; font-size: 13px; margin: 12px 0; }
+#botPicker .botPrompt { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+#botPicker p { flex: 1; color: #b6cddc; font-size: clamp(11px,3vw,13px); margin: 0; }
+#botPicker [data-random] {
+  display: flex; align-items: center; min-height: 42px; gap: 7px; padding: 8px 11px;
+  background: linear-gradient(135deg,#51422c,#292433); border-color: #dfb5669c;
+  color: #ffe2a6; touch-action: manipulation;
+}
+#botPicker [data-random] svg { width: 22px; height: 22px; }
+#botPicker [data-random]:is(:hover,:focus-visible) { border-color: #ffda8f; }
 #botPicker header button { font-size: 20px; padding: 4px 10px; }
 #botPicker .botSides { margin-top: 14px; }
 #botPicker .botSides button { flex: 1; padding-inline: 5px; }

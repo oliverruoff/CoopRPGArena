@@ -1,6 +1,6 @@
 import "./bot-picker.css";
 
-type Member = { id: string; classId: string | null; isBot?: boolean; team?: string | null; spectator?: boolean };
+type Member = { id: string; classId: string | null; isBot?: boolean; randomClass?: boolean; team?: string | null; spectator?: boolean };
 type Lobby = {
   you: string; matchState: string; mode?: string;
   players: Record<string, Member>;
@@ -22,7 +22,19 @@ export function installBotPicker(pvp: boolean, send: (msg: unknown) => void) {
     <div class="botSides">
       <button data-side="ally">Allies</button><button data-side="enemy">Opponents</button>
     </div>
-    <p>Pick a class to add a fighter. Pick again to add another.</p>
+    <div class="botPrompt">
+      <p>Pick a class or let Random choose one at the start of each match.</p>
+      <button data-random data-testid="add-random">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+          <g transform="rotate(-15 12 12)">
+            <rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/>
+            <circle cx="8" cy="8" r="1.6"/><circle cx="16" cy="8" r="1.6"/>
+            <circle cx="12" cy="12" r="1.6"/>
+            <circle cx="8" cy="16" r="1.6"/><circle cx="16" cy="16" r="1.6"/>
+          </g>
+        </svg>Random
+      </button>
+    </div>
     <div class="botClasses"></div>
     <div class="botList" aria-live="polite"></div>
     <footer><button data-clear>Clear bots</button><button data-done data-testid="bots-done">Done</button></footer>`;
@@ -56,9 +68,10 @@ export function installBotPicker(pvp: boolean, send: (msg: unknown) => void) {
       ).join("");
     }
     const selected = side === "ally" ? allies : opponents;
-    roster.innerHTML = selected.map(p =>
-      `<button data-remove="${p.id}" aria-label="Remove ${latest.classes[p.classId!].name}">${latest.classes[p.classId!].name} ×</button>`
-    ).join("");
+    roster.innerHTML = selected.map(p => {
+      const name = p.randomClass ? "Random" : latest.classes[p.classId!].name;
+      return `<button data-remove="${p.id}" aria-label="Remove ${name}">${name} ×</button>`;
+    }).join("");
     panel.querySelector<HTMLButtonElement>("[data-clear]")!.disabled = !bots.length;
   };
   panel.onclick = event => {
@@ -69,7 +82,8 @@ export function installBotPicker(pvp: boolean, send: (msg: unknown) => void) {
       side = button.dataset.side;
       refresh();
     }
-    if (button.dataset.hero) send({type: "add_training_bot", classId: button.dataset.hero, side});
+    const classId = button.hasAttribute("data-random") ? "random" : button.dataset.hero;
+    if (classId) send({type: "add_training_bot", classId, side});
     if (button.dataset.remove) send({type: "remove_training_bot", botId: button.dataset.remove});
     if (button.hasAttribute("data-clear")) send({type: "remove_training_bot"});
   };

@@ -25,7 +25,7 @@ from .reconnect import RECONNECT_SECONDS, empty_since, new_ticket, returning_pla
 
 
 DATA_DIR = Path(__file__).parent / "game_data"
-MAX_ABILITY_SLOTS = 15
+MAX_ABILITY_SLOTS = 16
 MAX_PARTY_SIZE = 6
 
 
@@ -46,6 +46,7 @@ class Player:
     rejoin_ticket: str | None = None
     was_active: bool = True
     is_bot: bool = False
+    random_class: bool = False
     think_at: float = 0
     x: float = 0
     z: float = 0
@@ -135,6 +136,7 @@ class Enemy:
     rotation_index: int = 0
     slow_until: float = 0
     slow_percent: float = 0
+    slow_expirations: dict[float, float] = field(default_factory=dict)
     fear_until: float = 0
     fear_angle: float = 0
     stun_until: float = 0
@@ -153,7 +155,10 @@ class Game:
     def __init__(self) -> None:
         self.constants = load_json("constants.json")
         self.classes = load_json("classes.json")
+        for hero, factors in self.constants["pveClassDamage"].items():
+            self.classes[hero]["damageMultipliers"] = factors
         self.abilities = load_json("abilities.json")
+        self.form_skills = tactics.form_skills(self.abilities)
         self.enemies_data = load_json("enemies.json")
         self.enemy_attacks = load_json("enemy_attacks.json")
         self.classes["warrior"]["startingResource"] = self.constants["pveOpeningRage"]
@@ -266,6 +271,17 @@ class Game:
     def _is_present_locked(self, player: Player) -> bool:
         return not player.spectator and player.disconnected_at is None
 
+    def _equip_bot_locked(self, bot: Player, hero: str) -> None:
+        bot.class_id = hero
+        bot.name = f"Bot · {self.classes[hero]['name']}"[:18]
+        bot.base_stats = dict(self.classes[hero]["baseStats"])
+        power = "spell_power" if bot.base_stats["spellPower"] > bot.base_stats["attackPower"] else "attack_power"
+        bot.lobby_upgrades = [u for u in self.upgrades if u["id"] in ("max_health", power, "armor")]
+        bot.lobby_upgrade_points = 0
+        rebuild_lobby_stats(bot)
+        bot.think_at = 0
+        bot.ready = True
+
     async def handle_message(self, player_id: str, msg: dict[str, Any]) -> None:
         async with self._lock:
             player = self.players.get(player_id)
@@ -278,17 +294,11 @@ class Game:
                     player.name = name[:18]
             elif typ == "add_training_bot" and self.match_state == "lobby" and not player.spectator:
                 hero = msg.get("classId")
-                if not isinstance(hero, str) or hero not in self.classes:
+                if not isinstance(hero, str) or (hero != "random" and hero not in self.classes):
                     return
                 bot = self.add_player_locked(bot=True)
-                bot.class_id = hero
-                bot.name = f"Bot · {self.classes[hero]['name']}"[:18]
-                bot.base_stats = dict(self.classes[hero]["baseStats"])
-                bot.lobby_upgrade_points = 3
-                power = "spell_power" if bot.base_stats["spellPower"] > bot.base_stats["attackPower"] else "attack_power"
-                for stat in ("max_health", power, "armor"):
-                    self._choose_lobby_upgrade_locked(bot, stat)
-                bot.ready = True
+                bot.random_class = hero == "random"
+                self._equip_bot_locked(bot, random.choice(tuple(self.classes)) if bot.random_class else hero)
                 self._update_countdown_locked()
             elif typ == "remove_training_bot" and self.match_state == "lobby" and not player.spectator:
                 for bot in list(self.players.values()):
@@ -407,6 +417,8 @@ class Game:
                 self._restart_to_lobby_locked(keep_connected_spectators=self.match_state != "running")
 
     def _set_ability_slot_locked(self, player: Player, ability_id: str | None, slot: int) -> None:
+        if ability_id and ability_id == self.form_skills.get(player.shapeshift_form):
+            ability_id = "druid_moonfire"
         if not ability_id or ability_id not in player.abilities:
             return
         if slot < 1 or slot > MAX_ABILITY_SLOTS:
@@ -436,8 +448,11 @@ class Game:
         self.match_stats = {}
         self.events.clear()
         self.ground_effects.clear()
-        for player_id in [pid for pid, player in self.players.items() if player.disconnected_at is not None or player.is_bot]:
-            self.players.pop(player_id, None)
+        # A returning party keeps its random slots. Empty lobbies keep no bots.
+        has_human = any(not p.is_bot and p.disconnected_at is None for p in self.players.values())
+        for pid, player in list(self.players.items()):
+            if player.disconnected_at is not None or (player.is_bot and not (has_human and player.random_class)):
+                self.players.pop(pid)
         open_seats = self._open_seats_locked()
         for player in self.players.values():
             player.rejoin_ticket = None
@@ -448,7 +463,8 @@ class Game:
             player.spectator = False
             player.was_active = True
             player.next_wave_ready = False
-            player.class_id = None
+            if not player.random_class:
+                player.class_id = None
             player.ready = False
             player.x = 0
             player.z = 0
@@ -500,6 +516,8 @@ class Game:
             player.kill_streak = player.kills = 0
             player.deaths = 0
             player.biggest_hit = 0
+            if player.random_class and player.class_id:
+                self._equip_bot_locked(player, player.class_id)
 
     def _all_ready_locked(self) -> bool:
         active = [p for p in self.players.values() if self._is_present_locked(p)]
@@ -582,6 +600,8 @@ class Game:
         radius = self.constants["playerSpawnRadius"]
         for index, player in enumerate(active):
             player.rejoin_ticket = None if player.is_bot else new_ticket()
+            if player.random_class:
+                self._equip_bot_locked(player, random.choice(tuple(self.classes)))
             angle = index * math.tau / max(1, len(active))
             player.x = math.cos(angle) * radius
             player.z = math.sin(angle) * radius
@@ -955,6 +975,8 @@ class Game:
         hazards = tuple(sweep_segment(e, e["_front"], 1.) if "_front" in e else e
                         for e in self.ground_effects if e.get("telegraph") and e["sourceId"] == "arena")
         for enemy in list(self.enemies.values()):
+            if enemy.slow_until and now >= enemy.slow_until:
+                tactics.refresh_slow(enemy, now)
             self._tick_dots_locked(enemy, now)
             if enemy.id not in self.enemies:
                 continue
@@ -1362,7 +1384,9 @@ class Game:
                 if source and effect["school"] == "physical" and tactics.active(source, tactics.DISARM, now):
                     scale *= .7 if source.boss else 0
                 raw = self._mitigate(effect["damage"] * scale, player.stats.get(mitigation, 0))
-                damage = self._incoming_hit_locked(player, raw, now, heavy=source_id == "arena" or ability.startswith("boss_"))
+                damage = self._incoming_hit_locked(player, raw, now,
+                                                   heavy=source_id == "arena" or ability.startswith("boss_"),
+                                                   melee=source if ability in {"enemy_swing", "enemy_pierce"} else None)
                 player.damage_taken += damage
                 if player.class_id == "warrior":
                     player.resource = min(player.stats["maxResource"], player.resource + damage * 0.35)
@@ -1594,9 +1618,12 @@ class Game:
 
     def _cast_ability_locked(self, player: Player, slot: int, ground_position: dict[str, Any] | None = None) -> None:
         now = time.monotonic()
-        ability_id = next((a for a in player.abilities if player.ability_slots.get(a, self.abilities[a]["slot"]) == slot), None)
+        known, slots = tactics.action_bar(player, self.form_skills)
+        ability_id = next((a for a in known if slots.get(a, self.abilities[a]["slot"]) == slot), None)
         if not ability_id or player.dead:
             return
+        if ability_id == tactics.ICE_BLOCK and self._is_ice_blocked_locked(player, now):
+            return tactics.cancel_ice_block(self, player, now, pvp=False)
         if player.casting or player.charge:
             return self._reject_cast_locked(player, ability_id, "casting")
         ability = self.abilities[ability_id]
@@ -1698,6 +1725,8 @@ class Game:
             return self._reject_cast_locked(player, ability_id, "range")
         if target is not player and self._line_of_sight_blocked_locked(player.x, player.z, target.x, target.z):
             return self._reject_cast_locked(player, ability_id, "sight")
+        if not tactics.execute_allowed(ability, target):
+            return self._reject_cast_locked(player, ability_id, "execute")
         player.resource -= cost
         if self._ability_breaks_stealth_locked(ability):
             self._break_stealth_locked(player)
@@ -1759,8 +1788,7 @@ class Game:
                     self._emit_locked({"type": "status", "sourceId": player.id, "targetId": target.id, "abilityId": ability_id, "status": "burning", "duration": effect.get("duration", 3)})
             elif effect["type"] == "slow":
                 for target in enemy_targets:
-                    target.slow_percent = max(target.slow_percent, effect.get("slowPercent", 0.3))
-                    target.slow_until = max(target.slow_until, now + effect.get("duration", 3))
+                    tactics.add_slow(target, effect.get("slowPercent", 0.3), effect.get("duration", 3), now)
                     self._upsert_active_effect_locked(target, player.id, ability_id, "debuff", effect.get("duration", 3), now)
                     self._emit_locked({"type": "status", "sourceId": player.id, "targetId": target.id, "abilityId": ability_id, "status": "slowed", "duration": effect.get("duration", 3)})
             elif effect["type"] == "stun":
@@ -1801,6 +1829,13 @@ class Game:
                     self._emit_locked({"type": "heal", "sourceId": player.id, "targetId": target.id, "amount": round(target.hp, 1), "school": "holy"})
                     self._emit_locked({"type": "status", "sourceId": player.id, "targetId": target.id, "abilityId": ability_id, "status": "revived", "duration": 1.5})
             elif effect["type"] == "shield":
+                # Co-op handles immunity independently in _damage_player_locked.
+                # Keep ordinary barriers and their timers separate from the block.
+                if ability_id == tactics.ICE_BLOCK:
+                    continue
+                if ability_id == tactics.FROST_SHIELD:
+                    tactics.grant_frost_shield(self, player, amount, effect["duration"], now, False)
+                    continue
                 for target in ally_targets:
                     target.shield = max(target.shield, amount)
                     target.shield_until = max(target.shield_until, now + effect.get("duration", 6))
@@ -1931,8 +1966,7 @@ class Game:
                         self._damage_enemy_locked(player, enemy, amount, effect.get("school", "frost"), ability.get("threatMultiplier", 1), ability_id)
                 else:
                     for enemy in targets:
-                        enemy.slow_percent = max(enemy.slow_percent, effect.get("slowPercent", 0.45))
-                        enemy.slow_until = max(enemy.slow_until, now + effect.get("duration", 3))
+                        tactics.add_slow(enemy, effect.get("slowPercent", 0.45), effect.get("duration", 3), now)
                         self._upsert_active_effect_locked(enemy, player.id, ability_id, "debuff", effect.get("duration", 3), now)
                         self._emit_locked({"type": "status", "sourceId": player.id, "targetId": enemy.id, "abilityId": ability_id, "status": "slowed", "duration": effect.get("duration", 3)})
 
@@ -2121,8 +2155,7 @@ class Game:
                         self._damage_enemy_locked(source, enemy, effect["damage"], effect.get("school", "frost"), 1.0, effect.get("abilityId"))
                         if enemy.id in self.enemies:
                             if effect.get("slowPercent"):
-                                enemy.slow_percent = max(enemy.slow_percent, effect.get("slowPercent", 0))
-                                enemy.slow_until = max(enemy.slow_until, now + effect.get("slowDuration", 1.4))
+                                tactics.add_slow(enemy, effect["slowPercent"], effect.get("slowDuration", 1.4), now)
                                 self._upsert_active_effect_locked(enemy, source.id, effect.get("abilityId", "ground_slow"), "debuff", effect.get("slowDuration", 1.4), now)
                 effect["nextTick"] = now + effect.get("tickInterval", 0.7)
 
@@ -2205,8 +2238,7 @@ class Game:
                     continue
                 if self._line_of_sight_blocked_locked(effect["x"], effect["z"], enemy.x, enemy.z):
                     continue
-                enemy.slow_percent = max(enemy.slow_percent, slow_pct)
-                enemy.slow_until = max(enemy.slow_until, now + slow_dur)
+                tactics.add_slow(enemy, slow_pct, slow_dur, now)
                 self._upsert_active_effect_locked(enemy, source.id, effect.get("abilityId", "shaman_earthbind_totem"), "debuff", slow_dur, now)
         effect["nextTick"] = now + effect.get("tickInterval", 1.0)
         effect["tickCount"] = effect.get("tickCount", 0) + 1
@@ -2289,7 +2321,8 @@ class Game:
         if isinstance(target, Player) and target.shield <= 0:
             target.active_effects = [
                 active for active in target.active_effects
-                if not any(effect.get("type") == "shield" for effect in self.abilities.get(active.get("abilityId", ""), {}).get("effects", []))
+                if active["abilityId"] in (tactics.ICE_BLOCK, tactics.FROST_SHIELD) or not any(
+                    effect.get("type") == "shield" for effect in self.abilities.get(active.get("abilityId", ""), {}).get("effects", []))
             ]
         return [
             {
@@ -2365,10 +2398,11 @@ class Game:
             if now >= aura["nextTick"]:
                 for enemy in list(self.enemies.values()):
                     if self._distance(player, enemy) <= aura["radius"] and not self._line_of_sight_blocked_locked(player.x, player.z, enemy.x, enemy.z):
-                        self._damage_enemy_locked(player, enemy, aura["amount"], aura["school"], aura["threatMultiplier"])
+                        self._damage_enemy_locked(player, enemy, aura["amount"], aura["school"], aura["threatMultiplier"], aura["abilityId"])
                 aura["nextTick"] = now + aura["tickInterval"]
 
-    def _incoming_hit_locked(self, player: Player, damage: float, now: float, *, heavy: bool = False) -> float:
+    def _incoming_hit_locked(self, player: Player, damage: float, now: float, *, heavy: bool = False,
+                             melee: Enemy | None = None) -> float:
         # Hit values are already mitigated. Shields still absorb the bounded impact.
         # A rolling window also handles staggered server ticks and curse damage.
         maximum = player.stats["maxHealth"]
@@ -2377,6 +2411,8 @@ class Game:
         bounded = min(damage, (.50 if heavy else .40) * maximum, max(0, room))
         if bounded <= 0 or self._is_ice_blocked_locked(player, now):
             return 0
+        if melee:
+            tactics.frost_shield_slow(self, player, melee, now, False)
         player.recent_hits.append((now, bounded))
         return self._damage_player_locked(player, bounded)
 
@@ -2386,6 +2422,7 @@ class Game:
         if Game._is_ice_blocked_locked(player, now):
             return 0
         damage = player.bond.mitigate(damage)
+        damage = tactics.absorb_frost(player, damage, now)
         absorbed = min(player.shield, damage)
         player.shield -= absorbed
         if player.shield <= 0:
@@ -2397,7 +2434,7 @@ class Game:
 
     @staticmethod
     def _is_ice_blocked_locked(player: Player, now: float) -> bool:
-        return any(buff.get("abilityId") == "mage_ice_block" and now < buff.get("endAt", 0) for buff in player.stat_buffs)
+        return any(buff.get("abilityId") == tactics.ICE_BLOCK and now < buff.get("endAt", 0) for buff in player.stat_buffs)
 
     def _healing_threat_locked(self, healer: Player, healed: float) -> None:
         if healed <= 0:
@@ -2417,6 +2454,7 @@ class Game:
         now = time.monotonic()
         if tactics.protected(enemy, now):
             return
+        raw *= tactics.damage_factor(self, player, ability_id)
         mitigation = enemy.armor if school == "physical" else enemy.resistance
         mark = .05 if tactics.active(enemy, tactics.MARK, now, player.id) else 0
         critical = random.random() < player.stats.get("critChance", 0) + mark
@@ -2589,7 +2627,7 @@ class Game:
             }
             for ability_id, ability in self.abilities.items()
             if ability.get("classId") == class_id and ability_id not in player.abilities and ability.get("learnable", True)
-            and player.level >= ability.get("pveLevel", 1)
+            and not ability.get("formSkill") and player.level >= ability.get("pveLevel", 1)
         ]
         return stat_choices + spell_choices
 
@@ -2774,6 +2812,7 @@ class Game:
         ]
 
     def _player_dict(self, p: Player, now: float) -> dict[str, Any]:
+        known, slots = tactics.action_bar(p, self.form_skills)
         position = {"x": round(p.x, 2), "z": round(p.z, 2)}
         if p.on_rock and not isinstance(p.charge, HeroicLeap):
             rock = p.on_rock
@@ -2783,6 +2822,7 @@ class Game:
             position["y"] = round(rock.get("height", rock["radius"]) * support, 2)
         return {
             "id": p.id, "name": p.name, "classId": p.class_id, "ready": p.ready, "isBot": p.is_bot,
+            **({"randomClass": True} if p.random_class else {}),
             "nextWaveReady": p.next_wave_ready,
             **({"rejoinId": p.rejoin_ticket.split(".")[0]} if p.disconnected_at is not None and p.rejoin_ticket else {}),
             "hp": round(p.hp, 1), "maxHealth": round(p.stats.get("maxHealth", 1), 1),
@@ -2797,11 +2837,11 @@ class Game:
             "waveDamage": round(p.wave_damage, 1),
             "jumping": now < p.jump_until,
             "jumpProgress": max(0, min(1, 1 - max(0, p.jump_until - now) / 0.36)) if now < p.jump_until else 0,
-            "abilities": p.abilities, "abilitySlots": p.ability_slots, "cooldowns": {ability: max(0, round(ends_at - now, 1)) for ability, ends_at in p.cooldowns.items()},
-            "globalCooldown": max(0, round(p.global_cooldown_until - now, 1)),
+            "abilities": known, "abilitySlots": slots, "cooldowns": {ability: max(0, round(ends_at - now, 1)) for ability, ends_at in p.cooldowns.items()},
+            "globalCooldown": max(0, math.ceil((p.global_cooldown_until - now) * 10) / 10),
             "autoAttack": self._auto_attack_dict(p, now),
-            "pendingUpgradeCount": p.pending_upgrade_count, "pendingUpgrades": p.pending_upgrades, "stats": p.stats, "baseStats": p.base_stats, "shield": round(p.shield, 1),
-            "shieldRemaining": max(0, round(p.shield_until - now, 1)),
+            "pendingUpgradeCount": p.pending_upgrade_count, "pendingUpgrades": p.pending_upgrades, "stats": p.stats, "baseStats": p.base_stats,
+            **tactics.shield_snapshot(p, now),
             "casting": self._casting_dict(p.casting, now),
             "stealthed": self._is_stealthed_locked(p, now),
             "stealthRemaining": max(0, round(p.stealth_until - now, 1)),

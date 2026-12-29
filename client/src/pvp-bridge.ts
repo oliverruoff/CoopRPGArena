@@ -11,14 +11,16 @@ import {
   Vector3,
 } from "@babylonjs/core";
 import type { PvpState } from "./pvp-mode";
+import { BridgeCutout, fighterCutout } from "./arena-visibility";
 
 const vertexSource = `
 precision highp float;
 attribute vec3 position, normal;
 uniform mat4 world,worldViewProjection;
-varying vec3 p,n;
+varying vec3 p,n,worldPoint;
 void main(){
   p=position;
+  worldPoint=(world*vec4(position,1.)).xyz;
   n=mat3(world)*normal;
   gl_Position=worldViewProjection*vec4(position,1.);
 }`;
@@ -28,12 +30,18 @@ void main(){
 // intercept a pick, hide a foot ring, or present a raised lip across a ramp.
 const paving = `
 precision highp float;
-varying vec3 p,n;
+varying vec3 p,n,worldPoint;
+uniform vec3 cameraPosition,fighter;
+${fighterCutout}
 uniform sampler2D stone;
 uniform float slope;
 float band(float x,float w){return 1.-smoothstep(w,w+.036,abs(x));}
 void main(){
   bool ramp=slope!=0.;
+  // Don't cut into the slope under the fighter's feet when looking uphill.
+  float heightAtFighter = ramp ? (10. - slope * fighter.z) * (5. / 6.) : 5.;
+  bool standingOnSurface = abs(heightAtFighter - (fighter.y - 1.2)) < .12;
+  if(!standingOnSurface && worldPoint.y>fighter.y-1.15 && coversFighter(worldPoint,cameraPosition,fighter,1.56,4.)) discard;
   float lit=.67+.31*max(0.,dot(normalize(n),normalize(vec3(-.4,.9,-.31))));
   vec2 q=vec2(p.x,p.z*(ramp?slope:1.));
   vec2 a=abs(q);
@@ -105,7 +113,7 @@ void main(){
 const incline = Math.atan2(5, 6);
 const sides = [-1, 1];
 
-export function finishBridge(scene: Scene, gorge: TransformNode, texture: Texture) {
+export function finishBridge(scene: Scene, gorge: TransformNode, texture: Texture, fighter: Vector3) {
   function surface(slope: number) {
     const shader = new ShaderMaterial(
       "gorge-stone-" + slope,
@@ -113,11 +121,11 @@ export function finishBridge(scene: Scene, gorge: TransformNode, texture: Textur
       { vertexSource, fragmentSource: paving },
       {
         attributes: ["position", "normal"],
-        uniforms: ["world", "worldViewProjection", "slope"],
+        uniforms: ["world", "worldViewProjection", "slope", "cameraPosition", "fighter"],
         samplers: ["stone"],
       },
     );
-    shader.setFloat("slope", slope).setTexture("stone", texture);
+    shader.setFloat("slope", slope).setTexture("stone", texture).setVector3("fighter", fighter);
     return shader;
   }
   const span = scene.getMeshByName("high-bridge")!;
@@ -184,6 +192,11 @@ export function finishBridge(scene: Scene, gorge: TransformNode, texture: Textur
     const band = scene.getMeshByName("bridge-band-" + x)!;
     band.position.y = 4.54;
     band.material = gold;
+  }
+  const materials = new Set(gorge.getChildMeshes().filter(mesh =>
+    /^(pillar-|bridge-|sconce|arch|brazier-bowl-|rim-)/.test(mesh.name)).map(mesh => mesh.material));
+  for (const material of materials) {
+    if (material instanceof StandardMaterial) new BridgeCutout(material, fighter);
   }
   const occlusion = MeshBuilder.CreateGround("gorge-span-shadow", { width: 42, height: 24 }, scene);
   occlusion.parent = gorge;

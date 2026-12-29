@@ -11,12 +11,13 @@ type Fighter = Visibility & {
   hp: number; maxHealth: number;
   abilities: string[]; abilitySlots: Record<string, number>;
   targetId: string | null; occluded?: boolean; stealthed: boolean; stunned: boolean; iceBlocked: boolean;
-  wins: number; ready: boolean; isBot: boolean; disconnected: boolean;
+  wins: number; ready: boolean; isBot: boolean; randomClass?: boolean; disconnected: boolean;
   spectator: boolean; dead: boolean; stats: Stats; position: {x:number; y:number; z:number};
   statsSummary: { damage: number; healing: number; taken: number; kills: number; deaths: number; biggestHit: number };
 };
 type Attribute = { name: string; stat: string; mode: string; value: number };
 type Spell = {
+  formSkill?: boolean;
   id: string; classId: string; name: string; description: string;
   range: number; cooldown: number; castTime: number; resourceCost: { amount: number; type: string };
 };
@@ -291,7 +292,7 @@ function renderChoices(state: PvpState, me: Fighter) {
     markup("pvpChoices", `<p class="pvpEmpty">Choose a class to unlock Quick build and custom talents.<br>Pick up to ${state.maxSpells} spells and spend the remaining points on attributes.</p>`);
     return;
   }
-  const spells = Object.values(state.abilities).filter(a => a.classId === me.classId).map(a => ({
+  const spells = Object.values(state.abilities).filter(a => a.classId === me.classId && !a.formSkill).map(a => ({
     id: "spell:" + a.id, test:"pvp-spell-" + a.id, name:a.name, info:a.description,
     details:[a.range ? `${a.range} m` : "Self", `${a.cooldown}s cooldown`, a.castTime ? `${a.castTime}s cast` : "Instant", `${a.resourceCost?.amount || 0} ${a.resourceCost?.type || ""}`].join(" · ")
   }));
@@ -337,7 +338,7 @@ export function renderPvpLobby(state: PvpState, send: Send) {
   const locked = players.some(p => p.ready && !p.isBot);
   const full = players.filter(p => !p.isBot).length >= state.maxTeamSize * 2;
   const card = (p: Fighter) => `<div class="pvpPlayer${p.id === me.id ? " me" : ""}">
-    <div><b>${escapeHtml(p.name)}</b><small>${escapeHtml(state.classes[p.classId]?.name || "No class")}${p.wins ? " · " + p.wins + " wins" : ""}</small></div>
+    <div><b>${p.randomClass ? "Training Bot" : escapeHtml(p.name)}</b><small>${p.randomClass ? "Random" : escapeHtml(state.classes[p.classId]?.name || "No class")}${p.wins ? " · " + p.wins + " wins" : ""}</small></div>
     <em class="${p.ready ? "ready" : ""}">${p.ready ? "Ready" : "Picking"}</em></div>`;
   const blue = players.filter(p => p.team === "blue" || ffa);
   const red = players.filter(p => p.team === "red");

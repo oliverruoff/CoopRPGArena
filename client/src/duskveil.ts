@@ -1,6 +1,7 @@
 import { Constants, MeshBuilder, RawTexture, Scene, ShaderMaterial, Texture, TransformNode, Vector3 } from "@babylonjs/core";
 import { Scenery, type Point } from "./scenery";
 import { surfaceVertex } from "./skyreach-shaders";
+import { trackFighter } from "./arena-visibility";
 import { courtyard, vault, stoneVertex, stonePixel, lanternVertex, lanternPixel } from "./duskveil-shaders";
 import type { PvpState } from "./pvp-mode";
 
@@ -294,8 +295,7 @@ export function buildDuskveil(scene:Scene, arena:NonNullable<PvpState["arena"]>,
   const fighter = new Vector3();
   return { root, update(t:number,state:PvpState,reduced:boolean) {
     if (extra.isEnabled()===reduced) extra.setEnabled(!reduced);
-    const me=state.players[state.you];
-    fighter.set(me?.position.x ?? 0,me && !me.spectator ? 1.1 : -100,me?.position.z ?? 0);
+    trackFighter(scene,state,fighter,1.1);
     paint.setVector3("fighter",fighter);
     glow.setVector3("fighter",fighter);
     paint.setFloat("time",t);

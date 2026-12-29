@@ -114,7 +114,7 @@ def actions(bot, enemy, distance, hurt, pvp=False):
     if not enemy:
         return
     if hero == "warrior":
-        if distance <= 2.4 and fraction(enemy) <= .35:
+        if distance <= 2.4 and fraction(enemy) < .35:
             yield "execute"
         if fraction(bot) < .48 and not bot.shield and distance < 10:
             yield "shield_wall"

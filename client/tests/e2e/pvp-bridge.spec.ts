@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-test("Blade Gorge keeps the deck and ramps solid while a fighter moves underneath", async ({ page, request }) => {
+test("Blade Gorge keeps a local sight window on the fighter while the bridge stays solid", async ({ page, request }) => {
+  const errors: string[] = [];
+  page.on("pageerror", e => errors.push(e.message));
+  page.on("console", m => {
+    if (m.type() === "error" && /shader|compile effect/i.test(m.text())) errors.push(m.text());
+  });
   const api = "http://127.0.0.1:8000/debug/pvp";
   async function action(action: string, payload: Record<string, unknown> = {}) {
     const response = await request.post(api + "/action", { data: { action, payload } });
@@ -28,6 +33,11 @@ test("Blade Gorge keeps the deck and ramps solid while a fighter moves underneat
       const deck = scene.getMeshByName("high-bridge");
       const ramps = scene.meshes.filter((m: any) => m.name.startsWith("center-ramp-"));
       return {
+        tracking: !!player && [deck, ...ramps].every((m: any) => {
+          const center = m.material._vectors3.fighter;
+          return m.isReady() && center && Math.hypot(center.x - player.position.x,
+            center.y - player.position.y - 1.2, center.z - player.position.z) < .01;
+        }),
         solid:
           ramps.length === 4 &&
           [deck, ...ramps].every(
@@ -60,7 +70,7 @@ test("Blade Gorge keeps the deck and ramps solid while a fighter moves underneat
   await action("place_player", { playerId, x: 0, y: 0, z: 3 });
   await expect.poll(async () => (await inspect()).x).toBeCloseTo(0, 1);
   await expect.poll(async () => (await inspect()).z).toBeCloseTo(3, 1);
-  await expect.poll(inspect).toMatchObject({ solid: true, highlighted: true });
+  await expect.poll(inspect).toMatchObject({ solid: true, highlighted: true, tracking: true });
   await page.keyboard.down("KeyD");
   try {
     await expect
@@ -74,8 +84,9 @@ test("Blade Gorge keeps the deck and ramps solid while a fighter moves underneat
   }
   await action("place_player", { playerId, x: -7, y: 2.5, z: -7 });
   await expect.poll(async () => (await inspect()).y).toBeCloseTo(2.5, 1);
-  expect((await inspect()).solid).toBe(true);
+  await expect.poll(inspect).toMatchObject({ solid: true, tracking: true });
   await action("place_player", { playerId, x: 0, y: 5, z: 0 });
   await expect.poll(async () => (await inspect()).y).toBeCloseTo(5, 1);
-  await expect.poll(inspect).toMatchObject({ solid: true, highlighted: false });
+  await expect.poll(inspect).toMatchObject({ solid: true, highlighted: false, tracking: true });
+  expect(errors).toEqual([]);
 });

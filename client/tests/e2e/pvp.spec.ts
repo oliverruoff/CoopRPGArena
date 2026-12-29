@@ -133,10 +133,14 @@ test("adding a bot before choosing a team still starts a desktop match", async (
       braziers: scene.meshes.filter((mesh: any) => mesh.name.startsWith("brazier-bowl-")).length,
     };
   })).toEqual({ leftEndRamp: false, rightEndRamp: false, centerRamps: 4, rimSpikes: 40, rimLedges: 40, boundaryFloorVertices: 41, braziers: 8 });
-  // Orbit starts at the midpoint of the supported zoom range. Wait for the
-  // preparation camera to settle before the gates open and the camera closes.
-  await expect.poll(() => page.evaluate(() => (document.querySelector("#renderCanvas") as any).scene.activeCamera.radius)).toBeCloseTo(60 * .77, 1);
-  await page.waitForTimeout(5200);
+  // Preparation starts close. Opening the gates preserves a manual zoom.
+  const radius = () => page.getByTestId("arena").evaluate(el => (el as any).scene.activeCamera.radius as number);
+  expect(await radius()).toBeCloseTo(42 * .54, 2);
+  await page.mouse.move(640, 360);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(radius).toBeGreaterThan(42 * .54 + 5);
+  await expect(page.locator("#arenaCountdown")).not.toContainText("Movement locked", {timeout: 7000});
+  await expect.poll(radius).toBeCloseTo(42 * .54 * Math.exp(.3), 1);
   const match = await (await request.get("http://127.0.0.1:8000/debug/pvp/state")).json();
   const opponent = Object.values<any>(match.players).find((player) => player.name === "Bot · Warrior" && !player.disconnected);
   const human = Object.values<any>(match.players).find((player) => player.classId === "mage" && player.team === "blue" && !player.disconnected);
@@ -181,6 +185,9 @@ test("adding a bot before choosing a team still starts a desktop match", async (
   const framesBefore = await page.evaluate(() => new Promise<number>((resolve) => requestAnimationFrame(() => requestAnimationFrame((time) => resolve(time)))));
   const framesAfter = await page.evaluate(() => new Promise<number>((resolve) => requestAnimationFrame(() => requestAnimationFrame((time) => resolve(time)))));
   expect(framesAfter).toBeGreaterThan(framesBefore);
+  await page.getByTestId("pvp-rematch").click();
+  await expect(page.getByTestId("wave-counter")).toContainText("Round 2", {timeout: 10000});
+  expect(await radius()).toBeCloseTo(42 * .54, 2);
   expect(pageErrors).toEqual([]);
 });
 

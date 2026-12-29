@@ -2,6 +2,7 @@ import { Constants, MeshBuilder, RawTexture, Scene, ShaderMaterial, Texture, Tra
 import { Scenery, type Point } from "./scenery";
 import type { PvpState } from "./pvp-mode";
 import { grassPixel, sceneryPixel, sceneryVertex, skyPixel, surfaceVertex } from "./skyreach-shaders";
+import { trackFighter } from "./arena-visibility";
 
 const tau = Math.PI * 2;
 const {sin,cos} = Math;
@@ -321,9 +322,8 @@ export function buildSkyreach(scene:Scene,arena:NonNullable<PvpState["arena"]>,l
     if(extras.isEnabled()===reduced)extras.setEnabled(!reduced);
     if(state.preparation>0)opening=t;
     const f=opening<0||t<opening?1:Math.min(1,(t-opening)/1.07);
-    const me=state.players[state.you];
     paint.setFloat("time",t).setFloat("gate",f*f*(3-2*f));
-    paint.setVector3("fighter",fighter.set(me?.position.x??0,1.2,me?.position.z??0));
+    paint.setVector3("fighter",trackFighter(scene,state,fighter));
     backdrop.setFloat("time",t).setFloat("reduced",low||reduced?1:0);
     field.setFloat("time",t).setFloat("reduced",low||reduced?1:0);
     halo.setFloat("time",t);

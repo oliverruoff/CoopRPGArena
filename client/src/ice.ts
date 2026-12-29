@@ -1,5 +1,55 @@
-import { Mesh, ShaderMaterial, TransformNode, VertexData } from "@babylonjs/core";
+import { Mesh, MeshBuilder, ShaderMaterial, TransformNode, VertexData } from "@babylonjs/core";
 import type { Point } from "./sculpt";
+
+// Keep the caster legible through the centre. The crystal facets turn
+// white at grazing angles, so the shield reads from any camera direction.
+export function frostShield(root: TransformNode) {
+  const scene = root.getScene();
+  const shell = MeshBuilder.CreateSphere(root.name + "-frost-shield", { diameter: 2.44, segments: 16 }, scene);
+  shell.parent = root;
+  shell.isPickable = false;
+  shell.material = new ShaderMaterial(shell.name + "-mat", scene, {
+    vertexSource: `
+      precision highp float;
+      attribute vec3 position;
+      attribute vec2 uv;
+      uniform mat4 worldView, worldViewProjection;
+      varying vec2 coord;
+      varying float facing;
+      void main() {
+        vec3 n = normalize((worldView * vec4(position, 0.)).xyz);
+        vec3 viewRay = normalize((worldView * vec4(position, 1.)).xyz);
+        facing = -dot(n, viewRay);
+        coord = uv;
+        gl_Position = worldViewProjection * vec4(position, 1.);
+      }`,
+    fragmentSource: `
+      precision highp float;
+      varying vec2 coord;
+      varying float facing;
+      void main() {
+        // Two offset lattices of hexagon centres tile the shell seamlessly.
+        vec2 p = (coord - .5) * vec2(12., 6.);
+        vec2 cell = vec2(1., 1.73205);
+        vec2 a = mod(p, cell) - cell * .5;
+        vec2 b = mod(p + cell * .5, cell) - cell * .5;
+        vec2 q = abs(dot(a,a) < dot(b,b) ? a : b);
+        float edge = max(q.x, dot(q, vec2(.5, .866025)));
+        float seam = smoothstep(.5 - max(.036, fwidth(edge)), .5, edge);
+        seam *= 1. - smoothstep(1.6, 2.55, abs(p.y));
+        float rim = 1. - smoothstep(.06, .69, facing);
+        float gleam = 1. - smoothstep(.02, .32, facing);
+        vec3 ice = mix(vec3(.025,.43,.98), vec3(.24,.91,1.), rim);
+        ice = mix(ice, vec3(.88,1.,1.), max(gleam, seam));
+        gl_FragColor = vec4(ice, min(.96, .105 + .75 * rim + .26 * seam));
+      }`,
+  }, {
+    attributes: ["position", "uv"],
+    uniforms: ["worldView", "worldViewProjection"],
+    needAlphaBlending: true,
+  });
+  return shell;
+}
 
 // Each crystal has flat faces, a dark foot and a bright tip. Batch a whole
 // cluster into one mesh, including on bosses and in large packs.

@@ -220,24 +220,27 @@ test("every class preview has a detailed, recognisable shared model", async ({ p
   }
 });
 
-test("two contacts on the playfield zoom the co-op camera", async ({ page }) => {
+test("pinching zooms out and spreading returns to the closest co-op view", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await startMage(page);
   const arena = page.getByTestId("arena");
-  const initial = await arena.evaluate((el) => {
-    const camera = (el as any).scene.activeCamera;
+  const radius = () => arena.evaluate(el => (el as any).scene.activeCamera.radius as number);
+  const pinch = (from: number, to: number) => arena.evaluate((el, [from, to]) => {
     const finger = (type: string, pointerId: number, x: number) => el.dispatchEvent(
       new PointerEvent(type, { bubbles: true, pointerType: "touch", pointerId, clientX: x, clientY: 270 })
     );
-    const before = camera.radius;
     finger("pointerdown", 321, 101);
-    finger("pointerdown", 322, 245);
-    finger("pointermove", 322, 345);
+    finger("pointerdown", 322, from);
+    finger("pointermove", 322, to);
     finger("pointerup", 321, 101);
-    finger("pointerup", 322, 345);
-    return before;
-  });
-  await expect.poll(() => arena.evaluate((el) => (el as any).scene.activeCamera.radius)).toBeLessThan(initial * .87);
+    finger("pointerup", 322, to);
+  }, [from, to]);
+  const initial = await radius();
+  expect(initial).toBeCloseTo(44 * .54, 2);
+  await pinch(345, 245);
+  await expect.poll(radius).toBeGreaterThan(initial * 1.4);
+  await pinch(215, 345);
+  await expect.poll(radius).toBeCloseTo(initial, 2);
 });
 
 test("mobile lobby keeps class description, blessings, and actions separate", async ({ page }) => {
@@ -544,6 +547,8 @@ test("druid can shift into bear and cat forms", async ({ page, request }) => {
   expect(ownBuffs!.y + ownBuffs!.height).toBeLessThan(page.viewportSize()!.height * 0.4);
   const bear = await (await request.get("http://127.0.0.1:8000/debug/state")).json();
   expect(bear.players[playerId].form).toBe("bear");
+  await expect(page.getByTestId("ability-slot-1")).toHaveAccessibleName("Bear Bash");
+  expect(bear.players[playerId].abilitySlots.druid_bear_bash).toBe(1);
   expect(bear.players[playerId].stats.armor).toBeGreaterThan(base.stats.armor);
   expect(bear.players[playerId].maxHealth).toBeGreaterThan(base.maxHealth);
 
@@ -554,13 +559,13 @@ test("druid can shift into bear and cat forms", async ({ page, request }) => {
   for (const id of ["maul", "rake", "wild_charge"]) {
     await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "choose_upgrade", payload: { playerId, upgradeId: "learn:druid_" + id } } });
   }
-  await expect(skills).toHaveText(["Druid Form", "Maul", "Wild Charge"]);
+  await expect(skills).toHaveText(["Bear Bash", "Druid Form", "Maul", "Wild Charge"]);
   await expect(page.getByTestId("ability-slot-2")).not.toHaveClass(/onCooldown/);
   await page.keyboard.press("2");
   await expect(skills).toHaveText(["Moonfire", "Bear Form", "Cat Form", "Wild Charge"]);
   await expect(page.getByTestId("ability-slot-3")).not.toHaveClass(/onCooldown/);
   await page.getByTestId("ability-slot-3").click();
-  await expect(skills).toHaveText(["Druid Form", "Rake", "Wild Charge"]);
+  await expect(skills).toHaveText(["Maim", "Druid Form", "Rake", "Wild Charge"]);
   const cat = await (await request.get("http://127.0.0.1:8000/debug/state")).json();
   expect(cat.players[playerId].form).toBe("cat");
   expect(cat.players[playerId].stats.moveSpeed).toBeCloseTo(base.stats.moveSpeed * 1.30);

@@ -84,7 +84,7 @@ test.describe("touch builds", () => {
     }
   });
 
-  test("a full PvE bar stays tappable in both orientations, including the twelfth skill", async ({page, request}) => {
+  test("all sixteen mage skills stay tappable in portrait and landscape", async ({page, request}) => {
     const debug = (action: string, payload = {}) => request.post(api + "/action", {data:{action,payload}});
     await debug("reset_match");
     await page.goto("/");
@@ -94,12 +94,13 @@ test.describe("touch builds", () => {
     await expect(page.getByTestId("wave-counter")).toContainText("Wave 1", {timeout:14000});
     const state = await (await request.get(api + "/state")).json();
     const playerId = Object.keys(state.players)[0];
-    const spells = Object.keys(data).filter(id => id.startsWith("mage_") && data[id].learnable !== false);
+    const spells = Object.keys(data).filter(id => id.startsWith("mage_") && data[id].learnable !== false &&
+      !["mage_frost_shield", "mage_polymorph", "mage_mirror_image"].includes(id));
     await debug("give_xp", {playerId, amount:100000});
-    for (const id of [...spells.slice(0, 9), "mage_polymorph", "mage_mirror_image"])
+    for (const id of [...spells.slice(0, 9), "mage_polymorph", "mage_mirror_image", ...spells.slice(9), "mage_frost_shield"])
       await debug("choose_upgrade", {playerId, upgradeId:"learn:" + id});
     const bar = page.locator('#action button[data-ability-id]:not([data-ability-id=""])');
-    await expect(bar).toHaveCount(12);
+    await expect(bar).toHaveCount(16);
     for (const [width, height] of [[375,812], [812,375], [320,568], [568,320]]) {
       await page.setViewportSize({width,height});
       await expect.poll(() => bar.evaluateAll(buttons => buttons.filter(btn => {
@@ -113,5 +114,10 @@ test.describe("touch builds", () => {
     await expect(mirror).toHaveAttribute("data-ability-id", "mage_mirror_image");
     await mirror.tap();
     await expect(mirror).toHaveAttribute("data-summoned", "2");
+    const shield = page.getByTestId("ability-slot-n");
+    await expect(shield).toHaveAttribute("data-ability-id", "mage_frost_shield");
+    await expect(shield).not.toHaveClass(/onCooldown/);
+    await shield.tap();
+    await expect(page.getByTestId("shield-amount")).toBeVisible();
   });
 });

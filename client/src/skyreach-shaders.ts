@@ -1,3 +1,5 @@
+import { fighterCutout } from "./arena-visibility";
+
 // All four materials share one 64 KiB, repeating noise texture. Sampling it at
 // different scales keeps the wind moving across foliage, shadow and stone.
 const grain = `
@@ -156,13 +158,10 @@ varying vec4 tint;
 uniform vec3 cameraPosition;
 uniform vec3 fighter;
 ${grain}
+${fighterCutout}
 void main(){
   if(tint.a>4.99&&tint.a<5.01&&p.y>4.76)discard;
-  // Cut away scenery in the sight line to the local player. The dotted edge
-  // retains the silhouette of the obstacle when hugging a post or the rim.
-  vec3 axis=normalize(cameraPosition-fighter);
-  float depth=dot(axis,p-fighter);
-  if(depth>0. && length(p-fighter-axis*depth)<1.56 && mod(gl_FragCoord.x+2.*gl_FragCoord.y,4.)>=1.)discard;
+  if(coversFighter(p,cameraPosition,fighter,1.56,4.))discard;
   vec3 N=normalize(n);
   float key=max(0.,dot(N,normalize(vec3(-.65,1.,-.52))));
   float hemi=.51+.23*N.y;

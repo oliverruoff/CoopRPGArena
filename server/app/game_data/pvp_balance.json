@@ -1,5 +1,9 @@
 {
   "damageMultiplier": 0.64,
+  "classDamage": {
+    "hunter": {"auto": 0.85, "ability": 0.95},
+    "rogue": {"auto": 0.85, "ability": 0.95}
+  },
   "excludedAbilities": ["paladin_lay_on_hands"],
   "baseStats": {
     "warrior": {"maxHealth": 148, "autoAttackDamage": 10},
