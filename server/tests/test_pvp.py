@@ -24,6 +24,15 @@ def start_duel(game: PvPGame, blue_class: str = "priest", red_class: str = "warr
     return blue, red
 
 
+def test_mage_starts_with_160_mana_and_keeps_it_during_preparation():
+    game = PvPGame()
+    mage, _ = start_duel(game, "mage")
+    assert mage.resource == mage.stats["maxResource"] == 160
+    game.gates_open_at = time.monotonic() + 5
+    game._tick_player_locked(mage, time.monotonic(), .05)
+    assert mage.resource == game.classes["mage"]["startingResource"] == 160
+
+
 def test_druid_can_return_from_cat_without_mana():
     game = PvPGame()
     druid, _ = start_duel(game, "druid")
@@ -151,6 +160,45 @@ def test_bridge_deck_blocks_spells_between_levels_but_not_on_same_level():
     assert not game._has_los_locked(upper, lower)
     lower.y = 5
     assert game._has_los_locked(upper, lower)
+
+
+def test_bridge_edge_and_ramps_stop_crossing_shots_in_either_direction():
+    game = PvPGame()
+    a, b = start_duel(game, "mage", "hunter")
+    for start, end, clear in [
+        ((0, 5, 0), (0, 0, 0), False),       # vertical
+        ((0, 5, 3.99), (0, 0, -3), False),   # from the edge through the deck
+        ((0, 0, -3.99), (0, 5, -4), False),
+        ((0, 5, 3.99), (0, 0, 8), True),     # out over the open side
+        ((0, 0, -6), (0, 0, 6), True),       # along the lower floor
+        ((7, 0, -6), (7, 0, -10), False),    # through the underside of a ramp
+        ((7, 0, 10), (7, 5, 4), True),       # up the slope
+        ((7, 2.5, 7), (7, 0, 5), False),
+    ]:
+        a.x, a.y, a.z = start
+        b.x, b.y, b.z = end
+        assert game._has_los_locked(a, b) is clear
+        assert game._has_los_locked(b, a) is clear
+
+
+def test_bridge_rechecks_cast_at_release_and_blocks_auto_attacks_and_nova():
+    game = PvPGame()
+    mage, hunter = start_duel(game, "mage", "hunter")
+    mage.x = mage.z = hunter.x = hunter.z = 0
+    mage.y = hunter.y = 5
+    mage.target_id = hunter.id
+    mage.ability_slots = {"mage_fireball": 1, "mage_frost_nova": 2}
+    game._cast_locked(mage, 1, None)
+    assert mage.casting
+    hunter.y = 0
+    hp = hunter.hp
+    game._tick_player_locked(mage, mage.casting["endAt"] + .01, .05)
+    assert game.events[-1]["status"] == "sight"
+    mage.auto_attack_at = mage.global_cooldown_until = 0
+    game._tick_player_locked(mage, time.monotonic(), .05)
+    game._cast_locked(mage, 2, None)
+    assert "mage_frost_nova" in mage.cooldowns
+    assert hunter.hp == hp and not hunter.stun_until
 
 
 def test_outer_spawn_areas_are_flat_without_end_ramps():
@@ -428,7 +476,9 @@ def test_cover_is_viewer_specific_and_clears_on_leaving_cover():
     assert game._snapshot_locked(a.id, False)["players"][b.id]["occluded"]
     assert game._snapshot_locked(b.id)["players"][a.id]["occluded"]
     assert not game._snapshot_locked(a.id)["players"][a.id].get("occluded")
-    a.z = b.z = 8
+    a.z = b.z = 8  # Still behind the ramp.
+    assert game._snapshot_locked(a.id, False)["players"][b.id]["occluded"]
+    a.z = b.z = 11
     assert not game._snapshot_locked(a.id, False)["players"][b.id].get("occluded")
     a.z = b.z = 0
     a.team = b.team
@@ -769,6 +819,8 @@ def test_overlapping_buffs_expire_without_permanent_boosts():
     assert druid.stats["attackPower"] == base["attackPower"] * 1.12
     game._apply_effect_locked(druid, druid, bear, bear["effects"][0], None)
     game._expire_buffs_locked(druid, time.monotonic() + 61)
+    assert druid.stats["attackPower"] == base["attackPower"] * 1.25 * 1.12
+    game._expire_buffs_locked(druid, time.monotonic() + 301)
     assert druid.stats["attackPower"] == base["attackPower"] * 1.25
     game._apply_effect_locked(druid, druid, bear, bear["effects"][0], None)
     assert druid.stats == base

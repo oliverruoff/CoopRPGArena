@@ -1,9 +1,11 @@
 {
+  "damageMultiplier": 0.64,
+  "excludedAbilities": ["paladin_lay_on_hands"],
   "baseStats": {
     "warrior": {"maxHealth": 148, "autoAttackDamage": 10},
     "hunter": {"autoAttackDamage": 7},
     "priest": {"maxHealth": 110},
-    "mage": {"maxHealth": 117, "spellPower": 27},
+    "mage": {"maxHealth": 117, "maxResource": 160, "spellPower": 27},
     "rogue": {"maxHealth": 107, "autoAttackDamage": 5},
     "deathknight": {"maxHealth": 144},
     "shaman": {"maxHealth": 112},
@@ -17,6 +19,10 @@
     "hunter_arrow_barrage": {"ground_aoe": {"amount": 6}},
     "mage_frostbolt": {"damage": {"amount": 29}},
     "mage_frost_nova": {"damage": {"amount": 22}},
+    "mage_polymorph": {"tactical": {"duration": 6}},
+    "rogue_blind": {"tactical": {"duration": 2.8}},
+    "druid_cyclone": {"tactical": {"duration": 2.5}},
+    "deathknight_death_pact": {"tactical": {"healthCost": 0.12}},
     "rogue_backstep": {"backstep": {"amount": 21}},
     "rogue_poisoned_blades": {"dot": {"amount": 6}},
     "druid_rejuvenation": {"hot": {"amount": 7}},
@@ -30,6 +36,8 @@
     "warlock_corruption": {"dot": {"amount": 7}}
   },
   "descriptions": {
+    "mage_polymorph": "Turn an enemy into a wandering sheep for 6s. It slowly heals until damaged.",
+    "deathknight_death_pact": "Heal instantly for 25% of maximum health, then lose 12% of maximum health over 8s. The debt bypasses armor and shields.",
     "shaman_riptide": "Instantly heal your target and allies within 8 m, then continue healing them over time.",
     "shaman_healing_stream_totem": "Place a totem that heals allies within 6 m every 1.6 seconds for 15 seconds."
   }

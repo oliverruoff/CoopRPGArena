@@ -40,6 +40,29 @@ test("action slots show and explain insufficient resources until they recover", 
   await expect(slot).toHaveAttribute("title", "");
 });
 
+test("co-op Frost Nova spikes disappear when a frozen enemy dies", async ({page, request}) => {
+  const api = "http://127.0.0.1:8000/debug";
+  const debug = async (action: string, payload: object) =>
+    (await request.post(api + "/action", {data: {action, payload}})).json();
+  await startMage(page);
+  const state = await (await request.get(api + "/state")).json();
+  const playerId = Object.keys(state.players)[0];
+  const mage = state.players[playerId];
+  expect(mage.maxResource).toBe(130);
+  await debug("give_xp", {playerId, amount: mage.xpToNextLevel});
+  await debug("choose_upgrade", {playerId, upgradeId: "learn:mage_frost_nova"});
+  const {x, z} = mage.position;
+  const {enemyId} = await debug("spawn_enemy", {type: "brute", position: {x: x + 2, z}});
+  await debug("cast_ability", {playerId, slot: 2});
+  const hasIce = () => page.evaluate(id => {
+    const scene = (document.querySelector("#renderCanvas") as any).scene;
+    return !!scene.getMeshByName(id + "-mage_frost_nova-ice-spikes")?.isEnabled();
+  }, enemyId);
+  await expect.poll(hasIce).toBe(true);
+  await debug("kill_enemy", {enemyId});
+  await expect.poll(hasIce).toBe(false);
+});
+
 test("enemy spells show a purple overhead cast bar without requiring a target", async ({ page, request }) => {
   test.setTimeout(90_000);
   await startMage(page);
@@ -451,6 +474,11 @@ test("rogue can backstep and vanish from enemies", async ({ page, request }) => 
   const enemyToRogue = { x: rogue.position.x - enemy.position.x, z: rogue.position.z - enemy.position.z };
   expect(enemy.hp).toBeLessThan(enemy.maxHealth);
   expect(forward.x * enemyToRogue.x + forward.z * enemyToRogue.z).toBeLessThan(0);
+  const coneVisible = () => page.evaluate((id) => {
+    const scene = (document.querySelector("canvas") as any).scene;
+    return !!scene.getMeshByName(id + "-fov")?.isVisible;
+  }, spawn.enemyId);
+  await expect.poll(coneVisible).toBe(false);
 
   await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "give_xp", payload: { playerId, amount: 120 } } });
   await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "choose_upgrade", payload: { playerId, upgradeId: "learn:rogue_vanish" } } });
@@ -461,6 +489,7 @@ test("rogue can backstep and vanish from enemies", async ({ page, request }) => 
   expect(vanished.players[playerId].stealthed).toBe(true);
   expect(vanished.enemies[spawn.enemyId].targetId).not.toBe(playerId);
   expect(vanished.enemies[spawn.enemyId].threat[playerId] || 0).toBe(0);
+  await expect.poll(coneVisible).toBe(true);
 });
 
 test("rejoin the same fighter after back navigation and after closing the tab", async ({ page, context, request }) => {
@@ -904,7 +933,7 @@ test("three lobby steps keep the hero and let a player replace one blessing", as
   expect(await flow.evaluate(el=>el.scrollHeight-el.clientHeight)).toBeLessThanOrEqual(1);
 });
 
-test("patrol cones stay visible on alert and Firebolt acquires a target in the same cast", async ({page,request})=>{
+test("only patrolling enemies show cones and Firebolt acquires a target in the same cast", async ({page,request})=>{
   await startMage(page);
   const api="http://127.0.0.1:8000/debug/";
   const initial = await (await request.get(api+"state")).json();
@@ -913,10 +942,12 @@ test("patrol cones stay visible on alert and Firebolt acquires a target in the s
   const {enemyId} = await (await request.post(api+"action", {
     data:{action:"spawn_enemy",payload:{type:"brute",position:{x:p.x-4,z:p.z}}}
   })).json();
+  await expect.poll(async () => (await (await request.get(api+"state")).json()).enemies[enemyId]?.targetId).toBe(id);
   await expect.poll(()=>page.evaluate((enemyId)=>{
     const scene=(document.querySelector("canvas") as any).scene;
-    return scene.meshes.filter((m:any)=>m.name.endsWith("-fov") && m.isVisible).map((m:any)=>m.metadata.alerted && m.name===enemyId+"-fov"?"alert":m.metadata.alerted?"engaged":"patrol");
-  },enemyId)).toEqual(expect.arrayContaining(["alert","patrol"]));
+    const cones = scene.meshes.filter((m:any)=>m.name.endsWith("-fov") && m.isVisible);
+    return !!scene.getTransformNodeByName(enemyId) && cones.length > 0 && !cones.some((m:any) => m.name === enemyId+"-fov");
+  },enemyId)).toBe(true);
   await page.getByTestId("ability-slot-1").click();
   await expect(page.getByTestId("cast-bar")).toBeVisible();
   const snapshot = await (await request.get(api+"state")).json();

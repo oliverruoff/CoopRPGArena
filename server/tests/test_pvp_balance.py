@@ -1,7 +1,36 @@
 import time
 
+import pytest
+
 from app.game import Game
 from app.pvp_game import PvPGame, load_json
+
+
+def test_lay_on_hands_is_excluded_from_arena_catalog_and_selections():
+    game = PvPGame()
+    player = game.add_player_locked()
+    player.class_id = "paladin"
+    spell = "paladin_lay_on_hands"
+    game._toggle_build_locked(player, "spell:" + spell)
+    assert not player.build
+    game._load_build_locked(player, {"classId": "paladin", "build": ["spell:" + spell], "abilitySlots": {spell: 1}})
+    assert not player.build and not player.ability_slots
+    assert spell not in game._snapshot_locked(player.id)["abilities"]
+    assert spell in Game().abilities
+
+
+@pytest.mark.parametrize("key,periodic", [
+    ("auto_attack", False), ("mage_fireball", False), ("priest_shadow_word_pain", True),
+    ("shaman_searing_totem", False), ("warlock_summon_imp", False),
+])
+def test_arena_damage_reduced_again_before_absorption(key, periodic):
+    game = PvPGame()
+    a, b = game.add_player_locked(), game.add_player_locked()
+    a.team, b.team = "blue", "red"
+    b.hp, b.shield = 100, 8
+    game._damage_locked(a, b, 100, "fire", key, periodic=periodic)
+    assert b.shield == 0 and b.hp == 44
+    assert a.damage_dealt == b.damage_taken == 56
 
 
 def test_pvp_overrides_reach_combat_and_tooltips_without_changing_coop():

@@ -1,0 +1,155 @@
+import { arenaKeys } from "./action-keys";
+import { sigil } from "./spell-icons";
+import type { PvpState } from "./pvp-mode";
+import "./pvp-builds.css";
+
+type Preset = { name: string; build: string[]; abilitySlots: Record<string, number> };
+
+function readPresets(key: string): Preset[] {
+  try {
+    const data = JSON.parse(localStorage.getItem(key) || "[]");
+    if (Array.isArray(data)) return data.filter(p =>
+      typeof p?.name === "string" && p.name.trim() && p.name.length <= 32 &&
+      Array.isArray(p.build) && p.build.every((c: unknown) => typeof c === "string") &&
+      p.abilitySlots && typeof p.abilitySlots === "object" && !Array.isArray(p.abilitySlots));
+  } catch { /* Missing or unusable storage should never block the lobby. */ }
+  return [];
+}
+
+export function availableAttribute(state: PvpState, classId: string, id: string) {
+  const stat = state.attributes[id];
+  return Object.hasOwn(state.attributes, id) && !(classId === "rogue" && stat.stat === "maxResource") &&
+    (stat.mode !== "mult" || !!state.classes[classId].baseStats[stat.stat]);
+}
+
+// Keep outdated builds visible for deletion, but never offer to load them.
+function available({build, abilitySlots}: Preset, state: PvpState, classId: string) {
+  const slots = Object.values(abilitySlots);
+  const spells = build.filter(c => c.startsWith("spell:")).map(c => c.slice(6));
+  return build.length > 0 && build.length <= state.buildPoints &&
+    spells.length <= state.maxSpells && new Set(spells).size === spells.length &&
+    slots.length === spells.length && new Set(slots).size === slots.length &&
+    slots.every(n => Number.isInteger(n) && n > 0 && n < arenaKeys.length) &&
+    spells.every(id => state.abilities[id]?.classId === classId && Object.hasOwn(abilitySlots, id)) &&
+    build.every(c => c.startsWith("spell:") || (c.startsWith("stat:") && availableAttribute(state, classId, c.slice(5))));
+}
+
+export function installSavedBuilds(lobby: HTMLElement, send: (msg: Record<string, unknown>) => void) {
+  const trigger = lobby.querySelector<HTMLButtonElement>("#pvpBuilds")!;
+  const panel = document.createElement("dialog");
+  panel.id = "pvpBuildPicker";
+  panel.setAttribute("aria-labelledby", "pvpBuildTitle");
+  panel.innerHTML = `
+    <header><h2 id="pvpBuildTitle"></h2><button aria-label="Close saved builds">×</button></header>
+    <p>Save your spells, attributes and hotkeys in this browser.</p>
+    <form>
+      <input maxlength="32" autocomplete="off" placeholder="Build name" aria-label="Build name" data-testid="pvp-build-name">
+      <button data-testid="pvp-save-build">Save</button>
+    </form>
+    <p role="status"></p>
+    <div class="pvpSavedList"></div>`;
+  lobby.querySelector(".pvpBuild")!.append(panel);
+  const form = panel.querySelector("form")!;
+  const input = form.querySelector("input")!;
+  const save = form.querySelector("button")!;
+  const list = panel.querySelector<HTMLElement>(".pvpSavedList")!;
+  const status = panel.querySelector<HTMLElement>("[role=status]")!;
+  panel.querySelector<HTMLButtonElement>("header button")!.onclick = () => panel.close();
+  let state: PvpState;
+  let classId = "";
+  const key = () => "sunfall-pvp-builds-v1-" + classId;
+
+  function write(presets: Preset[], message: string) {
+    try {
+      localStorage.setItem(key(), JSON.stringify(presets));
+    } catch {
+      status.textContent = "Could not save changes. Check browser storage.";
+      return;
+    }
+    input.value = "";
+    refresh();
+    status.textContent = message;
+  }
+
+  function refresh() {
+    const presets = readPresets(key());
+    list.replaceChildren();
+    status.textContent = presets.length ? "" : "No saved builds for this class yet.";
+    for (const preset of presets) {
+      const row = document.createElement("div");
+      row.innerHTML = `<button data-testid="pvp-load-build">
+        <b></b><span>Load</span><span class="pvpSavedKeys"></span><small></small>
+      </button><button data-testid="pvp-delete-build">×</button>`;
+      const [load, remove] = row.querySelectorAll("button");
+      const { name, build, abilitySlots } = preset;
+      load.setAttribute("aria-label", "Load " + name);
+      load.querySelector("b")!.textContent = name;
+      const summary = load.querySelector("small")!;
+      if (available(preset, state, classId)) {
+        const keys = load.querySelector(".pvpSavedKeys")!;
+        for (const [id, slot] of Object.entries(abilitySlots).sort((a, b) => a[1] - b[1])) {
+          const icon = document.createElement("kbd");
+          icon.style.backgroundImage = sigil(id);
+          icon.title = state.abilities[id].name;
+          icon.textContent = arenaKeys[slot].toUpperCase();
+          keys.append(icon);
+        }
+        const stats = build.filter(c => c.startsWith("stat:")).map(c => state.attributes[c.slice(5)].name);
+        const ranks = [...new Set(stats)].map(stat => {
+          const count = stats.filter(s => s === stat).length;
+          return count > 1 ? stat + " ×" + count : stat;
+        });
+        summary.textContent = [`${build.length}/${state.buildPoints}`, ...ranks].join(" · ");
+        load.onclick = () => {
+          send({type: "load_build", classId, build, abilitySlots});
+          panel.close();
+        };
+      } else {
+        load.disabled = true;
+        summary.textContent = "This build is no longer available.";
+      }
+      remove.setAttribute("aria-label", "Delete " + name);
+      remove.onclick = () => {
+        if (window.confirm(`Delete “${name}”?`)) write(presets.filter(p => p !== preset), "Build deleted.");
+      };
+      list.append(row);
+    }
+    updateSave();
+  }
+
+  function updateSave() {
+    const empty = !state.players[state.you].build.length;
+    input.disabled = empty;
+    input.placeholder = empty ? "Pick talents to save" : "Build name";
+    save.disabled = empty || !input.value.trim();
+  }
+  input.oninput = updateSave;
+  form.onsubmit = event => {
+    event.preventDefault();
+    const name = input.value.trim();
+    const {build, abilitySlots} = state.players[state.you];
+    if (!name || !build.length) return;
+    const presets = readPresets(key());
+    const others = presets.filter(p => p.name.toLowerCase() !== name.toLowerCase());
+    if (others.length !== presets.length && !window.confirm(`Replace “${name}” with your current build?`)) return;
+    write([{name, build, abilitySlots}, ...others], `Saved “${name}”.`);
+  };
+  trigger.onclick = () => {
+    panel.querySelector("h2")!.textContent = state.classes[classId].name + " builds";
+    input.value = "";
+    refresh();
+    panel.showModal();
+  };
+  window.addEventListener("storage", event => {
+    if (panel.open && (event.key === key() || event.key === null)) refresh();
+  });
+  return (view: PvpState) => {
+    state = view;
+    const me = view.players[view.you];
+    const disabled = view.matchState !== "lobby" || !me?.classId || me.spectator;
+    if (trigger.disabled !== disabled) trigger.disabled = disabled;
+    if (panel.open && (trigger.disabled || me.classId !== classId)) panel.close();
+    classId = me?.classId;
+    if (panel.open && input.disabled !== !me.build.length) updateSave();
+  };
+}

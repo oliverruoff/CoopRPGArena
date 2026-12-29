@@ -382,7 +382,65 @@ body:not(.pvpUnified) #hud #target.idle { display: none !important; }
   padding: 8px 12px;
   border-radius: 8px;
 }
-#hud #pvpMap { top: calc(var(--hud-top) + 80px); right: var(--hud-right); }
+#pvpSidebar:not([hidden]) {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--hud-top) + 80px);
+  right: var(--hud-right);
+  bottom: calc(var(--hud-bottom) + 52px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+#pvpMap { flex: none; width: clamp(128px, 13vw, 186px); }
+#pvpOpponents {
+  display: grid;
+  gap: 4px;
+  pointer-events: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  touch-action: pan-y;
+}
+#pvpOpponents button {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 32px minmax(0, 1fr);
+  grid-template-rows: 18px 12px;
+  column-gap: 6px;
+  box-sizing: border-box;
+  width: 140px;
+  height: 44px;
+  padding: 6px;
+  color: #ffe6d2;
+  font: 650 11px/1 system-ui, sans-serif;
+  text-align: left;
+  background: var(--hud-surface);
+  border: 1px solid #ec8c767a;
+  border-radius: 9px;
+  box-shadow: var(--hud-shadow);
+  transform: none;
+}
+#pvpOpponents img {
+  grid-row: 1 / -1;
+  width: 100%;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #ffae91;
+}
+#pvpOpponents b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#pvpOpponents span:empty {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #e85649 var(--hp), #081220 var(--hp));
+  box-shadow: 0 0 0 1px #bde6f82b;
+}
+#pvpOpponents button:is([aria-pressed=true], :focus-visible) {
+  border-color: #ffe18d;
+  box-shadow: inset 0 0 0 1px #ffe18d, inset 0 0 12px #fb672670;
+  color: #ffe18d;
+}
+#pvpOpponents button:disabled { filter: grayscale(1); opacity: .7; }
 #hud #waveIntro { top: 18%; }
 #hud #learnLater, #hud #legacyRelicToggle {
   top: calc(var(--hud-top) + 82px);
@@ -593,7 +651,20 @@ body:not(.pvpUnified) #hud #target.idle { display: none !important; }
     text-wrap: balance;
   }
   #hud #target { padding: 5px 7px; font-size: 10px; }
-  #hud #pvpMap { top: calc(var(--hud-top) + 74px); width: min(23vw, 92px); }
+  #hud #pvpSidebar { top: calc(var(--hud-top) + 74px); }
+  #pvpMap { width: min(23vw, 92px); }
+  #pvpOpponents button {
+    width: 50px;
+    height: 48px;
+    grid-template-columns: 1fr;
+    grid-template-rows: 29px 11px 3px;
+    padding: 1px 3px 2px;
+    font-size: 9px;
+    text-align: center;
+  }
+  #pvpOpponents img { grid-row: 1; width: 26px; justify-self: center; }
+  #pvpOpponents span:empty { height: 3px; }
+  #pvpOpponents button:disabled b { display: none; }
   #hud #waveIntro { top: 23%; width: max-content; max-width: 84vw; padding: 3px; }
   #hud #waveIntro small { letter-spacing: .12em; font-size: 9px; }
   #hud #waveIntro strong { font-size: 19px; }
@@ -649,7 +720,12 @@ body:not(.pvpUnified) #hud #target.idle { display: none !important; }
   #hud:has(#bossFrame:not([hidden])) :is(#learnLater, #legacyRelicToggle) { top: calc(var(--hud-top) + 153px); }
   #hud:has(#bossFrame:not([hidden])) #levelPanel { top: calc(var(--hud-top) + 193px); }
   #hud:has(#bossFrame:not([hidden])) #waveIntro { display: none; }
-  #hud #pvpMap { top: calc(var(--hud-top) + 99px); }
+  #hud #pvpSidebar {
+    top: calc(var(--hud-top) + 99px);
+    bottom: calc(var(--hud-bottom) + var(--stick) + var(--skill-size) + 20px);
+  }
+  /* The concede button sits directly below the map in portrait. */
+  #pvpOpponents { margin-top: 34px; }
   body.pvpUnified.mobilePortrait #hud #endMatch.canConcede {
     right: var(--hud-right);
     top: calc(var(--hud-top) + 103px + min(17.25vw, 69px));
@@ -789,8 +865,27 @@ body:not(.pvpUnified) #hud #target.idle { display: none !important; }
     max-height: calc(100dvh - 178px);
   }
   #hud #learnLater, #hud #legacyRelicToggle { top: calc(var(--hud-top) + 46px); }
-  #hud #pvpMap { top: calc(var(--hud-top) + 42px); }
+  #hud #pvpSidebar { top: calc(var(--hud-top) + 42px); bottom: calc(var(--hud-bottom) + 106px); }
   #hud #waveIntro { top: 26%; }
+}
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 1100px) {
+  #pvpOpponents:has(button:nth-child(4)) { grid-template-columns: repeat(2, auto); }
+}
+@media (orientation: landscape) and (max-height: 389px), (orientation: portrait) and (max-height: 640px) {
+  #pvpOpponents { gap: 1px; }
+  #pvpOpponents button {
+    height: 44px;
+    grid-template-rows: 25px 11px 3px;
+  }
+  #pvpOpponents img { width: 23px; }
+}
+@media (orientation: portrait) and (max-height: 640px) {
+  #hud #pvpSidebar { bottom: calc(var(--hud-bottom) + var(--stick) + var(--skill-size) + 14px); }
+}
+@media (orientation: landscape) and (max-height: 389px) {
+  #pvpMap { width: 76px; }
+  #pvpOpponents:has(button:nth-child(3)) { grid-template-columns: repeat(2, auto); }
+  #pvpOpponents:has(button:nth-child(5)) { grid-template-columns: repeat(3, auto); }
 }
 
 /* Keep the mechanic visible even when the player is already standing in safety. */

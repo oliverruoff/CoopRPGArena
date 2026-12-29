@@ -45,7 +45,7 @@ Im Koop kündigt der Sprecher unter anderem Wellen, Bosse, gefallene Helden und 
 
 Fällt ein Held im Kampf unter 10 % Leben, ruft der Sprecher beispielsweise „Warrior needs healing!“. Bleibt derselbe Held nach dem Hilferuf mindestens 0,65 Sekunden über 30 %, folgt „Warrior saved!“. Bei mehreren Helden in Gefahr hört ihr einen gemeinsamen Ruf. Zwischen Hilferufen liegen mindestens 8 Sekunden, für dieselbe Klasse mindestens 20 Sekunden. Ein Wiederbeleben zählt als eigener Moment. Ansagen zu vier schnellen Abschüssen oder zum letzten Stück des Bosskampfs kommen nur in Sprechpausen.
 
-Ein gelber Kegel zeigt, wohin ein Gegner gerade schaut. Hinter Bäumen könnt ihr euch verstecken. Über Steine sehen Gegner hinweg. Sieht der Gegner jemanden oder wird er getroffen, wird der Kegel rot. Gestreifte Flächen markieren, wo der nächste Angriff einschlägt.
+Ein gelber Kegel zeigt, wohin ein Gegner auf Patrouille schaut. Hinter Bäumen könnt ihr euch verstecken. Über Steine sehen Gegner hinweg. Verfolgt ein Gegner jemanden, verschwindet sein Kegel. Er erscheint wieder, sobald der Gegner sein letztes Ziel verliert, etwa durch **Vanish**. Gestreifte Flächen markieren, wo der nächste Angriff einschlägt.
 
 1. Ohne gewähltes Gegnerziel trifft eine gezielte Angriffsfähigkeit den nächsten erreichbaren Gegner mit freier Sicht. Ein bewusst gewähltes lebendes Ziel bleibt ausgewählt. Im Koop könnt ihr über Steine hinweg zaubern und schießen. Springt mit der Leertaste oder **Jump** auf einen Stein und lauft auf der anderen Seite herunter. Bäume versperren weiterhin Weg und Sicht.
 2. Bewegt euch mit WASD. Tab wechselt das gegnerische Ziel, Umschalt+Tab das verbündete. Ihr könnt auch eine Figur oder einen Gruppenrahmen anklicken. Das Kürzel oben links am Zauber zeigt seine Taste. Nutzt **1–9**, **0** und **V**. Statt 5 bis 0 gehen auch **Q, E, R, F, G, C**. Im Koop sind die Plätze 12 bis 15 mit **X, T, B, H** belegt. Mit der Maus könnt ihr Fähigkeiten umsortieren. Am Handy nutzt ihr den Stick und tippt auf Ziel und Fähigkeit.
@@ -80,6 +80,8 @@ Als Druide seht ihr auf der Aktionsleiste die Fähigkeiten eurer aktuellen Gesta
 In Welle 4, 14, 24 und dann alle zehn Wellen kündigt der Sprecher **Hold the line** an. Haltet zwei Minuten durch. Alle zehn Sekunden können neue Gegner erscheinen, auch wenn gerade keiner mehr lebt. Sobald die Anzeige 0:00 erreicht, besiegt ihr den Rest der Gruppe. Die nächste Welle ist ein Bosskampf.
 
 Jede fünfte Welle ist ein Bosskampf. Die Zahl der verbundenen Mitspieler zu Wellenbeginn bestimmt die Größe und das Leben der Gegnergruppen. Bosse haben zu zweit doppelt so viel Leben wie allein, zu dritt dreimal so viel und so weiter. Achtet besonders auf die Warnflächen der Karte und die Spezialangriffe der Bosse. Ein Treffer kann die Hälfte eures maximalen Lebens kosten.
+
+Auch Gegner und Bosse nehmen Schaden durch die Gefahren der Karte. Sie versuchen, den Warnflächen auszuweichen. Friert sie mit **Frost Nova** in einer Lavabahn fest und bringt euch selbst in Sicherheit. Bei einer Flutwelle zählt der Moment, in dem der Wellenkamm die Figur erreicht.
 
 | Welle | Boss | So weicht ihr aus |
 | --- | --- | --- |

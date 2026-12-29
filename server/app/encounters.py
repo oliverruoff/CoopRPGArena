@@ -136,8 +136,19 @@ def danger_shapes(attack: dict, x: float, z: float, tx: float, tz: float, rotati
     raise ValueError(f"Unknown attack shape: {shape}")
 
 
-def in_danger(effect: dict[str, Any], x: float, z: float) -> bool:
-    """Circle, annulus or capsule. Collision uses the player's ground center."""
+def sweep_segment(effect: dict, start: float, end: float) -> dict:
+    """Clip a travelling lane to the fraction swept this tick or still ahead."""
+    segment = {"radius": effect["radius"]}
+    for axis in ("x", "z"):
+        key = "from" + axis.upper()
+        delta = effect[axis] - effect[key]
+        segment[key] = effect[key] + delta * start
+        segment[axis] = effect[key] + delta * end
+    return segment
+
+
+def danger_clearance(effect: dict[str, Any], x: float, z: float) -> float:
+    """Signed distance to a circle, ring or capsule. Positive means safe."""
     cx, cz = effect["x"], effect["z"]
     if "fromX" in effect:
         dx, dz = effect["fromX"] - cx, effect["fromZ"] - cz
@@ -145,4 +156,11 @@ def in_danger(effect: dict[str, Any], x: float, z: float) -> bool:
         t = min(1.0, max(0.0, projection))
         cx += dx * t
         cz += dz * t
-    return effect.get("innerRadius", 0) <= math.hypot(x - cx, z - cz) <= effect["radius"]
+    distance = math.hypot(x - cx, z - cz)
+    outer = distance - effect["radius"]
+    inner = effect.get("innerRadius", 0)
+    return max(outer, inner - distance) if inner else outer
+
+
+def in_danger(effect: dict[str, Any], x: float, z: float) -> bool:
+    return danger_clearance(effect, x, z) <= 0

@@ -4,6 +4,32 @@ const api = "http://127.0.0.1:8000/debug/pvp";
 
 test.describe("Skyreach Highlands", () => {
   test.use({ hasTouch: true, isMobile: true });
+
+  test("all five FFA opponents fit on a small phone in both orientations", async ({page, request}) => {
+    const action = (action: string, payload = {}) => request.post(api + "/action", {data: {action, payload}});
+    await action("reset_match");
+    await page.setViewportSize({width: 320, height: 568});
+    await page.goto("/pvp?q=low");
+    await page.getByTestId("pvp-mode-ffa").tap();
+    await page.getByTestId("pvp-class-mage").tap();
+    await page.getByTestId("pvp-quick-build").tap();
+    await expect(page.locator("#pvpPointsUsed")).toHaveText("10");
+    for (const classId of ["warrior", "mage", "shaman", "paladin", "druid"]) {
+      await action("add_bot", {classId, name: classId});
+    }
+    await action("start_match");
+    const frames = page.getByTestId("pvp-enemy-frame");
+    await expect(frames).toHaveCount(5);
+    for (const [width, height] of [[320, 568], [568, 320]]) {
+      await page.setViewportSize({width, height});
+      await expect.poll(() => page.locator("#pvpOpponents").evaluate(el =>
+        el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
+      const target = width === 320 ? frames.last() : frames.first();
+      await target.tap();
+      await expect(target).toHaveAttribute("aria-pressed", "true");
+    }
+  });
+
   for (const [mode, width, height] of [["teams", 390, 844], ["ffa", 844, 390]] as const) {
     test(`tap the arena picker, join ${mode} and play in ${width} × ${height}`, async ({ page, request }) => {
       test.setTimeout(60_000);
@@ -45,6 +71,14 @@ test.describe("Skyreach Highlands", () => {
       expect(snapshot.mode).toBe(mode);
       expect(snapshot.arena.id).toBe("skyreach");
       expect(snapshot.arena.pillars).toHaveLength(4);
+      const enemy = button("enemy-frame");
+      await expect(enemy).toBeInViewport({ratio: 1});
+      const bounds = (await enemy.boundingBox())!;
+      expect(bounds.x).toBeGreaterThan(width - 80);
+      expect(bounds.width).toBeGreaterThanOrEqual(44);
+      expect(bounds.width).toBeLessThanOrEqual(56);
+      await enemy.tap();
+      await expect(page.getByTestId("target-resource-bar")).toHaveText(/Rage \d+\/\d+/);
       const blink = page.getByTestId("ability-slot-4");
       await blink.tap();
       await expect.poll(async () => {

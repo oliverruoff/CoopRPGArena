@@ -72,3 +72,53 @@ async def test_lobby_bindings_survive_edits_countdown_and_rematch():
     assert len(player.ability_slots) == MAX_PVP_SPELLS
     await send("reset_build")
     assert not player.build and not player.abilities and not player.ability_slots
+
+
+@pytest.mark.asyncio
+async def test_saved_build_restores_hotkeys_and_repeated_attributes_in_one_lobby_update():
+    game = PvPGame()
+    player = game.add_player_locked()
+    await game.handle_message(player.id, {"type": "select_class", "classId": "mage"})
+    await game.handle_message(player.id, {"type": "select_team", "team": "blue"})
+    await game.handle_message(player.id, {"type": "quick_build"})
+    game._add_bot_locked("red", "warrior", "Rival", True)
+    await game.handle_message(player.id, {"type": "ready", "ready": True})
+    assert player.ready and game.countdown_until
+    preset = {"type": "load_build", "classId": "mage",
+              "build": ["spell:mage_blink", "stat:armor", "spell:mage_frost_nova"] + ["stat:max_health"] * 7,
+              "abilitySlots": {"mage_blink": 11, "mage_frost_nova": 2}}
+    await game.handle_message(player.id, preset)
+    assert not player.ready and not game.countdown_until
+    assert player.build == preset["build"] and player.ability_slots == preset["abilitySlots"]
+    assert player.abilities == ["mage_blink", "mage_frost_nova"]
+    assert player.stats["maxHealth"] == pytest.approx(game.classes["mage"]["baseStats"]["maxHealth"] * 1.56)
+    await game.handle_message(player.id, {"type": "ready", "ready": True})
+    assert player.ready
+    game._start_match_locked()
+    await game.handle_message(player.id, preset | {"build": ["stat:armor"], "abilitySlots": {}})
+    assert player.build == preset["build"]
+
+
+@pytest.mark.asyncio
+async def test_invalid_or_obsolete_saved_build_never_partially_replaces_current_build():
+    game = PvPGame()
+    player = game.add_player_locked()
+    await game.handle_message(player.id, {"type": "select_class", "classId": "rogue"})
+    await game.handle_message(player.id, {"type": "quick_build"})
+    await game.handle_message(player.id, {"type": "select_team", "team": "blue"})
+    await game.handle_message(player.id, {"type": "ready", "ready": True})
+    original = player.build.copy(), player.ability_slots.copy(), player.stats.copy()
+    preset = {"type": "load_build", "classId": "rogue", "build": ["spell:rogue_vanish"],
+              "abilitySlots": {"rogue_vanish": 4}}
+    for invalid in [
+        {"classId": "mage"}, {"build": [[]]}, {"build": ["spell:rogue_vanish"] * 2},
+        {"build": ["spell:rogue_vanish", "stat:max_resource"]},
+        {"build": ["spell:rogue_vanish", "stat:removed"]},
+        {"build": ["spell:rogue_vanish"] + ["stat:max_health"] * BUILD_POINTS},
+        {"build": ["spell:mage_blink"], "abilitySlots": {"mage_blink": 1}},
+        {"build": ["spell:rogue_vanish", "spell:rogue_sprint"], "abilitySlots": {"rogue_vanish": 1, "rogue_sprint": 1}},
+        {"abilitySlots": {}}, {"abilitySlots": {"rogue_vanish": True}},
+        {"abilitySlots": {"rogue_vanish": []}}, {"abilitySlots": {"rogue_vanish": 12}},
+    ]:
+        await game.handle_message(player.id, preset | invalid)
+        assert player.ready and (player.build, player.ability_slots, player.stats) == original

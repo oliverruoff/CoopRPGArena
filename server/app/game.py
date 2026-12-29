@@ -14,7 +14,7 @@ from . import bots
 from .casting import stop_cast, swing_clock, swing_state
 from .encounters import (
     INTRO_WAVES, MAX_ENEMIES, REINFORCEMENT_INTERVAL, SURVIVAL_SECONDS, Survival,
-    danger_shapes, in_danger, pack_health_budget, wave_multipliers, wave_plan, wave_roster,
+    danger_clearance, danger_shapes, in_danger, pack_health_budget, sweep_segment, wave_multipliers, wave_plan, wave_roster,
 )
 from . import dark_classes as dark, tactics
 from .charge import Charge, HeroicLeap
@@ -932,10 +932,10 @@ class Game:
                     player.facing = math.atan2(dx, dz)
                 self._finish_cast_locked(player, casting["abilityId"], casting.get("targetId"), started_cast=True)
 
-    def _interrupt_enemy_locked(self, enemy: Enemy) -> None:
+    def _interrupt_enemy_locked(self, enemy: Enemy, reason: str = "stunned") -> None:
         if enemy.casting:
             self._emit_locked({"type": "cast_cancelled", "sourceId": enemy.id,
-                               "abilityId": enemy.casting["abilityId"], "status": "stunned"})
+                               "abilityId": enemy.casting["abilityId"], "status": reason})
             enemy.casting = None
         # A trap can land after the wind-up ends but before its pending hits resolve.
         self._remove_warnings_locked(enemy.id)
@@ -951,13 +951,16 @@ class Game:
                            "abilityId": ability_id, "status": "stunned", "duration": duration})
 
     def _tick_enemies_locked(self, now: float, dt: float) -> None:
+        # A travelling wave only threatens the part of its lane still ahead.
+        hazards = tuple(sweep_segment(e, e["_front"], 1.) if "_front" in e else e
+                        for e in self.ground_effects if e.get("telegraph") and e["sourceId"] == "arena")
         for enemy in list(self.enemies.values()):
             self._tick_dots_locked(enemy, now)
             if enemy.id not in self.enemies:
                 continue
             if now < enemy.stun_until:
                 tactics.tick_control(self, enemy, now, dt, False)
-                if not tactics.protected(enemy, now):
+                if not tactics.protected(enemy, now) and not any(tactics.active(enemy, key, now) for key in tactics.ROOTS):
                     dark.flee(self, enemy, now, dt, False)
                 if enemy.casting:
                     self._interrupt_enemy_locked(enemy)
@@ -973,20 +976,27 @@ class Game:
                         self._finish_mend_locked(enemy)
                     enemy.casting = None
                 continue
+            if any(in_danger(zone, enemy.x, enemy.z) for zone in hazards):
+                # Keep tracking aggro, but leave the warning before winding up a new attack.
+                target = self._enemy_target_locked(enemy, now)
+                enemy.target_id = target.id if target else None
+                goal = target or enemy
+                self._advance_enemy_locked(enemy, goal.x, goal.z, now, dt, hazards=hazards)
+                continue
             # Healers can respond to a wounded ally before spotting a player.
             if enemy.type == "bellwing":
-                self._tick_enemy_special_locked(enemy, now)
+                self._tick_enemy_special_locked(enemy, now, hazards)
                 if enemy.casting:
                     continue
                 escort = min((e for e in self.enemies.values() if e != enemy and (e.boss or e.alerted or e.hp < e.max_health)),
                              key=lambda e: e.hp / e.max_health, default=None)
                 if escort and (self._distance(enemy, escort) > 7 or self._line_of_sight_blocked_locked(
                         enemy.x, enemy.z, escort.x, escort.z)):
-                    self._advance_enemy_locked(enemy, escort.x, escort.z, now, dt)
+                    self._advance_enemy_locked(enemy, escort.x, escort.z, now, dt, hazards=hazards)
                     continue
             target = self._enemy_target_locked(enemy, now)
             if not target:
-                self._wander_enemy_locked(enemy, now, dt)
+                self._wander_enemy_locked(enemy, now, dt, hazards)
                 continue
             enemy.target_id = target.id
             # A flanked foe needs a moment to turn towards the rogue. Existing
@@ -996,19 +1006,19 @@ class Game:
             if enemy.boss:
                 self._tick_boss_special_locked(enemy, now)
             else:
-                self._tick_enemy_special_locked(enemy, now)
+                self._tick_enemy_special_locked(enemy, now, hazards)
             if enemy.casting:
                 continue
             dist = self._distance(enemy, target)
             if dist > enemy.attack_range or self._line_of_sight_blocked_locked(enemy.x, enemy.z, target.x, target.z):
-                self._pursue_locked(enemy, target, now, dt)
+                self._pursue_locked(enemy, target, now, dt, hazards)
             elif now >= enemy.attack_at:
                 data = self.bosses[enemy.type] if enemy.boss else self.enemies_data[enemy.type]
                 self._start_enemy_cast_locked(enemy, target, data.get("basic", "enemy_swing"), now)
                 enemy.attack_at = max(enemy.attack_at, now + enemy.attack_interval)
 
-    def _pursue_locked(self, enemy: Enemy, target: Player, now: float, dt: float) -> None:
-        self._advance_enemy_locked(enemy, target.x, target.z, now, dt)
+    def _pursue_locked(self, enemy: Enemy, target: Player, now: float, dt: float, hazards: tuple[dict, ...] = ()) -> None:
+        self._advance_enemy_locked(enemy, target.x, target.z, now, dt, hazards=hazards)
 
     def _approach_direction(self, actor: Player | Enemy, x: float, z: float) -> tuple[float, float]:
         distance = math.hypot(x - actor.x, z - actor.z) or 1
@@ -1028,8 +1038,45 @@ class Game:
                 break
         return dx, dz
 
-    def _advance_enemy_locked(self, enemy: Enemy, x: float, z: float, now: float, dt: float, patrol: bool = False) -> None:
+    def _evade_arena_locked(self, enemy: Enemy, dx: float, dz: float, step: float,
+                            hazards: tuple[dict, ...]) -> tuple[float, float]:
+        # Inside a warning, maximize clearance from the worst overlapping shape.
+        # Outside, skirt the edge towards the target or wait if the lane is cut off.
+        clearance = min(danger_clearance(zone, enemy.x, enemy.z) for zone in hazards)
+        escaping = clearance <= 0
+        # Look far enough ahead to pick an exit beyond the edge instead of
+        # steering into a tree and oscillating in front of its trunk.
+        probe = max(step, .35 - clearance) if escaping else step
+        obstacles = [dict(o, radius=self._prop_clearance(enemy, o) - 1e-6)
+                     for o in self.map_objects if o.get("blocksMovement") and "radius" in o
+                     and math.hypot(enemy.x - o["x"], enemy.z - o["z"]) < probe + o["radius"] + .55]
+        best = -math.inf if escaping else .01
+        direction = (0., 0.)
+        for ux, uz in bots.DIRECTIONS:
+            x, z = enemy.x + ux * probe, enemy.z + uz * probe
+            if math.hypot(x, z) > self.constants["arenaRadius"] - 1 or any(
+                self._segment_intersects_object(enemy.x, enemy.z, x, z, o) for o in obstacles
+            ):
+                continue
+            clearance = min(danger_clearance(zone, x, z) for zone in hazards)
+            if not escaping and clearance <= 0:
+                continue
+            forward = dx * ux + dz * uz
+            score = clearance + .01 * probe * forward if escaping else forward
+            if score > best:
+                best, direction = score, (ux, uz)
+        return direction
+
+    def _advance_enemy_locked(self, enemy: Enemy, x: float, z: float, now: float, dt: float,
+                              patrol: bool = False, hazards: tuple[dict, ...] = ()) -> None:
         dx, dz = self._approach_direction(enemy, x, z)
+        step = enemy.move_speed * (1 - enemy.slow_percent if now < enemy.slow_until else 1) * dt
+        if patrol and not enemy.boss:
+            step *= .9
+        if any(in_danger(zone, enemy.x + dx * step, enemy.z + dz * step) for zone in hazards):
+            dx, dz = self._evade_arena_locked(enemy, dx, dz, step, hazards)
+            if not dx and not dz:
+                return
         heading = math.atan2(dx, dz)
         if patrol:
             # Let the yellow cone sweep visibly before a change of direction.
@@ -1039,11 +1086,8 @@ class Game:
                 enemy.facing = math.remainder(enemy.facing + math.copysign(limit, turn), math.tau)
                 return
         enemy.facing = heading
-        speed = enemy.move_speed * (1 - enemy.slow_percent if now < enemy.slow_until else 1)
-        if patrol and not enemy.boss:
-            speed *= .9
-        enemy.x += dx * speed * dt
-        enemy.z += dz * speed * dt
+        enemy.x += dx * step
+        enemy.z += dz * step
         self._push_out_of_map_objects_locked(enemy)
         self._clamp_actor_to_arena_locked(enemy)
 
@@ -1073,7 +1117,7 @@ class Game:
         enemy.rotation_index += 1
         enemy.special_attack_at = now + self.enemy_attacks[ability]["cooldown"] * (0.74 if enemy.phase == 2 else 1)
 
-    def _tick_enemy_special_locked(self, enemy: Enemy, now: float) -> None:
+    def _tick_enemy_special_locked(self, enemy: Enemy, now: float, hazards: tuple[dict, ...] = ()) -> None:
         if enemy.casting or now < enemy.special_attack_at:
             return
         data = self.enemies_data[enemy.type]
@@ -1095,6 +1139,8 @@ class Game:
         else:
             target = self._enemy_target_locked(enemy, now)
         if not target or not attack.get("minRange", 0) <= self._distance(enemy, target) <= attack["range"]:
+            return
+        if attack.get("type") == "enemy_charge" and any(in_danger(zone, target.x, target.z) for zone in hazards):
             return
         if self._line_of_sight_blocked_locked(enemy.x, enemy.z, target.x, target.z):
             return
@@ -1228,11 +1274,13 @@ class Game:
         attack = self.enemy_attacks[ability_id]
         impact = now + attack["windup"]
         group = self._ground_effect_seq + 1
+        # All parts of one cast share a hit list, including across moving wave ticks.
+        hit_ids: set[str] = set()
         for shape in shapes:
             self._ground_effect_seq += 1
             self.ground_effects.append({
                 "id": f"warning_{self._ground_effect_seq}", "type": attack.get("type", "enemy_strike"),
-                "telegraph": True, "group": group, "sourceId": source_id, "abilityId": ability_id,
+                "telegraph": True, "group": group, "sourceId": source_id, "abilityId": ability_id, "_hit": hit_ids,
                 "radius": attack["radius"], "innerRadius": attack.get("innerRadius", 0), **shape,
                 "school": attack["school"], "damage": damage * attack.get("power", 1),
                 "duration": attack["windup"], "impactAt": impact, "expiresAt": impact,
@@ -1245,7 +1293,7 @@ class Game:
                                   if not effect.get("telegraph") or effect["sourceId"] != source_id]
 
     def _resolve_warnings_locked(self, now: float) -> None:
-        hits: set[tuple[int, str]] = set()
+        arena_hits: list[tuple[Enemy, dict]] = []
         for effect in list(self.ground_effects):
             if not effect.get("telegraph") or now < effect["impactAt"]:
                 continue
@@ -1271,13 +1319,14 @@ class Game:
                 # by following the crest or slip through a skipped server frame.
                 start = effect.get("_front", 0.)
                 end = min(1., (now - effect["impactAt"]) / travel)
-                for axis in ("x", "z"):
-                    key = "from" + axis.upper()
-                    delta = effect[axis] - effect[key]
-                    geometry[key] = effect[key] + delta * start
-                    geometry[axis] = effect[key] + delta * end
+                geometry = sweep_segment(effect, start, end)
                 effect["_front"] = end
-                effect.setdefault("_hit", set())
+            hits = effect["_hit"]
+            if source_id == "arena":
+                for enemy in self.enemies.values():
+                    if enemy.id not in hits and in_danger(geometry, enemy.x, enemy.z) and not tactics.protected(enemy, now):
+                        hits.add(enemy.id)
+                        arena_hits.append((enemy, effect))
             for player in self.players.values():
                 if not self._is_present_locked(player) or player.dead:
                     continue
@@ -1286,21 +1335,14 @@ class Game:
                     # Its warning circle may visually overlap the totem at impact.
                     if pet.kind == "grounding" and ability in {"enemy_bolt", "enemy_withering_curse"}:
                         continue
-                    pet_hit = (effect["group"], pet.id)
-                    if (pet.hp > 0 and pet.kind != "circle" and pet_hit not in hits
-                            and pet.id not in effect.get("_hit", ()) and in_danger(geometry, pet.x, pet.z)):
-                        hits.add(pet_hit)
-                        if travel:
-                            effect["_hit"].add(pet.id)
+                    if pet.hp > 0 and pet.kind != "circle" and pet.id not in hits and in_danger(geometry, pet.x, pet.z):
+                        hits.add(pet.id)
                         tactics.hit_pet(self, source_id, pet, effect["damage"], ability)
                 if self._is_ice_blocked_locked(player, now):
                     continue
-                hit = (effect["group"], player.id)
-                if hit in hits or player.id in effect.get("_hit", ()) or not in_danger(geometry, player.x, player.z):
+                if player.id in hits or not in_danger(geometry, player.x, player.z):
                     continue
-                hits.add(hit)
-                if travel:
-                    effect["_hit"].add(player.id)
+                hits.add(player.id)
                 scale = 1
                 if source and not source.boss and ability in {"enemy_swing", "enemy_bolt", "enemy_withering_curse"}:
                     if effect["school"] != "physical":
@@ -1337,6 +1379,20 @@ class Game:
                     player.casting["endAt"] += 0.18
                 self._emit_locked({"type": "damage", "sourceId": source_id, "targetId": player.id,
                                    "amount": round(damage, 1), "school": effect["school"], "abilityId": ability})
+
+        # Resolve all simultaneous shapes before the last kill can clear the wave.
+        # Environmental damage awards shared XP without player threat, crits or kill credit.
+        for enemy, effect in arena_hits:
+            if enemy.id not in self.enemies:
+                continue
+            mitigation = enemy.armor if effect["school"] == "physical" else enemy.resistance
+            damage = self._mitigate(effect["damage"], mitigation)
+            tactics.release(enemy, tactics.BREAKABLE, now)
+            enemy.hp = max(0, enemy.hp - damage)
+            self._emit_locked({"type": "damage", "sourceId": "arena", "targetId": enemy.id,
+                               "amount": round(damage, 1), "school": effect["school"], "abilityId": effect["abilityId"]})
+            if enemy.hp <= 0:
+                self._kill_enemy_locked(enemy.id)
 
     def _apply_curse_locked(self, target: Player, effect: dict, now: float) -> None:
         ability, source = effect["abilityId"], effect["sourceId"]
@@ -1419,13 +1475,13 @@ class Game:
             return False
         return not self._line_of_sight_blocked_locked(enemy.x, enemy.z, player.x, player.z)
 
-    def _wander_enemy_locked(self, enemy: Enemy, now: float, dt: float) -> None:
+    def _wander_enemy_locked(self, enemy: Enemy, now: float, dt: float, hazards: tuple[dict, ...] = ()) -> None:
         if now < enemy.patrol_at:
             return
         if now >= enemy.wander_until or math.hypot(enemy.wander_x - enemy.x, enemy.wander_z - enemy.z) < 1.4:
             self._choose_wander_target_locked(enemy)
             enemy.wander_until = now + 5.0 + enemy.waypoint % 5
-        self._advance_enemy_locked(enemy, enemy.wander_x, enemy.wander_z, now, dt, patrol=True)
+        self._advance_enemy_locked(enemy, enemy.wander_x, enemy.wander_z, now, dt, patrol=True, hazards=hazards)
 
     def _choose_wander_target_locked(self, enemy: Enemy) -> None:
         enemy.waypoint += 1
@@ -1654,7 +1710,8 @@ class Game:
         if ability["effects"][0]["type"] == "tactical":
             return tactics.apply(self, player, target, ability, now, False)
         if ability_id == "paladin_blessing_of_might":
-            return tactics.apply_stats(self, player, target, ability_id, {"attackPower": 1.12, "spellPower": 1.12}, 60, now, False)
+            stats = {e["stat"]: e["multiplier"] for e in ability["effects"]}
+            return tactics.apply_stats(self, player, target, ability_id, stats, ability["effects"][0]["duration"], now, False)
         for effect in ability["effects"]:
             amount = effect.get("amount", 0) + player.stats.get(effect.get("scaling", {}).get("stat", ""), 0) * effect.get("scaling", {}).get("coefficient", 0)
             enemy_targets = self._effect_enemy_targets_locked(player, target, effect)
@@ -1860,6 +1917,7 @@ class Game:
                     self._emit_locked({"type": "status", "sourceId": player.id, "targetId": ally.id, "abilityId": ability_id, "status": "gripped", "duration": 0.5})
             elif effect["type"] == "knockback":
                 for enemy in enemy_targets:
+                    self._interrupt_enemy_locked(enemy, "knockback")
                     dx, dz = enemy.x - player.x, enemy.z - player.z
                     distance = math.hypot(dx, dz) or 1
                     enemy.x += dx / distance * effect.get("distance", 4)
@@ -2382,7 +2440,7 @@ class Game:
             # Taunting Blow can recover a lost boss even late in a fight.
             base = max(enemy.threat.values(), default=0) if ability_id == "warrior_taunting_blow" else enemy.threat.get(player.id, 0)
             enemy.threat[player.id] = base + damage * threat_multiplier
-            if not enemy.casting:
+            if not enemy.casting and now >= enemy.stun_until:
                 target = self._enemy_target_locked(enemy, now)
                 enemy.target_id = target.id if target else None
         if player.class_id == "warrior":

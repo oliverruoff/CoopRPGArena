@@ -1,4 +1,5 @@
 import { arenaKeys, slotShortcuts } from "./action-keys";
+import { installSavedBuilds } from "./pvp-builds";
 import { sigil } from "./spell-icons";
 import type { PvpState } from "./pvp-mode";
 
@@ -8,6 +9,7 @@ type Gesture = {
 };
 
 export function installLoadout(lobby: HTMLElement, send: (message: Record<string, unknown>) => void) {
+  const savedBuilds = installSavedBuilds(lobby, send);
   const panel = lobby.querySelector<HTMLElement>(".pvpLoadout")!;
   const bar = lobby.querySelector<HTMLElement>("#pvpSlots")!;
   const hint = lobby.querySelector<HTMLElement>("#pvpSlotHint")!;
@@ -104,6 +106,7 @@ export function installLoadout(lobby: HTMLElement, send: (message: Record<string
   select();
 
   return (state: PvpState) => {
+    savedBuilds(state);
     const me = state.players[state.you];
     if (state.matchState !== "lobby" || !me?.classId) {
       if (selected || gesture) cancel();

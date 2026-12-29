@@ -98,6 +98,16 @@ def test_learn_and_cast(fight, hero, index):
         assert tactics.active(actor, key, time.monotonic()), (key, actor.active_effects)
 
 
+def test_polymorph_duration_and_damage_break(fight):
+    game, player, target, use, pvp = fight("mage")
+    key = use(0)
+    status = tactics.active(target, key, time.monotonic())
+    assert status["duration"] == (6 if pvp else 7)
+    assert target.stun_until == pytest.approx(status["endAt"], abs=.01, rel=0)
+    tactics.hit(game, player, target, 8, "frost", "mage_frostbolt", pvp)
+    assert not tactics.active(target, key, time.monotonic())
+
+
 def test_kings_refresh_and_expire(fight):
     game, player, _, use, pvp = fight("paladin")
     before = dict(player.stats)
@@ -159,7 +169,7 @@ def test_pact_pays_all_eight_ticks_through_shield(fight):
     tick = game._tick_periodics_locked if pvp else game._tick_player_dots_locked
     for i in range(1, 9):
         tick(player, time.monotonic() + i + .01)
-        assert player.hp == pytest.approx(maximum * (.70 - i * .15 / 8))
+        assert player.hp == pytest.approx(maximum * (.70 - i * (.12 if pvp else .15) / 8))
     assert player.shield == 50
 
 

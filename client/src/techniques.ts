@@ -141,7 +141,7 @@ export const techniques: Record<string, Technique> = {
   mage_fireball: skill("thrust", "flame", "ff5219", 655, 1.65),
   mage_conjure_food: skill("invoke", "mend", "ffbc53", 850, 1.45),
   mage_frostbolt: skill("thrust", "frost", "5bddff", 610, 1.35),
-  mage_frost_nova: skill("spread", "frost", "91eeff", 715, 4.2),
+  mage_frost_nova: skill("spread", "frost", "91eeff", 715, 6),
   mage_meteor: skill("pull", "flame", "ff8a24", 920, 3.5),
   mage_arcane_blast: skill("spread", "nova", "cf67ff", 595, 4),
   mage_blink: skill("evade", "blink", "7aafff", 385, 1.4, 0.15),

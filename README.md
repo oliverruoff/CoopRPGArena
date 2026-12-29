@@ -41,6 +41,8 @@ Du hast zehn Punkte. Wähle bis zu sechs Fähigkeiten und investiere den Rest in
 
 Zieh deine Zaubersymbole schon in der Lobby auf die gewünschten Tasten. Auf dem Handy kannst du zum Tauschen auch zwei Plätze nacheinander antippen. Die Belegung bleibt bei einer Revanche erhalten.
 
+Unter **My builds** speicherst du für jede Klasse mehrere Kombinationen aus Zaubern, Attributen und Tastenbelegung. Wähle beim nächsten Mal dieselbe Klasse und tippe auf den gespeicherten Build. Die Builds bleiben in diesem Browser unter derselben Spieladresse verfügbar.
+
 In den fünf Sekunden vor dem Öffnen der Käfige kannst du Schutzzauber wirken, Fallen legen und Begleiter beschwören. Bewegung und Treffer sind erst ab dem Start möglich. Krieger erhalten für die Vorbereitung 25 Wut. Ungenutzte Wut verfällt beim Start.
 
 ![Duskveil Abbey vor dem Öffnen der Käfige im 3 gegen 3](media/duskveil.jpg)

@@ -29,7 +29,7 @@ SUCCUBUS = "warlock_summon_succubus"
 CHANNELS = {FLAY, ARMY}
 BREAKABLE = {BLIND, SHEEP}
 ROOTS = {"hunter_snare_trap", "mage_frost_nova", WILD}
-CONTROL = {SHEEP: 3, BLIND: 2.8, CYCLONE: 2.5, SUCCUBUS: 2, "warlock_fear": 2}
+CONTROL = {SHEEP, BLIND, CYCLONE, SUCCUBUS, "warlock_fear"}
 WEAPONS = {
     "warrior_strike", "warrior_execute", "warrior_taunting_blow", "warrior_whirlwind",
     "warrior_concussive_slam", "hunter_power_shot", "hunter_quick_shot", "hunter_multishot",
@@ -155,7 +155,7 @@ def control_duration(target, key, duration, now):
         return 0
     b.control_count += 1
     b.control_at = now
-    return min(CONTROL[key], duration) / b.control_count
+    return duration / b.control_count
 
 
 def protected(target, now):
@@ -175,7 +175,7 @@ def tick_control(game, target, now, dt, pvp):
     if sheep:
         maximum = target.stats["maxHealth"] if pvp else target.max_health
         target.hp = min(maximum, target.hp + maximum * .025 * dt)
-    if sheep or active(target, BLIND, now):
+    if (sheep or active(target, BLIND, now)) and not active(target, "mage_frost_nova", now):
         dark.displace(game, target, math.sin(now * 3) * 2.8, dt * .8, pvp)
 
 
@@ -386,7 +386,7 @@ def hit_pets(game, source, center, radius, amount, ability_id, now, cone=None):
             continue
         if cone and math.cos(math.atan2(pet.x-source.x, pet.z-source.z)-source.facing) < cone:
             continue
-        hit_pet(game, source.id, pet, amount * .8, ability_id)
+        hit_pet(game, source.id, pet, amount * game.damage_multiplier, ability_id)
 
 
 def direct_pet_hit(game, source, pet, ability):
@@ -395,7 +395,7 @@ def direct_pet_hit(game, source, pet, ability):
         scaling = e.get("scaling", {})
         amount = e.get("amount", 0) + source.stats.get(scaling.get("stat"), 0) * scaling.get("coefficient", 0)
         if amount > 0:
-            hit_pet(game, source.id, pet, amount * .8, ability["id"])
+            hit_pet(game, source.id, pet, amount * game.damage_multiplier, ability["id"])
             if pet.hp <= 0:
                 break
 
@@ -466,7 +466,7 @@ def tick_summons(game, player, now, dt, pvp):
             continue
         if pet.kind == "succubus" and now >= pet.special_at:
             victim = min((e for e in valid if not getattr(e, "boss", False) and e.hp > 0
-                          and now >= e.stun_until and game._distance(pet, e) <= 8),
+                          and now >= e.stun_until and game._distance(pet, e) <= 8 and can_see(game, pet, e, pvp)),
                          key=lambda e: game._distance(pet, e), default=None)
             if victim:
                 pet.special_at = now + 5
@@ -618,7 +618,7 @@ def apply(game, source, target, ability, now, pvp):
         if getattr(target, "boss", False):
             return
         if pvp:
-            game._stun_locked(source, target, key, CONTROL[key])
+            game._stun_locked(source, target, key, ability["effects"][0]["duration"])
         else:
             game._stun_enemy_locked(source, target, key, ability["effects"][0]["duration"], now)
         if key in BREAKABLE:
@@ -644,7 +644,7 @@ def apply(game, source, target, ability, now, pvp):
         maximum = source.stats["maxHealth"]
         dark.restore(game, source, maximum * .25, key, pvp)
         source.dots.append(dict(abilityId=key, sourceId=source.id, nextTick=now+1, endAt=now+8,
-                                amount=maximum * .15 / 8, ticks=8, school="shadow", tickInterval=1))
+                                amount=maximum * ability["effects"][0]["healthCost"] / 8, ticks=8, school="shadow", tickInterval=1))
         status(game, source, source, key, 8, now, pvp, "debuff")
 
 
@@ -665,6 +665,6 @@ def reflect(game, caster, victim, ability, now):
         if e["type"] in ("fear", "grip"):
             dark.apply(game, victim, [caster], ability["id"], e, amount, now, True)
         elif ability["id"] in {SHEEP, CYCLONE}:
-            game._stun_locked(victim, caster, ability["id"], CONTROL[ability["id"]])
+            game._stun_locked(victim, caster, ability["id"], ability["effects"][0]["duration"])
         elif e["type"] == "slow":
             game._apply_effect_locked(victim, caster, ability, e, None)

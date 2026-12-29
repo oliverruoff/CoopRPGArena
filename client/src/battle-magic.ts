@@ -4,6 +4,7 @@ import { bindWings, crown, cyclone, flyingLinks, glyph, reflector } from "./sigi
 import { spriteBatch, Stamp as S } from "./spell-atlas";
 import { smooth } from "./techniques";
 import { setBattleDetail } from "./sculpt";
+import { sculptIce } from "./ice";
 
 type Event = {
   sourceId?: string;
@@ -429,6 +430,31 @@ export function battleMagic(scene: Scene, actors: Map<string, TransformNode>, lo
         };
         break;
       }
+      case "mage_frost_nova":
+      case "mage_ice_block": {
+        const block = id === "mage_ice_block";
+        const ice = sculptIce(node, block);
+        const size = actor.metadata.size ?? (actor.metadata.form === "bear" ? 1.25 : 1);
+        const start = now;
+        node.rotation.y = block ? .41 : 0;
+        update = (t) => {
+          node.position.copyFrom(p);
+          node.position.y = actor.metadata.floorY ?? p.y;
+          node.scaling.set(size, size * (.08 + .92 * smooth((t - start) / .18)), size);
+          ice.renderingGroupId = actor.metadata.behindDeck ? 2 : 0;
+          stamp(S.Halo, raised(node.position, .064), size * 1.36, 0x37baff, .74, 0, true);
+          for (let i = 0; i < count(5); i++) {
+            const u = (rnd(i) + t * .72) % 1;
+            const a = i * 2.4 + u * .34;
+            const h = size * (block ? 2.55 : 1.04) * u;
+            stamp(S.Star, point(node.position, a, size * (block ? 1.13 : .85), h), .16, 0xcaffff, sin(PI * u), a);
+          }
+        };
+        release = () => {
+          if (!actor.isDisposed() && actor.isEnabled()) scatter(raised(p, block ? 1.25 : .38), 0x81edff, S.Ice, block ? 22 : 10, size);
+        };
+        break;
+      }
       case "mage_polymorph": {
         const parts = actor.getChildren((n) => n !== actor.metadata.footingMesh && n.isEnabled(false));
         for (const item of parts) item.setEnabled(false);
@@ -704,6 +730,8 @@ export function battleMagic(scene: Scene, actors: Map<string, TransformNode>, lo
   }
 
   const persistent = new Set([
+    "mage_frost_nova",
+    "mage_ice_block",
     "warrior_spell_reflection",
     "warrior_intervene",
     "hunter_hunters_mark",

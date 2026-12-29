@@ -53,6 +53,49 @@ def test_reflected_fear_and_consumable_grounding(arena):
     assert any(e.get("status") == "grounded" for e in game.events)
 
 
+def test_thunderstorm_interrupts_a_channel_without_stunning(arena):
+    game, add, cast, stamp = arena
+    shaman, priest = add("shaman"), add("priest", "red")
+    cast(priest, tactics.FLAY, shaman)
+    assert priest.casting
+    cast(shaman, "shaman_thunderstorm", shaman)
+    assert not priest.casting and not priest.stun_until and priest.x == 5
+    assert any(e["type"] == "cast_cancelled" and e["sourceId"] == priest.id for e in game.events)
+    game._tick_player_locked(priest, stamp[0] + 1, .05)
+    assert shaman.hp == shaman.stats["maxHealth"]
+
+
+def test_thunderstorm_interrupts_a_ranged_swing_but_keeps_the_target(arena):
+    game, add, cast, stamp = arena
+    shaman, hunter = add("shaman"), add("hunter", "red")
+    hunter.target_id = shaman.id
+    hunter.auto_attack_at = stamp[0]
+    cast(shaman, "shaman_thunderstorm", shaman)
+    game._tick_player_locked(hunter, stamp[0] + .05, .05)
+    assert hunter.target_id == shaman.id and not hunter.stun_until
+    assert shaman.hp == shaman.stats["maxHealth"]
+    stamp[0] += hunter.stats["autoAttackInterval"]
+    game._tick_player_locked(hunter, stamp[0], .05)
+    assert shaman.hp < shaman.stats["maxHealth"]
+
+
+def test_thunderstorm_cancels_only_affected_enemy_warnings():
+    game = Game()
+    player = game.add_player_locked()
+    player.class_id = "shaman"
+    game._start_match_locked()
+    game.map_objects.clear()
+    player.x = player.z = 0
+    near, far = [game.spawn_enemy_locked("brute", {"x": x, "z": 0}) for x in (4, -6)]
+    for enemy in (near, far):
+        game._start_enemy_cast_locked(enemy, player, "enemy_volley", time.monotonic())
+    assert {e["sourceId"] for e in game.ground_effects} == {near.id, far.id}
+    game._finish_cast_locked(player, "shaman_thunderstorm", player.id)
+    assert near.x == 8 and not near.casting and not near.stun_until
+    assert far.x == -6 and far.casting
+    assert {e["sourceId"] for e in game.ground_effects} == {far.id}
+
+
 def test_freedom_can_break_own_root_but_not_stun(arena):
     game, add, cast, stamp = arena
     paladin, mage = add("paladin"), add("mage", "red")
@@ -89,7 +132,7 @@ def test_intervene_once_and_not_on_periodics(arena):
     assert before < priest.stats["maxHealth"] and warrior.hp == warrior.stats["maxHealth"]
     game._damage_locked(enemy, priest, 10, "physical", "auto_attack")
     assert before == priest.hp
-    assert warrior.stats["maxHealth"] - warrior.hp == pytest.approx(10 * .7 * .8 / 1.32)
+    assert warrior.stats["maxHealth"] - warrior.hp == pytest.approx(10 * .7 * .64 / 1.32)
     game._damage_locked(enemy, priest, 10, "physical", "auto_attack")
     assert priest.hp < before
 
@@ -179,8 +222,10 @@ def test_pve_blessings_persist_through_level_up_and_expire_independently():
     base = before + game.classes["hunter"]["statGrowth"]["attackPower"]
     assert ally.stats["attackPower"] == pytest.approx(base * 1.1 * 1.12)
     game._tick_stat_buffs_locked(ally, now + 61)
-    assert ally.stats["attackPower"] == pytest.approx(base * 1.1)
+    assert ally.stats["attackPower"] == pytest.approx(base * 1.1 * 1.12)
     game._tick_stat_buffs_locked(ally, now + 121)
+    assert ally.stats["attackPower"] == pytest.approx(base * 1.12)
+    game._tick_stat_buffs_locked(ally, now + 301)
     assert ally.stats["attackPower"] == pytest.approx(base)
 
 

@@ -1,5 +1,6 @@
 import { concealedFrom, sigil, type Visibility } from "./special-spells";
 import { installLoadout } from "./pvp-loadout";
+import { availableAttribute } from "./pvp-builds";
 import { arenaKeys } from "./action-keys";
 export const isPvpMode = location.pathname.startsWith("/pvp");
 
@@ -7,8 +8,9 @@ type Send = (message: Record<string, unknown>) => void;
 type Stats = Record<string, number>;
 type Fighter = Visibility & {
   id: string; name: string; classId: string; team: string | null; build: string[];
+  hp: number; maxHealth: number;
   abilities: string[]; abilitySlots: Record<string, number>;
-  targetId: string | null; occluded?: boolean; stealthed: boolean; stunned: boolean;
+  targetId: string | null; occluded?: boolean; stealthed: boolean; stunned: boolean; iceBlocked: boolean;
   wins: number; ready: boolean; isBot: boolean; disconnected: boolean;
   spectator: boolean; dead: boolean; stats: Stats; position: {x:number; y:number; z:number};
   statsSummary: { damage: number; healing: number; taken: number; kills: number; deaths: number; biggestHit: number };
@@ -97,7 +99,7 @@ export function adaptPvpSnapshot(raw: any, previous: any) {
     wave:{ number:raw.roundNumber, state:"active", aliveEnemies:0, nextWaveIn:raw.preparation } };
 }
 
-export function installPvpLobby(send: Send) {
+export function installPvpLobby(send: Send, targetPlayer: (id: string) => void) {
   document.body.classList.add("pvpUnified");
   const lobby = el("lobby");
   // The first snapshot supplies team membership and the bot button's action.
@@ -156,6 +158,7 @@ export function installPvpLobby(send: Send) {
           <div class="pvpTabs">
             <button data-tab="spells">Spells <span id="pvpSpellCount"></span></button>
             <button data-tab="stats">Attributes</button>
+            <button id="pvpBuilds" data-testid="pvp-builds" aria-haspopup="dialog" disabled>My builds</button>
             <button id="pvpReset">Reset</button>
           </div>
           <div class="pvpLoadout" hidden>
@@ -189,7 +192,25 @@ export function installPvpLobby(send: Send) {
     <div id="pvpCountdown" role="status" data-testid="pvp-countdown"></div>`;
   lobby.dataset.pvpTab = "spells";
   renderLoadout = installLoadout(lobby, send);
-  el("hud").insertAdjacentHTML("beforeend", '<div id="arenaCountdown" role="status"></div><div id="pvpWarning" role="status"></div><canvas id="pvpMap" width="360" height="270" aria-label="Arena map with allies and visible opponents"></canvas>');
+  el("hud").insertAdjacentHTML("beforeend", `
+    <div id="arenaCountdown" role="status"></div><div id="pvpWarning" role="status"></div>
+    <div id="pvpSidebar" hidden>
+      <canvas id="pvpMap" width="360" height="270" aria-label="Arena map with allies and visible opponents"></canvas>
+      <div id="pvpOpponents" role="group" aria-label="Target opponents"></div>
+    </div>`);
+  const opponents = el("pvpOpponents");
+  const selectOpponent = (target: EventTarget | null) => {
+    const button = (target as Element).closest<HTMLButtonElement>("button");
+    if (button?.dataset.id && !button.disabled) targetPlayer(button.dataset.id);
+  };
+  opponents.onclick = event => selectOpponent(event.target);
+  // A second finger can target while the first holds the movement stick.
+  // Leave single-finger touches to native clicks and scrolling long rosters.
+  opponents.addEventListener("touchstart", event => {
+    if (event.touches.length < 2) return;
+    event.preventDefault();
+    selectOpponent(event.target);
+  }, {passive: false});
   el("endTitle").insertAdjacentHTML("afterend", '<div id="pvpWinner"></div>');
   el("restart").insertAdjacentHTML("beforebegin", '<button id="pvpRematch" data-testid="pvp-rematch">Rematch</button>');
   btn("pvpRematch").onclick = () => send({type:"rematch"});
@@ -275,8 +296,7 @@ function renderChoices(state: PvpState, me: Fighter) {
     details:[a.range ? `${a.range} m` : "Self", `${a.cooldown}s cooldown`, a.castTime ? `${a.castTime}s cast` : "Instant", `${a.resourceCost?.amount || 0} ${a.resourceCost?.type || ""}`].join(" · ")
   }));
   const stats = Object.entries(state.attributes)
-    .filter(([, a]) => me.classId !== "rogue" || a.stat !== "maxResource")
-    .filter(([, a]) => a.mode !== "mult" || state.classes[me.classId].baseStats[a.stat])
+    .filter(([id]) => availableAttribute(state, me.classId, id))
     .map(([id, a]) => ({ id:"stat:"+id, test:"pvp-stat-"+id, name:a.name, info:statDescription(a), details:`Current · ${number(a.stat, me.stats[a.stat])}` }));
   const focus = choices.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.testid : undefined;
   markup("pvpChoices", (tab === "stats" ? stats : spells).map(entry => {
@@ -408,6 +428,27 @@ function showCountdown(host: HTMLElement, remaining: number | null, lobby = fals
   host.append(beat);
 }
 
+function renderOpponents(me: Fighter, fighters: Fighter[]) {
+  const opponents = me.spectator || me.dead ? [] : fighters.filter(p => p.team && p.team !== me.team);
+  // Keep the buttons in roster order, including disabled slots for vanished
+  // fighters, so a change of state cannot move a different enemy under a tap.
+  markup("pvpOpponents", opponents.map(p => `
+    <button type="button" data-testid="pvp-enemy-frame" data-id="${escapeHtml(p.id)}" title="${escapeHtml(p.name)}">
+      <img alt="" draggable="false" src="/art/${escapeHtml(p.classId)}.svg">
+      <b>${escapeHtml(p.isBot ? p.name.replace(/^Bot · /, "") : p.name)}</b><span></span>
+    </button>`).join(""));
+  const frames = el("pvpOpponents").children;
+  opponents.forEach((opponent, index) => {
+    const frame = frames[index] as HTMLButtonElement;
+    const status = opponent.dead ? "Down" : concealedFrom(opponent, me.id) ? "Hidden" : "";
+    frame.toggleAttribute("disabled", !!status);
+    frame.setAttribute("aria-pressed", String(!status && me.targetId === opponent.id));
+    const bar = frame.querySelector("span")!;
+    if (bar.textContent !== status) bar.textContent = status;
+    if (!status) bar.style.setProperty("--hp", Math.max(0, Math.min(100, 100 * opponent.hp / opponent.maxHealth)) + "%");
+  });
+}
+
 export function renderPvpRound(state: PvpState, yaw = 0) {
   const me = state.players[state.you];
   const fighters = Object.values(state.players).filter(p => !p.spectator);
@@ -416,11 +457,14 @@ export function renderPvpRound(state: PvpState, yaw = 0) {
   const warning = el("pvpWarning");
   el("endMatch").classList.toggle("canConcede", state.matchState === "running" && !me.spectator && !me.dead);
   let alert = "";
-  el("pvpMap").hidden = state.matchState !== "running";
+  el("pvpSidebar").hidden = state.matchState !== "running";
   if (state.matchState === "running") {
     drawMap(state, me, alive, yaw);
+    renderOpponents(me, fighters);
     const count = ffa ? `${alive.length} standing` : `Blue ${alive.filter(p => p.team === "blue").length} · Red ${alive.filter(p => p.team === "red").length}`;
-    if (!state.preparation && me.stunned && !me.dead) alert = "Immobilized";
+    if (!state.preparation && me.stunned && !me.dead) {
+      alert = me.iceBlocked ? "Ice Block" : me.activeEffects?.some(e => e.abilityId === "mage_frost_nova") ? "Frozen" : "Immobilized";
+    }
     const mode = me.spectator ? "Watching" : me.dead ? "Down" : "Round " + state.roundNumber;
     el("wave").textContent = `${mode} · ${count} · ${Math.floor(state.elapsed ?? 0)}s`;
     el("level").textContent = ffa ? "Free-for-all" : me.team === "blue" ? "Blue Team" : "Red Team";

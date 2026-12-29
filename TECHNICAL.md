@@ -273,15 +273,16 @@ Snare traps persist on the ground and trigger when an enemy walks into them.
 | **Sanctify** | 4 | self (caster) | 0.8s | 10s | 34 mana | Heal 24 + Damage 18 holy in 5m | SP × 0.45 / SP × 0.35 |
 | **Barrier** | 5 | ally, range 18 | instant | 12s | 28 mana | Shield 38 for 6s | SP × 0.7 |
 
-### 5.4 Mage (Mana — starts at 130, regenerates 2/s)
+### 5.4 Mage (Mana — starts at 130 in co-op or 160 in PvP, regenerates 2/s)
 
 | Ability | Slot | Type | Cast | CD | Cost | Effect | Scaling |
 |---|---|---|---|---|---|---|---|
 | **Firebolt** | 1 | enemy, range 20 | 1.5s | 3s | 24 mana | 40 fire + DoT 8/s for 4s | SP × 0.9 / SP × 0.12 |
 | **Frostbolt** | 2 | enemy, range 20 | 1.2s | 4s | 20 mana | 26 frost + slow 35% for 3s | SP × 0.6 |
-| **Frost Nova** | 3 | self (caster) | instant | 11s | 32 mana | 18 frost in 4.2m + stun 2s | SP × 0.35 |
+| **Frost Nova** | 3 | self (caster) | instant | 11s | 32 mana | 18 frost (22 in PvP) in 6m + freeze 3s | SP × 0.35 |
 | **Meteor** | 4 | enemy, range 18 | 1.8s | 10s | 42 mana | 36 fire in 12m + DoT 7/s for 3s | SP × 0.75 / SP × 0.1 |
 | **Arcane Blast** | 5 | self (caster) | instant | 8s | 48 mana | 34 arcane in 4m | SP × 0.62 |
+| **Ice Block** | 6 | self | instant | 24s | 30 mana | Immobile and immune to damage for 4s | — |
 
 ---
 
@@ -409,7 +410,8 @@ All effects are procedural meshes with timed observers:
 | Firebolt | Projectile + fire burst (12 flame particles) |
 | Frostbolt | Cone-shaped projectile with trail + frost spike eruption (9 spikes) |
 | Meteor | Rock flies from offset position, on impact: fire burst + expanding scorch disc (12m radius) |
-| Frost Nova | Expanding frost disc (4.2m) + 18 frost spike particles |
+| Frost Nova | Expanding 6 m frost disc and ice spikes at frozen enemies' feet |
+| Ice Block | Translucent beveled block enclosing the mage for the duration |
 | Whirlwind | 3 rotating slash torus rings at different heights |
 | Snare Trap | Green disc + jaw-like structures + 6 teeth |
 | Sanctify | Golden expanding disc (5m) |

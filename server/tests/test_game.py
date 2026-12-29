@@ -502,10 +502,12 @@ async def _learning_spell_uses_next_free_slot_and_frost_nova_freezes_area():
         player.resource = 100
         player.x = 0
         player.z = 0
-        near = game.spawn_enemy_locked("goblin", {"x": 2, "z": 0})
-        far = game.spawn_enemy_locked("goblin", {"x": 8, "z": 0})
+        near = game.spawn_enemy_locked("goblin", {"x": 6, "z": 0})
+        far = game.spawn_enemy_locked("goblin", {"x": -6.1, "z": 0})
         game._cast_ability_locked(player, player.ability_slots["mage_frost_nova"])
         assert 2.9 < game._enemy_dict(near)["stunRemaining"] <= 3
+        assert near.hp < near.max_health and far.hp == far.max_health
+        assert game._enemy_dict(near)["activeEffects"][0]["abilityId"] == "mage_frost_nova"
         assert near.slow_percent == 0  # Stuns leave independent slows untouched.
         assert not near.casting
         assert far.stun_until == 0

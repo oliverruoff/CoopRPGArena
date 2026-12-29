@@ -119,6 +119,7 @@ async def test_cast_pauses_swing_until_completion_or_interrupt(kind, spell, inte
 @pytest.mark.parametrize("kind", [Game, PvPGame])
 async def test_jump_interrupts_chain_lightning(kind):
     game, actor, target = encounter(kind, "shaman_chain_lightning")
+    assert game.abilities["shaman_chain_lightning"]["castTime"] == 1.5
     hp = target.hp
     await game.handle_message(actor.id, {"type": "cast_ability", "abilitySlot": 1})
     end = actor.casting["endAt"]

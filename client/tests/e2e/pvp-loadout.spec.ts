@@ -39,6 +39,56 @@ test("six lobby spells, drag from the list, swap by key and keep bindings in com
 
 test.describe("touch loadout", () => {
   test.use({isMobile: true, hasTouch: true, viewport: {width: 320, height: 568}});
+  test("named builds survive reload and restore only the selected class's points and hotkeys", async ({page}) => {
+    await page.goto("/pvp?q=low");
+    const builds = page.getByTestId("pvp-builds");
+    const name = page.getByTestId("pvp-build-name");
+    const save = page.getByTestId("pvp-save-build");
+    const close = page.getByRole("button", {name: "Close saved builds"});
+    const points = page.locator("#pvpPointsUsed");
+    await page.getByTestId("pvp-class-mage").tap();
+    await page.getByTestId("pvp-quick-build").tap();
+    await expect(points).toHaveText("10");
+    await builds.tap();
+    await name.fill("Quick");
+    await save.tap();
+    await close.tap();
+    await page.getByTestId("pvp-slot-1").tap();
+    await page.getByTestId("pvp-slot-v").tap();
+    await expect(page.getByTestId("pvp-slot-v")).toHaveAttribute("data-pvp-spell", "mage_fireball");
+    await page.getByTestId("pvp-spell-mage_frostbolt").tap();
+    await expect(points).toHaveText("9");
+    await page.getByRole("button", {name:"Attributes"}).tap();
+    await page.getByTestId("pvp-stat-max_health").tap();
+    await expect(points).toHaveText("10");
+    await builds.tap();
+    await name.fill("<Fire>");
+    await save.tap();
+    await expect(page.getByTestId("pvp-load-build")).toHaveCount(2);
+    await expect(page.getByRole("button", {name:"Load <Fire>"})).toContainText("Max Health ×2");
+    expect(await page.locator("#pvpBuildPicker").evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+
+    await page.reload();
+    await page.getByTestId("pvp-class-rogue").tap();
+    await builds.tap();
+    await expect(page.getByTestId("pvp-load-build")).toHaveCount(0);
+    await close.tap();
+    await page.getByTestId("pvp-class-mage").tap();
+    await expect(page.getByTestId("pvp-class-mage")).toHaveAttribute("aria-pressed", "true");
+    await builds.tap();
+    await page.getByRole("button", {name:"Load <Fire>"}).tap();
+    await expect(points).toHaveText("10");
+    await expect(page.getByTestId("pvp-slot-v")).toHaveAttribute("data-pvp-spell", "mage_fireball");
+    await expect(page.getByTestId("pvp-slot-1")).toBeDisabled();
+    await expect(page.getByTestId("pvp-spell-mage_frostbolt")).toHaveAttribute("aria-pressed", "false");
+    await page.getByRole("button", {name:"Attributes"}).tap();
+    await expect(page.getByTestId("pvp-stat-max_health").locator("strong")).toHaveText("2");
+    await builds.tap();
+    page.once("dialog", dialog => dialog.accept());
+    await page.getByRole("button", {name:"Delete Quick"}).tap();
+    await expect(page.getByTestId("pvp-load-build")).toHaveCount(1);
+  });
+
   test("all slots stay reachable while scrolling and tap-to-swap works in both orientations", async ({page}) => {
     await page.goto("/pvp?q=low");
     await page.getByTestId("pvp-class-mage").tap();

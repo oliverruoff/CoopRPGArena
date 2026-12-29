@@ -24,7 +24,6 @@ MAX_TEAM_SIZE = 3
 BUILD_POINTS = 10
 MAX_PVP_SPELLS = 6
 PVP_ACTION_SLOTS = 11
-PVP_DAMAGE_MULTIPLIER = 0.8
 PREPARATION_SECONDS = 5.0
 PREPARATION_RAGE = 25  # One Shield Wall. The unused reserve expires at gate lift.
 FFA_RADIUS = 21.0
@@ -50,6 +49,45 @@ PVP_ARENA_NOTCH_SCALE = 0.98
 
 def load_json(name: str) -> Any:
     return json.loads((DATA_DIR / name).read_text())
+
+
+def _crosses_slab(*axes: tuple[float, float, float, float]) -> bool:
+    """Clip the entire segment to the slab along each axis, including its edges."""
+    near, far = 0.0, 1.0
+    for start, end, low, high in axes:
+        if start == end:
+            if not low <= start <= high:
+                return False
+            continue
+        t1, t2 = (low - start) / (end - start), (high - start) / (end - start)
+        near, far = max(near, min(t1, t2)), min(far, max(t1, t2))
+        if near > far:
+            return False
+    return True
+
+
+def _bridge_blocks(a, b) -> bool:
+    # Aim at torso height. A ray along the deck or up a ramp clears the floor.
+    ay, by = a.y + 1.15, b.y + 1.15
+    if min(ay, by) > 5 or min(a.z, b.z) > RAMP_OUTER_Z or max(a.z, b.z) < -RAMP_OUTER_Z:
+        return False
+    if max(ay, by) >= 4.25 and _crosses_slab(
+        (a.x, b.x, -18, 18), (a.z, b.z, -4, 4), (ay, by, 4.25, 5)
+    ):
+        return True
+    # In ramp-local coordinates the sloped surface is a flat slab. The
+    # rendered 45 cm thickness is measured perpendicular to that surface.
+    slope = 5 / RAMP_RUN
+    depth = .45 * math.hypot(1, slope)
+    for sign in (-1, 1):
+        az, bz = sign * a.z, sign * b.z
+        if max(az, bz) < 4:
+            continue
+        heights = (ay - (RAMP_OUTER_Z - az) * slope, by - (RAMP_OUTER_Z - bz) * slope, -depth, 0)
+        for x in (-7, 7):
+            if _crosses_slab((a.x, b.x, x - 2.3, x + 2.3), (az, bz, 4, RAMP_OUTER_Z), heights):
+                return True
+    return False
 
 
 PVP_ATTRIBUTES: dict[str, dict[str, Any]] = {
@@ -158,8 +196,13 @@ class PvPGame:
         # Local copies feed both combat and the client tooltips. Co-op keeps
         # its own unmodified data, including level growth and healing.
         balance = load_json("pvp_balance.json")
+        self.damage_multiplier = balance["damageMultiplier"]
+        for spell in balance["excludedAbilities"]:
+            del self.abilities[spell]
         for hero, stats in balance["baseStats"].items():
             self.classes[hero]["baseStats"].update(stats)
+            if "maxResource" in stats and self.classes[hero]["startingResource"] > 0:
+                self.classes[hero]["startingResource"] = stats["maxResource"]
         for spell, overrides in balance["effects"].items():
             for effect in self.abilities[spell]["effects"]:
                 effect.update(overrides.get(effect["type"], {}))
@@ -308,6 +351,8 @@ class PvPGame:
                     self._update_countdown_locked()
             elif typ == "toggle_build" and self.match_state == "lobby" and not player.spectator:
                 self._toggle_build_locked(player, str(msg.get("choice", "")))
+            elif typ == "load_build" and self.match_state == "lobby" and not player.spectator:
+                self._load_build_locked(player, msg)
             elif typ == "refund_stat" and self.match_state == "lobby":
                 choice = str(msg.get("choice", ""))
                 if choice.startswith("stat:") and choice in player.build:
@@ -420,14 +465,40 @@ class PvPGame:
         if other_ability_id:
             player.ability_slots[other_ability_id] = current_slot
 
+    def _choice_available_locked(self, player: PvPPlayer, choice: str) -> bool:
+        if not player.class_id or not isinstance(choice, str):
+            return False
+        if choice.startswith("spell:"):
+            return self.abilities.get(choice[6:], {}).get("classId") == player.class_id
+        upgrade = PVP_ATTRIBUTES.get(choice[5:]) if choice.startswith("stat:") else None
+        if not upgrade or (player.class_id == "rogue" and upgrade["stat"] == "maxResource"):
+            return False
+        return upgrade["mode"] != "mult" or bool(self.classes[player.class_id]["baseStats"].get(upgrade["stat"]))
+
+    def _load_build_locked(self, player: PvPPlayer, msg: dict[str, Any]) -> None:
+        # Local presets can outlive a balance change. Validate the entire build
+        # before replacing the current choices, bindings or ready state.
+        build, slots = msg.get("build"), msg.get("abilitySlots")
+        if (msg.get("classId") != player.class_id or not isinstance(build, list)
+                or not 1 <= len(build) <= BUILD_POINTS or not isinstance(slots, dict)
+                or not all(self._choice_available_locked(player, choice) for choice in build)):
+            return
+        spells = [choice[6:] for choice in build if choice.startswith("spell:")]
+        if (len(spells) > MAX_PVP_SPELLS or len(slots) != len(spells) or slots.keys() != set(spells)
+                or not all(type(n) is int and 1 <= n <= PVP_ACTION_SLOTS for n in slots.values())
+                or len(set(slots.values())) != len(slots)):
+            return
+        player.build = build.copy()
+        player.ability_slots = slots.copy()
+        self._sync_loadout_locked(player)
+        player.ready = False
+        self._preview_stats_locked(player)
+        self._update_countdown_locked()
+
     def _toggle_build_locked(self, player: PvPPlayer, choice: str) -> None:
-        if not player.class_id:
+        if not self._choice_available_locked(player, choice):
             return
         if choice.startswith("spell:"):
-            ability_id = choice[6:]
-            ability = self.abilities.get(ability_id)
-            if not ability or ability.get("classId") != player.class_id:
-                return
             if choice in player.build:
                 player.build.remove(choice)
             elif len(player.build) < BUILD_POINTS and len(player.abilities) < MAX_PVP_SPELLS:
@@ -435,12 +506,7 @@ class PvPGame:
             else:
                 return
             self._sync_loadout_locked(player)
-        elif choice.startswith("stat:") and choice[5:] in PVP_ATTRIBUTES and len(player.build) < BUILD_POINTS:
-            upgrade = PVP_ATTRIBUTES[choice[5:]]
-            if player.class_id == "rogue" and upgrade["stat"] == "maxResource":
-                return
-            if upgrade["mode"] == "mult" and not player.stats.get(upgrade["stat"]):
-                return
+        elif len(player.build) < BUILD_POINTS:
             player.build.append(choice)
         else:
             return
@@ -627,7 +693,7 @@ class PvPGame:
         if gates_open:
             tactics.tick_summons(self, player, now, dt, True)
             tactics.tick_control(self, player, now, dt, True)
-            if not tactics.protected(player, now):
+            if not tactics.protected(player, now) and not tactics.active(player, "mage_frost_nova", now):
                 dark.flee(self, player, now, dt, True)
             if now >= player.stun_until:
                 dark.tick_demon(self, player, now, True, dt)
@@ -650,7 +716,7 @@ class PvPGame:
             if pet and not tactics.active(player, tactics.DISARM, now):
                 if self._distance(player, pet) <= player.stats["autoAttackRange"] and self._has_los_locked(player, pet):
                     raw = player.stats["autoAttackDamage"] + max(player.stats["attackPower"] * .35, player.stats["spellPower"] * .2)
-                    tactics.hit_pet(self, player.id, pet, raw * PVP_DAMAGE_MULTIPLIER, "auto_attack")
+                    tactics.hit_pet(self, player.id, pet, raw * self.damage_multiplier, "auto_attack")
                     player.auto_attack_at = now + player.stats["autoAttackInterval"]
                     player.stealth_until = 0
             elif not target and not pet:
@@ -1208,7 +1274,13 @@ class PvPGame:
                 "tickInterval": effect.get("tickInterval", 0.75), "expiresAt": time.monotonic() + duration,
             })
         elif typ == "knockback":
+            now = time.monotonic()
             for victim in enemies:
+                if tactics.protected(victim, now) or victim.shield > 10000:
+                    continue
+                self._interrupt_attack_locked(victim, now, "knockback")
+                if victim.target_id:
+                    victim.auto_attack_at = max(victim.auto_attack_at, now + victim.stats.get("autoAttackInterval", 1.5))
                 previous_x, previous_z = victim.x, victim.z
                 dx, dz = victim.x - source.x, victim.z - source.z
                 length = math.hypot(dx, dz) or 1
@@ -1251,18 +1323,21 @@ class PvPGame:
         self._stun_locked(player, target, ability_id, effect["stunDuration"])
         self._damage_locked(player, target, charge.amount, effect["school"], ability_id)
 
+    def _interrupt_attack_locked(self, target: PvPPlayer, now: float, reason: str) -> None:
+        if target.casting or target.charge:
+            interrupted = target.casting["abilityId"] if target.casting else ("warrior_heroic_leap" if isinstance(target.charge, HeroicLeap) else "warrior_charge")
+            self._emit_locked({"type": "cast_cancelled", "sourceId": target.id,
+                               "abilityId": interrupted, "status": reason})
+            stop_cast(target, now)
+            target.charge = None
+
     def _stun_locked(self, source: PvPPlayer, target: PvPPlayer, ability_id: str, duration: float) -> float:
         now = time.monotonic()
         duration = tactics.control_duration(target, ability_id, duration, now)
         if duration <= 0:
             return 0
-        if target.casting or target.charge:
-            interrupted = target.casting["abilityId"] if target.casting else ("warrior_heroic_leap" if isinstance(target.charge, HeroicLeap) else "warrior_charge")
-            self._emit_locked({"type": "cast_cancelled", "sourceId": target.id,
-                               "abilityId": interrupted, "status": "stunned"})
+        self._interrupt_attack_locked(target, now, "stunned")
         target.stun_until = max(target.stun_until, now + duration)
-        stop_cast(target, now)
-        target.charge = None
         self._status_locked(source, target, ability_id, "debuff", duration)
         target.active_effects[-1]["stun"] = True
         return duration
@@ -1293,7 +1368,7 @@ class PvPGame:
         mitigation = target.stats.get("armor" if school == "physical" else "resistance", 0)
         mark = .05 if tactics.active(target, tactics.MARK, now, source.id) else 0
         critical = random.random() < source.stats.get("critChance", 0) + mark
-        damage = raw * (source.stats.get("critMultiplier", 1.5) if critical else 1) * 100 / (100 + mitigation) * PVP_DAMAGE_MULTIPLIER
+        damage = raw * (source.stats.get("critMultiplier", 1.5) if critical else 1) * 100 / (100 + mitigation) * self.damage_multiplier
         if ability_id == "deathknight_plague_presence":
             damage, critical = raw, False
         else:
@@ -1474,15 +1549,8 @@ class PvPGame:
         return math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2)
 
     def _has_los_locked(self, a: PvPPlayer, b: PvPPlayer) -> bool:
-        # The bridge deck separates upper and lower combat. Its open sides remain usable.
-        if (a.y > 3.5) != (b.y > 3.5):
-            for step in range(1, 20):
-                t = step / 20
-                x = a.x + (b.x - a.x) * t
-                y = a.y + (b.y - a.y) * t
-                z = a.z + (b.z - a.z) * t
-                if abs(x) <= 18 and abs(z) <= 4 and 4.4 <= y <= 5.2:
-                    return False
+        if self.selected_arena == "blade_ridge" and _bridge_blocks(a, b):
+            return False
         if a.y < 4 and b.y < 4:
             dx, dz = b.x - a.x, b.z - a.z
             length_sq = dx * dx + dz * dz

@@ -14,8 +14,30 @@ type Unit = {
   abilityId?: string; maxHealth: number; hp: number;
 };
 
-export function showTarget(frame: HTMLElement, target: Unit | null | undefined, friendly: boolean) {
+type ResourcePool = { resourceType: string | null; resource: number; maxResource: number };
+
+export function resourceLabel(resourceType: string | null) {
+  if (!resourceType) return "Resource";
+  return resourceType.charAt(0).toUpperCase() + resourceType.slice(1);
+}
+
+export function showEnemyResource(bar: HTMLElement, pool: ResourcePool, labeled = false) {
+  const type = pool.resourceType || "resource";
+  const percent = pool.maxResource > 0 ? Math.max(0, Math.min(100, 100 * pool.resource / pool.maxResource)) : 0;
+  if (bar.dataset.resource !== type) bar.dataset.resource = type;
+  bar.style.setProperty("--resource-fill", percent + "%");
+  if (labeled) {
+    const label = `${resourceLabel(type)} ${Math.round(pool.resource)}/${Math.round(pool.maxResource)}`;
+    if (bar.textContent !== label) bar.textContent = label;
+  }
+}
+
+export function showTarget(frame: HTMLElement, target: Unit | null | undefined, friendly: boolean, enemyPool?: ResourcePool) {
   const title = frame.querySelector<HTMLElement>(".targetSummary")!;
+  const resource = frame.querySelector<HTMLElement>(".targetResource")!;
+  resource.toggleAttribute("hidden", !enemyPool);
+  if (enemyPool) showEnemyResource(resource, enemyPool, true);
+  else if (resource.textContent) resource.textContent = "";
   frame.classList.toggle("idle", !target);
   frame.classList.toggle("friendly", friendly);
   if (!target) {

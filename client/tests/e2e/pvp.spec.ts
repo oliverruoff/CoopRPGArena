@@ -140,17 +140,23 @@ test("adding a bot before choosing a team still starts a desktop match", async (
   const match = await (await request.get("http://127.0.0.1:8000/debug/pvp/state")).json();
   const opponent = Object.values<any>(match.players).find((player) => player.name === "Bot · Warrior" && !player.disconnected);
   const human = Object.values<any>(match.players).find((player) => player.classId === "mage" && player.team === "blue" && !player.disconnected);
-  // Both spawn points are behind cover and the other gate is off-screen.
-  await request.post("http://127.0.0.1:8000/debug/pvp/action", { data: { action: "place_player", payload: { playerId: human.id, x: 0, y: 0, z: 8 } } });
-  await request.post("http://127.0.0.1:8000/debug/pvp/action", { data: { action: "place_player", payload: { playerId: opponent.id, x: 1, y: 0, z: 8 } } });
-  await request.post("http://127.0.0.1:8000/debug/pvp/action", { data: { action: "set_target", payload: { playerId: human.id, targetId: opponent.id } } });
+  // Select the enemy from the sidebar before moving the fighters into view.
+  const portrait = page.getByTestId("pvp-enemy-frame");
+  await expect(portrait.locator("img")).toHaveAttribute("src", "/art/warrior.svg");
+  await portrait.click();
   await expect.poll(async () => {
     const snapshot = await (await request.get("http://127.0.0.1:8000/debug/pvp/state")).json();
     return snapshot.players[human.id]?.targetId;
   }).toBe(opponent.id);
+  await expect(portrait).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("target-resource-bar")).toHaveText(/Rage \d+\/\d+/);
+  await request.post("http://127.0.0.1:8000/debug/pvp/action", { data: { action: "place_player", payload: { playerId: human.id, x: 0, y: 0, z: 8 } } });
+  await request.post("http://127.0.0.1:8000/debug/pvp/action", { data: { action: "place_player", payload: { playerId: opponent.id, x: 1, y: 0, z: 8 } } });
   const opponentBar = page.getByTestId("enemy-hp-bar").filter({ hasText: "TARGET" });
   await expect(opponentBar).toBeVisible();
   await expect(opponentBar).toHaveClass(/pvpEnemyPlayer/);
+  await expect(opponentBar.getByTestId("enemy-resource-bar")).toBeVisible();
+  await expect(opponentBar.getByTestId("enemy-resource-bar")).toHaveAttribute("data-resource", "rage");
   const beforeCast = await (await request.get("http://127.0.0.1:8000/debug/pvp/state")).json();
   const opponentHpBeforeCast = beforeCast.players[opponent.id].hp;
   await request.post("http://127.0.0.1:8000/debug/pvp/action", { data: { action: "cast_ability", payload: { playerId: human.id, slot: 1 } } });
@@ -245,7 +251,7 @@ test("three independent fighters contest Tidevault, stay at the edge and vote to
     await expect(page.getByRole("heading", { name: "Tidevault" })).toBeVisible();
     await Promise.all(others.map(p => p.getByTestId("pvp-join-ffa").click()));
     await Promise.all(party.map(async (p, index) => {
-      await p.getByTestId("pvp-class-" + ["mage", "warrior", "hunter"][index]).click();
+      await p.getByTestId("pvp-class-" + ["mage", "warrior", "rogue"][index]).click();
       await p.getByTestId("pvp-quick-build").click();
       await expect(p.locator("#pvpPointsUsed")).toHaveText("10");
     }));
@@ -265,6 +271,11 @@ test("three independent fighters contest Tidevault, stay at the edge and vote to
       await action("place_player", {playerId:p.id, x:18, y:0, z:(i-1)*4});
     }
     await expect(page.getByTestId("enemy-hp-bar")).toHaveCount(2);
+    await expect(page.getByTestId("pvp-enemy-frame")).toHaveCount(2);
+    const rogue = fighters.find(fighter => fighter.classId === "rogue");
+    const rogueFrame = page.locator(`#pvpOpponents [data-id="${rogue.id}"]`);
+    await rogueFrame.click();
+    await expect(page.getByTestId("target-resource-bar")).toHaveText(/Energy \d+\/\d+/);
     await expect.poll(() => page.evaluate(() => (document.querySelector("#renderCanvas") as any).scene
       .getMeshByName("tidevault-floor")?.isEnabled())).toBe(true);
     await action("set_elapsed", {seconds:150});
@@ -272,6 +283,11 @@ test("three independent fighters contest Tidevault, stay at the edge and vote to
     await expect(page.locator("#pvpWarning")).toBeEmpty();
     expect(await page.evaluate(() => (document.querySelector("#renderCanvas") as any).scene
       .getMeshByName("pvp-tide"))).toBeNull();
+    await action("cast_ability", {playerId:rogue.id, slot:rogue.abilitySlots.rogue_vanish});
+    await expect(rogueFrame).toBeDisabled();
+    await expect(rogueFrame).toContainText("Hidden");
+    await expect(page.getByTestId("target-resource-bar")).toBeHidden();
+    await expect(page.getByTestId("enemy-resource-bar")).toHaveCount(1);
     const snapshot = await (await request.get("http://127.0.0.1:8000/debug/pvp/state")).json();
     for (const p of Object.values<any>(snapshot.players)) {
       if (p.classId !== "mage") await action("set_player_hp", {playerId:p.id, hp:0});

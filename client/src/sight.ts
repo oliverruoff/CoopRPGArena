@@ -1,7 +1,6 @@
 import { Mesh, ShaderMaterial, TransformNode, Vector2, VertexBuffer } from "@babylonjs/core";
 
 export type Obstacle = { x: number; z: number; radius?: number; width?: number; depth?: number; blocksSight?: boolean };
-type Enemy = { id: string; position: { x: number; z: number }; alerted?: boolean; facing?: number };
 type Vision = { range: number; halfAngle: number };
 const defaultVision = { range: 11, halfAngle: 55 };
 const segments = 84;
@@ -21,7 +20,7 @@ const fragmentSource = `
 precision highp float;
 varying vec2 p;
 varying float reach;
-uniform float alarm,range,strength;
+uniform float range,strength;
 uniform vec2 side;
 void main(){
   float d = length(p);
@@ -32,10 +31,10 @@ void main(){
   float edge = (1.-smoothstep(.01,.1+pixel,border))*.12/(.10+pixel*.6);
   float halo = 1.-smoothstep(.0,.48,border);
   float focus = 1.-smoothstep(.0,range,d);
-  vec3 base = mix(vec3(1.,.76,.045),vec3(1.,.065,.025),alarm);
-  vec3 light = mix(vec3(1.,.96,.48),vec3(1.,.32,.19),alarm);
+  vec3 base = vec3(1.,.76,.045);
+  vec3 light = vec3(1.,.96,.48);
   // A quiet, unstriped field. Ground attacks have a moving striped fill above this layer.
-  float alpha=(mix(.17,.072,alarm)+.12*focus+halo*.17)*strength+edge*mix(.53,.37,alarm);
+  float alpha=(.17+.12*focus+halo*.17)*strength+edge*.53;
   gl_FragColor=vec4(mix(base,light,edge),alpha*falloff);
 }`;
 
@@ -54,7 +53,7 @@ function makeSight(node: TransformNode, vision: Vision) {
     { vertexSource, fragmentSource },
     {
       attributes: ["position", "uv"],
-      uniforms: ["worldViewProjection", "alarm", "range", "side", "strength"],
+      uniforms: ["worldViewProjection", "range", "side", "strength"],
       needAlphaBlending: true,
     },
   );
@@ -123,21 +122,22 @@ export function clipSightRay(x: number, z: number, dx: number, dz: number, limit
 
 export function updateSight(
   node: TransformNode,
-  enemy: Enemy,
+  angle: number | null,
   map: Obstacle[],
   strength: number,
   revision = 0,
   vision = defaultVision,
 ) {
+  // A pursuing enemy has no patrol cone. Reuse its clipped fan on losing aggro.
+  if (angle === null) {
+    if (node.metadata.sight) node.metadata.sight.mesh.isVisible = false;
+    return;
+  }
   const cache: ReturnType<typeof makeSight> = (node.metadata.sight ??= makeSight(node, vision));
-  const angle = enemy.facing ?? 0;
+  cache.mesh.isVisible = true;
   const { x, z } = node.position;
   cache.mesh.position.set(x, .029, z);
   cache.mesh.rotation.y = angle;
-  if (cache.mesh.metadata?.alerted !== !!enemy.alerted) {
-    cache.mesh.metadata = { alerted: !!enemy.alerted };
-    cache.shader.setFloat("alarm", enemy.alerted ? 1 : 0);
-  }
   if (cache.strength !== strength) {
     cache.strength = strength;
     cache.shader.setFloat("strength", strength);

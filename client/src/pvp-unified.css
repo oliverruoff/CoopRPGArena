@@ -319,13 +319,11 @@ body.pvpUnified #lobby {
 #pvpWinner { font: 500 20px Georgia,serif; color: var(--pvp-aqua); }
 .pvpUnified #endScoreboard :is(th,td):nth-child(3) { display:none; }
 .pvpUnified #endMatch { z-index: 3; }
-#pvpMap { position:absolute; width:clamp(128px,13vw,186px); right:14px; top:140px; pointer-events:none; }
 .pvpUnified #end { z-index: 10; }
 .pvpUnified #endScoreboard { overflow: auto; }
 .pvpUnified .enemyHpName { text-overflow: ellipsis; max-width: 100%; overflow: hidden; white-space: nowrap; }
 .pvpUnified .playerNameLabel { max-width: 120px; text-overflow: ellipsis; overflow: hidden; }
 @media(max-width:900px) {
-  #pvpMap { top: 61px; right: 4px; width: 23vw; max-width: 112px; }
   body.pvpUnified.mobilePortrait #endMatch.canConcede {
     display: block !important;
     top: min(154px,calc(70px + 17.25vw));

@@ -1,0 +1,51 @@
+#pvpBuilds { margin-left: auto; color: var(--pvp-gold); border-color: #e5bf7666; }
+#pvpBuilds + #pvpReset { margin-left: 0; }
+#pvpBuildPicker {
+  box-sizing: border-box;
+  width: min(94vw, 490px);
+  max-height: 92dvh;
+  padding: clamp(12px, 3vw, 22px);
+  color: #fff5dd;
+  background: linear-gradient(145deg, #142c36, #07121b);
+  border: 1px solid #deb56985;
+  border-radius: 14px;
+  box-shadow: 0 24px 80px #000b;
+  overscroll-behavior: contain;
+}
+#pvpBuildPicker::backdrop { background: #020914ce; }
+#pvpBuildPicker header, #pvpBuildPicker form, .pvpSavedList > div {
+  display: flex; align-items: center; justify-content: space-between; gap: 7px;
+}
+#pvpBuildPicker h2 { font-size: clamp(20px, 5.5vw, 24px); }
+#pvpBuildPicker p { margin: 8px 0 14px; color: #bfced9; font-size: 13px; overflow-wrap: anywhere; }
+#pvpBuildPicker [role=status] { margin: 10px 0 0; color: var(--pvp-aqua); }
+#pvpBuildPicker input {
+  flex: 1; min-width: 0; padding: 9px; font-size: 16px;
+  color: #edf4f6; background: #06121b; border: 1px solid var(--pvp-edge); border-radius: 6px;
+}
+#pvpBuildPicker input::placeholder { color: var(--pvp-muted); }
+#pvpBuildPicker form button { color: #102121; background: var(--pvp-gold); min-height: 40px; }
+#pvpBuildPicker :is(header button, .pvpSavedList button:last-child) { flex: 0 0 40px; padding: 0; font-size: 20px; }
+.pvpSavedList > div { margin-top: 10px; }
+.pvpSavedList button:last-child { color: #ffc0a5; background: transparent; }
+.pvpSavedList button:first-child {
+  display: grid; flex: 1; min-width: 0; text-align: left; gap: 5px;
+  grid-template-columns: minmax(0, 1fr) auto; padding: 10px;
+}
+.pvpSavedList b { overflow-wrap: anywhere; font-size: 14px; }
+.pvpSavedList span { color: var(--pvp-aqua); }
+.pvpSavedList small, .pvpSavedKeys { grid-column: 1/-1; }
+.pvpSavedList small { font-size: 11px; color: #bfced9; line-height: 1.4; text-wrap: balance; }
+.pvpSavedKeys { display: flex; gap: 3px; }
+.pvpSavedKeys:empty { display: none; }
+.pvpSavedKeys kbd {
+  display: flex; align-items: flex-end; width: min(8vw, 34px); aspect-ratio: 1; padding-left: 1px;
+  background-size: cover; border-radius: 4px; border: 1px solid #e5bf7699;
+  font: 800 12px/1 system-ui, sans-serif; color: #fff3cc; text-shadow: 1px 1px 2px #000, 0 0 4px #000;
+}
+@media (max-width: 430px) {
+  .pvpBuildControls .pvpTabs button { padding-inline: 7px; font-size: 12px; }
+}
+@media (max-width: 355px) {
+  .pvpBuildControls .pvpTabs button { padding-inline: 4px; font-size: 11px; }
+}

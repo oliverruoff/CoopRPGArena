@@ -580,6 +580,104 @@ def test_tide_hits_at_crest_only_once_and_cancels_on_clear():
     assert not game.ground_effects
 
 
+@pytest.mark.parametrize("wave", [5, 6, 7, 8, 9, 10, 16])
+def test_enemies_escape_each_arena_shape_and_do_not_walk_back_in(wave):
+    game, (player,) = party("warrior")
+    game._start_wave_locked(wave)
+    enemy = next(iter(game.enemies.values()))
+    game.enemies = {enemy.id: enemy}
+    enemy.x, enemy.z = 0, -.2
+    enemy.alerted, enemy.target_id = True, player.id
+    enemy.special_attack_at = math.inf
+    now = game._surge_at
+    game._tick_arena_surge_locked(now)
+    zones = list(game.ground_effects)
+    assert any(in_danger(zone, enemy.x, enemy.z) for zone in zones)
+    for frame in range(1, 102):
+        x, z = enemy.x, enemy.z
+        stamp = now + frame * .05
+        game._tick_enemies_locked(stamp, .05)
+        assert math.hypot(enemy.x - x, enemy.z - z) <= enemy.move_speed * .05 + 1e-8
+        if stamp <= zones[0]["impactAt"] and frame >= 45:
+            assert not any(in_danger(zone, enemy.x, enemy.z) for zone in zones)
+        game._tick_ground_effects_locked(stamp)
+    assert enemy.hp == enemy.max_health and enemy.target_id == player.id
+
+
+def test_charger_avoids_a_blocked_lane_then_resumes_pursuit():
+    game, (player,) = party("warrior")
+    player.x = 10
+    game.wave["number"] = 7
+    game.map_objects = [{"type": "tree", "x": 0, "z": 2, "radius": .8, "blocksMovement": True}]
+    enemy = game.spawn_enemy_locked("brute", {"x": 0, "z": .4})
+    enemy.alerted, enemy.target_id = True, player.id
+    enemy.special_attack_at = 0
+    now = time.monotonic()
+    game._warn_locked("arena", "arena_lava", [{"fromX": -28, "fromZ": 0, "x": 28, "z": 0}], 60, now)
+    for frame in range(1, 53):
+        game._tick_enemies_locked(now + frame * .05, .05)
+        assert not enemy.casting
+        assert math.hypot(enemy.x, enemy.z - 2) >= 1.35 - 1e-8
+    game._tick_ground_effects_locked(now + 2.6)
+    assert enemy.hp == enemy.max_health and abs(enemy.z) > 2.2
+    game._tick_enemies_locked(now + 2.65, .05)
+    assert enemy.casting["abilityId"] == "enemy_charge"
+
+
+def test_freeze_holds_enemy_in_crossing_fault_for_one_mitigated_hit():
+    game, (mage,) = party("mage")
+    mage.x, mage.z, mage.resource = 3, 3, 100
+    enemy = game.spawn_enemy_locked("brute", {"x": 0, "z": 0})
+    now = time.monotonic()
+    game._warn_locked("arena", "arena_fault", [
+        {"fromX": -20, "fromZ": 0, "x": 20, "z": 0},
+        {"fromX": 0, "fromZ": -20, "x": 0, "z": 20},
+    ], 60, now)
+    enemy.fear_until = now + 2
+    game._finish_cast_locked(mage, "mage_frost_nova", None)
+    hp, threat = enemy.hp, dict(enemy.threat)
+    for frame in range(1, 53):
+        game._tick_enemies_locked(now + frame * .05, .05)
+        assert (enemy.x, enemy.z) == (0, 0)
+    game._tick_ground_effects_locked(now + 2.59)
+    assert enemy.hp == hp
+    game._tick_ground_effects_locked(now + 2.6)
+    assert enemy.hp == pytest.approx(hp - game._mitigate(60, enemy.armor))
+    assert enemy.threat == threat and enemy.stun_until > now + 2.6
+    assert [e["targetId"] for e in game.events if e["type"] == "damage" and e["sourceId"] == "arena"] == [enemy.id]
+
+
+def test_moving_arena_wave_hits_each_enemy_only_at_the_crest_and_only_once():
+    game, (player,) = party("mage")
+    player.z = 10
+    enemy = game.spawn_enemy_locked("brute", {"x": 0, "z": 0})
+    now = time.monotonic()
+    game._warn_locked("arena", "arena_tide", [{"fromX": -28, "fromZ": 0, "x": 28, "z": 0}], 42, now)
+    start = game.ground_effects[0]["impactAt"]
+    game._tick_ground_effects_locked(start + .8)
+    assert enemy.hp == enemy.max_health
+    for offset in (1.2, 1.21, 1.25, 2.4):
+        game._tick_ground_effects_locked(start + offset)
+        assert enemy.hp == pytest.approx(enemy.max_health - game._mitigate(42, enemy.resistance))
+    assert not enemy.threat and not enemy.alerted
+
+
+def test_only_arena_damage_can_kill_enemy_for_shared_xp_and_wave_clear():
+    game, (player,) = party("mage")
+    enemy = game.spawn_enemy_locked("goblin", {"x": 12, "z": 0})
+    player.target_id = enemy.id
+    now = time.monotonic()
+    center = {"x": enemy.x, "z": enemy.z}
+    game._warn_locked(enemy.id, "enemy_small_meteor", [center], 999, now)
+    game._tick_ground_effects_locked(now + 4)
+    assert enemy.hp == enemy.max_health
+    game._warn_locked("arena", "arena_eruption", [center, {"x": 0, "z": 0}], 80, now + 4)
+    game._tick_ground_effects_locked(now + 7)
+    assert player.damage_taken > 0 and player.xp == enemy.xp
+    assert not player.kills and not player.damage_dealt and not player.target_id
+    assert not game.enemies and not game.ground_effects and game.wave["state"] == "break"
+
+
 def test_stun_cancels_boss_meteors_and_blocks_attacks_until_expiry():
     game, (player,) = party("paladin")
     game._start_wave_locked(10)
