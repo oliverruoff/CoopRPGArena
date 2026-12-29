@@ -1,4 +1,4 @@
-import { Color3, Mesh, Quaternion, ShaderMaterial, TransformNode, Vector3, VertexData } from "@babylonjs/core";
+import { Color3, Mesh, Quaternion, type Scene, ShaderMaterial, TransformNode, Vector3, VertexData } from "@babylonjs/core";
 
 export type Point = [number, number, number];
 export type Row = [number, number, number, number?, number?];
@@ -19,14 +19,20 @@ const vertexSource = `
 precision highp float;
 attribute vec3 position,normal;
 attribute vec4 color;
-uniform mat4 world,worldViewProjection;
+#include<instancesDeclaration>
+uniform mat4 worldViewProjection,viewProjection;
 varying vec3 N,P;
 varying vec4 C;
 void main(){
-  P=(world*vec4(position,1.)).xyz;
-  N=normalize(mat3(world)*normal);
+  #include<instancesVertex>
+  P=(finalWorld*vec4(position,1.)).xyz;
+  N=normalize(mat3(finalWorld)*normal);
   C=color;
+  #ifdef INSTANCES
+  gl_Position=viewProjection*vec4(P,1.);
+  #else
   gl_Position=worldViewProjection*vec4(position,1.);
+  #endif
 }`;
 const fragmentSource = `
 precision highp float;
@@ -84,6 +90,30 @@ function signedPower(n: number, power: number) {
 const TAU = Math.PI * 2;
 const zero: Point = [0, 0, 0];
 
+// Two index ranges share the same vertices, normals, lighting and skeleton.
+// Switching detail never rebuilds a character or uploads new geometry mid-fight.
+type BattleDetail = { reduced: boolean; meshes: Map<Mesh, number> };
+const battleDetail = new WeakMap<Scene, BattleDetail>();
+function selectDetail(mesh: Mesh, fullCount: number, reduced: boolean) {
+  const sub = mesh.subMeshes[0];
+  sub.indexStart = reduced ? fullCount : 0;
+  sub.indexCount = reduced ? mesh.getTotalIndices() - fullCount : fullCount;
+  for (const instance of mesh.instances) {
+    instance.subMeshes[0].indexStart = sub.indexStart;
+    instance.subMeshes[0].indexCount = sub.indexCount;
+  }
+}
+export function setBattleDetail(scene: Scene, reduced: boolean) {
+  const state = battleDetail.get(scene);
+  if (!state) {
+    battleDetail.set(scene, { reduced, meshes: new Map() });
+    return;
+  }
+  if (state.reduced === reduced) return;
+  state.reduced = reduced;
+  for (const [mesh, fullCount] of state.meshes) selectDetail(mesh, fullCount, reduced);
+}
+
 // Sweep closed contours to make continuous surfaces with smooth normals.
 // Scene units are metres, Y is up. Character faces point towards local -Z.
 export class Sculpt {
@@ -91,6 +121,7 @@ export class Sculpt {
   private indices: number[] = [];
   private normals: number[] = [];
   private colors: number[] = [];
+  private compact: number[] | undefined;
   readonly detailed: boolean;
   constructor(
     private parent: TransformNode,
@@ -99,14 +130,27 @@ export class Sculpt {
     let n: TransformNode | null = parent;
     while (n && !n.name.startsWith("preview-")) n = n.parent as TransformNode | null;
     this.detailed = !!n;
+    if (!this.detailed) {
+      let root = parent;
+      while (root.parent) root = root.parent as TransformNode;
+      if (root.metadata?.entityId || root.metadata?.classId || root.metadata?.summonId) this.compact = [];
+    }
   }
   private density(sides: number, min = 5) {
     return this.detailed ? sides : Math.max(min, Math.round(sides * 0.54));
   }
-  surface(color: string, count: number, width: number, evalPoint: (i: number, j: number) => Point) {
+  surface(
+    color: string,
+    count: number,
+    width: number,
+    evalPoint: (i: number, j: number) => Point,
+    shape?: "orb" | "loft" | "tube" | "plate",
+    step = 1,
+  ) {
     const paint = pigment(color);
     const start = this.positions.length / 3,
       pos = this.positions;
+    const firstIndex = this.indices.length;
     for (let i = 0; i < count; i++) {
       const shade = 0.91 + 0.09 * Math.sin((Math.PI * (i + 0.1)) / count);
       for (let j = 0; j < width; j++) {
@@ -117,6 +161,43 @@ export class Sculpt {
           const a = start + (i - 1) * width + j,
             b = a + (j + 1 === width ? 1 - width : 1);
           this.indices.push(a, b, a + width, b, b + width, a + width);
+        }
+      }
+    }
+    if (this.compact) {
+      if (!shape) {
+        // Custom surfaces (wings, cloth and cutouts) need every contour.
+        for (let i = firstIndex; i < this.indices.length; i++) this.compact.push(this.indices[i]);
+      } else {
+        const segments =
+          shape === "plate"
+            ? width
+            : Math.min(width, Math.max(shape === "tube" ? 3 : shape === "loft" ? 6 : 4, Math.floor(width * 0.52)));
+        const row = (i: number, j: number) => start + i * width + (Math.round((j * width) / segments) % width);
+        const connect = (i: number, k: number) => {
+          for (let j = 0; j < segments; j++) {
+            const a = row(i, j),
+              b = row(i, j + 1),
+              c = row(k, j),
+              d = row(k, j + 1);
+            if (i !== 0) this.compact!.push(a, b, c);
+            if (k !== count - 1) this.compact!.push(b, d, c);
+          }
+        };
+        // The poles collapse to points. Keep tube control rings, remove
+        // intermediate Catmull-Rom samples and bevels smaller than one pixel.
+        if (shape === "orb") {
+          const bands = Math.max(3, Math.ceil((count - 1) * 0.52));
+          for (let i = 0; i < bands; i++)
+            connect(Math.round((i * (count - 1)) / bands), Math.round(((i + 1) * (count - 1)) / bands));
+        } else if (shape === "plate") {
+          connect(0, 2);
+          connect(2, 3);
+          connect(3, 5);
+        } else {
+          connect(0, 1);
+          for (let i = 1; i < count - 2; i += step) connect(i, Math.min(count - 2, i + step));
+          connect(count - 2, count - 1);
         }
       }
     }
@@ -147,28 +228,40 @@ export class Sculpt {
       steps = Math.max(4, Math.ceil(sides * 0.55));
     const q = rotation.some((v) => v !== 0) ? Quaternion.FromEulerAngles(...rotation) : null;
     const point = new Vector3();
-    return this.surface(color, steps + 1, sides, (i, j) => {
-      const latitude = Math.PI * (i / steps - 0.5),
-        radius = Math.max(0.0005, Math.cos(latitude)),
-        a = (TAU * j) / sides;
-      point.set(Math.sin(a) * radius * radii[0], Math.sin(latitude) * radii[1], -Math.cos(a) * radius * radii[2]);
-      if (q) point.applyRotationQuaternionInPlace(q);
-      return [point.x + center[0], point.y + center[1], point.z + center[2]];
-    });
+    return this.surface(
+      color,
+      steps + 1,
+      sides,
+      (i, j) => {
+        const latitude = Math.PI * (i / steps - 0.5),
+          radius = Math.max(0.0005, Math.cos(latitude)),
+          a = (TAU * j) / sides;
+        point.set(Math.sin(a) * radius * radii[0], Math.sin(latitude) * radii[1], -Math.cos(a) * radius * radii[2]);
+        if (q) point.applyRotationQuaternionInPlace(q);
+        return [point.x + center[0], point.y + center[1], point.z + center[2]];
+      },
+      "orb",
+    );
   }
   loft(color: string, rows: Row[], sides = 20, power = 1) {
     const n = this.density(sides, 8);
     const end = (row: Row): Row => [row[0], 0.00005, 0.00005, row[3], row[4]];
     const rings = [end(rows[0]), ...rows, end(rows[rows.length - 1])];
-    return this.surface(color, rings.length, n, (i, j) => {
-      const [y, rx, rz, x = 0, z = 0] = rings[i],
-        a = (TAU * j) / n;
-      return [
-        x + Math.max(rx, 0.0001) * signedPower(Math.sin(a), power),
-        y,
-        z - Math.max(rz, 0.0001) * signedPower(Math.cos(a), power),
-      ];
-    });
+    return this.surface(
+      color,
+      rings.length,
+      n,
+      (i, j) => {
+        const [y, rx, rz, x = 0, z = 0] = rings[i],
+          a = (TAU * j) / n;
+        return [
+          x + Math.max(rx, 0.0001) * signedPower(Math.sin(a), power),
+          y,
+          z - Math.max(rz, 0.0001) * signedPower(Math.cos(a), power),
+        ];
+      },
+      "loft",
+    );
   }
   tube(color: string, points: Point[], radii: number | number[], sides = 8, smooth = 2) {
     const n = this.density(sides),
@@ -201,26 +294,30 @@ export class Sculpt {
       ringA.push(Vector3.Cross(tangent, b).normalize());
       ringB.push(b);
     }
-    return this.surface(color, samples.length + 2, n, (row, j) => {
-      const i = Math.min(Math.max(row - 1, 0), samples.length - 1),
-        a = (TAU * j) / n;
-      const r = row === 0 || row === samples.length + 1 ? 0.00001 : Math.max(0.0001, radiuses[i]);
-      const u = r * Math.cos(a),
-        v = r * Math.sin(a),
-        p = samples[i],
-        A = ringA[i],
-        B = ringB[i];
-      return [p.x + A.x * u + B.x * v, p.y + A.y * u + B.y * v, p.z + A.z * u + B.z * v];
-    });
+    return this.surface(
+      color,
+      samples.length + 2,
+      n,
+      (row, j) => {
+        const i = Math.min(Math.max(row - 1, 0), samples.length - 1),
+          a = (TAU * j) / n;
+        const r = row === 0 || row === samples.length + 1 ? 0.00001 : Math.max(0.0001, radiuses[i]);
+        const u = r * Math.cos(a),
+          v = r * Math.sin(a),
+          p = samples[i],
+          A = ringA[i],
+          B = ringB[i];
+        return [p.x + A.x * u + B.x * v, p.y + A.y * u + B.y * v, p.z + A.z * u + B.z * v];
+      },
+      "tube",
+      steps,
+    );
   }
   plate(color: string, outline: [number, number][], centerZ: number, depth: number, bevel = 0.01) {
     const n = outline.length;
     const x = outline.reduce((s, p) => s + p[0], 0) / n,
       y = outline.reduce((s, p) => s + p[1], 0) / n;
-    const area = outline.reduce(
-      (sum, p, i) => sum + p[0] * outline[(i + 1) % n][1] - p[1] * outline[(i + 1) % n][0],
-      0,
-    );
+    const area = outline.reduce((sum, p, i) => sum + p[0] * outline[(i + 1) % n][1] - p[1] * outline[(i + 1) % n][0], 0);
     const edge = Math.min(bevel, depth * 0.45);
     const layers = [
       [0.0001, -depth / 2],
@@ -230,11 +327,17 @@ export class Sculpt {
       [0.94, depth / 2],
       [0.0001, depth / 2],
     ];
-    return this.surface(color, layers.length, n, (i, j) => {
-      const [px, py] = outline[area > 0 ? n - j - 1 : j],
-        [size, d] = layers[i];
-      return [x + (px - x) * size, y + (py - y) * size, centerZ + d];
-    });
+    return this.surface(
+      color,
+      layers.length,
+      n,
+      (i, j) => {
+        const [px, py] = outline[area > 0 ? n - j - 1 : j],
+          [size, d] = layers[i];
+        return [x + (px - x) * size, y + (py - y) * size, centerZ + d];
+      },
+      "plate",
+    );
   }
   finish() {
     const scene = this.parent.getScene();
@@ -243,8 +346,14 @@ export class Sculpt {
     data.positions = this.positions;
     data.normals = this.normals;
     data.colors = this.colors;
-    data.indices = this.indices;
+    const detail = this.compact?.length ? battleDetail.get(scene) : undefined;
+    data.indices = detail ? this.indices.concat(this.compact!) : this.indices;
     data.applyToMesh(mesh);
+    if (detail) {
+      detail.meshes.set(mesh, this.indices.length);
+      selectDetail(mesh, this.indices.length, detail.reduced);
+      mesh.onDisposeObservable.addOnce(() => detail.meshes.delete(mesh));
+    }
     mesh.parent = this.parent;
     const mat = new ShaderMaterial(
       mesh.name + "-paint",
@@ -252,19 +361,30 @@ export class Sculpt {
       { vertexSource, fragmentSource },
       {
         attributes: ["position", "normal", "color"],
-        uniforms: ["worldViewProjection", "world", "cameraPosition", "opacity", "shadowForm", "spellPosition", "spellColor", "spellRange"],
+        uniforms: [
+          "worldViewProjection",
+          "world",
+          "viewProjection",
+          "cameraPosition",
+          "opacity",
+          "shadowForm",
+          "spellPosition",
+          "spellColor",
+          "spellRange",
+        ],
       },
     );
     mat.setFloat("opacity", 1);
     mat.setFloat("shadowForm", 0);
-    mat.onBindObservable.add(()=>{
+    mat.onBindObservable.add(() => {
       const light = scene.metadata?.spellLight;
       const effect = mat.getEffect();
       effect.setFloat("spellRange", light?.intensity ? light.range : 0);
       if (light?.intensity) {
-        effect.setVector3("spellPosition",light.position);
-        const c = light.diffuse, f = light.intensity;
-        effect.setFloat3("spellColor",c.r*f,c.g*f,c.b*f);
+        effect.setVector3("spellPosition", light.position);
+        const c = light.diffuse,
+          f = light.intensity;
+        effect.setFloat3("spellColor", c.r * f, c.g * f, c.b * f);
       }
     });
     mesh.material = mat;

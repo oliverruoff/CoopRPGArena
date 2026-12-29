@@ -1,8 +1,9 @@
 import { Scene, ShaderMaterial, TransformNode, Vector3 as V } from "@babylonjs/core";
-import { companion, companionMeshes, sheep, type Summon } from "./companions";
+import { companion, companionMeshes, disposeCompanion, sheep, type Summon } from "./companions";
 import { bindWings, crown, cyclone, flyingLinks, glyph, reflector } from "./sigils";
 import { spriteBatch, Stamp as S } from "./spell-atlas";
 import { smooth } from "./techniques";
+import { setBattleDetail } from "./sculpt";
 
 type Event = {
   sourceId?: string;
@@ -54,7 +55,9 @@ const raised = (p: V, y: number) => new V(p.x, p.y + y, p.z);
 const point = (p: V, angle: number, r: number, y: number) => new V(p.x + sin(angle) * r, p.y + y, p.z + cos(angle) * r);
 const clamp = (x: number) => max(0, min(1, x));
 
-export function battleMagic(scene: Scene, actors: Map<string, TransformNode>, small: boolean) {
+export function battleMagic(scene: Scene, actors: Map<string, TransformNode>, lowPower: boolean) {
+  let small = lowPower;
+  setBattleDetail(scene, small);
   // Share the atlas with the existing spell renderer. Separate budgets keep channels
   // and dispel cues readable even if a large pack fills the impact batch.
   const fx = spriteBatch(scene, small),
@@ -419,37 +422,10 @@ export function battleMagic(scene: Scene, actors: Map<string, TransformNode>, sm
         break;
       }
       case "priest_vampiric_embrace": {
-        const mats = actor
-          .getChildMeshes()
-          .map((m) => m.material)
-          .filter((m): m is ShaderMaterial => m instanceof ShaderMaterial && m.name.endsWith("-paint"));
-        for (const m of mats) {
-          m.setFloat("shadowForm", 1);
-          m.alpha = 0.82;
-          m.setFloat("opacity", 0.82);
-        }
-        release = () => {
-          if (!actor.isDisposed())
-            for (const m of mats) {
-              m.setFloat("shadowForm", 0);
-              m.alpha = 1;
-              m.setFloat("opacity", 1);
-            }
-        };
+        // A faint rune lasts through the healing window. The full form is
+        // shared with Mind Flay, so overlapping casts don't fight over the shader.
         update = (t) => {
-          const eyeY = 1.621;
-          for (const d of [-1, 1]) {
-            const eye = point(point(p, actor.rotation.y, -0.201, eyeY), actor.rotation.y + PI * 0.5, d * 0.078, 0);
-            stamp(S.Halo, eye, 0.208, 0xd229ff, 1.91);
-          }
           disk(p, 0.916, 0x7d1fff, 0.61, -t * 0.47);
-          for (let i = 0; i < count(15); i++) {
-            const f = (t * 0.71 + rnd(i)) % 1,
-              a = i * 2.39 + t * 2;
-            const q = point(p, a, 0.329 + 0.398 * f, f * 1.92);
-            stamp(S.Smoke, q, 0.62, 0x7613db, sin(PI * f) * 0.816, a);
-            if (i % 3 === 0) stamp(S.Spark, q, 0.091, 0xd079ff, sin(PI * f), a, false, 0.291);
-          }
         };
         break;
       }
@@ -681,7 +657,7 @@ export function battleMagic(scene: Scene, actors: Map<string, TransformNode>, sm
       );
       return;
     } else if (kind !== "circle") scatter(raised(p, 0.768), c, kind === "image" ? S.Ice : S.Mist, 16);
-    node.dispose(false, true);
+    disposeCompanion(node);
   }
 
   function petAura(p: V, kind: Summon["kind"], angle: number) {
@@ -739,8 +715,41 @@ export function battleMagic(scene: Scene, actors: Map<string, TransformNode>, sm
     "paladin_hand_of_freedom",
     "deathknight_death_pact",
   ]);
+  function shadowForm(actor: TransformNode, info: Entity) {
+    const meta = actor.metadata;
+    const active = !info.dead && info.hp > 0 && (info.casting?.abilityId === "priest_mind_flay" ||
+      info.activeEffects?.some(s => s.abilityId === "priest_vampiric_embrace" && (s.remaining ?? 0) > 7.8));
+    if (!active && !meta.umbra) return;
+    if (active) {
+      meta.umbra ??= { begin: now, last: now };
+      meta.umbra.last = now;
+    }
+    const { begin, last } = meta.umbra;
+    const amount = info.dead ? 0 : smooth((now - begin) / .16) * (1 - smooth((now - last) / .44));
+    const mats: ShaderMaterial[] = meta.shadowMaterials ??= actor.getChildMeshes()
+      .map(m => m.material)
+      .filter((m): m is ShaderMaterial => m instanceof ShaderMaterial && m.name.endsWith("-paint"));
+    for (const mat of mats) mat.setFloat("shadowForm", amount);
+    if (!active && amount <= 0) {
+      meta.umbra = undefined;
+      return;
+    }
+    const p = actor.position;
+    for (const d of [-1, 1]) {
+      const eye = point(point(p, actor.rotation.y, -.201, 1.621), actor.rotation.y + PI * .5, d * .078, 0);
+      stamp(S.Halo, eye, .208, 0xe687ff, 1.91 * amount);
+    }
+    for (let i = 0; i < count(15); i++) {
+      const f = (now * .71 + rnd(i)) % 1, angle = i * 2.39 + now * 2;
+      const q = point(p, angle, .329 + .398 * f, f * 1.92);
+      stamp(S.Smoke, q, .62, 0x7613db, sin(PI * f) * .816 * amount, angle);
+      if (i % 3 === 0) stamp(S.Spark, q, .091, 0xd079ff, sin(PI * f) * amount, angle, false, .291);
+    }
+  }
+
   function track(info: Entity) {
     const actor = visible(info.id);
+    if (actor?.metadata?.classId === "priest") shadowForm(actor, info);
     if (info.dead || info.hp <= 0) return;
     const t = now;
     for (const s of info.summons ?? []) {
@@ -824,7 +833,9 @@ export function battleMagic(scene: Scene, actors: Map<string, TransformNode>, sm
       }
     }
   }
-  function render(snapshot: Snapshot | null) {
+  function render(snapshot: Snapshot | null, reduceDetail = false) {
+    small = lowPower || reduceDetail;
+    setBattleDetail(scene, small);
     frame++;
     now = performance.now() / 1000;
     fx.begin();
@@ -853,7 +864,7 @@ export function battleMagic(scene: Scene, actors: Map<string, TransformNode>, sm
     for (const [id, pet] of pets) {
       if (pet.seen === frame) continue;
       if (enabled && pet.node.isEnabled()) dismiss(pet.node);
-      else pet.node.dispose(false, true);
+      else disposeCompanion(pet.node);
       pets.delete(id);
       companionMeshes.delete(id);
     }

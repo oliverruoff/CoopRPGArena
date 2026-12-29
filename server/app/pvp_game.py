@@ -1480,11 +1480,13 @@ class PvPGame:
             return self._snapshot_locked(player_id, include_static)
 
     def _snapshot_locked(self, player_id: str | None = None, include_static: bool = True) -> dict[str, Any]:
+        snapshot = dict(self._broadcast_locked(), you=player_id, events=combat_events(self.events, player_id, 30))
+        return self._personalize_locked(snapshot, player_id, include_static)
+
+    def _broadcast_locked(self) -> dict[str, Any]:
         now = time.monotonic()
-        snapshot = {
+        return {
             "type": "pvp_state_snapshot",
-            "you": player_id,
-            "reconnectToken": self.players[player_id].reconnect_token if player_id in self.players else None,
             "matchState": self.match_state,
             "countdown": max(0, round((self.countdown_until or now) - now, 1)) if self.countdown_until else None,
             "preparation": max(0, round((self.gates_open_at or now) - now, 1)) if self.gates_open_at and now < self.gates_open_at else 0,
@@ -1499,15 +1501,18 @@ class PvPGame:
             "buildPoints": BUILD_POINTS,
             "players": {pid: self._player_dict_locked(p, now) for pid, p in self.players.items()},
             "groundEffects": [{**e, "remaining": max(0, round(e["expiresAt"] - now, 1))} for e in self.ground_effects],
-            "events": combat_events(self.events, player_id, 30),
         }
+
+    def _personalize_locked(self, snapshot: dict, player_id: str | None, include_static: bool) -> dict:
+        snapshot["reconnectToken"] = self.players[player_id].reconnect_token if player_id in self.players else None
         viewer = self.players.get(player_id)
         if self.match_state == "running" and viewer and not viewer.spectator:
             hidden = set()
             for pid, other in self.players.items():
                 if not self._is_enemy_locked(viewer, other):
                     continue
-                actor = snapshot["players"][pid]
+                # Visibility is private. The broadcast's actor may also be sent to a different viewer.
+                actor = snapshot["players"][pid] = snapshot["players"][pid].copy()
                 if not self._has_los_locked(viewer, other):
                     actor["occluded"] = True
                 # Check the companion itself. A wolf in the open remains a

@@ -29,6 +29,7 @@ import { sigil, concealedFrom } from "./special-spells";
 import { abilityIcon, updateEncounter } from "./battle-ui";
 import { Soundtrack, type Sample } from "./soundtrack";
 import { settings, installSettings, mobileGraphics } from "./settings";
+import { FrameBudget } from "./frame-budget";
 import { tree, rock, groundedShadows } from "./grove";
 import { createParticles } from "./particles";
 import "./sunfall.css";
@@ -248,6 +249,18 @@ const updateDamage = createDamageMeter(document.getElementById("meterMount")!, c
 if (isPvpMode) queueMicrotask(() => installPvpLobby(send));
 else installLegacy(send);
 const canvas = document.querySelector<HTMLCanvasElement>("#renderCanvas")!;
+const canvasSize = { width: canvas.clientWidth, height: canvas.clientHeight };
+// A synchronous clientWidth read after health bar writes forces a layout on every frame.
+new ResizeObserver(([entry]) => {
+  canvasSize.width = entry.contentRect.width;
+  canvasSize.height = entry.contentRect.height;
+}).observe(canvas);
+const hotbar = Array.from(document.querySelectorAll<HTMLButtonElement>("#action button[data-slot]"), button => ({
+  button,
+  name: button.querySelector<HTMLElement>(".abilityName")!,
+  cooldown: button.querySelector<HTMLElement>(".cooldownText")!,
+  overlay: button.querySelector<HTMLElement>(".cooldownOverlay")!,
+}));
 const urlParams = new URLSearchParams(window.location.search);
 const qualityOverride = (urlParams.get("quality") || urlParams.get("q") || "").toLowerCase();
 const lowSpecMode = qualityOverride === "low";
@@ -265,39 +278,22 @@ function useMultisampling() {
 const engine = new Engine(canvas, useMultisampling(), {alpha:true});
 const renderPixelRatio = lowSpecMode ? 1 : Math.min(window.devicePixelRatio || 1, 2);
 let isShowingHero = false;
-let adaptiveScale = 1;
-let nextScaleCheck = 0;
+const budget = new FrameBudget();
 function applyResolution() {
   // Supersample the small curved details on standard-density displays.
   const previewRatio = Math.min(2, Math.sqrt(4200000 / Math.max(1, innerWidth * innerHeight)));
   const pixelRatio = isShowingHero && settings.adaptive && !lowSpecMode
     ? Math.max(renderPixelRatio, previewRatio)
     : renderPixelRatio;
-  const scale = 100 / (pixelRatio * settings.scale * adaptiveScale);
+  const scale = 100 / (pixelRatio * Math.max(50, settings.scale * budget.scale));
   if (engine.getHardwareScalingLevel() !== scale) engine.setHardwareScalingLevel(scale);
 }
 function adaptResolution(running: boolean) {
-  // Change only the 3D framebuffer after a sustained deficit, with headroom before going up.
-  if (!running || !settings.adaptive) {
-    if (adaptiveScale !== 1) {
-      adaptiveScale = 1;
-      applyResolution();
-    }
-    nextScaleCheck = 0;
-    return;
-  }
-  const now = performance.now();
-  if (!nextScaleCheck) nextScaleCheck = now + 2400;
-  if (now < nextScaleCheck || document.hidden) return;
-  nextScaleCheck = now + 2500;
-  const fps = engine.getFps();
-  if (fps < 45 && adaptiveScale > .65) {
-    adaptiveScale = Math.max(.65, adaptiveScale - .18);
-    applyResolution();
-  } else if (fps > 56 && adaptiveScale < 1) {
-    adaptiveScale = Math.min(1, adaptiveScale + .09);
-    applyResolution();
-  }
+  const scale = budget.scale, reduced = budget.reduced;
+  if (!running || !settings.adaptive) budget.reset();
+  else if (!document.hidden) budget.measure(engine.getDeltaTime());
+  if (scale !== budget.scale) applyResolution();
+  if (reduced !== budget.reduced) lighting.setReduced(budget.reduced);
 }
 applyResolution();
 const scene = new Scene(engine);
@@ -430,7 +426,7 @@ function buildUnifiedPvpArena() {
 
 function animatePvpStartGates() {
   if (!isPvpMode || !state) return;
-  updatePvpTerrain?.(state as unknown as PvpState);
+  updatePvpTerrain?.(state as unknown as PvpState, budget.reduced);
   skyreachAir(audioContext,soundtrack,state as unknown as PvpState);
   const waiting = state.matchState==="running" && (state.wave.nextWaveIn ?? 0)>0;
   if (waiting) {
@@ -463,12 +459,13 @@ const sendQueue: unknown[] = [];
 let state: Snapshot | null = null;
 let previousState: Snapshot | null = null;
 let snapshotReceivedAt = 0;
+const unfinishedMotion = new Map<string, Vec>();
 let uiDirty = true;
 let lastUiRenderAt = 0;
 let staticWorldDirty = true;
 let lastStaticWorldSignature = "";
 const meshes = new Map<string, TransformNode>();
-const magic = battleMagic(scene,meshes,lowSpecMode || mobileGraphics);
+const magic = battleMagic(scene,meshes,lowSpecMode);
 const mapMeshes = new Map<string, TransformNode>();
 const groundEffectMeshes = new Map<string, TransformNode>();
 const enemyBars = new Map<string, HTMLElement>();
@@ -589,7 +586,20 @@ function connect() {
     flushSendQueue();
   });
   ws.addEventListener("message", (event) => {
-    document.querySelector<HTMLElement>("#reconnecting")!.hidden = true;
+    if (!state || stateBeforeDisconnect) document.querySelector<HTMLElement>("#reconnecting")!.hidden = true;
+    const received = performance.now();
+    // A burst of packets can arrive between two paints. Resume at the visual
+    // position rather than snapping through all the missed server samples.
+    const phase = (received - snapshotReceivedAt) / SNAPSHOT_INTERVAL_MS;
+    if (state && previousState && phase < .95 && state.matchState === "running" && !stateBeforeDisconnect) {
+      for (const actors of [state.players, state.enemies]) {
+        for (const actor of Object.values(actors)) {
+          const point = unfinishedMotion.get(actor.id) ??
+            (previousState.players[actor.id] ?? previousState.enemies[actor.id])?.position;
+          if (point) unfinishedMotion.set(actor.id, blendPosition(point, actor.position, phase));
+        }
+      }
+    } else unfinishedMotion.clear();
     previousState = state;
     const incoming = adaptPvpSnapshot(JSON.parse(event.data), state) as IncomingSnapshot;
     if (incoming.reconnectToken) {
@@ -598,15 +608,15 @@ function connect() {
     const incomingHasStatic = incoming.mapObjects !== undefined;
     state = mergeSnapshot(incoming);
     const staticWorldSignature = incomingHasStatic ? worldStaticSignature(state) : lastStaticWorldSignature;
-    snapshotReceivedAt = performance.now();
+    snapshotReceivedAt = received;
     uiDirty = true;
     const matchStarted = previousState?.matchState === "lobby" && state.matchState === "running";
     const preparationEnded = isPvpMode && (previousState?.wave.nextWaveIn || 0) > 0 && (state.wave.nextWaveIn || 0) <= 0;
     if (isPvpMode && state.matchState === "lobby") pvpGateAnimationStartedAt=null;
     if (preparationEnded) pvpGateAnimationStartedAt=performance.now();
     staticWorldDirty ||= matchStarted || staticWorldSignature !== lastStaticWorldSignature;
-    if (matchStarted) lastStaticWorldSignature = "";
-    else lastStaticWorldSignature = staticWorldSignature;
+    if (matchStarted || state.matchState !== "running" || stateBeforeDisconnect) unfinishedMotion.clear();
+    lastStaticWorldSignature = staticWorldSignature;
     if (!previousState || stateBeforeDisconnect || state.matchState === "lobby") {
       lastEventId = state.events[state.events.length-1]?.id ?? 0;
       if (previousState?.matchState !== "lobby") soundtrack?.announcer?.clear();
@@ -899,6 +909,11 @@ window.addEventListener("pointercancel", e => {
 const moveStick = document.querySelector<HTMLElement>("#moveStick")!;
 const moveStickKnob = document.querySelector<HTMLElement>("#moveStickKnob")!;
 let stickDirection: { x: number; z: number } | null = null;
+let stickUpdate = 0;
+function cancelStickUpdate() {
+  clearTimeout(stickUpdate);
+  stickUpdate = 0;
+}
 
 function updateTouchMovement(event: { clientX: number; clientY: number }) {
   const rect = moveStick.getBoundingClientRect();
@@ -908,6 +923,7 @@ function updateTouchMovement(event: { clientX: number; clientY: number }) {
   const distance = Math.hypot(dx, dy);
   const scale = distance > radius ? radius / distance : 1;
   moveStickKnob.style.transform = `translate(${dx * scale}px, ${dy * scale}px)`;
+  const active = stickDirection !== null;
   stickDirection = distance > radius * .22 ? { x: dx / distance, z: -dy / distance } : null;
   const x = stickDirection?.x ?? 0, z = stickDirection?.z ?? 0;
   // Retain the nearest of eight directions for the keyboard-compatible input.
@@ -916,7 +932,18 @@ function updateTouchMovement(event: { clientX: number; clientY: number }) {
   input.right = x > threshold;
   input.up = z > threshold;
   input.down = z < -threshold;
-  send({ type: "input", movement: input });
+  // Send starts and stops immediately. Coalesce only intermediate joystick
+  // directions, including the last sample before a finger holds still.
+  const wait = 40 - (performance.now() - lastInputAt);
+  if (!active || !stickDirection || wait <= 0) {
+    cancelStickUpdate();
+    if (active || stickDirection) send({ type: "input", movement: input });
+  } else if (!stickUpdate) {
+    stickUpdate = window.setTimeout(() => {
+      stickUpdate = 0;
+      if (stickDirection && state?.matchState === "running") send({ type: "input", movement: input });
+    }, wait);
+  }
 }
 
 const stopTouchMovement = bindContact(moveStick, {
@@ -925,6 +952,7 @@ const stopTouchMovement = bindContact(moveStick, {
   press(event) { unlockAudio(); updateTouchMovement(event); },
   move: updateTouchMovement,
   release() {
+    cancelStickUpdate();
     stickDirection = null;
     input.up = input.down = input.left = input.right = false;
     moveStickKnob.style.transform = "translate(0, 0)";
@@ -988,7 +1016,7 @@ window.addEventListener("keydown", (event) => {
       );
     }
   }
-  if (movementChanged) send({ type: "input", movement: input });
+  if (movementChanged && !event.repeat) send({ type: "input", movement: input });
 });
 window.addEventListener("keyup", (event) => {
   if (state?.players[state.you]?.spectator) return;
@@ -1011,10 +1039,16 @@ window.addEventListener("blur",stopMovement);
 installSettings(()=>{
   lighting.apply();
   soundtrack?.mix(settings.music,settings.effects,settings.voice,settings.master);
-  if (!settings.adaptive) adaptiveScale = 1;
+  if (!settings.adaptive) adaptResolution(false);
   applyResolution();
 },()=>{orbit.cancel();stopMovement();unlockAudio();playUiClickSound();});
-setInterval(() => { if (ws?.readyState === WebSocket.OPEN && state?.matchState === "running" && !state?.players[state.you]?.spectator) send({ type: "input", movement: input }); }, 200);
+setInterval(() => {
+  if ((input.up || input.down || input.left || input.right || orbit.running) &&
+      ws?.readyState === WebSocket.OPEN && state?.matchState === "running" &&
+      !state.players[state.you]?.spectator && performance.now() - lastInputAt >= 150) {
+    send({ type: "input", movement: input });
+  }
+}, 200);
 
 function clearTarget() {
   const me = state?.players[state.you];
@@ -1081,7 +1115,7 @@ engine.runRenderLoop(() => {
   updateLobbyPreviewPlacement();
   if (currentState?.matchState==="lobby") {magic.render(null);scene.render();return;}
   animateWorld();
-  magic.render(currentState ?? null);
+  magic.render(currentState ?? null, budget.reduced);
   animatePvpStartGates();
   groundAim.update();
   updateHoverRangeIndicator();
@@ -1172,8 +1206,8 @@ function renderUi() {
   if (!isPvpMode) updateDamage(state.players, touchControls, state.matchState === "running");
   const wasLobby = document.body.dataset.mode === "lobby";
   if (wasLobby && state.matchState === "running") syncPvpViewport();
-  document.body.dataset.mode = state.matchState;
-  document.body.dataset.spectator = isSpectator ? "true" : "false";
+  if (document.body.dataset.mode !== state.matchState) document.body.dataset.mode = state.matchState;
+  if (document.body.dataset.spectator !== String(isSpectator)) document.body.dataset.spectator = String(isSpectator);
   document.querySelector<HTMLElement>("#lobby")!.style.display = state.matchState === "lobby" ? "block" : "none";
   document.querySelector<HTMLElement>("#hud")!.style.display = state.matchState === "lobby" ? "none" : "block";
   document.querySelector<HTMLElement>("#classPreviewInfo")!.style.display = !isPvpMode && state.matchState === "lobby" ? "block" : "none";
@@ -1330,14 +1364,13 @@ function renderUi() {
   targetFrame.classList.toggle("bossSelected", !!target && "boss" in target && target.boss && !target.activeEffects?.length);
   if (!groundAim.slot) {
     targetFrame.classList.toggle("idle", !target);
-    targetFrame.querySelector<HTMLElement>(".targetSummary")!.textContent = target
-      ? `${target.name} ${Math.round(target.hp)}/${Math.round(target.maxHealth)}` : "No target";
+    setLabel(targetFrame.querySelector<HTMLElement>(".targetSummary")!, target
+      ? `${target.name} ${Math.round(target.hp)}/${Math.round(target.maxHealth)}` : "No target");
   }
   syncEffectGroups(document.querySelector<HTMLElement>("#targetEffects")!, groundAim.slot ? [] : target?.activeEffects || [], "target");
   for (let slot = 1; slot <= MAX_ABILITY_SLOTS; slot++) {
     const abilityId = me.abilities.find((id) => abilitySlot(me, id) === slot);
-    const key = slotKeys[slot];
-    const btn = document.querySelector<HTMLButtonElement>(`[data-testid="ability-slot-${key}"]`)!;
+    const {button: btn, name, cooldown: cooldownLabel, overlay} = hotbar[slot - 1];
     const cooldown = abilityId ? me.cooldowns[abilityId] || 0 : 0;
     const globalCooldown = abilityId ? me.globalCooldown || 0 : 0;
     const shownCooldown = Math.max(cooldown, globalCooldown);
@@ -1357,14 +1390,20 @@ function renderUi() {
     const returning = abilityId === "warlock_demonic_circle" && summoned?.length;
     btn.classList.toggle("bondActive", Boolean(summoned?.length || (me.presence && abilityId === `deathknight_${me.presence}_presence`) ||
       (me.pet && abilityId === `warlock_summon_${me.pet}`)));
-    btn.title = lacksResource ? `${formatResourceAmount(resourceShortfall)} more ${resourceLabel(ability?.resourceCost?.type || me.resourceType)} required` : "";
+    const hint = lacksResource ? `${formatResourceAmount(resourceShortfall)} more ${resourceLabel(ability?.resourceCost?.type || me.resourceType)} required` : "";
     const label = returning ? "Return" : ability?.name || "Empty";
-    btn.querySelector<HTMLElement>(".abilityName")!.textContent = label;
-    btn.setAttribute("aria-label", label);
-    if (summoned?.length) btn.dataset.summoned = String(summoned.length);
-    else delete btn.dataset.summoned;
-    btn.querySelector<HTMLElement>(".cooldownText")!.textContent = shownCooldown > 0 ? formatCooldown(shownCooldown, globalCooldown > 0 && cooldown <= globalCooldown) : "";
-    btn.querySelector<HTMLElement>(".cooldownOverlay")!.style.display = shownCooldown > 0 ? "block" : "none";
+    if (btn.title !== hint) btn.title = hint;
+    if (name.textContent !== label) {
+      name.textContent = label;
+      btn.setAttribute("aria-label", label);
+    }
+    const count = summoned?.length ? String(summoned.length) : undefined;
+    if (btn.dataset.summoned !== count) {
+      if (count) btn.dataset.summoned = count;
+      else delete btn.dataset.summoned;
+    }
+    setLabel(cooldownLabel, shownCooldown > 0 ? formatCooldown(shownCooldown, globalCooldown > 0 && cooldown <= globalCooldown) : "");
+    overlay.style.display = shownCooldown > 0 ? "block" : "none";
   }
   // Keep an open tooltip in sync when an upgrade changes the player's CDR.
   if (hoveredAbilityId) {
@@ -1434,18 +1473,23 @@ function renderPendingUi() {
   lastUiRenderAt = now;
 }
 
+function blendPosition(previous: Vec, current: Vec, alpha: number) {
+  if (alpha >= 1 || (previous.x === current.x && previous.z === current.z)) return current;
+  return {
+    x: previous.x + (current.x - previous.x) * alpha,
+    z: previous.z + (current.z - previous.z) * alpha
+  };
+}
 function interpolatedPosition(id: string, current: Vec, kind: "player" | "enemy"): Vec {
   const dash=magic.travelPosition(id,current);
   if(dash)return dash;
   const pull = pullPosition(id,current);
   if(pull)return pull;
-  const previous = kind === "player" ? previousState?.players[id]?.position : previousState?.enemies[id]?.position;
+  const previous = unfinishedMotion.get(id) ??
+    (kind === "player" ? previousState?.players[id]?.position : previousState?.enemies[id]?.position);
   if (!previous || !snapshotReceivedAt) return current;
   const alpha = Math.min(1, Math.max(0, (performance.now() - snapshotReceivedAt) / SNAPSHOT_INTERVAL_MS));
-  return {
-    x: previous.x + (current.x - previous.x) * alpha,
-    z: previous.z + (current.z - previous.z) * alpha
-  };
+  return blendPosition(previous, current, alpha);
 }
 
 function lerpValue(current: number, target: number, amount: number) {
@@ -1465,7 +1509,11 @@ function worldStaticSignature(snapshot: Snapshot) {
   return map;
 }
 
+let statsSignature = "";
 function renderStatsPanel(me: PlayerState) {
+  const signature = JSON.stringify([statsPanelExpanded, me.stats, me.baseStats]);
+  if (statsSignature === signature) return;
+  statsSignature = signature;
   const panel = document.querySelector<HTMLElement>("#statsPanel")!;
   const toggle = document.querySelector<HTMLButtonElement>("#statsToggle")!;
   const content = document.querySelector<HTMLElement>("#statsContent")!;
@@ -1582,14 +1630,14 @@ function syncPartyFrames(players: PlayerState[], selectedAllyId: string | null) 
     frame.classList.toggle("selectedTarget", selected);
     frame.classList.toggle("dead", player.dead);
     frame.setAttribute("aria-pressed", String(selected));
-    frame.querySelector<HTMLElement>(".partyName")!.textContent = player.name;
-    frame.querySelector<HTMLElement>(".partyClass")!.textContent = player.classId || "No class";
+    setLabel(frame.querySelector<HTMLElement>(".partyName")!, player.name);
+    setLabel(frame.querySelector<HTMLElement>(".partyClass")!, player.classId || "No class");
     frame.querySelector<HTMLElement>(".partyHealth > span")!.style.width = `${Math.max(0, player.hp / player.maxHealth * 100)}%`;
-    frame.querySelector<HTMLElement>(".partyHealth .partyMeterLabel")!.textContent = `HP ${Math.round(player.hp)}/${Math.round(player.maxHealth)}`;
+    setLabel(frame.querySelector<HTMLElement>(".partyHealth .partyMeterLabel")!, `HP ${Math.round(player.hp)}/${Math.round(player.maxHealth)}`);
     const resource = frame.querySelector<HTMLElement>(".partyResource")!;
     const resourcePercent = player.maxResource > 0 ? Math.max(0, Math.min(100, player.resource / player.maxResource * 100)) : 0;
     resource.querySelector<HTMLElement>(":scope > span")!.style.width = `${resourcePercent}%`;
-    resource.querySelector<HTMLElement>(".partyMeterLabel")!.textContent = `${resourceLabel(player.resourceType)} ${Math.round(player.resource)}/${Math.round(player.maxResource)}`;
+    setLabel(resource.querySelector<HTMLElement>(".partyMeterLabel")!, `${resourceLabel(player.resourceType)} ${Math.round(player.resource)}/${Math.round(player.maxResource)}`);
     frame.querySelector<HTMLElement>(".partyState")!.hidden = !player.dead;
     syncEffectGroups(frame.querySelector<HTMLElement>(".partyEffects")!, player.activeEffects || [], "party");
   }
@@ -1613,12 +1661,13 @@ function syncEffectGroups(container: HTMLElement, effects: ActiveEffect[], conte
     container.innerHTML = renderEffectGroups(active, context);
     container.dataset.effectSignature = signature;
   }
+  if (!active.length) return;
   const byId = new Map(active.map((effect) => [effect.id, effect]));
   container.querySelectorAll<HTMLElement>(".effectIcon").forEach((icon) => {
     const effect = byId.get(icon.dataset.effectId || "");
     if (!effect) return;
     icon.dataset.remaining = String(effect.remaining ?? "");
-    icon.querySelector<HTMLElement>(".effectTimer")!.textContent = effect.permanent ? "∞" : formatEffectTime(effect.remaining || 0);
+    setLabel(icon.querySelector<HTMLElement>(".effectTimer")!, effect.permanent ? "∞" : formatEffectTime(effect.remaining || 0));
   });
 }
 
@@ -2012,11 +2061,13 @@ function weaponOrigin(actor: TransformNode, offset: number, arm = 1) {
     new Vector3(0, offset, 0),
   );
 }
+const defeatedEnemies = new Set<string>();
 function processEvents(events: CombatEvent[]) {
   if (!state) return;
   for (const event of events) {
     if (!event.id || event.id <= lastEventId) continue;
     lastEventId = event.id;
+    if (!isPvpMode && event.type === "death" && event.targetId) defeatedEnemies.add(event.targetId);
     const hidden = event.sourceId && state.players[event.sourceId]?.occluded;
     if (!hidden || event.status==="summon_attack" || event.status==="summon_fear") magic.event(event);
     if (hidden && event.type !== "death" && event.targetId !== state.you) continue;
@@ -2529,7 +2580,7 @@ function updateAutoAttackBar() {
   const me = state?.players[state.you];
   const canAuto = Boolean(me?.classId);
   if (!me || !canAuto) {
-    fill.style.width = "0%";
+    fill.style.transform = "scaleX(0)";
     autoAttackVisualProgress = 0;
     return;
   }
@@ -2538,7 +2589,7 @@ function updateAutoAttackBar() {
   const remaining = Math.max(0, (me.autoAttack?.remaining || 0) - elapsed);
   const progress = Math.max(0, Math.min(1, 1 - remaining / interval));
   autoAttackVisualProgress = progress < autoAttackVisualProgress - 0.2 ? progress : Math.max(autoAttackVisualProgress, progress);
-  fill.style.width = `${autoAttackVisualProgress * 100}%`;
+  fill.style.transform = `scaleX(${autoAttackVisualProgress})`;
 }
 
 let groundSnapshot:Snapshot|null = null;
@@ -2596,6 +2647,7 @@ function renderWorld() {
     groundSnapshot = state;
   }
   if(state.matchState==="lobby"){
+    defeatedEnemies.clear();
     for (const id of enemyBars.keys()) removeEnemyBar(id);
     if(meshes.size) {
       for(const [id,node] of meshes) {
@@ -2607,12 +2659,12 @@ function renderWorld() {
     }
     return;
   }
-  const live = new Set([...Object.keys(state.players), ...Object.keys(state.enemies)]);
-  for (const [id, node] of meshes) if (!live.has(id)) {
-    if (!isPvpMode && node.metadata?.size && state.events.some(e => e.type==="death" && e.targetId===id)) retireEnemy(node);
+  for (const [id, node] of meshes) if (!state.players[id] && !state.enemies[id]) {
+    if (!isPvpMode && node.metadata?.size && defeatedEnemies.has(id)) retireEnemy(node);
     else node.dispose(false,true);
     meshes.delete(id); autoSwings.delete(id); autoSwingHands.delete(id); spinVisuals.delete(id); removeEnemyBar(id);
   }
+  defeatedEnemies.clear();
   const { x: inputDx, z: inputDz } = movementDirection();
   for (const p of Object.values(state.players)) {
     if (p.spectator) {
@@ -2686,7 +2738,7 @@ function renderWorld() {
     const visualFacing = p.charging ? targetFacing : lerpAngle(Number(node.metadata?.visualFacing ?? node.rotation.y), targetFacing, moving ? 0.28 : 0.16);
     node.rotation.y = visualFacing + Math.PI;
     node.rotation.x = lerpValue(node.rotation.x, p.dead ? Math.PI / 2 : 0, 0.22);
-    node.metadata = { ...(node.metadata || {}), x: position.x, z: position.z, moving, visualFacing, entityId: p.id, classId: p.classId, form: p.form || null };
+    Object.assign(meta, { x: position.x, z: position.z, moving, visualFacing, entityId: p.id, classId: p.classId, form: p.form || null });
     const targetKind = meTargetKind(p.id);
     updateSelectionRing(node, targetKind === "enemy" ? "enemy" : targetKind === "ally" ? "ally" : p.id === state.you ? "self" : "none");
     updateActiveShield(node, p);
@@ -3350,7 +3402,8 @@ function animateWorld() {
       Number(node.metadata?.moveBlend || 0) +
       ((moving ? 1 : 0) - Number(node.metadata?.moveBlend || 0)) * Math.min(1, dt * 12);
     const gaitPhase = Number(node.metadata?.gaitPhase || 0) + dt * (charging ? 19 : 3.5 + moveBlend * 6.5);
-    node.metadata = { ...(node.metadata || {}), moveBlend, gaitPhase };
+    node.metadata.moveBlend = moveBlend;
+    node.metadata.gaitPhase = gaitPhase;
     if (node.metadata.beastRig) animateBeast(node, t, gaitPhase, moveBlend, autoSwing);
     else poseHero(node, t, gaitPhase, moveBlend, spinning, false);
     const focus = techniques[node.metadata.castId];
@@ -3715,8 +3768,8 @@ const worldOrigin = Matrix.Identity();
 function projectToScreen(position: Vector3) {
   if (screenSpace.frame !== scene.getFrameId()) {
     screenSpace.frame = scene.getFrameId();
-    screenSpace.width = canvas.clientWidth;
-    screenSpace.height = canvas.clientHeight;
+    screenSpace.width = canvasSize.width;
+    screenSpace.height = canvasSize.height;
     screenSpace.viewport = camera.viewport.toGlobal(screenSpace.width, screenSpace.height);
     scene.updateTransformMatrix();
   }
@@ -4121,11 +4174,16 @@ function activateMenuAudio(event: Event) {
 window.addEventListener("click",activateMenuAudio,true);
 window.addEventListener("keydown",activateMenuAudio,true);
 
+let audioUnavailable = false;
 function unlockAudio() {
-  audioContext ||= new AudioContext();
-  if (audioContext.state === "suspended") void audioContext.resume();
-  if(!soundtrack) {
-    soundtrack=new Soundtrack(audioContext,()=>{
+  if (audioUnavailable) return;
+  // Embedded WebKit can support the 3D canvas but have no Web Audio device.
+  // Movement, ready, and cast handlers must still run after their first tap.
+  try {
+    audioContext ??= new AudioContext();
+    if (audioContext.state !== "running") void audioContext.resume().catch(() => {});
+    if (soundtrack) return;
+    soundtrack = new Soundtrack(audioContext, () => {
       if (!state || document.hidden) return "silent";
       if (state.matchState === "lobby") return "lobby";
       if (state.matchState !== "running") return "silent";
@@ -4133,9 +4191,12 @@ function unlockAudio() {
       if (state.wave.boss) return "boss";
       return "battle";
     }, !isPvpMode);
-    soundtrack.mix(settings.music,settings.effects,settings.voice,settings.master);
+    soundtrack.mix(settings.music, settings.effects, settings.voice, settings.master);
+    audioUnlocked = true;
+  } catch (error) {
+    audioUnavailable = true;
+    console.warn("Web Audio unavailable. Continuing without sound.", error);
   }
-  audioUnlocked = true;
 }
 
 function playMatchStateSound(matchState: string) {
@@ -4530,8 +4591,7 @@ function noise(duration: number, volume: number, frequency: number, delay = 0, f
 
 function soundContext() {
   if (!audioUnlocked || document.hidden || !settings.effects) return null;
-  audioContext ||= new AudioContext();
-  return audioContext.state === "running" ? audioContext : null;
+  return audioContext?.state === "running" ? audioContext : null;
 }
 
 function enemyColor(type: string, boss: boolean) {
@@ -4602,10 +4662,18 @@ function send(msg: unknown) {
   if (msg && typeof msg === "object" && "type" in msg && msg.type === "input") {
     lastInputYaw = orbit.yaw;
     lastInputAt = performance.now();
-    msg = { ...msg, movement: { ...input, up: input.up || orbit.running }, direction: movementDirection() };
+    const {x, z} = movementDirection();
+    msg = { ...msg, movement: { ...input, up: input.up || orbit.running },
+      direction: { x: Math.round(x*10000)/10000, z: Math.round(z*10000)/10000 } };
   }
   sendQueue.push(msg);
   flushSendQueue();
 }
-function text(id: string, value: string) { const element=document.querySelector(`#${id}`); if(element) element.textContent = value; }
+function setLabel(element: Element, value: string) {
+  if (element.textContent !== value) element.textContent = value;
+}
+function text(id: string, value: string) {
+  const element = document.getElementById(id);
+  if (element) setLabel(element, value);
+}
 function width(id: string, value: number) { (document.querySelector(`#${id}`) as HTMLElement).style.width = `${Math.max(0, Math.min(1, value)) * 100}%`; }

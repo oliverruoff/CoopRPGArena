@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from app.encounters import in_danger
-from app.game import Game, Player
+from app.game import Game, Player, MAX_PARTY_SIZE
 
 
 SPELL_ORDER = {
@@ -183,8 +183,8 @@ async def main():
     print("|---|---|---|---:|---:|---:|---:|---:|")
     for names in args.team or DEFAULT_TEAMS:
         team = names.split(",")
-        if len(team) > 5 or any(c not in SPELL_ORDER for c in team):
-            parser.error("Supply 1–5 comma-separated class IDs.")
+        if len(team) > MAX_PARTY_SIZE or any(c not in SPELL_ORDER for c in team):
+            parser.error(f"Supply 1–{MAX_PARTY_SIZE} comma-separated class IDs.")
         for reaction in (math.inf, args.reaction):
             await run(team, args.seed, args.waves, reaction, args.tactics)
 

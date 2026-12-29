@@ -51,7 +51,15 @@ def movement_vector(keys: dict[str, bool], direction: tuple[float, float] | None
     return direction
 
 
-def combat_events(events: list[dict], viewer: str | None, limit: int) -> list[dict]:
-    """Only the caster needs to hear why a spell failed."""
-    return [event for event in events[-limit:]
+def combat_events(events: list[dict], viewer: str | None, limit: int, after: int | None = None) -> list[dict]:
+    """Debug/initial views include history. Live connections only need undelivered events."""
+    if after is not None:
+        if not events or events[-1]["id"] <= after:
+            return []
+        # Coalesced writes can span several ticks. Catch up from the whole bounded ring.
+        start = max(0, after + 1 - events[0]["id"])
+        recent = events[start:]
+    else:
+        recent = events[-limit:]
+    return [event for event in recent
             if event["type"] != "cast_rejected" or event["sourceId"] == viewer]

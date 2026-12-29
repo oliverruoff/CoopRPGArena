@@ -197,3 +197,133 @@ async def test_second_disconnect_gets_a_fresh_thirty_seconds(monkeypatch):
     now = 150
     await game.tick()
     assert hero.id not in game.players and game.players[friend.id] is friend
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", [Game, PvPGame])
+async def test_live_events_deliver_once_and_survive_busy_writer(kind, monkeypatch):
+    stamp = [100.]
+    monkeypatch.setattr(main, "time", SimpleNamespace(monotonic=lambda: stamp[0]))
+    hub = main.Connections(kind())
+    ws = Socket()
+    handler = asyncio.create_task(hub.serve(ws))
+    try:
+        initial = await ws.next_frame()
+        assert initial["classes"] and initial["abilities"] and initial["reconnectToken"]
+        player_id = initial["you"]
+        stamp[0] += 10  # longer than the old periodic static refresh
+        ws.writable.clear()
+        hub.world._emit_locked({"type": "cast", "sourceId": player_id})
+        hub.notify()
+        await asyncio.wait_for(ws.sending.wait(), 1)
+        # One blocked delivery followed by a coalesced burst longer than the
+        # debug history window, but shorter than the world's bounded event ring.
+        for _ in range(35):
+            hub.world._emit_locked({"type": "damage", "sourceId": player_id})
+            hub.notify()
+        ws.writable.set()
+        first, catchup = await ws.next_frame(), await ws.next_frame()
+        assert [e["id"] for e in first["events"]] == [1]
+        assert [e["id"] for e in catchup["events"]] == list(range(2, 37))
+        hub.notify()
+        idle = await ws.next_frame()
+        assert idle["events"] == []
+        for delta in [first, catchup, idle]:
+            assert not {"reconnectToken", "classes", "abilities", "mapObjects", "arena"}.intersection(delta)
+        debug = await hub.world.snapshot(player_id)
+        assert debug["classes"] and debug["events"][-1]["id"] == 36
+        if kind is Game:
+            hub.world._generate_map_locked()
+        else:
+            hub.world.selected_arena = "skyreach"
+        hub.notify()
+        changed = await ws.next_frame()
+        assert changed["events"] == [] and changed["abilities"] and changed["reconnectToken"] == initial["reconnectToken"]
+        assert ("mapObjects" if kind is Game else "arena") in changed
+    finally:
+        await hub.shutdown()
+        await handler
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", [Game, PvPGame])
+async def test_broadcast_shares_work_but_not_private_controls_or_errors(kind, monkeypatch):
+    world = kind()
+    hub = main.Connections(world)
+    sockets = [Socket(), Socket()]
+    tasks = [asyncio.create_task(hub.serve(s)) for s in sockets]
+    try:
+        ids = [(await ws.next_frame())["you"] for ws in sockets]
+        for pid in ids:
+            p = world.players[pid]
+            p.stats = {"maxHealth": 120}
+            p.abilities = ["mage_fireball"]
+            p.cooldowns = {"mage_fireball": 1e10}
+            if kind is Game:
+                p.pending_upgrades = [{"id": "test_upgrade"}]
+            world._emit_locked({"type": "cast_rejected", "sourceId": pid})
+        calls = 0
+        original = world._broadcast_locked
+
+        def counted():
+            nonlocal calls
+            calls += 1
+            return original()
+
+        monkeypatch.setattr(world, "_broadcast_locked", counted)
+        hub.notify()
+        frames = [await ws.next_frame() for ws in sockets]
+        assert calls == 1
+        for frame in frames:
+            me = frame["you"]
+            other = next(pid for pid in ids if pid != me)
+            assert [event["sourceId"] for event in frame["events"]] == [me]
+            assert frame["players"][me]["abilities"] == ["mage_fireball"]
+            assert frame["players"][me]["cooldowns"]["mage_fireball"] > 0
+            assert not frame["players"][other]["abilities"]
+            assert not frame["players"][other]["cooldowns"]
+            if kind is Game:
+                assert frame["players"][me]["pendingUpgrades"]
+                assert not frame["players"][other]["pendingUpgrades"]
+        debug = await world.snapshot()
+        assert all(debug["players"][pid]["abilities"] for pid in ids)
+    finally:
+        await hub.shutdown()
+        await asyncio.gather(*tasks)
+
+
+@pytest.mark.asyncio
+async def test_shared_frame_keeps_pillar_visibility_specific_to_each_viewer():
+    from app import tactics
+
+    game = PvPGame()
+    hub = main.Connections(game)
+    sockets = [Socket(), Socket(), Socket()]
+    tasks = [asyncio.create_task(hub.serve(s)) for s in sockets]
+    try:
+        blocked, clear, owner = [game.players[(await ws.next_frame())["you"]] for ws in sockets]
+        game.match_state = "running"
+        game.selected_arena = "blade_ridge"
+        for p in (blocked, clear, owner):
+            p.team = "red" if p is owner else "blue"
+            p.stats = {"maxHealth": 120}
+            p.spectator = False
+        blocked.x, blocked.z = 5, 0
+        clear.x, clear.z = 11, 3
+        owner.x, owner.z = 11, 0
+        tactics.summon(game, owner, tactics.CIRCLE, main.time.monotonic(), True)
+        game._emit_locked(dict(type="status", summonId=owner.battle.summons[0].id, sourceId=owner.id))
+        hub.notify()
+        behind, visible, own = [await ws.next_frame() for ws in sockets]
+        assert behind["players"][owner.id]["occluded"]
+        assert not behind["players"][owner.id]["summons"] and not behind["events"]
+        for packet in visible, own:
+            assert not packet["players"][owner.id].get("occluded")
+            assert packet["players"][owner.id]["summons"] and packet["events"]
+        # A previously hidden spell must not replay when line of sight opens.
+        blocked.z = 5
+        hub.notify()
+        assert not (await sockets[0].next_frame())["events"]
+    finally:
+        await hub.shutdown()
+        await asyncio.gather(*tasks)

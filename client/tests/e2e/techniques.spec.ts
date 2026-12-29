@@ -20,7 +20,8 @@ test("every playable spell and auto attack has a timed animation and effect", ()
 
 test.describe("touch graphics", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
-  test("mobile starts with shadows and spell lighting off", async ({ page }) => {
+  test("mobile starts with shadows and spell lighting off", async ({ page, request }) => {
+    await request.post("http://127.0.0.1:8000/debug/action", {data: {action:"reset_match"}});
     await page.goto("/");
     await page.locator("#lobby .settingsButton").click();
     await expect(page.locator("#setting-shadows")).not.toBeChecked();

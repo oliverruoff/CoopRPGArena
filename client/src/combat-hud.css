@@ -895,3 +895,31 @@ body:not(.pvpUnified) #hud #target.idle { display: none !important; }
   content: "↩";
 }
 #hud .effectIcon[data-ability-id="paladin_blessing_of_kings"] .effectTimer { font-size: 9px; }
+
+/* Keep the whole co-op roster above the stick on short phones. */
+@media (orientation: portrait) and (max-width: 900px) {
+  #hud #party:has(.partyFrame:nth-child(6)) { max-height: min(54dvh, calc(100dvh - 242px)); }
+}
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 1100px) {
+  #hud #party:has(.partyFrame:nth-child(5)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: clamp(170px, 26vw, 212px);
+    gap: 3px;
+    align-content: start;
+  }
+  #hud #party:has(.partyFrame:nth-child(5)) .self { grid-column: 1 / -1; width: 100%; }
+  #hud #party:has(.partyFrame:nth-child(5)) .partyFrame:not(.self) {
+    --orb: 17px;
+    padding: 4px;
+    min-width: 0;
+    min-height: 40px;
+    width: 100%;
+    border-radius: 9px;
+  }
+  #hud #party:has(.partyFrame:nth-child(5)) .partyFrame:not(.self)::before { top: 2px; left: 3px; }
+  #hud #party:has(.partyFrame:nth-child(5)) .partyFrame:not(.self) .partyName {
+    padding-left: 19px;
+    height: 14px;
+  }
+}

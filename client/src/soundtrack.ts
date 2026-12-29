@@ -25,7 +25,7 @@ export class Soundtrack {
   private effectsOn = false;
   private musicOn = false;
   private voices = 0;
-  private decoder = new OfflineAudioContext(2, 1, 32000);
+  private decoder = typeof OfflineAudioContext !== "undefined" ? new OfflineAudioContext(2, 1, 32000) : null;
 
   constructor(private ctx: AudioContext, private mood: () => Mood, private pve: boolean) {
     const limiter = ctx.createDynamicsCompressor();
@@ -76,7 +76,7 @@ export class Soundtrack {
       const response = await fetch("/audio/" + name + ".mp3");
       if (!response.ok) throw new Error(String(response.status));
       const data = await response.arrayBuffer();
-      this.buffers.set(name, await (music ? this.decoder : this.ctx).decodeAudioData(data));
+      this.buffers.set(name, await (music && this.decoder ? this.decoder : this.ctx).decodeAudioData(data));
       if (music) this.update();
     } catch (error) {
       // A network interruption must not stall combat or cause a request every frame.

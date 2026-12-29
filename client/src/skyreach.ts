@@ -81,6 +81,7 @@ class Scenery {
     mesh.parent=root;
     mesh.isPickable=false;
     mesh.freezeWorldMatrix();
+    return mesh;
   }
 }
 
@@ -93,23 +94,28 @@ export function buildSkyreach(scene:Scene,arena:NonNullable<PvpState["arena"]>,l
   const shader=(name:string,vertexSource:string,fragmentSource:string,scenery=false)=>{
     const material=new ShaderMaterial("skyreach-"+name,scene,{vertexSource,fragmentSource},{
       attributes:scenery?["position","normal","color"]:["position"],
-      uniforms:["worldViewProjection","cameraPosition","time","edge","pillar","gate","fighter"],
+      uniforms:["worldViewProjection","cameraPosition","time","edge","pillar","gate","fighter","reduced"],
       samplers:["grain"]
     });
     material.setTexture("grain",texture);
     material.backFaceCulling=false;
     return material;
   };
-  const backdrop=shader("cloud-sea",surfaceVertex,skyPixel);
-  const sky=MeshBuilder.CreateSphere("skyreach-sky",{diameter:480,segments:12},scene);
-  sky.parent=root; sky.material=backdrop; sky.isPickable=false;
   const field=shader("meadow",surfaceVertex,grassPixel);
   const post=arena.pillars[0];
   field.setFloat("edge",arena.radius).setVector3("pillar",new Vector3(Math.abs(post.x),Math.abs(post.z),post.radius));
   const floor=MeshBuilder.CreateGround("skyreach-floor",{width:arena.radius*2+.2,height:arena.radius*2+.2},scene);
   floor.parent=root; floor.material=field; floor.isPickable=false;
   const paint=shader("stone",sceneryVertex,sceneryPixel,true);
+  // Babylon sorts opaque meshes by material creation order. Fill the depth
+  // buffer first so the sky shader runs only where the island leaves a gap.
+  const backdrop=shader("cloud-sea",surfaceVertex,skyPixel);
+  const sky=MeshBuilder.CreateSphere("skyreach-sky",{diameter:480,segments:12},scene);
+  sky.parent=root; sky.material=backdrop; sky.isPickable=false;
   const land=new Scenery(),grass=new Scenery(),fort=new Scenery(),pillars=new Scenery();
+  // Detail is a single optional batch. Switching quality never rebuilds
+  // geometry, changes collision silhouettes or compiles a new shader.
+  const detail=new Scenery();
   const gleam=new Scenery();
   const halo=new ShaderMaterial("skyreach-crystals",scene,{
     vertexSource:`precision highp float;
@@ -167,26 +173,26 @@ export function buildSkyreach(scene:Scene,arena:NonNullable<PvpState["arena"]>,l
     for(let i=0;i<4;i++){
       const a=rand()*tau;
       land.cone(0x755263,x+cos(a)*r*.58,y-r*1.53,z+sin(a)*r*.58,.001,r*1.32,r*.30,6);
-      for(let vine=0;vine<(low?2:5);vine++){
+      for(let vine=0;vine<(low?0:5);vine++){
         const theta=a+vine*.099,rx=cos(theta)*r,rz=sin(theta)*r;
         const drop=r*(.28+.32*sin(37*theta));
         if(drop<.13)continue;
-        land.beam(0x698930,[x+rx*.87,y+.06,z+rz*.87],[x+rx*1.06,y-.09,z+rz*1.06],.24,.13);
-        land.cone(0x5d7823,x+rx*1.06,y-drop,z+rz*1.06,.02,drop,.15,4);
+        detail.beam(0x698930,[x+rx*.87,y+.06,z+rz*.87],[x+rx*1.06,y-.09,z+rz*1.06],.24,.13);
+        detail.cone(0x5d7823,x+rx*1.06,y-drop,z+rz*1.06,.02,drop,.15,4);
       }
     }
   }
-  function tree(x:number,y:number,z:number,s:number){
+  function tree(x:number,y:number,z:number,s:number,layer=land){
     const at=(u:number,v:number,w:number):Point=>[x+u*s,y+v*s,z+w*s];
-    land.beam(wood,at(0,-.08,0),at(.12,1,0),.24*s);
+    layer.beam(wood,at(0,-.08,0),at(.12,1,0),.24*s);
     for(let i=0;i<5;i++){
       const a=i*tau/5;
       const p=at(.62*cos(a)+.11,1.17+.28*rand(),.6*sin(a));
-      land.beam(earth,at(.11,.74,0),p,.115*s);
-      land.cone(0x477331,p[0],p[1]-.1*s,p[2],.2*s,.37*s,.77*s,7);
-      land.cone([0x83a820,0xa9bf33,0x699526][i%3],p[0],p[1]+.27*s,p[2],.77*s,.53*s,.28*s,7);
+      layer.beam(earth,at(.11,.74,0),p,.115*s);
+      layer.cone(0x477331,p[0],p[1]-.1*s,p[2],.2*s,.37*s,.77*s,low?4:7);
+      layer.cone([0x83a820,0xa9bf33,0x699526][i%3],p[0],p[1]+.27*s,p[2],.77*s,.53*s,.28*s,low?4:7);
     }
-    land.cone(0xb9c941,x,y+1.79*s,z,.77*s,.52*s,.2*s);
+    layer.cone(0xb9c941,x,y+1.79*s,z,.77*s,.52*s,.2*s);
   }
   island(0,-.012,0,arena.radius,true);
   // Bands of floating islands stagger in height to give parallax at low tilt.
@@ -199,11 +205,11 @@ export function buildSkyreach(scene:Scene,arena:NonNullable<PvpState["arena"]>,l
     const r=(i%2?3:5)+rand()*4.4;
     island(x,y,z,r);
     if(i%3!==0)tree(x,y,z,r*.36);
-    if(!low||i%2===0||i%3===0)tree(x+r*.51,y,z+r*.17,r*.18);
-    for(let k=0;k<8;k++){
+    if(!low||i%2===0||i%3===0)tree(x+r*.51,y,z+r*.17,r*.18,i%3===0?land:detail);
+    for(let k=0;k<(low?3:8);k++){
       const a=angle+k*2.36;
       const size=r*(.11+.074*cos(7*a));
-      land.cone(k%2===0?0x759226:0xb8c33e,x+r*.69*cos(a),y,z+r*.69*sin(a),size,size*.68,size*.37,7);
+      detail.cone(k%2===0?0x759226:0xb8c33e,x+r*.69*cos(a),y,z+r*.69*sin(a),size,size*.68,size*.37,low?4:7);
     }
     // White streaks down the face of each waterfall.
     if(i%3===0)continue;
@@ -254,7 +260,7 @@ export function buildSkyreach(scene:Scene,arena:NonNullable<PvpState["arena"]>,l
   // make each corner readable when the player turns their camera.
   arena.pillars.forEach(({x,z,radius},i)=>{
     const gem=[0x3be4e6,0x9acfff,0xff8840,0xff4961][i];
-    const drum=(c:number,y:number,r:number,h:number,top=r,motion=0,sides=16)=>
+    const drum=(c:number,y:number,r:number,h:number,top=r,motion=0,sides=low?12:16)=>
       pillars.cone(c,x,y,z,r*radius,h,top*radius,sides,motion);
     drum(0x584238,0,1,.31,.98);
     drum(0xbc8a58,.31,.995,.18,.88);
@@ -263,8 +269,10 @@ export function buildSkyreach(scene:Scene,arena:NonNullable<PvpState["arena"]>,l
       const a=j*tau/12;
       const at=(h:number,r:number,tilt=0):Point=>[x+cos(a+tilt)*r,h,z+sin(a+tilt)*r];
       pillars.beam(j%2?oak:0xa96a37,at(.5,1.05),at(3.96,.89),.55,.25);
-      pillars.beam(brass,at(1.46,1.17,-.25),at(1.68,1.15),.067);
-      pillars.beam(brass,at(1.68,1.15),at(1.46,1.17,.25),.067);
+      if(!low){
+        detail.beam(brass,at(1.46,1.17,-.25),at(1.68,1.15),.067);
+        detail.beam(brass,at(1.68,1.15),at(1.46,1.17,.25),.067);
+      }
       if(j%2===0){
         pillars.beam(coal,at(.55,1.20),at(3.53,1.036),.145,.122);
         pillars.cone(cream,...at(3.88,1.06),.165,.88,0,6);
@@ -273,7 +281,7 @@ export function buildSkyreach(scene:Scene,arena:NonNullable<PvpState["arena"]>,l
     }
     for(const [height,r] of [[.63,.93],[1.16,.90],[2.25,.84],[3.3,.81]]){
       drum(coal,height,r,.22);
-      drum(brass,height+.04,r+.008,.053);
+      if(!low) drum(brass,height+.04,r+.008,.053);
       drum(gilt,height+.174,r+.013,.033);
     }
     drum(0x6a4837,3.51,.82,.44,.98);
@@ -337,19 +345,21 @@ export function buildSkyreach(scene:Scene,arena:NonNullable<PvpState["arena"]>,l
       fort.beam(row%2?oak:wood,radial(a,r,y),radial(b,r,y),1.27,.44);
       const n=low?1:2;
       for(let j=0;j<n;j++){
+        const crowd=!low&&(row===1||j===1)?detail:fort;
         const theta=a+(.5+j)*(b-a)/n;
         const [x,base,z]=radial(theta,r,y+.15);
         const cloth=[0xc82f3d,0x1870a3,0xe79739,0x613f72,0x41b299][Math.floor(rand()*5)];
         const skin=rand()<.52?0xffba78:0xab6641;
         const height=.55+rand()*.34;
-        fort.cone(cloth,x,base,z,.21,height,.32,6,4);
-        fort.cone(skin,x,base+height,z,.21,.32,.187,6,4);
-        fort.cone(rand()>.54?coal:brass,x,base+height+.27,z,.228,.2,.13,6,4);
+        const sides=low?4:6;
+        crowd.cone(cloth,x,base,z,.21,height,.32,sides,4);
+        crowd.cone(skin,x,base+height,z,.21,.32,.187,sides,4);
+        crowd.cone(rand()>.54?coal:brass,x,base+height+.27,z,.228,.2,.13,sides,4);
         for(const s of [-1,1]) {
           const shoulder=radial(theta+s*.009,r,base+height-.16);
           const hand=radial(theta+s*.018,r-.33,base+height+rand()*.68);
-          fort.beam(cloth,shoulder,hand,.119,.13,4,6);
-          fort.cone(skin,...hand,.096,.18,.09,5,6);
+          crowd.beam(cloth,shoulder,hand,.119,.13,4,6);
+          if(!low) crowd.cone(skin,...hand,.096,.18,.09,5,6);
         }
       }
     }
@@ -358,6 +368,7 @@ export function buildSkyreach(scene:Scene,arena:NonNullable<PvpState["arena"]>,l
   }
   // Short meadow clusters never compete with ground targeting indicators.
   for(let i=0;i<(low?500:1600);i++){
+    const tufts=i<(low?230:500)?grass:detail;
     const a=rand()*tau;
     const r=i%3===0?5.8+rand()*10.1:18.25+rand()*2.71;
     const x=cos(a)*r,z=sin(a)*r;
@@ -369,26 +380,28 @@ export function buildSkyreach(scene:Scene,arena:NonNullable<PvpState["arena"]>,l
       const hue=rand()<.6?0x669427:0x9ebb3e;
       const height=(.12+rand()*.34)*(outer?1:.52);
       const w=.04+rand()*.042;
-      grass.face(hue,[[baseX-w,0,baseZ],[baseX+w,0,baseZ],[baseX+rand()*.27-.12,height,baseZ+.07]],
+      tufts.face(hue,[[baseX-w,0,baseZ],[baseX+w,0,baseZ],[baseX+rand()*.27-.12,height,baseZ+.07]],
         [0,0,height*.91],[.07,1,.1]);
     }
-    if(i%7===0&&outer)grass.face(i%2?0xffcc30:0xffe6bf,[[x-.13,.31,z],[x,.34,z+.09],[x+.09,.31,z],[x,.35,z-.13]],.37,[0,1,0]);
+    if(i%7===0&&outer)tufts.face(i%2?0xffcc30:0xffe6bf,[[x-.13,.31,z],[x,.34,z+.09],[x+.09,.31,z],[x,.35,z-.13]],.37,[0,1,0]);
   }
   land.create(root,paint,"islands");
   pillars.create(root,paint,"pillars");
   fort.create(root,paint,"grandstand");
   grass.create(root,paint,"grass");
+  const extras=detail.create(root,paint,"details");
   gleam.create(root,halo,"gleam");
   let opening=-1;
   const fighter = new Vector3();
-  return {root,update(t:number,state:PvpState){
+  return {root,update(t:number,state:PvpState,reduced=false){
+    if(extras.isEnabled()===reduced)extras.setEnabled(!reduced);
     if(state.preparation>0)opening=t;
     const f=opening<0||t<opening?1:Math.min(1,(t-opening)/1.07);
     const me=state.players[state.you];
     paint.setFloat("time",t).setFloat("gate",f*f*(3-2*f));
     paint.setVector3("fighter",fighter.set(me?.position.x??0,1.2,me?.position.z??0));
-    backdrop.setFloat("time",t);
-    field.setFloat("time",t);
+    backdrop.setFloat("time",t).setFloat("reduced",low||reduced?1:0);
+    field.setFloat("time",t).setFloat("reduced",low||reduced?1:0);
     halo.setFloat("time",t);
   }};
 }

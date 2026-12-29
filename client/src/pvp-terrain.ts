@@ -135,7 +135,7 @@ export function installPvpTerrain(scene: Scene, firstArenaMesh: number, low: boo
   ocean.material=water;
   let vault: TransformNode | undefined;
   let highlands: ReturnType<typeof buildSkyreach> | undefined;
-  return (state: PvpState) => {
+  return (state: PvpState, reduced = false) => {
     if (state.matchState === "lobby" || !state.arena) return;
     const sea=state.arena.id==="tidevault", sky=state.arena.id==="skyreach";
     if (sea && !vault)
@@ -146,7 +146,7 @@ export function installPvpTerrain(scene: Scene, firstArenaMesh: number, low: boo
     if(highlands && highlands.root.isEnabled()!==sky) highlands.root.setEnabled(sky);
     if(ocean.isEnabled()===sky) ocean.setEnabled(!sky);
     const t=(performance.now()/1000)%2000;
-    if(sky) { highlands!.update(t,state); return; }
+    if(sky) { highlands!.update(t,state,reduced); return; }
     if(!sea) showBridgeFighters(scene,state);
     if(sea && vault && !seaLights)seaLights=fortress(scene,vault,flagstones,true,low);
     (sea?seaLights:gorgeLights)?.(t);

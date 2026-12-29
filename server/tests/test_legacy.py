@@ -190,9 +190,23 @@ async def test_bad_keys_and_unavailable_store_do_not_interrupt_combat(database):
 
 
 @pytest.mark.asyncio
+async def test_six_seats_and_reconnect_in_full_coop_lobby(database):
+    game = Game()
+    party = [await adventurer(game) for _ in range(6)]
+    with pytest.raises(ValueError, match="Lobby is full"):
+        await game.add_player()
+    assert await game.add_player(party[-1].reconnect_token) is party[-1]
+    game._start_match_locked()
+    assert game.match_state == "running"
+    assert all(not p.spectator and p.hp > 0 for p in party)
+    assert (await game.add_player()).spectator
+    game.profiles.db().close()
+
+
+@pytest.mark.asyncio
 async def test_spectators_can_claim_only_available_lobby_seats(database):
     game = Game()
-    party = [await adventurer(game) for _ in range(4)]
+    party = [await adventurer(game) for _ in range(5)]
     game._start_match_locked()
     first = await game.add_player()
     second = await game.add_player()
@@ -225,12 +239,12 @@ async def test_spectators_can_claim_only_available_lobby_seats(database):
 
 
 @pytest.mark.asyncio
-async def test_manual_restart_does_not_promote_more_than_five_heroes(database):
+async def test_manual_restart_does_not_promote_more_than_six_heroes(database):
     game = Game()
     hero = await adventurer(game)
     game._start_match_locked()
     spectators = [await game.add_player() for _ in range(6)]
     await game.handle_message(hero.id, {"type": "restart_match"})
-    assert sum(not p.spectator for p in game.players.values()) == 5
+    assert sum(not p.spectator for p in game.players.values()) == 6
     assert spectators[-1].spectator
     assert not database.exists()

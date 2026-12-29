@@ -15,6 +15,58 @@ test("each hero has two distinct tactical icons", () => {
 
 test.describe("touch builds", () => {
   test.use({ isMobile: true, hasTouch: true, viewport: {width: 375, height: 812} });
+  test("a six-player party can target every ally in either orientation", async ({page, request}) => {
+    const debug = (action: string, payload = {}) => request.post(api + "/action", {data:{action,payload}});
+    await debug("reset_match");
+    await page.goto("/");
+    await page.getByTestId("class-priest").tap();
+    await page.locator("#quickBlessings").tap();
+    for (const classId of ["hunter","warrior","mage","shaman","paladin"]) await debug("add_bot", {classId});
+    await page.getByTestId("ready-button").tap();
+    await expect(page.getByTestId("wave-counter")).toContainText("Wave 1", {timeout:14000});
+    const group = page.locator("#party .partyFrame");
+    await expect(group).toHaveCount(6);
+    for (const [width, height] of [[390,844],[844,390],[320,568],[568,320]]) {
+      await page.setViewportSize({width,height});
+      await expect.poll(() => group.evaluateAll(elements => elements.every(el => {
+        const r = el.getBoundingClientRect();
+        return r.height >= 38 && !!el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      }))).toBe(true);
+      const last = group.nth(5);
+      await last.tap();
+      await expect(last).toHaveClass(/selectedTarget/);
+      await group.nth(1).tap();
+      await expect(group.nth(1)).toHaveClass(/selectedTarget/);
+    }
+  });
+  test("both priest skills trigger shadow form and return to normal before the healing buff ends", async ({page, request}) => {
+    const debug = (action: string, payload = {}) => request.post(api + "/action", {data:{action,payload}});
+    await debug("reset_match");
+    await page.goto("/");
+    await page.getByTestId("class-priest").tap();
+    await page.locator("#quickBlessings").tap();
+    await page.getByTestId("ready-button").tap();
+    await expect(page.getByTestId("wave-counter")).toContainText("Wave 1", {timeout:14000});
+    const state = await (await request.get(api + "/state")).json();
+    const playerId = Object.keys(state.players)[0];
+    const {x,z} = state.players[playerId].position;
+    await debug("give_xp", {playerId, amount: 300});
+    for (const id of ["priest_vampiric_embrace", "priest_mind_flay"])
+      await debug("choose_upgrade", {playerId, upgradeId:"learn:" + id});
+    const inShadow = () => page.evaluate(id => {
+      const scene = (document.querySelector("#renderCanvas") as any).scene;
+      const hero = scene.transformNodes.find((n:any) => n.metadata?.entityId === id && n.metadata.classId === "priest");
+      return !!hero?.metadata.umbra && hero.metadata.shadowMaterials?.length > 0;
+    }, playerId);
+    await page.getByTestId("ability-slot-2").tap();
+    await expect.poll(inShadow).toBe(true);
+    await expect.poll(inShadow).toBe(false);
+    await expect(page.locator('#selfEffects [data-ability-id="priest_vampiric_embrace"]')).toBeVisible();
+    await debug("spawn_enemy", {type:"brute", position:{x:x-4, z}});
+    await page.getByTestId("ability-slot-3").tap();
+    await expect.poll(inShadow).toBe(true);
+    await expect.poll(inShadow).toBe(false);
+  });
   test("all tactical choices are reachable from the PvP spell list", async ({page, request}) => {
     await request.post(api + "/pvp/action", {data: {action:"reset_match"}});
     await page.goto("/pvp");

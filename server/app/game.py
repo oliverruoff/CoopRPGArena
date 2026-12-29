@@ -22,7 +22,7 @@ DATA_DIR = Path(__file__).parent / "game_data"
 NO_ACTIVE_PLAYERS_RESET_SECONDS = 30
 RECONNECT_SECONDS = 30
 MAX_ABILITY_SLOTS = 15
-MAX_PARTY_SIZE = 5
+MAX_PARTY_SIZE = 6
 
 
 def load_json(name: str) -> Any:
@@ -2527,10 +2527,13 @@ class Game:
             return self._snapshot_locked(player_id, events, include_static)
 
     def _snapshot_locked(self, player_id: str | None = None, events: list[dict[str, Any]] | None = None, include_static: bool = True) -> dict[str, Any]:
+        snapshot = dict(self._broadcast_locked(), you=player_id, events=events or [])
+        return self._personalize_locked(snapshot, player_id, include_static)
+
+    def _broadcast_locked(self) -> dict[str, Any]:
         now = time.monotonic()
-        snapshot = {
+        return {
             "type": "state_snapshot",
-            "you": player_id,
             "matchState": self.match_state,
             "countdown": max(0, round((self.countdown_until or now) - now, 1)) if self.countdown_until else None,
             "players": {pid: self._player_dict(p, now) for pid, p in self.players.items()},
@@ -2538,13 +2541,14 @@ class Game:
             "wave": {**self.wave, "aliveEnemies": len(self.enemies), "nextWaveIn": max(0, round((self.wave.get("nextWaveAt", now) - now), 1)) if self.wave.get("nextWaveAt") is not None else None},
             "mapRevision": self._map_revision,
             "groundEffects": self._ground_effects_dict(now),
-            "events": events or [],
             "matchStats": self.match_stats,
         }
+
+    def _personalize_locked(self, snapshot: dict, player_id: str | None, include_static: bool) -> dict:
         if self.match_state == "running" and self.wave["state"] == "break":
             votes, required = self._break_votes_locked()
             viewer = self.players.get(player_id)
-            snapshot["wave"].update(voteCount=votes, readyCount=required,
+            snapshot["wave"] = dict(snapshot["wave"], voteCount=votes, readyCount=required,
                                     canSkip=bool(viewer and self._is_present_locked(viewer)))
         if include_static:
             snapshot["mapObjects"] = self.map_objects

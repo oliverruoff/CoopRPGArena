@@ -12,7 +12,7 @@ Der Starter baut das Spiel und öffnet Port 8088. Verwendet die LAN-Adresse des 
 
 | Modus | Beispiel mit fiktiver Host-IP |
 | --- | --- |
-| Koop für 1–5 | `http://192.168.1.23:8088/` |
+| Koop für 1–6 | `http://192.168.1.23:8088/` |
 | Teams oder jeder gegen jeden | `http://192.168.1.23:8088/pvp` |
 
 Jeder Server hat eine Koop-Gruppe und eine unabhängige PvP-Lobby. Der LAN-Start lauscht auf allen Netzwerkschnittstellen, nutzt unverschlüsseltes HTTP und hat kein Raumkennwort. Nutzt ihn in einem vertrauten Netzwerk. Für eine Runde übers Internet braucht ihr einen privaten Zugang oder einen abgesicherten HTTPS-Proxy mit WebSocket-Unterstützung.
@@ -91,4 +91,4 @@ Nach insgesamt 1, 5 und 15 geschafften Wellen bekommt ihr je einen Talentpunkt. 
 - **Quick build** verteilt alle zehn Punkte, **+ Training Bot** füllt die Arena zum Üben. Sobald der Ring schrumpft, haltet euch innerhalb der Markierung. Für eine Revanche stimmen alle mit **Rematch** ab.
 - **Verbindung weg?** Öffnet dieselbe Adresse im selben Tab erneut. Im Koop ist der Platz für 30 Sekunden reserviert, im PvP für 10 Sekunden.
 - **Es ruckelt?** Im Zahnrad-Menü die automatische Auflösung aktivieren. Für einfachere Grafik hängt `?q=low` an die Spieladresse. Musik und Effekte haben getrennte Regler.
-- **Neuer Host?** Die [Installationsanleitung](../README.md#host-a-game-night) beschreibt die Voraussetzungen und die Ersteinrichtung.
+- **Neuer Host?** Die [Installationsanleitung](../DEVELOPMENT.md#host-a-game-night) beschreibt die Voraussetzungen und die Ersteinrichtung.

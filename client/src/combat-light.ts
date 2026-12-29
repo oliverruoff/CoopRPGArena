@@ -4,6 +4,12 @@ import { mobileGraphics, settings } from "./settings";
 export function combatLight(scene: Scene, sun: DirectionalLight) {
   const actors = new Set<TransformNode>();
   let shadows: ShadowGenerator | undefined;
+  let reduced = false;
+  function setReduced(value: boolean) {
+    reduced = value;
+    const map = shadows?.getShadowMap();
+    if (map) map.refreshRate = reduced ? 2 : 1;
+  }
   let flash: PointLight | undefined;
   let start = 0,
     power = 0,
@@ -26,6 +32,7 @@ export function combatLight(scene: Scene, sun: DirectionalLight) {
       shadows.bias = 0.00035;
       shadows.normalBias = 0.018;
       shadows.darkness = 0.24;
+      setReduced(reduced);
       for (const actor of actors) add(actor);
     } else if (!settings.shadows && shadows) {
       shadows.dispose();
@@ -51,6 +58,7 @@ export function combatLight(scene: Scene, sun: DirectionalLight) {
   });
   return {
     apply,
+    setReduced,
     track(actor: TransformNode) {
       actors.add(actor);
       add(actor);

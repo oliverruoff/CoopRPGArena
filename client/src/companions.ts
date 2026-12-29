@@ -1,4 +1,4 @@
-import { ShaderMaterial, TransformNode, Vector3 } from "@babylonjs/core";
+import { type Scene, ShaderMaterial, TransformNode, Vector3 } from "@babylonjs/core";
 import { Sculpt, type Point } from "./sculpt";
 import { createHero, poseHero } from "./heroes";
 import { makeFooting } from "./footing";
@@ -282,13 +282,18 @@ function wolf(root: TransformNode, spirit: boolean): Animator {
   };
 }
 
-function ghoul(root: TransformNode, small: boolean): Animator {
+// An entire army shares five meshes. Babylon instances retain individual
+// picking, joint transforms and culling without resculpting every spawn.
+const armies = new WeakMap<Scene, ReturnType<typeof ghoulParts>>();
+function ghoulParts(scene: Scene) {
+  const template = new TransformNode("ghoul-template", scene);
+  template.metadata = { summonId: "army" };
+  template.setEnabled(false);
   const hide = "#637369",
     rot = "#302440",
     bone = "#d8c495",
     claw = "#bfd6ed";
-  const spine = joint(root, "spine", 0, 0.49);
-  const c = new Sculpt(spine, "cadaver");
+  const c = new Sculpt(template, "cadaver");
   c.tube(
     hide,
     [
@@ -374,10 +379,9 @@ function ghoul(root: TransformNode, small: boolean): Animator {
       [0.08, 0.056, 0],
     );
   }
-  c.finish();
+  const torso = c.finish();
   const members = sides.map((d) => {
-    const arm = joint(spine, "reach", d * 0.218, 0.408, -0.106);
-    const fore = new Sculpt(arm, "talons");
+    const fore = new Sculpt(template, "talons" + d);
     fore.tube(
       hide,
       [
@@ -412,9 +416,7 @@ function ghoul(root: TransformNode, small: boolean): Animator {
         1,
       );
     }
-    fore.finish();
-    const leg = joint(spine, "hip", d * 0.129, -0.021, 0.052);
-    const legs = new Sculpt(leg, "shin");
+    const legs = new Sculpt(template, "shin" + d);
     legs.tube(
       hide,
       [
@@ -426,7 +428,28 @@ function ghoul(root: TransformNode, small: boolean): Animator {
       [0.086, 0.092, 0.041, 0.045],
     );
     legs.orb(rot, [d * 0.072, -0.414, -0.031], [0.082, 0.054, 0.143]);
-    legs.finish();
+    return { arm: fore.finish(), leg: legs.finish(), d };
+  });
+  return { template, torso, members };
+}
+
+function ghoul(root: TransformNode, small: boolean): Animator {
+  const scene = root.getScene();
+  let parts = armies.get(scene);
+  if (!parts) {
+    parts = ghoulParts(scene);
+    armies.set(scene, parts);
+  }
+  const spine = parts.torso.createInstance(root.name + "-cadaver");
+  spine.parent = root;
+  const members = parts.members.map((limb) => {
+    const d = limb.d;
+    const arm = limb.arm.createInstance(root.name + "-reach" + d);
+    arm.parent = spine;
+    arm.position.set(d * 0.218, 0.408, -0.106);
+    const leg = limb.leg.createInstance(root.name + "-hip" + d);
+    leg.parent = spine;
+    leg.position.set(d * 0.129, -0.021, 0.052);
     return { arm, leg, d };
   });
   // The hand clears the earth first. Collision and attacks stay server-driven.
@@ -444,6 +467,20 @@ function ghoul(root: TransformNode, small: boolean): Animator {
       leg.rotation.x = d * 0.66 * cos(phase) * moving - 0.36 * strike;
     }
   };
+}
+
+export function disposeCompanion(root: TransformNode) {
+  if (root.metadata.kind !== "ghoul") return root.dispose(false, true);
+  // Only the selection ring belongs to this ghoul. Materials on the
+  // instanced limbs must stay alive until the last ghoul is gone.
+  const scene = root.getScene();
+  root.metadata.footingMesh.dispose(false, true);
+  root.dispose();
+  const parts = armies.get(scene);
+  if (parts && !parts.torso.instances.length) {
+    parts.template.dispose(false, true);
+    armies.delete(scene);
+  }
 }
 
 function succubus(root: TransformNode): Animator {

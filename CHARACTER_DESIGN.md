@@ -7,7 +7,7 @@ The eight heroes share the same articulated 3D models in the lobby, co-op and Pv
 - `client/src/heroes.ts` defines body proportions, armour, cloth, joints and poses. `hero-head.ts` and `hero-weapons.ts` supply class details.
 - `sculpt.ts` groups surfaces by moving part. The lobby renders more detail than combat. `hero-stage.ts` builds the preview pedestal.
 - `beasts.ts` contains the druid forms. `foes.ts` contains the enemy and boss models.
-- The [class gallery](README.md#classes) shows screenshots from the live browser renderer.
+- The [class guide](README.md#klassen) describes each playstyle. See [model previews](media/classes) for screenshots from the live browser renderer.
 
 ## Archived MVP notes
 

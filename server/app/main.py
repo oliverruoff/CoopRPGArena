@@ -9,11 +9,11 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from .game import Game, game
+from .inputs import combat_events
 from .pvp_game import PvPGame, pvp_game
 
 
 SIMULATION_INTERVAL = 0.05
-STATIC_REFRESH_INTERVAL = 2.0
 SEND_TIMEOUT = 1.0
 
 
@@ -29,6 +29,33 @@ class Connection:
             task.cancel()
 
 
+class Broadcast:
+    """One public world frame, with local controls restored only for the viewer."""
+
+    def __init__(self, state: dict):
+        self.state = state
+        self.revision = state.get("mapRevision", state.get("selectedArena"))
+        # Enemy threat tables are server AI diagnostics. Keep them on /debug/state.
+        for enemy in state.get("enemies", {}).values():
+            enemy.pop("threat", None)
+        self.actors = {}
+        for pid, actor in state["players"].items():
+            # Keep combat, movement, buffs and score visible. Other people do not
+            # render this player's level-up dialogs, loadout, stats or hotkeys.
+            remote = dict(actor, stats={}, abilities=[], cooldowns={})
+            for field_name in ("baseStats", "abilitySlots", "lobbyUpgrades", "build"):
+                remote.pop(field_name, None)
+            if "pendingUpgrades" in remote:
+                remote["pendingUpgrades"] = []
+            self.actors[pid] = remote
+
+    def for_viewer(self, player_id: str, events: list[dict]) -> dict:
+        players = self.actors.copy()
+        if player_id in players:
+            players[player_id] = self.state["players"][player_id]
+        return dict(self.state, you=player_id, players=players, events=events)
+
+
 class Connections:
     """One reader and one serial writer per socket. Ticks only signal fresh state."""
 
@@ -36,32 +63,39 @@ class Connections:
         self.world = world
         self.clients: dict[str, Connection] = {}
         self.ownership = asyncio.Lock()
+        self.frame: Broadcast | None = None
 
     def notify(self) -> None:
+        self.frame = None
         # A single bit coalesces arbitrarily many ticks while a transport is busy.
         for client in self.clients.values():
             client.dirty.set()
 
     async def _write(self, player_id: str, client: Connection) -> None:
-        static_sent_at = -float("inf")
-        revision = None
+        revision = cursor = None
         while self.clients.get(player_id) is client:
             await client.dirty.wait()
             client.dirty.clear()
-            full = time.monotonic() - static_sent_at >= STATIC_REFRESH_INTERVAL
-            snapshot = await self.world.snapshot(player_id, include_static=full)
-            current = snapshot.get("mapRevision", snapshot.get("selectedArena"))
-            if not full and current != revision:
-                # A new map must arrive with its geometry even between periodic refreshes.
-                full = True
-                snapshot = await self.world.snapshot(player_id, include_static=True)
+            world = self.world
+            async with world._lock:
+                if self.frame is None:
+                    self.frame = Broadcast(world._broadcast_locked())
+                frame = self.frame
+                newest = world._event_seq
+                if cursor is not None and newest < cursor:
+                    revision = cursor = None
+                full = revision is None or revision != frame.revision
+                events = combat_events(world.events, player_id, 20 if isinstance(world, Game) else 30, cursor)
+                snapshot = world._personalize_locked(frame.for_viewer(player_id, events), player_id, full)
+                if not full:
+                    snapshot.pop("reconnectToken", None)
             if self.clients.get(player_id) is not client:
                 return
             async with asyncio.timeout(SEND_TIMEOUT):
                 await client.ws.send_json(snapshot)
-            if full:
-                revision = snapshot.get("mapRevision", snapshot.get("selectedArena"))
-                static_sent_at = time.monotonic()
+            # Advance only after successful delivery. Never retain socket-specific
+            # tokens, hidden enemies or event cursors in the common frame.
+            revision, cursor = frame.revision, newest
 
     async def _read(self, player_id: str, client: Connection) -> None:
         while self.clients.get(player_id) is client:
@@ -71,6 +105,7 @@ class Connections:
                     return
                 if isinstance(msg, dict):
                     await self.world.handle_message(player_id, msg)
+                    self.frame = None
 
     async def serve(self, ws: WebSocket) -> None:
         await ws.accept()
@@ -79,6 +114,7 @@ class Connections:
         try:
             async with self.ownership:
                 player = await self.world.add_player(ws.query_params.get("token"))
+                self.frame = None
                 old = self.clients.get(player.id)
                 self.clients[player.id] = client
                 if old:
@@ -112,6 +148,7 @@ class Connections:
                         if self.clients.get(player.id) is client:
                             del self.clients[player.id]
                             await self.world.remove_player(player.id)
+                            self.frame = None
                     if close_code is not None:
                         with suppress(WebSocketDisconnect, OSError, TimeoutError, RuntimeError):
                             async with asyncio.timeout(SEND_TIMEOUT):

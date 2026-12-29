@@ -3,6 +3,7 @@
 const grain = `
 uniform sampler2D grain;
 uniform float time;
+uniform float reduced;
 float noiseAt(vec2 p){return texture2D(grain,p/256.).r;}
 float mist(vec2 p){return .62*noiseAt(p)+.26*noiseAt(2.07*p)+.12*noiseAt(4.31*p);}
 `;
@@ -31,21 +32,25 @@ void main(){
   c+=vec3(1.,.58,.26)*(.083/(s+.058)+.88*(1.-smoothstep(.043,.047,s)));
   vec3 moon=normalize(vec3(.29,.006,.93));
   float d=length(ray-moon);
-  float aura=1.-smoothstep(.15,.26,d);
-  c+=vec3(.19,.18,.16)*aura;
-  vec2 satellite=(ray.xy-moon.xy)/.174;
-  vec3 normal=vec3(satellite,sqrt(max(.0,1.-dot(satellite,satellite))));
-  float sunward=smoothstep(-.6,.59,dot(normal,vec3(-.86,.19,.28)));
-  float bands=mist(vec2(satellite.x*4.,satellite.y*23.+satellite.x*8.+normal.z*9.));
-  vec3 planet=mix(vec3(.19,.27,.54),vec3(.96,.75,.48),sunward*.9);
-  planet+=vec3(.26,.17,.08)*(bands-.43)+.24*pow(min(1.,d/.174),10.);
-  float ring=length(vec2(satellite.x,(satellite.y-.29*satellite.x)*4.));
-  float orbit=(smoothstep(1.35,1.43,ring)-smoothstep(1.81,1.825,ring))*(.8+.16*cos(ring*146.));
-  float disk=(1.-smoothstep(.173,.174,d));
-  c=mix(c,planet,.84*disk*smoothstep(-.26,-.04,h));
-  c+=vec3(.35,.28,.23)*orbit*step(.0,ray.z)*(1.-disk*step(.29*satellite.x,satellite.y));
+  // The planet and rings span under 0.36 in ray space. Outside that patch
+  // none of the sharply banded detail or trigonometry contributes.
+  if(d<.40){
+    float aura=1.-smoothstep(.15,.26,d);
+    c+=vec3(.19,.18,.16)*aura;
+    vec2 satellite=(ray.xy-moon.xy)/.174;
+    vec3 normal=vec3(satellite,sqrt(max(.0,1.-dot(satellite,satellite))));
+    float sunward=smoothstep(-.6,.59,dot(normal,vec3(-.86,.19,.28)));
+    float bands=mist(vec2(satellite.x*4.,satellite.y*23.+satellite.x*8.+normal.z*9.));
+    vec3 planet=mix(vec3(.19,.27,.54),vec3(.96,.75,.48),sunward*.9);
+    planet+=vec3(.26,.17,.08)*(bands-.43)+.24*pow(min(1.,d/.174),10.);
+    float ring=length(vec2(satellite.x,(satellite.y-.29*satellite.x)*4.));
+    float orbit=(smoothstep(1.35,1.43,ring)-smoothstep(1.81,1.825,ring))*(.8+.16*cos(ring*146.));
+    float disk=(1.-smoothstep(.173,.174,d));
+    c=mix(c,planet,.84*disk*smoothstep(-.26,-.04,h));
+    c+=vec3(.35,.28,.23)*orbit*step(.0,ray.z)*(1.-disk*step(.29*satellite.x,satellite.y));
+  }
   vec2 q=ray.xz/(abs(h)+.07)*3.2;
-  float cloud=mist(q+vec2(time*.03,0.))+.18*mist(q*4.6-time*.012);
+  float cloud=mist(q+vec2(time*.03,0.))+(reduced>.5 ? .09 : .18*mist(q*4.6-time*.012));
   float depth=smoothstep(.22,.80,cloud);
   vec3 ocean=mix(vec3(.15,.43,.58),vec3(.55,.79,.80),depth);
   ocean=mix(ocean,vec3(.99,.90,.73),smoothstep(.61,.88,cloud));
@@ -67,7 +72,7 @@ void main(){
   if(r>edge+.08) discard;
   float stone=noiseAt(q*16.);
   float grainy=noiseAt(q*3.2);
-  float flecks=noiseAt(q*32.);
+  float flecks=reduced>.5?stone:noiseAt(q*32.);
   float soil=mist(q*.61);
   float aged=soil*.53+grainy*.26+stone*.21;
   vec2 post=abs(q)-pillar.xy;
@@ -83,20 +88,23 @@ void main(){
   vec3 earth=mix(dust,moss,grass);
   earth+=vec3(.13,.105,.07)*smoothstep(.89,.99,flecks)+.068*(flecks-.5);
   // Sandstone sun compass, broken into alternating brass inlays.
-  float a=atan(q.y,q.x);
-  float arc=cos(a*16.);
-  float ray=cos(a*8.);
-  float mark=max(stripe(r-3.66,.063),stripe(r-4.1,.033));
-  mark=max(mark,stripe(r-3.89,.116)*step(.25,arc));
-  mark=max(mark,stripe(r-2.58-.65*ray,.088));
-  mark=max(mark,stripe(r-1.42,.07));
-  mark=max(mark,stripe(r-.97,.09));
-  mark=max(mark,stripe(r-2.,.57)*smoothstep(.89,.96,ray));
-  mark*=smoothstep(.15,.53,aged);
-  earth=mix(earth,vec3(.38,.17,.078),mark*.57);
-  float rim=max(stripe(r-edge+.24,.105),stripe(r-edge+.56,.047));
-  rim=max(rim,stripe(r-edge+.87,.17)*step(.43,cos(a*80.)));
-  earth=mix(earth,vec3(.97,.79,.35),rim*.89);
+  if(r<4.2){
+    float a=atan(q.y,q.x);
+    float arc=cos(a*16.);
+    float ray=cos(a*8.);
+    float mark=max(stripe(r-3.66,.063),stripe(r-4.1,.033));
+    mark=max(mark,stripe(r-3.89,.116)*step(.25,arc));
+    mark=max(mark,stripe(r-2.58-.65*ray,.088));
+    mark=max(mark,stripe(r-1.42,.07));
+    mark=max(mark,stripe(r-.97,.09));
+    mark=max(mark,stripe(r-2.,.57)*smoothstep(.89,.96,ray));
+    mark*=smoothstep(.15,.53,aged);
+    earth=mix(earth,vec3(.38,.17,.078),mark*.57);
+  }else if(r>edge-1.1){
+    float rim=max(stripe(r-edge+.24,.105),stripe(r-edge+.56,.047));
+    rim=max(rim,stripe(r-edge+.87,.17)*step(.43,cos(atan(q.y,q.x)*80.)));
+    earth=mix(earth,vec3(.97,.79,.35),rim*.89);
+  }
   // Contact shadows at the bases; long, penumbral shadows follow the key.
   vec2 delta=q-sign(q)*pillar.xy;
   vec2 dir=vec2(3.9,3.12);
@@ -105,7 +113,8 @@ void main(){
   shade+=.50*(1.-smoothstep(.74,2.52,dis));
   shade+=.32*smoothstep(edge-1.6,edge+.2,r);
   shade+=.39*smoothstep(16.8,17.4,-q.x)*(1.-smoothstep(4.4,5.1,abs(q.y-2.37)));
-  float breeze=smoothstep(.2,.82,mist(q*.09+vec2(-time*.055,time*.015)));
+  vec2 gust=q*.09+vec2(-time*.055,time*.015);
+  float breeze=smoothstep(.2,.82,reduced>.5 ? .15+.7*noiseAt(gust) : mist(gust));
   earth*=mix(vec3(.84,.90,.97),vec3(1.13,1.07,1.),breeze);
   earth=mix(earth,earth*vec3(.22,.35,.47),shade);
   gl_FragColor=vec4(earth,1.);
