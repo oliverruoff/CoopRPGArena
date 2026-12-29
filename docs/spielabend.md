@@ -31,7 +31,15 @@ Lasst beim Angreifen den Daumen auf dem Stick. Mit dem zweiten Finger könnt ihr
 2. **Blessings** · Wählt genau drei Boni. Derselbe Bonus darf mehrfach vorkommen. **Use suggested 3** übernimmt die Empfehlungen eurer Klasse. **All blessings** öffnet die vollständige Auswahl. Mit **×** entfernt ihr einen einzelnen Bonus.
 3. **Ready** · Prüft eure Auswahl und klickt auf **Ready for battle**. Die Runde beginnt, sobald alle bereit sind. Ein Klassenwechsel setzt die drei Boni zurück.
 
+**+ Bots** öffnet die Klassenauswahl für KI-Mitstreiter. Tippt mehrmals auf eine Klasse, um mehrere davon mitzunehmen. Mit **×** entfernt ihr einen einzelnen Bot. Bots belegen keinen Platz für menschliche Spieler, erhöhen aber wie Mitspieler die Gegnerstärke. Sie wählen beim Aufstieg selbst Fähigkeiten und Verbesserungen. Bei sehr großen Gruppen hängt die Bildrate von euren Geräten ab.
+
 ## In der Arena
+
+Während ihr zaubert oder kanalisiert, pausieren eure automatischen Angriffe. Weiße Zahlen zeigen eigene automatische Treffer, gelbe eure Fähigkeiten, rote erlittenen Schaden und grüne Heilung. Euer Ziel hat ein eigenes Porträt. Darunter zeigen grün und rot umrandete Symbole die verbleibende Zeit von Stärkungen und Schwächungen. Der graue Teil des Symbols verschwindet im Uhrzeigersinn.
+
+Im Koop könnt ihr pro Runde bis Stufe 60 aufsteigen. Ab Stufe 10 könnt ihr die beiden zuletzt hinzugefügten Fähigkeiten eurer Klasse wählen. Pro Attribut könnt ihr beim Aufstieg acht Punkte investieren. Im PvP bleiben alle Fähigkeiten beim Erstellen des Builds verfügbar.
+
+Ab Welle 5 begegnet ihr dem **Bellwing**. Die türkisfarbene Motte heilt mit **Mending Chime** einen verwundeten Gegner um bis zu 65 Lebenspunkte. Ihr habt vier Sekunden zum Unterbrechen. Frühestens zehn Sekunden nach Beginn des Zaubers kann die Motte erneut heilen.
 
 Im Koop kündigt der Sprecher unter anderem Wellen, Bosse, gefallene Helden und Wiederbelebungen an. Unter **Zahnrad → Arena announcer** stellt jeder die Lautstärke für sich ein. Bei 0 % bleiben nur Musik und Spieleffekte. Im PvP gibt es keine Ansagen.
 
@@ -94,7 +102,7 @@ Nach insgesamt 1, 5 und 15 geschafften Wellen bekommt ihr je einen Talentpunkt. 
 ## PvP und schnelle Hilfe
 
 - Unter **Random arena** könnt ihr euch vor dem Bereitmachen auf eine Karte einigen. Sonst zieht der Server vor jeder Runde eine zufällige Karte. **Skyreach Highlands** bietet in beiden Modi vier Säulen als Deckung. Bei **Teams** bis 3 gegen 3 gibt es außerdem die Brücke von Blade Gorge, bei **Free-for-all** für zwei bis sechs Spieler die Insel Tidevault.
-- **Quick build** verteilt alle zehn Punkte, **+ Training Bot** füllt die Arena zum Üben. Sobald der Ring schrumpft, haltet euch innerhalb der Markierung. Für eine Revanche stimmen alle mit **Rematch** ab.
+- **Quick build** verteilt alle zehn Punkte. In **+ Bots** wählt ihr unter **Allies** eure Mitstreiter und unter **Opponents** die Gegner aus allen zehn Klassen. Im Einzelkampf sind alle anderen Gegner. Sobald der Ring schrumpft, haltet euch innerhalb der Markierung. Für eine Revanche stimmen alle mit **Rematch** ab.
 - **Gegner sichtbar, Zauber blockiert?** Die Kamera kann über Hindernisse hinwegsehen. Für Angriffe zählt die Sichtlinie eurer Figur. Rampen und Säulen bleiben undurchsichtig.
 - **Es ruckelt?** Im Zahnrad-Menü die automatische Auflösung aktivieren. Für einfachere Grafik hängt `?q=low` an die Spieladresse. Musik und Effekte haben getrennte Regler.
 - **Neuer Host?** Die [Installationsanleitung](../DEVELOPMENT.md#host-a-game-night) beschreibt die Voraussetzungen und die Ersteinrichtung.

@@ -5,11 +5,13 @@ Open `/pvp` on the same server as your friends. Everyone shares one PvP lobby. C
 ## Starting a match
 
 1. Choose **Teams** or **Free-for-all**. Tap **Random arena** to see the maps available for that mode. With the default random selection the server draws a map at the start of each round, including rematches. Select a map to keep it for every rematch. Both mode and map lock as soon as a human is ready. Changing modes clears teams and bots while retaining human talent builds.
-2. Join Blue or Red, or select **Enter arena** for free-for-all. Up to three players can join each team, including bots. Free-for-all supports two to six individual fighters. Unassigned visitors watch the match.
+2. Join Blue or Red, or select **Enter arena** for free-for-all. Up to three human players can join each team. Free-for-all supports up to six human players. Bots occupy separate slots. Unassigned visitors watch the match.
 3. Pick one of ten classes. **Quick build** equips six spells and four attributes for that class. You can also spend ten points manually in any combination. Click an equipped spell to remove it or use the minus button beside an attribute to refund one point. Percentage boosts use the base value, so two health upgrades add 16% in total.
 4. Ready up. Once all participants are ready and there are at least two opposing sides, the three-second countdown starts. The arena opens after a further five seconds of preparation.
 
-For practice, **+ Training Bot** adds a warrior on the opposing team. In free-for-all you can add up to five sparring partners, one at a time. Bots pursue a nearby opponent and use basic abilities.
+Select **+ Bots** and switch between **Allies** and **Opponents**. Each click adds a fighter of that class, including duplicates. Remove individuals with **×** or remove all bots with **Clear bots**. In free-for-all each bot fights alone. Large groups increase rendering and server load.
+
+Bots use the same ten-point kits, resources, cooldowns and line-of-sight rules as other fighters. Priests, shamans, druids and paladins can help injured teammates or heal themselves. A cast or channel pauses automatic attacks.
 
 ## Combat and terrain
 

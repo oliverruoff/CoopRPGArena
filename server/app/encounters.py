@@ -35,24 +35,26 @@ def wave_plan(waves: list[dict], number: int) -> dict:
 def wave_roster(plan: dict, number: int, party_size: int) -> list[str]:
     composition = plan["composition"]
     if "boss" in composition:
-        return [composition["boss"]]
+        return [composition["boss"]] + [kind for kind in composition if kind != "boss"]
     roster = [kind for kind, count in composition.items() for _ in range(count)]
     # Keep every named specialist. Extra players add a fixed sample from the pack,
     # never a second healer. Independent of combat RNG, player names and past waves.
     extra = min(MAX_ENEMIES - len(roster), round(len(roster) * (party_size - 1) * 0.25))
-    pool = [kind for kind in roster if kind != "oracle"]
+    pool = [kind for kind in roster if kind not in ("oracle", "bellwing")]
     roster.extend(pool[(number + i * len(pool) // extra) % len(pool)] for i in range(extra))
     offset = plan.get("ascent", 0) % len(roster)
     return roster[offset:] + roster[:offset]
 
 
 def wave_multipliers(number: int) -> tuple[float, float]:
-    # Class progression ends at level 12. Beyond that point, HP grows logarithmically
-    # while hit strength approaches a ceiling. No abrupt reset at the chapter boundary.
+    # Extend durability smoothly through the longer leveling phase. Past wave
+    # 70 the extra health continues at the same slope, even on repeat chapters.
     early, late = min(11, number), max(0, number - 11)
     health = 1 + (early - 1) * .15 + max(0, early - 7) * .025
     damage = 1 + (early - 1) * .085 + max(0, early - 7) * .012
-    return health + .9 * math.log1p(late / 6), damage + .98 * late / (late + 14)
+    growth = min(48, max(0, number - 22))
+    health += .9 * math.log1p(late / 6) + .002 * growth ** 2 + .192 * max(0, number - 70)
+    return health, damage + .98 * late / (late + 14)
 
 
 def pack_health_budget(number: int, party_size: int, health_per_ally: float) -> float:

@@ -88,6 +88,35 @@ async def test_running_prevents_timed_cast_without_spending_resources(kind, spel
 
 
 @pytest.mark.parametrize("kind", [Game, PvPGame])
+@pytest.mark.parametrize("spell", ["mage_fireball", "mage_arcane_missiles", "hunter_power_shot", "priest_mind_flay"])
+@pytest.mark.parametrize("interrupt", [False, True])
+async def test_cast_pauses_swing_until_completion_or_interrupt(kind, spell, interrupt, monkeypatch):
+    from app.casting import swing_state
+
+    game, actor, target = encounter(kind, spell)
+    actor.stats["autoAttackRange"] = 10
+    target.hp = 5000
+    now = time.monotonic()
+    monkeypatch.setattr(time, "monotonic", lambda: now)
+    actor.auto_attack_at = now + .25
+    await game.handle_message(actor.id, {"type": "cast_ability", "abilitySlot": 1})
+    end = actor.casting["endAt"]
+    now += .4
+    step(game, actor, now)
+    assert actor.casting and swing_state(actor, now)["remaining"] == .25
+    if interrupt:
+        await game.handle_message(actor.id, {"type": "jump"})
+    else:
+        now = end
+        step(game, actor, now)
+    assert not actor.casting and swing_state(actor, now)["remaining"] == .25
+    step(game, actor, now + .23)
+    assert not any(e["type"] == "auto_attack" for e in game.events)
+    step(game, actor, now + .26)
+    assert sum(e["type"] == "auto_attack" for e in game.events) == 1
+
+
+@pytest.mark.parametrize("kind", [Game, PvPGame])
 async def test_jump_interrupts_chain_lightning(kind):
     game, actor, target = encounter(kind, "shaman_chain_lightning")
     hp = target.hp

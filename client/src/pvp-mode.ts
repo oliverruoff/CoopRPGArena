@@ -105,8 +105,8 @@ export function installPvpLobby(send: Send) {
         <h1><button id="pvpArena" data-testid="pvp-choose-arena" aria-haspopup="dialog">Random arena</button></h1>
       </div>
       <nav aria-label="Battle mode">
-        <button data-mode-choice="teams" data-testid="pvp-mode-teams">Teams <small>1v1 – 3v3</small></button>
-        <button data-mode-choice="ffa" data-testid="pvp-mode-ffa">Free-for-all <small>2 – 6 fighters</small></button>
+        <button data-mode-choice="teams" data-testid="pvp-mode-teams">Teams <small>Team battle</small></button>
+        <button data-mode-choice="ffa" data-testid="pvp-mode-ffa">Free-for-all <small>Solo battle</small></button>
       </nav>
       <a href="/">Co-op</a>
       <button type="button" class="settingsButton" aria-label="Settings"></button>
@@ -149,8 +149,7 @@ export function installPvpLobby(send: Send) {
         <div class="pvpTabs"><button data-tab="spells">Spells</button><button data-tab="stats">Attributes</button><button id="pvpReset">Reset</button></div>
         <div id="pvpChoices"></div>
         <footer>
-          <button id="pvpBot" data-testid="pvp-add-bot">+ Training Bot</button>
-          <button id="pvpClear" data-testid="pvp-clear-bots">Clear bots</button>
+          <button id="manageBots" data-testid="pvp-add-bot" disabled>+ Bots</button>
           <span id="pvpHint"></span><button id="pvpReady" data-testid="pvp-ready">Ready</button>
         </footer>
       </section>
@@ -211,8 +210,6 @@ export function installPvpLobby(send: Send) {
       case "pvpReady": send({type:"ready", ready:!me.ready}); break;
       case "pvpStats": document.body.classList.toggle("pvpStatsOpen"); break;
       case "pvpStatsClose": document.body.classList.remove("pvpStatsOpen"); break;
-      case "pvpBot": send({type:button.dataset.action}); break;
-      case "pvpClear": send({type:"remove_training_bot"}); break;
     }
   };
   (el("playerName") as HTMLInputElement).onchange = event => send({type:"set_name", name:(event.target as HTMLInputElement).value});
@@ -279,7 +276,7 @@ export function renderPvpLobby(state: PvpState, send: Send) {
   const ffa = state.mode === "ffa";
   const players = Object.values(state.players).filter(p => !p.spectator && p.team);
   const locked = players.some(p => p.ready && !p.isBot);
-  const full = players.length >= state.maxTeamSize * 2;
+  const full = players.filter(p => !p.isBot).length >= state.maxTeamSize * 2;
   const card = (p: Fighter) => `<div class="pvpPlayer${p.id === me.id ? " me" : ""}">
     <div><b>${escapeHtml(p.name)}</b><small>${escapeHtml(state.classes[p.classId]?.name || "No class")}${p.wins ? " · " + p.wins + " wins" : ""}</small></div>
     <em class="${p.ready ? "ready" : ""}">${p.ready ? "Ready" : "Picking"}</em></div>`;
@@ -305,8 +302,8 @@ export function renderPvpLobby(state: PvpState, send: Send) {
   el("pvpBench").hidden = !me.team;
   markup("pvpBlue", blue.map(card).join(""));
   markup("pvpRed", red.map(card).join(""));
-  el("pvpBlueCount").textContent = `${blue.length}/${state.maxTeamSize * (ffa ? 2 : 1)}`;
-  el("pvpRedCount").textContent = `${red.length}/${state.maxTeamSize}`;
+  el("pvpBlueCount").textContent = String(blue.length);
+  el("pvpRedCount").textContent = String(red.length);
   lobby.querySelectorAll<HTMLButtonElement>("[data-mode-choice]").forEach(b => {
     b.setAttribute("aria-pressed", String(b.dataset.modeChoice === state.mode));
     b.disabled = locked && b.dataset.modeChoice !== state.mode;
@@ -315,7 +312,7 @@ export function renderPvpLobby(state: PvpState, send: Send) {
     const selected = b.dataset.team === me.team;
     b.hidden = ffa;
     b.classList.toggle("selected", selected);
-    b.disabled = !selected && (b.dataset.team === "blue" ? blue : red).length >= state.maxTeamSize;
+    b.disabled = !selected && (b.dataset.team === "blue" ? blue : red).filter(p => !p.isBot).length >= state.maxTeamSize;
     b.setAttribute("aria-pressed", String(selected));
   });
   lobby.querySelectorAll<HTMLButtonElement>("[data-join-ffa]").forEach(b => {
@@ -330,11 +327,6 @@ export function renderPvpLobby(state: PvpState, send: Send) {
   renderStats(state, me);
   el("pvpPointsUsed").textContent = String(me.build.length);
   lobby.querySelector<HTMLElement>(".pvpProgress i")!.style.width = `${100*me.build.length/state.buildPoints}%`;
-  const bot = players.some(p => p.isBot);
-  btn("pvpBot").dataset.action = bot && !ffa ? "remove_training_bot" : "add_training_bot";
-  btn("pvpBot").textContent = bot && !ffa ? "− Training Bot" : "+ Training Bot";
-  btn("pvpBot").disabled = ffa ? full : !bot && (me.team === "red" ? blue : red).length >= state.maxTeamSize;
-  el("pvpClear").hidden = !ffa || !bot;
   btn("pvpQuick").disabled = !me.classId;
   btn("pvpReset").disabled = !me.build.length;
   btn("pvpReady").disabled = !(me.team && me.classId && me.build.length === state.buildPoints);

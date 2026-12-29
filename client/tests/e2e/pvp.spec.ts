@@ -68,6 +68,8 @@ test("arena floor and rim share the forty-point jagged contour", async ({ page, 
 test("resource-starved PvP spells disable and recover like co-op spells", async ({ page, request }) => {
   await page.goto("/pvp");
   await page.getByTestId("pvp-add-bot").click();
+  await page.getByTestId("add-warrior").click();
+  await page.getByTestId("bots-done").click();
   await selectMageBuild(page, 5);
   await page.getByTestId("pvp-ready").click();
   await expect(page.locator("#hud")).toBeVisible({ timeout: 15_000 });
@@ -99,9 +101,11 @@ test("adding a bot before choosing a team still starts a desktop match", async (
   await page.getByTestId("pvp-choose-arena").click();
   await page.getByTestId("pvp-arena-blade_ridge").click();
   await page.getByTestId("pvp-add-bot").click();
+  await page.getByTestId("add-warrior").click();
+  await page.getByTestId("bots-done").click();
   await selectMageBuild(page, 5);
   await expect(page.getByTestId("team-blue")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText("Training Bot", { exact: true })).toBeVisible();
+  await expect(page.getByText("Bot · Warrior", { exact: true })).toBeVisible();
   await page.getByTestId("pvp-ready").click();
   await expect(page.getByTestId("pvp-countdown")).toContainText("Battle begins", { timeout: 3000 });
   await expect(page.locator("#hud")).toBeVisible({ timeout: 15_000 });
@@ -134,7 +138,7 @@ test("adding a bot before choosing a team still starts a desktop match", async (
   await expect.poll(() => page.evaluate(() => (document.querySelector("#renderCanvas") as any).scene.activeCamera.radius)).toBeCloseTo(60 * .77, 1);
   await page.waitForTimeout(5200);
   const match = await (await request.get("http://127.0.0.1:8000/debug/pvp/state")).json();
-  const opponent = Object.values<any>(match.players).find((player) => player.name === "Training Bot" && !player.disconnected);
+  const opponent = Object.values<any>(match.players).find((player) => player.name === "Bot · Warrior" && !player.disconnected);
   const human = Object.values<any>(match.players).find((player) => player.classId === "mage" && player.team === "blue" && !player.disconnected);
   // Both spawn points are behind cover and the other gate is off-screen.
   await request.post("http://127.0.0.1:8000/debug/pvp/action", { data: { action: "place_player", payload: { playerId: human.id, x: 0, y: 0, z: 8 } } });
@@ -184,6 +188,8 @@ test("mobile lobby and match fit without swiping and remain fully playable", asy
   await mobileTeams.getByRole("button", { name: "Join Blue" }).click();
   await selectMageBuild(page, 5);
   await page.getByTestId("pvp-add-bot").click();
+  await page.getByTestId("add-warrior").click();
+  await page.getByTestId("bots-done").click();
 
   const layout = await page.evaluate(() => ({
     width: innerWidth,

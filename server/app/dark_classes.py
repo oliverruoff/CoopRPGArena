@@ -3,6 +3,9 @@ import math
 from dataclasses import dataclass
 
 
+from .casting import stop_cast
+
+
 @dataclass
 class Demon:
     x: float
@@ -50,13 +53,13 @@ def begin_siphon(player, ability, now, cost):
     player.cooldowns[ability["id"]] = now + ability["cooldown"] * (1 - player.stats.get("cooldownReduction", 0))
 
 
-def shorten_siphon(player, damage):
+def shorten_siphon(player, damage, now):
     cast = player.casting
     if damage > 0 and cast and "pulses" in cast:
         cast["pulses"] -= 1
         cast["endAt"] -= cast["interval"]
         if cast["pulses"] <= 0:
-            player.casting = None
+            stop_cast(player, now)
 
 
 def tick_siphon(game, player, now, pvp):
@@ -67,7 +70,7 @@ def tick_siphon(game, player, now, pvp):
             or (pvp and (target.dead or target.disconnected_at is not None or not game._is_enemy_locked(player, target)
                          or now < target.stealth_until or not game._has_los_locked(player, target)))
             or (not pvp and game._line_of_sight_blocked_locked(player.x, player.z, target.x, target.z))):
-        player.casting = None
+        stop_cast(player, now)
         return
     effect = ability["effects"][0]
     scaling = effect["scaling"]
@@ -77,7 +80,7 @@ def tick_siphon(game, player, now, pvp):
         apply(game, player, [target], ability["id"], effect, amount, now, pvp)
         cast["pulses"] -= 1
         if not cast["pulses"] or target.hp <= 0:
-            player.casting = None
+            stop_cast(player, now)
             break
 
 

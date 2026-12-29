@@ -1,0 +1,63 @@
+#manageBots, #botPicker button {
+  font: 700 13px/1.2 system-ui, sans-serif;
+  padding: 9px 13px;
+  background: #132d39;
+  border: 1px solid #59999580;
+  color: #a4ffea;
+  border-radius: 8px;
+  cursor: pointer;
+}
+#manageBots { pointer-events: auto; white-space: nowrap; padding: 8px 11px; }
+#botPicker {
+  --side: #77f4d0;
+  width: min(94vw, 610px);
+  max-height: 92dvh;
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: #f0f7ff;
+  padding: clamp(12px, 3vw, 22px);
+  border-radius: 16px;
+  background: linear-gradient(135deg,#142c40,#07121e 70%);
+  border: 1px solid #507589;
+  box-shadow: 0 24px 80px #000b;
+}
+#botPicker::backdrop { background: #010915cd; }
+#botPicker[data-side=enemy] { --side: #ffac87; }
+#botPicker header, #botPicker footer, #botPicker .botSides:not([hidden]), #botPicker .botList {
+  display: flex; align-items: center; justify-content: space-between; gap: 7px;
+}
+#botPicker h2 { font: 600 clamp(20px,4vw,27px) Georgia, serif; color: #ffe2a6; margin: 0; }
+#botPicker p { color: #b6cddc; font-size: 13px; margin: 12px 0; }
+#botPicker header button { font-size: 20px; padding: 4px 10px; }
+#botPicker .botSides { margin-top: 14px; }
+#botPicker .botSides button { flex: 1; padding-inline: 5px; }
+#botPicker button { color: #d3e2f2; background: #0c1929; border-color: #47647a; }
+#botPicker [aria-pressed=true], #botPicker .botClasses button:hover {
+  border-color: var(--side); color: var(--side); background: #20394c;
+}
+#botPicker .botClasses { display: grid; grid-template-columns: repeat(5,1fr); gap: 6px; }
+#botPicker .botClasses button {
+  display: grid; place-items: center; gap: 4px; padding: 8px 1px; min-width: 0;
+  background: linear-gradient(#1b394f,#0a1828); touch-action: manipulation;
+}
+#botPicker img { width: clamp(35px, 10vw, 60px); aspect-ratio: 1; border-radius: 50%; }
+#botPicker small { color: #a1c2cf; font-size: 10px; }
+#botPicker .botList { flex-wrap: wrap; justify-content: start; margin: 14px 0; max-height: 18dvh; overflow: auto; }
+#botPicker .botList button { border-radius: 20px; padding: 8px 12px; color: var(--side); }
+#botPicker footer [data-done] { background: #f4d291; color: #1c1820; padding: 11px 24px; }
+#botPicker button:disabled { opacity: .42; }
+#botPicker footer { padding-top: 12px; border-top: 1px solid #456076; }
+#pvpBlue, #pvpRed { max-height: 46vh; overflow: auto; }
+#lobby #lobbyPlayers { overflow: auto; max-height: 46dvh; }
+@media (max-width: 540px) {
+  #manageBots { padding: 7px; font-size: 11px; }
+  #botPicker .botClasses { grid-template-columns: repeat(2,1fr); }
+  #botPicker .botClasses button { grid-template-columns: auto 1fr; text-align: left; justify-items: start; padding: 6px; gap: 0 6px; font-size: 11px; }
+  #botPicker img { grid-row: span 2; }
+}
+@media (max-height: 480px) {
+  #botPicker img { width: 30px; }
+  #botPicker .botClasses small { display: none; }
+  #botPicker footer { position: sticky; bottom: -12px; background: #07121e; padding: 7px 0; }
+}

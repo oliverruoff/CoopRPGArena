@@ -26,6 +26,8 @@ test.describe("Skyreach Highlands", () => {
       await expect(button("choose-arena")).toHaveText("Skyreach Highlands");
       await expect(page.evaluate(() => document.getElementById("lobby")!.scrollWidth)).resolves.toBeLessThanOrEqual(width);
       await button("add-bot").tap();
+      await page.getByTestId("add-warrior").tap();
+      await page.getByTestId("bots-done").tap();
       await button("class-mage").tap();
       await button("quick-build").tap();
       await expect(page.locator("#pvpPointsUsed")).toHaveText("10");

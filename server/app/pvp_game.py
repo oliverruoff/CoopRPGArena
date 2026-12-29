@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from . import bots
+from .casting import stop_cast, swing_state
 from . import dark_classes as dark, tactics
 from .charge import Charge, HeroicLeap
 from .food import collect_roll, conjure_rolls, tick_roll
@@ -131,6 +133,7 @@ class PvPPlayer:
     wins: int = 0
     surrendered: bool = False
     is_bot: bool = False
+    think_at: float = 0
     jump_until: float = 0
     battle: tactics.Battle = field(default_factory=tactics.Battle)
     bond: dark.Bond = field(default_factory=dark.Bond)
@@ -209,13 +212,13 @@ class PvPGame:
                 player.disconnected_at = time.monotonic()
                 player.input = {}
                 player.direction = None
-                player.casting = None
+                stop_cast(player, player.disconnected_at)
                 self.rematch_votes.discard(player_id)
 
     def _join_ffa_locked(self, player: PvPPlayer) -> None:
         # A unique side per fighter reuses the established friendly-fire,
         # healing, targeting and victory rules, including for area effects.
-        if sum(bool(p.team) for p in self.players.values()) < 2 * MAX_TEAM_SIZE:
+        if sum(bool(p.team) and not p.is_bot for p in self.players.values()) < 2 * MAX_TEAM_SIZE:
             player.team = player.id
 
     def _select_mode_locked(self, player: PvPPlayer, mode: str) -> None:
@@ -304,25 +307,23 @@ class PvPGame:
                 player.ready = bool(msg.get("ready")) and self._valid_build_locked(player)
                 self._update_countdown_locked()
             elif typ == "add_training_bot" and self.match_state == "lobby" and not player.spectator:
+                class_id = msg.get("classId", "warrior")
+                if not isinstance(class_id, str) or class_id not in self.classes:
+                    return
                 if self.mode == "ffa":
                     self._join_ffa_locked(player)
-                    if sum(bool(p.team) for p in self.players.values()) < 2 * MAX_TEAM_SIZE:
-                        index = sum(p.is_bot for p in self.players.values())
-                        class_id = ("warrior", "hunter", "mage", "rogue", "paladin")[index]
-                        self._add_bot_locked("ffa", class_id, f"Bot · {self.classes[class_id]['name']}", True)
+                elif not player.team:
+                    player.team = next((t for t in ("blue", "red") if self._team_count_locked(t) < MAX_TEAM_SIZE), None)
+                if not player.team:
                     return
-                if player.team not in {"blue", "red"}:
-                    player.team = "blue" if self._team_count_locked("blue") < MAX_TEAM_SIZE else "red"
-                    if self._team_count_locked(player.team) > MAX_TEAM_SIZE:
-                        player.team = None
-                        return
-                    player.ready = False
-                team = "red" if player.team != "red" else "blue"
-                if self._team_count_locked(team) < MAX_TEAM_SIZE and not any(p.is_bot and p.team == team for p in self.players.values()):
-                    self._add_bot_locked(team, str(msg.get("classId", "warrior")), "Training Bot", True)
-            elif typ == "remove_training_bot" and self.match_state == "lobby":
-                for bot_id in [pid for pid, candidate in self.players.items() if candidate.is_bot]:
-                    self.players.pop(bot_id, None)
+                opposing = "red" if player.team == "blue" else "blue"
+                team = player.team if msg.get("side") == "ally" else opposing
+                name = "Training Bot" if "classId" not in msg else f"Bot · {self.classes[class_id]['name']}"
+                self._add_bot_locked(team, class_id, name, True)
+            elif typ == "remove_training_bot" and self.match_state == "lobby" and not player.spectator:
+                for bot in list(self.players.values()):
+                    if bot.is_bot and ("botId" not in msg or msg["botId"] == bot.id):
+                        self.players.pop(bot.id)
                 self._update_countdown_locked()
             elif typ == "input" and self.match_state == "running" and not player.dead and not player.spectator:
                 player.input = movement_keys(msg.get("movement"))
@@ -361,7 +362,7 @@ class PvPGame:
                 self._restart_lobby_locked()
 
     def _team_count_locked(self, team: str) -> int:
-        return sum(1 for p in self.players.values() if p.team == team and not p.spectator and p.disconnected_at is None)
+        return sum(1 for p in self.players.values() if p.team == team and not p.is_bot and not p.spectator and p.disconnected_at is None)
 
     def _valid_build_locked(self, player: PvPPlayer) -> bool:
         valid_side = player.team == player.id if self.mode == "ffa" else player.team in {"blue", "red"}
@@ -434,7 +435,7 @@ class PvPGame:
 
     def _all_ready_locked(self) -> bool:
         active = [p for p in self.players.values() if not p.spectator and p.disconnected_at is None and p.team]
-        return (2 <= len(active) <= 2 * MAX_TEAM_SIZE and len({p.team for p in active}) >= 2
+        return (len(active) >= 2 and len({p.team for p in active}) >= 2
                 and any(not p.is_bot for p in active)
                 and all(p.ready and self._valid_build_locked(p) for p in active))
 
@@ -463,6 +464,7 @@ class PvPGame:
         if self.mode == "ffa":
             random.shuffle(active)
         for index, player in enumerate(active):
+            player.think_at = 0
             player.rejoin_ticket = None if player.is_bot else new_ticket()
             self._preview_stats_locked(player)
             player.abilities = [choice[6:] for choice in player.build if choice.startswith("spell:")]
@@ -478,7 +480,7 @@ class PvPGame:
                 team = [p for p in active if p.team == player.team]
                 spawn_x = 18 if self.circular_arena else 26
                 player.x = -spawn_x if player.team == "blue" else spawn_x
-                player.z = (team.index(player) - (len(team) - 1) / 2) * 3
+                player.z = (team.index(player) - (len(team) - 1) / 2) * min(3, 12 / max(1, len(team) - 1))
                 player.facing = math.pi / 2 if player.team == "blue" else -math.pi / 2
             player.shield_until = player.stun_until = player.slow_until = player.slow_percent = 0
             player.fear_until = 0
@@ -574,8 +576,7 @@ class PvPGame:
         if player.dead or player.disconnected_at is not None:
             return
         if player.is_bot:
-            player.direction = None  # The bot steers with world-aligned keys.
-            self._drive_bot_locked(player)
+            bots.drive(self, player, now, True)
         if player.shield_until and now >= player.shield_until:
             player.shield = 0
             player.shield_until = 0
@@ -608,7 +609,7 @@ class PvPGame:
             player.z += dz * speed * dt
             self._resolve_arena_position_locked(player, dt, previous_x, previous_z)
         if (gates_open and now >= player.stun_until and now >= player.auto_attack_at and player.target_id
-                and not (player.casting and player.casting["abilityId"] in tactics.CHANNELS)):
+                and not player.casting):
             target = self.players.get(player.target_id)
             pet = tactics.find_pet(self, player, player.target_id, now)
             if pet and not tactics.active(player, tactics.DISARM, now):
@@ -637,33 +638,24 @@ class PvPGame:
             target = self.players.get(cast["targetId"])
             ability = self.abilities[cast["abilityId"]]
             if not target or target.dead or not tactics.visible(player, target, now) or self._distance(player, target) > ability["range"] or not self._has_los_locked(player, target):
-                player.casting = None
+                stop_cast(player, now)
                 return
             if cast["channelTick"] <= cast["endAt"] + 0.001:
                 self._apply_effect_locked(player, target, ability, cast["channel"], None)
                 cast["channelTick"] += cast["interval"]
         if player.casting and now >= player.casting["endAt"]:
             cast = player.casting
-            player.casting = None
+            stop_cast(player, now)
             if "channel" in cast:
                 self._emit_locked({"type": "cast_complete", "sourceId": player.id, "targetId": cast["targetId"], "abilityId": cast["abilityId"]})
             else:
                 self._finish_cast_locked(player, cast["abilityId"], cast.get("targetId"), cast.get("groundPosition"), True)
 
     def _drive_bot_locked(self, player: PvPPlayer) -> None:
-        """Small deterministic sparring AI for testing the arena without a second browser."""
-        now = time.monotonic()
-        enemies = [p for p in self.players.values() if self._is_enemy_locked(player, p) and not p.dead and tactics.visible(player, p, now)]
-        if not enemies:
-            player.input = {}
-            player.direction = None
-            return
-        target = min(enemies, key=lambda candidate: self._distance(player, candidate))
-        player.target_id, player.ally_target_id = target.id, None
-        distance = self._distance(player, target)
-        desired_range = 9 if player.class_id in ("hunter", "mage", "warlock") else 1.65
+        bots.drive(self, player, time.monotonic(), True)
+
+    def _route_bot_locked(self, player: PvPPlayer, target: PvPPlayer, sight: bool) -> None:
         x, z = target.x, target.z
-        sight = self._has_los_locked(player, target)
         if not self.circular_arena and target.y > 4 and player.y < 4:
             # Approach a ramp from its foot before climbing onto the deck.
             x = 7 if player.x >= 0 else -7
@@ -680,44 +672,7 @@ class PvPGame:
                     side = 2.8 if cross >= 0 else -2.8
                     x, z = px - side * dz / length, pz + side * dx / length
                     break
-        moving = distance > desired_range or not sight or (x, z) != (target.x, target.z)
-        player.input = {
-            "right": x > player.x + 0.25 and moving,
-            "left": x < player.x - 0.25 and moving,
-            "up": z > player.z + 0.25 and moving,
-            "down": z < player.z - 0.25 and moving,
-        }
-        if player.class_id == "warrior":
-            if player.charge or player.casting or now < max(player.global_cooldown_until, player.stun_until,
-                                                           player.fear_until, self.gates_open_at or 0):
-                return
-            # Use equipped slots, including custom mappings. All normal cast
-            # checks, rage costs and cooldowns still apply.
-            priority = []
-            if sight and distance <= 2.4 and target.hp <= .35 * target.stats["maxHealth"]:
-                priority.append("execute")
-            if player.hp < .48 * player.stats["maxHealth"] and player.shield <= 0 and distance < 10:
-                priority.append("shield_wall")
-            if sight and 4 <= distance <= 14 and abs(target.y - player.y) < 1:
-                priority.append("charge")
-            if sight and distance <= 2.4 and now >= target.stun_until:
-                priority.append("concussive_slam")
-            if sight and distance <= 4 and (distance > 2.2 or now >= target.slow_until):
-                priority.append("thunder_clap")
-            if sight and distance <= 2.2:
-                priority.append("strike")
-            for name in priority:
-                ability = "warrior_" + name
-                slot = player.ability_slots.get(ability)
-                if slot and now >= player.cooldowns.get(ability, 0) and player.resource >= (
-                        self.abilities[ability]["resourceCost"]["amount"] * player.stats.get("resourceCostMultiplier", 1)):
-                    self._cast_locked(player, slot, None)
-                    break
-            return
-        if moving:
-            player.casting = None
-        elif not player.casting and sight:
-            self._cast_locked(player, 1, None)
+        bots.steer(player, x - player.x, z - player.z)
 
     def _pillars_locked(self) -> tuple[tuple[float, float], ...]:
         if self.selected_arena == "skyreach":
@@ -853,7 +808,7 @@ class PvPGame:
         if not player.casting:
             return
         self._emit_locked({"type": "cast_cancelled", "sourceId": player.id, "abilityId": player.casting["abilityId"]})
-        player.casting = None
+        stop_cast(player, time.monotonic())
 
     def _reject_cast_locked(self, player: PvPPlayer, ability_id: str, reason: str) -> None:
         now = time.monotonic()
@@ -948,7 +903,7 @@ class PvPGame:
             gcd = self.constants["globalCooldown"] * (1 - player.stats.get("cooldownReduction", 0)) if ability.get("globalCooldown") else 0
             player.global_cooldown_until = now + gcd
             player.casting = {"abilityId": ability_id, "targetId": target_id, "groundPosition": ground_position,
-                              "endAt": now + cast_time, "duration": cast_time}
+                              "startAt": now, "endAt": now + cast_time, "duration": cast_time}
             if ability_id == "warlock_siphon_life" or ability_id in tactics.CHANNELS:
                 dark.begin_siphon(player, ability, now, cost)
             channel = next((e for e in ability["effects"] if e["type"] == "channel_damage"), None)
@@ -963,7 +918,7 @@ class PvPGame:
                 if counter == "reflected":
                     tactics.reflect(self, player, target, ability, now)
                 if counter:
-                    player.casting = None
+                    stop_cast(player, now)
         else:
             self._finish_cast_locked(player, ability_id, target_id, ground_position, False)
 
@@ -1247,7 +1202,7 @@ class PvPGame:
             self._emit_locked({"type": "cast_cancelled", "sourceId": target.id,
                                "abilityId": interrupted, "status": "stunned"})
         target.stun_until = max(target.stun_until, now + duration)
-        target.casting = None
+        stop_cast(target, now)
         target.charge = None
         self._status_locked(source, target, ability_id, "debuff", duration)
         target.active_effects[-1]["stun"] = True
@@ -1288,7 +1243,7 @@ class PvPGame:
         target.shield -= absorbed
         damage = min(target.hp, damage - absorbed)
         tactics.damaged(self, source, target, damage, ability_id, now, True)
-        dark.shorten_siphon(target, damage)
+        dark.shorten_siphon(target, damage, now)
         target.hp = max(0, target.hp - damage)
         source.damage_dealt += damage
         source.biggest_hit = max(source.biggest_hit, damage)
@@ -1551,7 +1506,7 @@ class PvPGame:
             "resourceType": self.classes.get(p.class_id or "", {}).get("resourceType"), "dead": p.dead,
             "targetId": p.target_id, "allyTargetId": p.ally_target_id, "shield": round(p.shield, 1),
             "shieldRemaining": max(0, round(p.shield_until - now, 2)),
-            "autoAttack": {"remaining": max(0, round(p.auto_attack_at - now, 2)), "interval": p.stats.get("autoAttackInterval", 1.5)},
+            "autoAttack": swing_state(p, now),
             "iceBlocked": p.shield > 10000 and p.class_id == "mage",
             "sprinting": any(e["abilityId"] == "rogue_sprint" for e in p.active_effects),
             "cooldowns": {aid: max(0, round(end - now, 1)) for aid, end in p.cooldowns.items()},

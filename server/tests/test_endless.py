@@ -124,7 +124,7 @@ def test_late_wave_increases_are_gentle_and_do_not_spike_at_ascent_boundaries():
 def test_burst_budget_includes_dot_lane_and_multiple_attackers_across_ticks():
     game, player = party()
     game._start_wave_locked(10**6)
-    boss, = game.enemies.values()
+    boss, = (e for e in game.enemies.values() if e.boss)
     maximum = player.hp
     now = time.monotonic()
     game._start_enemy_cast_locked(boss, player, "boss_sunburst", now)
@@ -146,7 +146,7 @@ def test_burst_budget_includes_dot_lane_and_multiple_attackers_across_ticks():
 def test_full_boss_rotation_has_hints_and_walkable_gaps(number):
     game, player = party()
     game._start_wave_locked(number)
-    boss, = game.enemies.values()
+    boss, = (e for e in game.enemies.values() if e.boss)
     boss.x, boss.z, boss.facing, boss.phase = 0, -6, 0, 2
     data = game.bosses[boss.type]
     expected = list(data["rotation"])
@@ -200,7 +200,7 @@ def test_corona_safe_band_and_clock_replay_use_advertised_locations():
 def test_arena_surge_waits_for_boss_special_and_linked_bite():
     game, player = party()
     game._start_wave_locked(40)
-    boss, = game.enemies.values()
+    boss, = (e for e in game.enemies.values() if e.boss)
     boss.x, boss.z, boss.facing = 0, -5, 0
     now = game._surge_at
     game._tick_boss_special_locked(boss, now)

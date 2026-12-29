@@ -437,6 +437,70 @@ export function spellEffects(scene: Scene, small: boolean) {
       }
     });
   }
+// Paint from the server's frozen hit geometry, including the safe eye of a ring.
+  function strike(zone: Danger, color: number) {
+    const {x, z, radius, innerRadius = 0, school, abilityId = ""} = zone;
+    const dx = (zone.fromX ?? x) - x, dz = (zone.fromZ ?? z) - z;
+    const span = Math.hypot(dx, dz);
+    const count = num(Math.min(56, Math.ceil(12 + 2.8 * radius + span * 1.4)));
+    const big = abilityId.startsWith("boss_") || radius > 3;
+    const life = big ? 750 : 490;
+    const shard = school === "frost" ? S.Ice : school === "nature" ? S.Leaf :
+      school === "arcane" ? S.Star : school === "fire" ? S.Fire :
+      school === "shadow" ? S.Smoke : S.Spark;
+    const height = big ? 2.35 : 1.24;
+    if (school === "lightning") {
+      const px = x + dx * .5 + innerRadius, pz = z + dz * .5;
+      bolt(new V(px-.7, 9, pz+.5), new V(px, 0, pz), color, false, true);
+    }
+    add(life, t => {
+      const fade = 1 - t, flash = sat(1 - t * 3);
+      if (span) {
+        ray(S.Spark, new V(x,.32,z), new V(x+dx,.32,z+dz), .55*radius, color, flash*1.6);
+        if (abilityId === "enemy_volley") {
+          ray(S.Arrow, new V(x+dx*.32,.7,z+dz*.32), new V(x,.15,z), .19, 0xfff6b6, flash);
+        }
+      } else if (!innerRadius) {
+        draw(S.Halo,x,.39,z,radius,1.35,color,flash*1.35);
+        if (school === "physical") draw(S.Cut,x,.6,z,radius*.98,.71,color,fade*1.5,t*1.25-.8);
+        if (school === "arcane" || school === "shadow")
+          draw(S.Rune,x,.11,z,radius*.93,radius*.93,color,fade,t*1.3,true);
+        draw(S.Wave,x,.14,z,radius*(.5+.54*t),radius*(.5+.54*t),color,fade*1.3,0,true);
+      }
+      for (let i=0; i<count; i++) {
+        const a = i * 2.4 + (school === "arcane" || school === "shadow" ? t*1.46 : 0);
+        const along = (i+.5)/count;
+        const u = sat((t - rand(i+23)*.1)*1.12);
+        const r = innerRadius + (radius-innerRadius)*(.17+.78*rand(i+8))*
+          (school === "shadow" ? 1-u*.72 : .54+.46*u);
+        const px = x + dx*along + Math.cos(a)*r, pz = z + dz*along + Math.sin(a)*r;
+        const h = height * (.48+.52*rand(i+41));
+        const y = .17 + h * 4*u*(1-u);
+        const w = (.115+rand(i+10)*.19)*(big ? 1.3 : 1);
+        if (i%2 === 0) draw(S.Halo,px,.18,pz,.74,.62,color,flash*.81);
+        if (school === "nature" || school === "frost") {
+          ray(S.Ice,new V(px,.1,pz),new V(px+.28*Math.cos(a),y,pz+.28*Math.sin(a)),w,color,fade);
+        }
+        draw(shard,px,y,pz,shard === S.Spark ? .075 : w,w*1.84,color,fade*1.35,a+t*2);
+      }
+    });
+  }
+
+  function fallingMeteor(root: TransformNode, zone: Danger) {
+    add(1000 * (zone.duration ?? 2), () => {
+      if (root.isDisposed() || !root.metadata) return;
+      const left = root.metadata.remaining - performance.now()/1000 + root.metadata.sampleTime;
+      if (left <= 0 || left > .56) return;
+      const t = left/.56;
+      for (let i = 0; i < num(12); i++) {
+        const k = t + i*.027;
+        const size = zone.radius*.28*(1-i*.045);
+        draw(i ? S.Fire : S.Ember,zone.x-4*k,.3+10*k,zone.z-3*k,size,size,
+          i ? 0xff5d19 : 0xffd055, i ? .62 : 1.5, k*5);
+      }
+    });
+  }
+
   function crest(root: TransformNode, zone: Danger) {
     const dx = zone.x - zone.fromX!,
       dz = zone.z - zone.fromZ!,
@@ -456,6 +520,11 @@ export function spellEffects(scene: Scene, small: boolean) {
         const along = 1.05 - 2.7 * t;
         const px = x + (dx * along - dz * side) / span,
           pz = z + (dz * along + dx * side) / span;
+        if (zone.abilityId === "arena_vines") {
+          draw(S.Leaf,px,h,pz,.28,.54,0x93ff4a,.95*(1-t),i+t*5);
+          ray(S.Ice,new V(px,0,pz),new V(px+.28,h,pz),.19,0x4bdd57,.86*(1-t));
+          continue;
+        }
         draw(S.Mist, px, h, pz, 0.49, 0.58, 0x65dfff, 0.31 * (1 - t), i + t * 3);
         draw(S.Spark, px, h + 0.41, pz, 0.052, 0.23, 0xcbffff, 1 - t, i + t * 4);
       }
@@ -519,5 +588,5 @@ export function spellEffects(scene: Scene, small: boolean) {
       }
     });
   }
-  return { flight, breath, bolt, impact, flash, ground, step, channel, ascend, crest, surge, pickup };
+  return { flight, breath, bolt, impact, flash, ground, step, channel, ascend, crest, surge, pickup, strike, fallingMeteor };
 }

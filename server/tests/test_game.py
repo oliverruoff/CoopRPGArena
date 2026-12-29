@@ -1459,7 +1459,7 @@ def test_every_class_has_two_new_signature_spells():
 
 def test_mage_can_learn_every_spell_with_a_unique_action_slot():
     game = Game()
-    mage = Player(id="mage", name="Mage", class_id="mage")
+    mage = Player(id="mage", name="Mage", class_id="mage", level=10)
     mage.stats = dict(game.classes["mage"]["baseStats"])
     mage.abilities = list(game.classes["mage"]["startingAbilities"])
     mage.ability_slots = {ability_id: game.abilities[ability_id]["slot"] for ability_id in mage.abilities}

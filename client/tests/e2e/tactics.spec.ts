@@ -9,7 +9,9 @@ const tactical = Object.keys(data).filter(id => data[id].effects.some((e: {type:
 test("each hero has two distinct tactical icons", () => {
   const heroes = new Set(Object.keys(data).map(id => data[id].classId));
   for (const hero of heroes) expect(tactical.filter(id => data[id].classId === hero)).toHaveLength(2);
-  expect(tactical.map(sigil).every(Boolean)).toBe(true);
+  const icons = [...Object.keys(data), "druid_return"].map(sigil);
+  expect(icons.every(Boolean)).toBe(true);
+  expect(new Set(icons).size).toBe(icons.length);
   expect(new Set(tactical.map(sigil)).size).toBe(20);
 });
 
@@ -50,7 +52,7 @@ test.describe("touch builds", () => {
     const state = await (await request.get(api + "/state")).json();
     const playerId = Object.keys(state.players)[0];
     const {x,z} = state.players[playerId].position;
-    await debug("give_xp", {playerId, amount: 300});
+    await debug("give_xp", {playerId, amount: 6580});
     for (const id of ["priest_vampiric_embrace", "priest_mind_flay"])
       await debug("choose_upgrade", {playerId, upgradeId:"learn:" + id});
     const inShadow = () => page.evaluate(id => {

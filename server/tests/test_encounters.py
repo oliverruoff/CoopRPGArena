@@ -212,7 +212,11 @@ def test_dodging_or_stunning_curse_prevents_the_entire_dot():
 def test_each_boss_rotates_locked_patterns_and_enters_phase_two(number, boss, first, second):
     game, (player,) = party("warrior")
     game._start_wave_locked(number)
-    enemy, = game.enemies.values()
+    enemy = next(iter(game.enemies.values()))
+    if number == 5:
+        support = next(e for e in game.enemies.values() if not e.boss)
+        assert support.type == "bellwing"
+        game._kill_enemy_locked(support.id)
     assert enemy.type == boss and enemy.boss and game.wave["nextWaveAt"] is None
     now = time.monotonic() + 4
     # The special timer alone cannot acquire a target on the far side of the arena.
@@ -482,7 +486,7 @@ def test_repeating_boss_rotations_never_reset_to_tutorial_health_or_damage():
     for wave in range(5, 65, 5):
         game.enemies.clear()
         game._start_wave_locked(wave)
-        boss, = game.enemies.values()
+        boss, = (e for e in game.enemies.values() if e.boss)
         assert boss.max_health > previous_hp and boss.damage > previous_damage
         previous_hp, previous_damage = boss.max_health, boss.damage
 
@@ -579,7 +583,7 @@ def test_tide_hits_at_crest_only_once_and_cancels_on_clear():
 def test_stun_cancels_boss_meteors_and_blocks_attacks_until_expiry():
     game, (player,) = party("paladin")
     game._start_wave_locked(10)
-    boss, = game.enemies.values()
+    boss, = (e for e in game.enemies.values() if e.boss)
     player.resource = 100
     player.x = player.z = boss.z = 0
     boss.x = 1

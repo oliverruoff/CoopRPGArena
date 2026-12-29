@@ -48,7 +48,9 @@ def choose_rewards(game: Game, player: Player, tactics: bool = False) -> None:
             order = TACTICS[player.class_id] + [s for s in order if s != "summon_imp"]
         spells = [f"learn:{player.class_id}_{s}" for s in order]
         fallback = "max_health" if player.level % 2 else "attack_speed"
-        game._choose_upgrade_locked(player, next((spell for spell in spells if spell in choices), fallback))
+        priority = [*spells, fallback, "attack_power" if player.stats["attackPower"] else "spell_power",
+                    "crit", "armor", "resistance", "cooldown_reduction", "regen", "resource_efficiency"]
+        game._choose_upgrade_locked(player, next((key for key in priority if key in choices), min(choices)))
     if player.legacy.run.offers:
         player.legacy.equip(player, player.legacy.run.offers[0]["offer"])
 

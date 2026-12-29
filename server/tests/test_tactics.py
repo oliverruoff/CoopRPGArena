@@ -43,6 +43,7 @@ def fight(request):
         else:
             game._start_match_locked()
             game.map_objects.clear()
+            caster.level = 10
             for spell in spells:
                 caster.pending_upgrades = game._level_choices_locked(caster)
                 game._choose_upgrade_locked(caster, "learn:" + spell)

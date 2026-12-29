@@ -16,7 +16,10 @@
     "mage": {"range":14,"school":"arcane","scaling":0.29,"mana":2},
     "priest": {"range":14,"school":"holy","scaling":0.32,"mana":2}
   },
-  "maxLevel": 12,
+  "maxLevel": 60,
+  "levelXp": [100, 180, 280, 420, 600, 820, 1080, 1380, 1720, 2100, 2520],
+  "levelXpStep": 60,
+  "maxStatRanks": 8,
   "startingLevel": 1,
   "arenaRadius": 28,
   "enemyVision": {"range": 11, "halfAngle": 55},

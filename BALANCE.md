@@ -4,16 +4,16 @@
 
 The server reads the roster, attack shapes and encounter schedule from [the game data](server/app/game_data/). Numbers in the original MVP notes below describe an earlier design.
 
-- The first 50 waves use [fixed encounters](server/app/game_data/waves.json). There are 17 regular enemies and seven bosses. Each fifth wave is a solo boss. After wave 50 the schedule loops through waves 16–50, retaining the actual wave number. Each new ascent changes the marching order, fills smaller veteran packs to 12 with specialists and gives each boss a signature attack from a different boss. All six guest techniques are used before they repeat.
+- The first 50 waves use [fixed encounters](server/app/game_data/waves.json). There are 18 regular enemies and seven bosses. Each fifth wave has a boss. A Bellwing accompanies the first boss, then appears in waves 8, 13 and every fifth wave thereafter. Its interruptible four-second Mending Chime restores up to 65 HP to a wounded ally within range and sight. The ten-second cooldown starts with the cast. After wave 50 the schedule loops through waves 16–50, retaining the actual wave number. Each new ascent changes the marching order, fills smaller veteran packs to 12 with specialists and gives each boss a signature attack from a different boss. All six guest techniques are used before they repeat.
 - The map layout, roster, elite slots and patrol routes are independent of loot and critical-hit rolls. At a given party size, wave 17 always starts with the same Briar Guard formation. Spawns have fixed alternate positions if players or survivors occupy their normal spots on the rim.
-- Each additional participant increases regular pack size by roughly 25% up to 20 living enemies and adds 40% of the solo health allocation. Boss health scales linearly with party size. Spectators and disconnected players do not count at wave start.
+- Each additional participant increases regular pack size by roughly 25% up to 20 living enemies and adds 40% of the solo health allocation. Boss health scales linearly with party size. Companions count toward these increases. Spectators and disconnected players do not count at wave start. The XP divisor stops increasing at six participants.
 - A wave has no time limit. Its final kill awards exactly one clear and starts a 20-second break. Survivors recover 15% health. The break doubles resource regeneration and ends early on a unanimous vote. Fallen players return at 60% health as the next wave begins.
 - Starting with wave 6, each regular formation shares a health budget measured in physical damage before armor. The budget grows smoothly with wave number and party size. One multiplier adjusts the whole pack, preserving the relative durability of each role and elite. For three players, waves 21 and 22 require approximately 9,701 and 9,984 raw physical damage, a 2.9% increase. These figures exclude healing and overkill.
-- From wave 11 onward, enemy health grows logarithmically and damage approaches 2.878 times base before elite and ability bonuses. Movement speed and basic attack interval adjustments are capped at +22% and −18%. From wave 8 onward, each fifth regular enemy in a formation is empowered with 30% more health and 25% more damage.
+- After wave 11, health grows logarithmically, with a gradual additional increase from wave 23 through 70 and a linear continuation of that increase thereafter. Damage approaches 2.878 times base before elite and ability bonuses. Movement speed and basic attack interval adjustments are capped at +22% and −18%. From wave 8 onward, each fifth regular enemy in a formation is empowered with 30% more health and 25% more damage.
 - Arena surges and boss specials can take up to 50% of max HP per hit. Other hits cap at 40%. All enemy hits, arena surges and curse ticks together cost at most 56% of max HP in a rolling 750 ms window. These limits apply after armor and resistance and before shield absorption. Sustained damage remains lethal.
 - The Warrior enters each fresh wave with at least 20 Rage, enough for Strike. Warriors and bears generate double damage threat. Taunting Blow takes the lead on a single target. Healing generates half the actual healing as threat, shared across engaged enemies. Mages and Priests can use 14 m wand attacks that restore two mana on hit.
 - Enemy patrols follow routes independent of player positions. An enemy spots a visible player within 11 m and 55° of its facing in either direction. A hit can also start combat. The server sends these vision parameters to the client. A red cone denotes an engaged enemy and does not limit pursuit.
-- PvE and PvP use the same movement rules on keyboard and touch. Instant skills preserve speed. Stand still to cast or channel. Moving or jumping interrupts the spell. The server normalizes camera-relative input and applies slows separately.
+- PvE and PvP use the same movement rules on keyboard and touch. Instant skills preserve speed. Stand still to cast or channel. Moving or jumping interrupts the spell. Casting and channeling pause the auto-attack timer until completion or interruption. The server normalizes camera-relative input and applies slows separately.
 - In co-op, trees block both sight and movement. Low rocks only block walking. Jump to land on one, then walk off either side. Standing on a rock still leaves you vulnerable to attacks.
 - Cat Form grants 30% movement speed. Returning from either animal form costs no mana and uses the same slot as the original shift.
 - Hostile single-target casts acquire the closest valid opponent within range and line of sight if there is no living enemy selected. They respect a manual target even when it moves out of range. The cast keeps its target through the windup.
@@ -42,24 +42,16 @@ python3 server/simulate_pve.py
 python3 server/simulate_pve.py --team mage --team warrior,priest,hunter --waves 10 --seed 66 --reaction 0.7
 ```
 
-With the default seed 22, a 20 Hz simulation and decisions every 200 ms, the first run for each party ignores warning zones. The second reacts to them after 450 ms. Both pursue visible enemies, cast abilities, choose upgrades and take the first relic offered. They wait through every break.
+With `--waves 75`, the default seed 22, a 20 Hz simulation and decisions every 200 ms, the first run for each party ignores warning zones. The second reacts to them after 450 ms. Both pursue visible enemies, cast abilities, choose upgrades and take the first relic offered. They wait through every break.
 
 | Party | Reaction | Outcome | Clears | Seconds | Damage taken | Healing | Deaths |
 |---|---|---|---:|---:|---:|---:|---:|
-| warrior | ignore | wipe 5 | 4 | 162 | 377 | 0 | 1 |
-| warrior | 0.45s | beat 15 | 15 | 778 | 547 | 0 | 0 |
-| warrior, priest, hunter | ignore | wipe 5 | 4 | 194 | 1630 | 466 | 5 |
-| warrior, priest, hunter | 0.45s | beat 15 | 15 | 853 | 785 | 357 | 0 |
-| warrior, priest, hunter, mage, rogue | ignore | wipe 7 | 6 | 280 | 3689 | 1357 | 10 |
-| warrior, priest, hunter, mage, rogue | 0.45s | beat 15 | 15 | 825 | 1320 | 658 | 0 |
-
-The same test through wave 50 uses `python3 server/simulate_pve.py --waves 50`. The table shows the runs with 450 ms reactions.
-
-| Party | Reaction | Outcome | Clears | Seconds | Damage taken | Healing | Deaths |
-|---|---|---|---:|---:|---:|---:|---:|
-| warrior | 0.45s | wipe 25 | 24 | 1485 | 1709 | 0 | 1 |
-| warrior, priest, hunter | 0.45s | beat 50 | 50 | 4271 | 13842 | 8724 | 4 |
-| warrior, priest, hunter, mage, rogue | 0.45s | beat 50 | 50 | 3944 | 22865 | 16759 | 1 |
+| warrior | ignore | wipe 5 | 4 | 162 | 386 | 0 | 1 |
+| warrior | 0.45s | wipe 20 | 19 | 1139 | 1431 | 0 | 1 |
+| warrior, priest, hunter | ignore | wipe 5 | 4 | 228 | 1710 | 756 | 3 |
+| warrior, priest, hunter | 0.45s | beat 75 | 75 | 4047 | 6410 | 2336 | 0 |
+| warrior, priest, hunter, mage, rogue | ignore | wipe 5 | 4 | 214 | 2256 | 606 | 7 |
+| warrior, priest, hunter, mage, rogue | 0.45s | beat 75 | 75 | 4014 | 12635 | 4255 | 0 |
 
 These runs compare two scripted movement policies. They do not measure human completion rates, rendering performance or network delay. The bots have exact knowledge of visible danger geometry, make simple build choices and can lose time on cover.
 
@@ -109,7 +101,7 @@ outOfCombatRegenMultiplier = 2.0
 waveBreakDuration = 15 seconds
 matchTargetDuration = 20-30 minutes
 
-maxLevel = 12
+maxLevel = 60
 startingLevel = 1
 
 playerCollisionRadius = 0.45
@@ -526,7 +518,7 @@ threatMultiplier = 1.0
 
 ## 7. XP and Level Curve
 
-Players start at level 1 and can reach level 12.
+PvE characters start each run at level 1 and can reach level 60. Each level awards one choice. Each attribute can take up to eight level-up ranks, independent of lobby blessings. The two tactical abilities for each class unlock at level 10. PvP keeps its ten-point build system.
 
 XP is group-wide. When an enemy dies, every player receives the listed XP.
 
@@ -548,22 +540,9 @@ Level 10 -> 11: 2100 XP
 Level 11 -> 12: 2520 XP
 ```
 
-Total XP to reach level 12:
+From level 12 on, each step costs 60 more XP than the previous step. The final step costs 5,400 XP. Reaching level 60 takes 202,720 XP in total.
 
-```text
-11200 XP
-```
-
-The MVP should tune wave XP so players reach approximately:
-
-```text
-Level 2 after wave 1 or 2
-Level 4 around wave 3
-Level 6 around wave 5
-Level 8 around wave 7
-Level 10 around wave 9
-Level 11-12 around boss
-```
+For a fixed party of one to six, clearing every encounter gives level 10 on wave 11, level 12 on wave 15, level 30 around waves 39–40 and level 60 around waves 70–76.
 
 ---
 

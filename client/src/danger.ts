@@ -1,4 +1,10 @@
-import { MeshBuilder, Scene, ShaderMaterial, TransformNode, Vector2 } from "@babylonjs/core";
+import { Color3, MeshBuilder, Scene, ShaderMaterial, TransformNode, Vector2 } from "@babylonjs/core";
+
+const palette: Record<string, [number, number, number]> = {
+  physical: [255,173,68], fire: [255,71,16], frost: [75,213,255], nature: [108,247,83],
+  lightning: [122,144,255], arcane: [204,94,255], shadow: [227,49,164],
+};
+export const strikeRGB = (school?: string) => palette[school || ""] ?? palette.physical;
 
 export type Danger = {
   x: number;
@@ -32,6 +38,7 @@ const fragmentSource = `
 precision highp float;
 varying vec2 p;
 uniform vec2 ends;
+uniform vec3 burstColor;
 uniform float radius, inner, progress, cold, impact, time;
 void main(){
   float along = clamp(dot(p,ends)/max(.00001,dot(ends,ends)),0.,1.);
@@ -50,8 +57,8 @@ void main(){
   vec3 color = mix(heat,light,max(edge,band*.85));
   float alpha = min(.99,.23+.08*stripes+.25*fill+.24*progress*progress+edge*.76+band*.32);
   if(impact>.5){
-    color = mix(mix(vec3(1.,.18,.01),vec3(.04,.55,.95),cold),mix(vec3(1.,.95,.36),vec3(.6,1.,1.),cold),flow+edge);
-    alpha = (1.-progress)*(.65+.28*flow);
+    color = mix(burstColor, vec3(1.), clamp(.35*flow+edge*.7+band*.6,0.,1.));
+    alpha = (1.-progress)*(.73+.24*flow);
   }
   gl_FragColor=vec4(color,alpha*(1.-smoothstep(.02,.08,sdf)));
 }`;
@@ -84,7 +91,7 @@ export function dangerField(scene: Scene, id: string, zone: Danger, burst = fals
     { vertexSource, fragmentSource },
     {
       attributes: ["position"],
-      uniforms: ["worldViewProjection", "ends", "radius", "inner", "progress", "time", "cold", "impact"],
+      uniforms: ["worldViewProjection", "ends", "radius", "inner", "progress", "time", "cold", "impact", "burstColor"],
       needAlphaBlending: true,
     },
   );
@@ -93,6 +100,7 @@ export function dangerField(scene: Scene, id: string, zone: Danger, burst = fals
     .setVector2("ends", new Vector2(x, z))
     .setFloat("radius", zone.radius)
     .setFloat("inner", zone.innerRadius ?? 0)
+    .setColor3("burstColor", Color3.FromInts(...strikeRGB(zone.school)))
     .setFloat("impact", burst ? 1 : 0)
     .setFloat("cold", zone.school === "frost" || zone.school === "arcane" ? 1 : 0);
   root.position.set(zone.x, 0, zone.z);

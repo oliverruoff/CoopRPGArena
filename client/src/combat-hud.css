@@ -194,11 +194,6 @@
   bottom: -4px;
 }
 #hud .effectIcon[data-permanent=true] .effectTimer { display: none; }
-#hud .effectIcon:is([data-ability-id="druid_bear_form"], [data-ability-id="druid_cat_form"]) .effectArt {
-  font-size: 0;
-  background: url("/art/sigils.jpg") 0 100% / 400% 400%;
-}
-#hud .effectIcon[data-ability-id="druid_cat_form"] .effectArt { background-position: 33.333% 100%; }
 #hud #selfEffects [data-ability-id="druid_bear_form"] { --form: "Bear form"; }
 #hud #selfEffects [data-ability-id="druid_cat_form"] { --form: "Cat form"; }
 #hud #selfEffects [data-ability-id$="_form"] {
@@ -369,9 +364,6 @@ body:not(.pvpUnified) #hud #target.idle { display: none !important; }
 #hud #action button[data-ability-id]:not([data-ability-id=""])::before {
   border-radius: 8px;
   box-shadow: inset 0 -18px 12px #020818ce, inset 0 1px 1px #fff3;
-}
-#hud #action button.returnDruid[data-ability-id]::before {
-  background: #193928 url("/art/druid.svg") center / cover;
 }
 #hud #action button[data-ability-id=""] {
   display: none;
@@ -727,12 +719,11 @@ body:not(.pvpUnified) #hud #target.idle { display: none !important; }
 }
 #hud #bossFrame.special small { color: #ffe095; font-weight: 750; }
 #hud #bossFrame.special { border-color: #efbe7399; }
-#hud #target.bossSelected:not(.aiming) { display: none !important; }
-#hud:has(#target:is(.idle,.bossSelected):not(.aiming)) #bossFrame { top: var(--hud-top); }
+#hud:has(#target.idle:not(.aiming)) #bossFrame { top: var(--hud-top); }
 #hud:has(#bossFrame:not([hidden])) #waveIntro { display: none; }
 #hud #dangerAlert { width: max-content; max-width: 82vw; text-wrap: balance; }
 @media (max-width: 900px) and (orientation: portrait), (pointer: coarse) and (orientation: portrait) {
-  #hud:has(#target:is(.idle,.bossSelected):not(.aiming)) #bossFrame { top: calc(var(--hud-top) + 40px); }
+  #hud:has(#target.idle:not(.aiming)) #bossFrame { top: calc(var(--hud-top) + 40px); }
   #hud #bossFrame small { font-size: 10px; }
   #hud:has(#bossFrame:not([hidden])) :is(#learnLater, #legacyRelicToggle) { top: calc(var(--hud-top) + 196px); }
   #hud:has(#bossFrame:not([hidden])) #levelPanel { top: calc(var(--hud-top) + 230px); }
@@ -870,12 +861,10 @@ body:not(.pvpUnified) #hud #target.idle { display: none !important; }
   #hud #nextWave:not([hidden]) { top: calc(var(--hud-top) + 42px); min-height: 44px; padding: 5px 9px; font-size: 12px; }
 }
 
-#hud #action button.inscribed[data-ability-id]:not([data-ability-id=""])::before {
-  background-image: var(--sigil);
-  background-position: center;
-  background-size: cover;
-}
-.pvpChoice .spellMini, .spellChoice .spellMini {
+#levelPanel .lockedSkill { color: #b7c8dc; font-size: 12px; padding: 5px 8px; }
+#levelPanel .lockedSkill .spellMini { filter: grayscale(.6); }
+#levelPanel [data-upgrade] small { float: right; color: #bdd9ed; margin-left: .4em; }
+.pvpChoice .spellMini, .spellChoice .spellMini, .lockedSkill .spellMini {
   display: inline-block;
   vertical-align: middle;
   width: 1.48em;

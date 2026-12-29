@@ -5,6 +5,7 @@ import math
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
+from .casting import stop_cast
 from . import dark_classes as dark
 from .inputs import ground_coordinates
 
@@ -231,7 +232,7 @@ def debt_tick(game, player, dot, now, pvp):
         amount = min(dot["amount"], player.hp)
         player.hp -= amount
         player.damage_taken += amount
-        dark.shorten_siphon(player, amount)
+        dark.shorten_siphon(player, amount, now)
         release(player, BREAKABLE, now)
         game._emit_locked(dict(type="damage", sourceId=player.id, targetId=player.id, amount=round(amount, 1),
                                abilityId=PACT, school="shadow"))
@@ -514,7 +515,7 @@ def tick_channel(game, player, now, pvp):
     if key == FLAY and (not target or target.hp <= 0 or game._distance(player, target) > ability["range"]
                         or not can_see(game, player, target, pvp) or protected(target, now)
                         or (pvp and (not visible(player, target, now) or target.disconnected_at is not None))):
-        player.casting = None
+        stop_cast(player, now)
         return
     while cast["pulses"] and now + 1e-6 >= cast["endAt"] - (cast["pulses"]-1) * cast["interval"]:
         at = cast["endAt"] - (cast["pulses"]-1) * cast["interval"]
@@ -533,7 +534,7 @@ def tick_channel(game, player, now, pvp):
                             aura["endAt"] = dot["endAt"]
         cast["pulses"] -= 1
         if not cast["pulses"] or (key == FLAY and target.hp <= 0):
-            player.casting = None
+            stop_cast(player, now)
             return
 
 
@@ -629,7 +630,7 @@ def apply(game, source, target, ability, now, pvp):
         if target.casting and (target.casting["abilityId"] in WEAPONS or (
                 not pvp and not target.boss and game.enemy_attacks[target.casting["abilityId"]]["school"] == "physical")):
             if pvp:
-                target.casting = None
+                stop_cast(target, now)
             else:
                 game._interrupt_enemy_locked(target)
         status(game, source, target, key, 3, now, pvp, "debuff")

@@ -9,6 +9,7 @@
   "enemy_flame_burst":    {"shape":"target","radius":3.6,"windup":1.65,"school":"fire","type":"enemy_meteor","power":1.65,"range":16,"cooldown":8},
   "enemy_ice_ring":       {"shape":"target","radius":7.5,"innerRadius":2.3,"windup":1.80,"school":"frost","power":1.65,"range":15,"cooldown":7},
   "enemy_quake":          {"shape":"self","radius":4.8,"windup":1.7,"school":"physical","power":1.4,"range":4.4,"cooldown":7.5},
+  "enemy_chime":          {"name":"Mending Chime","hint":"Interrupt the Bellwing","shape":"heal","school":"nature","amount":65,"windup":4,"range":18,"cooldown":10},
   "enemy_mend":           {"shape":"heal","windup":2.2,"range":14,"cooldown":9},
   "enemy_bombs":          {"shape":"salvo","radius":2.25,"windup":1.95,"school":"fire","type":"enemy_meteor","power":1.5,"range":16,"cooldown":8.0},
   "enemy_reap":           {"shape":"target","radius":2.65,"windup":1.5,"school":"shadow","type":"enemy_charge","power":1.55,"range":16,"minRange":3,"cooldown":7.5},

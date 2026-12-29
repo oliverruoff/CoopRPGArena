@@ -293,7 +293,6 @@ body.pvpUnified #lobby {
   .pvpBuild footer { position: sticky; z-index: 2; bottom: 0; padding: 10px 0 max(10px,env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(2,1fr); background: #07141dfa; }
   #pvpHint { grid-column: 1/-1; grid-row: 1; }
   #pvpReady { grid-column: 2; grid-row: 2; padding-inline: 8px; }
-  #pvpClear { grid-column: 1/-1; }
   #pvpLiveStats { top: auto; bottom: 0; left: 0; right: 0; width: 100%; max-height: 70dvh; }
   #pvpWinner { font-size: 16px; }
 }

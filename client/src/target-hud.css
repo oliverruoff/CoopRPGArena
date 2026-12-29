@@ -1,0 +1,137 @@
+/* A constant-size unit frame. The effect tray sits outside its layout. */
+#hud #target { --orb: 44px; }
+#hud #target:not(.idle,.aiming) {
+  box-sizing: border-box;
+  width: 248px;
+  max-width: 32vw;
+  height: 62px;
+  padding: 8px 11px 8px calc(var(--orb) + 18px);
+  text-align: left;
+  border-color: #fa9b776e;
+  color: #ffdebb;
+}
+#hud #target.friendly:not(.aiming) { border-color: #79e4c487; color: #a2f9e3; }
+#hud #target:not(.idle,.aiming) .targetSummary {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  line-height: 19px;
+  font-size: 13px;
+}
+#target:is(.idle,.aiming) :is(.targetPortrait, .targetHealth) { display: none; }
+#target .targetPortrait {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--orb);
+  height: var(--orb);
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  box-shadow: 0 0 0 2px #071422;
+}
+#target .targetHealth {
+  --health: #c4473e;
+  margin-top: 4px;
+  text-shadow: 0 1px 3px #071120, 0 0 4px #071120;
+  color: #fff;
+  text-align: center;
+  font: 800 11px/19px system-ui, sans-serif;
+  background: linear-gradient(#ffffff2e, transparent 53%, #06162944),
+    linear-gradient(90deg, var(--health) var(--hp), #081220 var(--hp));
+  border-radius: 4px;
+  box-shadow: inset 0 1px 2px #03131e8f, 0 0 0 1px #bde6f82b;
+}
+#target.friendly .targetHealth { --health: #138874; }
+#hud #targetEffects { position: absolute; inset: 100% -1px auto; }
+#hud #targetEffects .effectGroups {
+  width: fit-content;
+  max-width: 100%;
+  margin: 4px auto 0;
+  padding: 1px 0 5px;
+  gap: 7px;
+}
+#hud .effectGroups .effectRow, #hud .effectGroups .effectIcon { flex-shrink: 0; }
+#hud #targetEffects .effectIcon {
+  width: 34px;
+  height: 34px;
+  background: #04111e;
+  border-width: 2px;
+  box-shadow: 0 2px 6px #030816ca;
+}
+#hud #targetEffects .effectTimer { font-size: 11px; line-height: 14px; }
+#hud #targetEffects .effectIcon--buff { border-color: #64e6bb; }
+#hud #targetEffects .effectIcon--debuff { border-color: #ff725e; }
+#hud:has(#target:not(.aiming) .effectIcon) #bossFrame { top: calc(var(--hud-top) + 114px); }
+
+/* Repaint a dim, desaturated copy only over the remaining part of each icon. */
+#hud #action button.onCooldown .cooldownOverlay,
+#hud .effectIcon[data-permanent=false] .effectArt::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--sigil) center/cover;
+  filter: grayscale(1) brightness(.46);
+  mask-image: conic-gradient(transparent var(--elapsed, 0%), black 0);
+  pointer-events: none;
+}
+#hud .effectIcon[data-permanent=false] .effectArt::before { background: inherit; }
+#hud #action button.onCooldown .cooldownText {
+  z-index: 3;
+  padding: 0;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px #000, 1px 0 2px #000, 0 0 6px #000;
+}
+#hud #action button.onCooldown .cooldownText[data-clock]::after { content: none; }
+#hud #action button.onCooldown .cooldownText[data-clock] { font-size: 14px; }
+#hud .effectIcon .effectTimer { z-index: 2; white-space: nowrap; }
+#hud .effectGroups--party .effectTimer { font-size: 8px; }
+#hud .effectGroups .effectTimer[data-clock] { font-size: 9px; }
+
+#hud :is(.portraitNumber, .floatingNumber) {
+  pointer-events: none;
+  white-space: nowrap;
+  color: var(--number, #d7dfea);
+  text-shadow: 0 2px 2px #020711, 1px 0 2px #020711, -1px 0 2px #020711, 0 -1px 2px #020711;
+}
+#hud [data-kind=attack] { --number: #fff; }
+#hud [data-kind=ability] { --number: #ffdf32; }
+#hud [data-kind=incoming] { --number: #ff4949; }
+#hud [data-kind=healing] { --number: #53ff80; }
+#hud [data-kind=mana] { --number: #6bcaff; }
+#hud .floatingNumber[data-kind=other] { font-size: 15px; }
+#hud .portraitNumber {
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--portrait-top, 6px) + var(--orb) * .75);
+  left: calc(var(--portrait-left, 6px) + var(--orb) * .5 + var(--offset));
+  font: 900 clamp(14px,1.3vw,19px)/1 system-ui,sans-serif;
+  translate: 0 var(--lift, 0px);
+  transition: translate .12s;
+  animation: risePortrait 1.05s ease-out both;
+}
+@keyframes risePortrait {
+  0% { transform: translate(-50%,-30%) scale(.87); }
+  16% { transform: translate(-50%,-55%) scale(1.12); }
+  68% { opacity: 1; }
+  100% { transform: translate(-50%,calc(-50% - var(--orb) * .56)); opacity: 0; }
+}
+@media (max-width: 900px), (pointer: coarse) and (max-width: 1100px) {
+  #hud #target { --orb: 32px; }
+  #hud .floatingNumber { font-size: 20px; }
+  #hud .floatingNumber.critNumber { font-size: 29px; }
+  #hud .portraitNumber { font-size: 12px; }
+  #hud #target:not(.idle,.aiming) { width: 195px; height: 47px; padding: 5px 7px 5px 49px; }
+  #hud #target:not(.idle,.aiming) .targetSummary { font-size: 11px; line-height: 16px; }
+  #target .targetHealth { font-size: 9px; line-height: 14px; margin-top: 3px; }
+  #hud #targetEffects .effectIcon { width: 28px; height: 28px; }
+  #hud #targetEffects .effectTimer { font-size: 10px; }
+  #hud:has(#target:not(.aiming) .effectIcon) #bossFrame { top: calc(var(--hud-top) + 90px); }
+}
+@media (max-width: 900px) and (orientation: portrait), (pointer: coarse) and (orientation: portrait) {
+  #hud #target:not(.idle,.aiming) {
+    max-width: calc(100vw - var(--unit-width) - var(--hud-left) - var(--hud-right) - 7px);
+  }
+  #hud:has(#target:not(.aiming) .effectIcon) #bossFrame { top: calc(var(--hud-top) + 130px); }
+}

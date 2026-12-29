@@ -521,7 +521,7 @@ test("druid can shift into bear and cat forms", async ({ page, request }) => {
   await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "give_xp", payload: { playerId, amount: 180 } } });
   await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "choose_upgrade", payload: { playerId, upgradeId: "learn:druid_cat_form" } } });
   const skills = page.locator("#action button:visible .abilityName");
-  await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "give_xp", payload: { playerId, amount: 1500 } } });
+  await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "give_xp", payload: { playerId, amount: 6500 } } });
   for (const id of ["maul", "rake", "wild_charge"]) {
     await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "choose_upgrade", payload: { playerId, upgradeId: "learn:druid_" + id } } });
   }

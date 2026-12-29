@@ -981,9 +981,60 @@ function hydra({ root, place }: Rig): Pose {
   };
 }
 
+// A hovering moth with a bronze bell abdomen, jade wing scales and a glowing clapper.
+function bellwing({root, place, elite}: Rig): Pose {
+  const jade = "m#128884", mint = "g#73ffbc", teal = "#143755";
+  const body = new Sculpt(root, "body");
+  body.loft(brass, [[-.55,.39,.33],[-.47,.38,.32],[-.33,.25,.23],[-.09,.21,.18],[.06,.08,.08]], 12);
+  body.loft(gold, [[-.57,.41,.35],[-.51,.41,.35],[-.49,.38,.32]], 12);
+  body.loft(jade, [[-.45,.33,.29],[-.29,.25,.22],[-.14,.24,.21]], 12);
+  gem(body, mint, 0,-.64,0,.113);
+  body.orb(teal,[0,.04,-.05],[.34,.32,.31]);
+  body.orb(jade,[0,.16,-.16],[.31,.27,.25]);
+  ring(body, elite ? sun : gold,.43,.032,.17,.1);
+  for (const s of sides) {
+    body.orb(ink,[s*.153,.17,-.354],[.132,.145,.091]);
+    body.orb(mint,[s*.153,.17,-.409],[.084,.097,.063]);
+    body.tube(gold,[[s*.1,.33,-.18],[s*.21,.6,-.22],[s*.41,.69,-.22]], [.036,.024,.012]);
+    gem(body,mint,s*.41,.69,-.22,.047);
+    body.tube(teal,[[s*.14,-.12,-.14],[s*.3,-.08,-.32],[s*.23,-.27,-.45]], [.062,.054,.03]);
+    gem(body, gold,s*.23,-.28,-.45,.05);
+  }
+  gem(body,ivory,0,.04,-.374,.064);
+  gem(body,mint,0,-.32,-.26,.084);
+  const thorax = place(body,0,1.34,0);
+  const wings = sides.map(s => {
+    const wing = new Sculpt(root, "bellwing-fan-" + s);
+    for (const [rise, reach, width] of [[.62,1.02,.29],[-.24,.756,.23]]) {
+      const centre: Point = [s*reach*.54, rise*.54, .08];
+      const angle: Point = [0,-s*.2,s*Math.atan2(rise,reach)];
+      wing.orb(teal,centre,[reach*.65,width,.064],angle);
+      wing.orb(jade,[centre[0],centre[1],0],[reach*.592,width*.81,.067],angle);
+      wing.orb(mint,[s*reach*.66,rise*.66,-.045],[reach*.282,width*.42,.056],angle);
+      wing.orb(gold,[s*reach*.81,rise*.81,-.068],[.1,.105,.05]);
+      wing.orb(ink,[s*reach*.81,rise*.81,-.101],[.058,.061,.031]);
+      wing.tube(gold,[[0,0,0],[s*reach*.53,rise*.49,-.09],[s*reach,rise,0]], [.045,.024,.009]);
+    }
+    return {s, wing: place(wing,.21*s,1.44,.064)};
+  });
+  let t = 0;
+  return { hip: 0, animate(dt, windup, bob) {
+    t += dt;
+    const hover = .105 * Math.sin(t*4.4) + windup*.21;
+    thorax.position.y = thorax.metadata.baseY + bob + hover;
+    for (const {s, wing} of wings) {
+      wing.position.y = wing.metadata.baseY + bob + hover;
+      wing.rotation.y = s * (.14 + Math.sin(t*14)*.76);
+      wing.rotation.z = s * (.19 * Math.cos(t*14) + .28*windup);
+    }
+  }};
+}
+
 export function buildAscendant(root: TransformNode, kind: string, elite: boolean, place: Place): Pose | undefined {
   const rig = { root, place, elite };
   switch (kind) {
+    case "bellwing":
+      return bellwing(rig);
     case "thornling":
     case "thorn_king":
       return grove(rig, kind === "thorn_king");

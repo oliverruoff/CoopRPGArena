@@ -11,6 +11,8 @@ test("Blade Gorge keeps the deck and ramps solid while a fighter moves underneat
   await page.getByTestId("pvp-choose-arena").click();
   await page.getByTestId("pvp-arena-blade_ridge").click();
   await page.getByTestId("pvp-add-bot").click();
+  await page.getByTestId("add-warrior").click();
+  await page.getByTestId("bots-done").click();
   await page.getByTestId("pvp-class-mage").click();
   await page.getByTestId("pvp-quick-build").click();
   await expect(page.locator("#pvpPointsUsed")).toHaveText("10");

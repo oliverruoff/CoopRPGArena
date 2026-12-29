@@ -269,9 +269,7 @@ body[data-mode="lobby"]:not(.pvpUnified)::after {
 }
 .abilitySigil,
 #action button[data-ability-id]:not([data-ability-id=""])::before {
-  background-image: url(/art/sigils.jpg);
-  background-position: var(--icon);
-  background-size: 400% 400%;
+  background: var(--sigil) center / cover;
   border-radius: 5px;
 }
 #lobbyUpgradeChoices button {
@@ -1324,11 +1322,6 @@ body[data-mode="lobby"]:not(.pvpUnified)::after {
     scroll-snap-align: end;
     padding: 4px 6px;
   }
-}
-.abilitySigil[data-ability-id="mage_conjure_food"],
-#action button[data-ability-id="mage_conjure_food"]:not([data-ability-id=""])::before {
-  background-image: url(/art/cinnamon-roll.svg);
-  background-size: cover;
 }
 .classes [data-class="hunter"] .classPortrait,
 .pvpClassGrid [data-class="hunter"] > span,
