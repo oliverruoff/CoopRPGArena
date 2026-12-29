@@ -1,0 +1,63 @@
+import { expect, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { sigil } from "../../src/special-spells";
+
+const api = "http://127.0.0.1:8000/debug";
+const data = JSON.parse(readFileSync(new URL("../../../server/app/game_data/abilities.json", import.meta.url), "utf8"));
+const tactical = Object.keys(data).filter(id => data[id].effects.some((e: {type: string}) => e.type === "tactical"));
+
+test("each hero has two distinct tactical icons", () => {
+  const heroes = new Set(Object.keys(data).map(id => data[id].classId));
+  for (const hero of heroes) expect(tactical.filter(id => data[id].classId === hero)).toHaveLength(2);
+  expect(tactical.map(sigil).every(Boolean)).toBe(true);
+  expect(new Set(tactical.map(sigil)).size).toBe(20);
+});
+
+test.describe("touch builds", () => {
+  test.use({ isMobile: true, hasTouch: true, viewport: {width: 375, height: 812} });
+  test("all tactical choices are reachable from the PvP spell list", async ({page, request}) => {
+    await request.post(api + "/pvp/action", {data: {action:"reset_match"}});
+    await page.goto("/pvp");
+    await page.getByTestId("team-blue").tap();
+    for (const hero of new Set(tactical.map(id => data[id].classId))) {
+      await page.getByTestId("pvp-class-" + hero).tap();
+      for (const id of tactical.filter(id => data[id].classId === hero)) {
+        const button = page.getByTestId("pvp-spell-" + id);
+        await button.tap();
+        await expect(button).toContainText("✓");
+        await expect(button.locator(".spellMini")).toBeVisible();
+      }
+    }
+  });
+
+  test("a full PvE bar stays tappable in both orientations, including the twelfth skill", async ({page, request}) => {
+    const debug = (action: string, payload = {}) => request.post(api + "/action", {data:{action,payload}});
+    await debug("reset_match");
+    await page.goto("/");
+    await page.getByTestId("class-mage").tap();
+    await page.locator("#quickBlessings").tap();
+    await page.getByTestId("ready-button").tap();
+    await expect(page.getByTestId("wave-counter")).toContainText("Wave 1", {timeout:14000});
+    const state = await (await request.get(api + "/state")).json();
+    const playerId = Object.keys(state.players)[0];
+    const spells = Object.keys(data).filter(id => id.startsWith("mage_") && data[id].learnable !== false);
+    await debug("give_xp", {playerId, amount:100000});
+    for (const id of [...spells.slice(0, 9), "mage_polymorph", "mage_mirror_image"])
+      await debug("choose_upgrade", {playerId, upgradeId:"learn:" + id});
+    const bar = page.locator('#action button[data-ability-id]:not([data-ability-id=""])');
+    await expect(bar).toHaveCount(12);
+    for (const [width, height] of [[375,812], [812,375], [320,568], [568,320]]) {
+      await page.setViewportSize({width,height});
+      await expect.poll(() => bar.evaluateAll(buttons => buttons.filter(btn => {
+        const r = btn.getBoundingClientRect();
+        const top = document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+        return r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight ||
+          r.width < 39 || !top || !btn.contains(top);
+      }).map(b => b.getAttribute("data-ability-id")))).toEqual([]);
+    }
+    const mirror = page.getByTestId("ability-slot-x");
+    await expect(mirror).toHaveAttribute("data-ability-id", "mage_mirror_image");
+    await mirror.tap();
+    await expect(mirror).toHaveAttribute("data-summoned", "2");
+  });
+});

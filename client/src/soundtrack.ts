@@ -4,7 +4,9 @@ import { Announcer, calls, arenaCalls } from "./announcer";
 // keeps their total PCM footprint under 80 MiB even on 96 kHz audio devices.
 type Mood = "lobby" | "rest" | "battle" | "boss" | "silent";
 type Track = "lobby" | "sunfall" | "timekeeper";
-const samples = ["release", "warbow", "draw", "steel", "radiance", "shade", "ember", "frost", "storm", "beast", "level-up", "arena-lava", "arena-tide", "arena-eruption", "arena-fault", "arena-tempest", "arena-maelstrom"] as const;
+const samples = [
+  "parry","guard","wolf","mark","flay","cyclone","wild","grounding","spirits","freedom","kings","pact","army","circle","whip",
+  "release", "warbow", "draw", "steel", "radiance", "shade", "ember", "frost", "storm", "beast", "level-up", "arena-lava", "arena-tide", "arena-eruption", "arena-fault", "arena-tempest", "arena-maelstrom"] as const;
 export type Sample = typeof samples[number];
 
 export class Soundtrack {

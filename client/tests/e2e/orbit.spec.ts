@@ -16,6 +16,10 @@ async function start(page: Page) {
   await page.locator("#quickBlessings").click();
   await page.getByTestId("ready-button").click();
   await expect(page.getByTestId("wave-counter")).toContainText("Wave 1", {timeout: 14000});
+  // Let the lobby-to-combat dolly settle before recording the reset position.
+  const viewport = page.viewportSize()!;
+  const radius = viewport.height > viewport.width ? 44 : 34;
+  await expect.poll(async () => (await camera(page)).radius).toBeCloseTo(radius * .77, 2);
 }
 
 test("turning changes the world direction of W and the compass resets rotation, tilt and zoom", async ({ page, request }) => {

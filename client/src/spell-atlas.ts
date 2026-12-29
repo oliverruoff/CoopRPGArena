@@ -44,7 +44,10 @@ function noise(x: number, y: number) {
     (seed[(k + 37) & 255] * (1 - u) + seed[(k + 38) & 255] * u) * v
   );
 }
+const sheets = new WeakMap<Scene, RawTexture>();
 function atlas(scene: Scene) {
+  const cached = sheets.get(scene);
+  if(cached) return cached;
   const size = 128,
     width = size * 4,
     pixels = new Uint8Array(width * width * 4);
@@ -119,6 +122,7 @@ function atlas(scene: Scene) {
     Texture.TRILINEAR_SAMPLINGMODE,
   );
   texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
+  sheets.set(scene, texture);
   return texture;
 }
 

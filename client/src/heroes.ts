@@ -833,7 +833,7 @@ export function poseHero(
   const p = active ? Math.max(0, age) : contact * 0.6;
   const ritual = !!skill && !lobby && (active ? root.metadata.charged : casting) &&
     ["mage", "warlock", "shaman", "priest", "paladin"].includes(kind);
-  const channel = (active?.id ?? casting) === "mage_arcane_missiles";
+  const channel = (active?.id ?? casting) === "mage_arcane_missiles" || casting === "priest_mind_flay";
   const progress = active ? 1 : root.metadata.castProgress ?? 0;
   // Coil into the rear leg, draw the focus behind the shoulder, then
   // uncoil into the impact frame used by the projectile system.
@@ -1072,7 +1072,12 @@ export function poseHero(
   if (kind === "paladin" || kind === "deathknight") {
     const blade = kind === "deathknight";
     const striking = chop || cut || motion === "spin";
-    poseTwoHanded(rig, striking || blade ? weight : 0, release, motion, step * move, striking || blade ? 1 : 1 - weight, blade);
+    if(casting==="deathknight_army_of_the_dead"){
+      const plant=smooth(progress*13);
+      chest.rotation.set(-.164*plant,0,0);
+      neck.rotation.x=.096*plant+.029*Math.sin(time*12.566);
+      poseTwoHanded(rig,plant,plant,"army",0,1,true);
+    }else poseTwoHanded(rig, striking || blade ? weight : 0, release, motion, step * move, striking || blade ? 1 : 1 - weight, blade);
   }
   if (rig.archery) poseBow(rig, aim ? weight : 0, release, up);
   for (const { leg, knee, foot, d } of legs) {
@@ -1100,7 +1105,7 @@ function poseTwoHanded(rig: Rig, swing: number, release: number, motion: string 
   if (hold <= 0) return;
   const sweep = motion === "cut" || motion === "spin";
   const casting = blade && !sweep && motion !== "chop" && motion !== "stomp";
-  const strikePitch = casting ? (motion === "pull" ? -1.28 + release * .94 : -.32)
+  const strikePitch = motion==="army" ? -2.96 : casting ? (motion === "pull" ? -1.28 + release * .94 : -.32)
     : sweep ? -1.32 : .29 - release * (motion === "plant" ? 2.64 : 2.11);
   const restPitch = blade ? -.48 : -.15;
   const pitch = restPitch + swing * (strikePitch - restPitch);
@@ -1115,6 +1120,7 @@ function poseTwoHanded(rig: Rig, swing: number, release: number, motion: string 
   const targetHeight = sweep ? 1.17 : 1.423 - release * .347;
   center.y += swing * (targetHeight - center.y);
   center.z += swing * (.107 - .058 * Math.sin(Math.PI * release));
+  if(motion==="army") center.z-=.21*swing;
   center.x += swing * (sweep ? (blade ? .029 : .057) * (1 - 2 * release) : -.026);
   for (const {arm, elbow, hand, d} of rig.arms) {
     const upper = elbow.position.length(), lower = hand.position.length();

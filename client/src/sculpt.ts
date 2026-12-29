@@ -34,6 +34,7 @@ varying vec3 N,P;
 varying vec4 C;
 uniform vec3 cameraPosition;
 uniform float opacity;
+uniform float shadowForm;
 uniform vec3 spellPosition,spellColor;
 uniform float spellRange;
 void main(){
@@ -74,7 +75,8 @@ void main(){
   // A soft shoulder preserves the gold tint in bright highlights.
   vec3 hot = max(vec3(0.), result-.73);
   result=min(result,vec3(.73))+.27*hot/(hot+.26);
-  gl_FragColor=vec4(result,opacity);
+  vec3 umbra = result * vec3(.24,.09,.41) + vec3(.52,.12,.89)*pow(1.-facing,1.8);
+  gl_FragColor=vec4(mix(result,umbra,shadowForm),opacity);
 }`;
 function signedPower(n: number, power: number) {
   return Math.sign(n) * Math.pow(Math.abs(n), power);
@@ -250,10 +252,11 @@ export class Sculpt {
       { vertexSource, fragmentSource },
       {
         attributes: ["position", "normal", "color"],
-        uniforms: ["worldViewProjection", "world", "cameraPosition", "opacity", "spellPosition", "spellColor", "spellRange"],
+        uniforms: ["worldViewProjection", "world", "cameraPosition", "opacity", "shadowForm", "spellPosition", "spellColor", "spellRange"],
       },
     );
     mat.setFloat("opacity", 1);
+    mat.setFloat("shadowForm", 0);
     mat.onBindObservable.add(()=>{
       const light = scene.metadata?.spellLight;
       const effect = mat.getEffect();

@@ -34,16 +34,18 @@ test("one thumb holds the stick while other fingers cast, jump and aim exactly o
   const initial = await state();
   const playerId = Object.keys(initial.players)[0];
   const start = initial.players[playerId].position;
-  await debug("give_xp", { playerId, amount: 120 });
+  await debug("give_xp", { playerId, amount: 300 });
+  // Only instant shots can fire on the move. Keep Power Shot in slot one for the final tap.
+  await debug("choose_upgrade", { playerId, upgradeId: "learn:hunter_quick_shot" });
   await debug("choose_upgrade", { playerId, upgradeId: "learn:hunter_arrow_barrage" });
   await debug("spawn_enemy", { type: "brute", position: { x: start.x - 3, z: start.z + 2 } });
-  await expect(page.getByTestId("ability-slot-2")).toContainText("Arrow Barrage");
+  await expect(page.getByTestId("ability-slot-3")).toContainText("Arrow Barrage");
 
   const stick = await finger(page.getByTestId("move-stick"), 1);
   stick.x -= 27;
-  const shot = await finger(page.getByTestId("ability-slot-1"), 2);
+  const shot = await finger(page.getByTestId("ability-slot-2"), 2);
   const jump = await finger(page.getByTestId("jump-button"), 3);
-  const barrage = await finger(page.getByTestId("ability-slot-2"), 4);
+  const barrage = await finger(page.getByTestId("ability-slot-3"), 4);
   events.length = 0;
   await touch("touchStart", stick);
   await expect.poll(async () => (await state()).players[playerId].position.x).toBeLessThan(start.x-.1);
@@ -57,10 +59,10 @@ test("one thumb holds the stick while other fingers cast, jump and aim exactly o
   await touch("touchMove", stick, slide, jump);
   await touch("touchEnd", jump);
   await expect.poll(async () => (await state()).events.some((e: { type: string; abilityId: string }) =>
-    e.type === "cast_complete" && e.abilityId === "hunter_power_shot")).toBe(true);
+    e.type === "cast_complete" && e.abilityId === "hunter_quick_shot")).toBe(true);
   await touch("touchEnd", slide);
-  await expect(page.getByTestId("ability-slot-2")).toContainText("Arrow Barrage");
-  await expect(page.getByTestId("ability-slot-2")).not.toHaveClass(/onCooldown/);
+  await expect(page.getByTestId("ability-slot-3")).toContainText("Arrow Barrage");
+  await expect(page.getByTestId("ability-slot-3")).not.toHaveClass(/onCooldown/);
   await expect(page.locator("#target")).not.toHaveClass(/aiming/);
 
   // Three contacts again. The release on the arena owns the placement, even

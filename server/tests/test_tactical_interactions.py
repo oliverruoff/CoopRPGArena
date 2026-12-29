@@ -1,0 +1,236 @@
+"""Cross-class interactions requiring more than one combatant or clock step."""
+import time
+
+import pytest
+
+from app import tactics
+from app.game import Game
+from app.pvp_game import PvPGame
+
+
+@pytest.fixture
+def arena(monkeypatch):
+    stamp = [100.]
+    monkeypatch.setattr(time, "monotonic", lambda: stamp[0])
+    game = PvPGame()
+    game.match_state = "running"
+    game.selected_arena = "skyreach"
+
+    def add(hero, team="blue"):
+        p = game.add_player_locked()
+        p.team, p.class_id, p.spectator = team, hero, False
+        p.stats = dict(game.classes[hero]["baseStats"], critChance=0)
+        p.hp = p.stats["maxHealth"]
+        p.z = 0
+        p.x = len(game.players) - 1
+        p.auto_attack_at = 1000
+        return p
+
+    def cast(p, key, target):
+        p.resource = p.stats["maxResource"]
+        p.global_cooldown_until = 0
+        p.ability_slots = {key: 1}
+        game._select_target_locked(p, target.id)
+        game._cast_locked(p, 1, None)
+        if p.casting and key not in tactics.CHANNELS:
+            stamp[0] = p.casting["endAt"]
+            game._tick_player_locked(p, stamp[0], .05)
+
+    return game, add, cast, stamp
+
+
+def test_reflected_fear_and_consumable_grounding(arena):
+    game, add, cast, stamp = arena
+    warrior, shaman, foe = add("warrior"), add("shaman"), add("warlock", "red")
+    cast(warrior, tactics.REFLECT, warrior)
+    cast(foe, "warlock_fear", warrior)
+    assert foe.fear_until > stamp[0] and not warrior.fear_until
+    assert not tactics.active(warrior, tactics.REFLECT, stamp[0])
+    stamp[0] += 3
+    cast(shaman, "shaman_grounding_totem", shaman)
+    cast(foe, "warlock_shadow_bolt", warrior)
+    assert not shaman.battle.summons and warrior.hp == warrior.stats["maxHealth"]
+    assert any(e.get("status") == "grounded" for e in game.events)
+
+
+def test_freedom_can_break_own_root_but_not_stun(arena):
+    game, add, cast, stamp = arena
+    paladin, mage = add("paladin"), add("mage", "red")
+    cast(mage, "mage_frost_nova", mage)
+    assert paladin.stun_until > stamp[0]
+    cast(paladin, tactics.FREEDOM, paladin)
+    assert not paladin.stun_until
+    cast(mage, "mage_frostbolt", paladin)
+    assert not paladin.slow_until
+    stamp[0] += 20
+    game._stun_locked(mage, paladin, "rogue_kidney_shot", 2)
+    cast(paladin, tactics.FREEDOM, paladin)
+    assert paladin.stun_until > stamp[0]
+    assert not tactics.active(paladin, tactics.FREEDOM, stamp[0])
+
+
+def test_attackers_can_kill_grounding_totem_directly(arena):
+    game, add, cast, stamp = arena
+    shaman, rogue = add("shaman"), add("rogue", "red")
+    cast(shaman, "shaman_grounding_totem", shaman)
+    pet = shaman.battle.summons[0]
+    rogue.x, rogue.z = pet.x, pet.z
+    cast(rogue, "rogue_eviscerate", pet)
+    assert pet.hp == 0 and shaman.hp == shaman.stats["maxHealth"]
+    assert not tactics.summons(shaman, stamp[0]).get("summons")
+
+
+def test_intervene_once_and_not_on_periodics(arena):
+    game, add, cast, _ = arena
+    warrior, priest, enemy = add("warrior"), add("priest"), add("mage", "red")
+    cast(warrior, tactics.INTERVENE, priest)
+    game._damage_locked(enemy, priest, 10, "fire", "mage_fireball", periodic=True)
+    before = priest.hp
+    assert before < priest.stats["maxHealth"] and warrior.hp == warrior.stats["maxHealth"]
+    game._damage_locked(enemy, priest, 10, "physical", "auto_attack")
+    assert before == priest.hp
+    assert warrior.stats["maxHealth"] - warrior.hp == pytest.approx(10 * .7 * .8 / 1.32)
+    game._damage_locked(enemy, priest, 10, "physical", "auto_attack")
+    assert priest.hp < before
+
+
+def test_mark_only_reveals_to_own_hunter_and_guides_wolf(arena):
+    game, add, cast, stamp = arena
+    hunter, ally, rogue, other = add("hunter"), add("hunter"), add("rogue", "red"), add("priest", "red")
+    cast(hunter, "hunter_call_wolf", hunter)
+    cast(hunter, tactics.MARK, rogue)
+    cast(rogue, "rogue_vanish", rogue)
+    assert tactics.visible(hunter, rogue, stamp[0])
+    assert not tactics.visible(ally, rogue, stamp[0])
+    hunter.target_id = other.id
+    game._tick_player_locked(hunter, stamp[0], .05)
+    assert hunter.battle.summons[0].target_id == rogue.id
+    assert tactics.moving_away(game, hunter, -1, 0, stamp[0], True)
+    assert not tactics.moving_away(game, hunter, 1, 0, stamp[0], True)
+
+
+def test_succubus_replaces_demon_and_fear_has_diminishing_returns(arena):
+    game, add, cast, stamp = arena
+    warlock, enemy = add("warlock"), add("warrior", "red")
+    cast(warlock, "warlock_summon_imp", warlock)
+    assert warlock.bond.pet == "imp"
+    cast(warlock, tactics.SUCCUBUS, warlock)
+    assert not warlock.bond.pet and len(warlock.battle.summons) == 1
+    for duration in [2, 1, 0]:
+        stamp[0] += 5
+        game._tick_player_locked(warlock, stamp[0], .05)
+        assert max(0, enemy.fear_until - stamp[0]) == duration
+    cast(warlock, "warlock_summon_warden", warlock)
+    assert not warlock.battle.summons and warlock.bond.pet == "warden"
+
+
+@pytest.mark.parametrize("form", ["bear", "cat"])
+def test_wild_charge_uses_actual_form(arena, form):
+    game, add, cast, stamp = arena
+    druid, foe = add("druid"), add("warrior", "red")
+    foe.x, foe.facing = 5, 0
+    cast(druid, "druid_" + form + "_form", druid)
+    interval = druid.stats["autoAttackInterval"]
+    cast(druid, tactics.WILD, foe)
+    assert game._distance(druid, foe) < 1.5
+    if form == "bear":
+        assert foe.slow_percent == 1 and foe.slow_until == pytest.approx(stamp[0] + 1.2)
+    else:
+        assert druid.z < foe.z
+        assert druid.stats["autoAttackInterval"] == pytest.approx(interval / 1.35)
+
+
+def test_disarm_blocks_weapon_skills_and_autos_but_not_defenses(arena):
+    game, add, cast, stamp = arena
+    rogue, warrior = add("rogue"), add("warrior", "red")
+    cast(rogue, tactics.DISARM, warrior)
+    warrior.auto_attack_at = 0
+    cast(warrior, "warrior_strike", rogue)
+    game._tick_player_locked(warrior, stamp[0], .05)
+    assert rogue.hp == rogue.stats["maxHealth"] and "warrior_strike" not in warrior.cooldowns
+    cast(warrior, "warrior_shield_wall", warrior)
+    assert warrior.shield > 0
+
+
+def test_mind_flay_extends_only_own_pain(arena):
+    game, add, cast, stamp = arena
+    priest, ally, victim = add("priest"), add("priest"), add("warrior", "red")
+    for player in priest, ally:
+        cast(player, tactics.PAIN, victim)
+    stamp[0] += 2
+    cast(priest, tactics.FLAY, victim)
+    stamp[0] += .5
+    game._tick_player_locked(priest, stamp[0], .05)
+    assert [d["endAt"] for d in victim.dots] == [106.5, 106]
+    assert victim.slow_percent == .4
+
+
+def test_pve_blessings_persist_through_level_up_and_expire_independently():
+    game = Game()
+    paladin, ally = game.add_player_locked(), game.add_player_locked()
+    paladin.class_id, ally.class_id = "paladin", "hunter"
+    game._start_match_locked()
+    before = ally.stats["attackPower"]
+    now = time.monotonic()
+    for key in ["paladin_blessing_of_might", tactics.KINGS]:
+        paladin.global_cooldown_until = 0
+        game._finish_cast_locked(paladin, key, ally.id)
+    game._give_xp_locked(ally, 100)
+    base = before + game.classes["hunter"]["statGrowth"]["attackPower"]
+    assert ally.stats["attackPower"] == pytest.approx(base * 1.1 * 1.12)
+    game._tick_stat_buffs_locked(ally, now + 61)
+    assert ally.stats["attackPower"] == pytest.approx(base * 1.1)
+    game._tick_stat_buffs_locked(ally, now + 121)
+    assert ally.stats["attackPower"] == pytest.approx(base)
+
+
+def test_reflection_returns_dot_over_time_and_does_not_create_another_mirror(arena):
+    game, add, cast, stamp = arena
+    warrior, foe = add("warrior"), add("priest", "red")
+    cast(warrior, tactics.REFLECT, warrior)
+    cast(foe, tactics.PAIN, warrior)
+    assert not warrior.dots and foe.dots[0]["sourceId"] == warrior.id
+    assert foe.hp == foe.stats["maxHealth"]
+    stamp[0] += 1
+    game._tick_periodics_locked(foe, stamp[0])
+    assert foe.hp < foe.stats["maxHealth"]
+    assert not tactics.active(foe, tactics.REFLECT, stamp[0])
+
+
+def test_reselecting_blinded_opponent_allows_intentional_attack(arena):
+    game, add, cast, stamp = arena
+    rogue, foe = add("rogue"), add("warrior", "red")
+    cast(rogue, tactics.BLIND, foe)
+    rogue.auto_attack_at = 0
+    game._tick_player_locked(rogue, stamp[0], .05)
+    assert not rogue.target_id and foe.stun_until > stamp[0]
+    game._select_target_locked(rogue, foe.id)
+    game._tick_player_locked(rogue, stamp[0], .05)
+    assert foe.hp < foe.stats["maxHealth"] and foe.stun_until <= stamp[0]
+
+
+@pytest.mark.parametrize("hero,skill", [("warrior", tactics.REFLECT), ("shaman", "shaman_grounding_totem")])
+def test_pve_bolt_counter_does_not_consume_on_ground_effect(hero, skill):
+    game = Game()
+    player = game.add_player_locked()
+    player.class_id = hero
+    game._start_match_locked()
+    game.map_objects.clear()
+    player.x = player.z = 0
+    player.resource = 100
+    enemy = game.spawn_enemy_locked("goblin", {"x": 4, "z": 0})
+    enemy.hp = 80
+    hp = player.hp
+    now = time.monotonic()
+    game._finish_cast_locked(player, skill, player.id)
+    for attack in ("enemy_small_meteor", "enemy_bolt"):
+        game._warn_locked(enemy.id, attack, [{"x": 0, "z": 0}], 4 if attack == "enemy_small_meteor" else 20, now - 2)
+        game._resolve_warnings_locked(now + .01)
+        if attack == "enemy_small_meteor":
+            assert player.hp < hp
+            hp = player.hp
+    assert player.hp == hp
+    if hero == "warrior":
+        assert enemy.hp < 80 and not tactics.active(player, skill, now)
+    else:
+        assert enemy.hp == 80 and not player.battle.summons

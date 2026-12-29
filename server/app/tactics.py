@@ -1,0 +1,662 @@
+"""Cross-mode combat rules for the second set of learnable class skills."""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from types import SimpleNamespace
+
+from . import dark_classes as dark
+from .inputs import ground_coordinates
+
+REFLECT = "warrior_spell_reflection"
+INTERVENE = "warrior_intervene"
+MARK = "hunter_hunters_mark"
+FLAY = "priest_mind_flay"
+EMBRACE = "priest_vampiric_embrace"
+PAIN = "priest_shadow_word_pain"
+SHEEP = "mage_polymorph"
+BLIND = "rogue_blind"
+DISARM = "rogue_dismantle"
+CYCLONE = "druid_cyclone"
+WILD = "druid_wild_charge"
+FREEDOM = "paladin_hand_of_freedom"
+KINGS = "paladin_blessing_of_kings"
+PACT = "deathknight_death_pact"
+ARMY = "deathknight_army_of_the_dead"
+CIRCLE = "warlock_demonic_circle"
+SUCCUBUS = "warlock_summon_succubus"
+CHANNELS = {FLAY, ARMY}
+BREAKABLE = {BLIND, SHEEP}
+ROOTS = {"hunter_snare_trap", "mage_frost_nova", WILD}
+CONTROL = {SHEEP: 3, BLIND: 2.8, CYCLONE: 2.5, SUCCUBUS: 2, "warlock_fear": 2}
+WEAPONS = {
+    "warrior_strike", "warrior_execute", "warrior_taunting_blow", "warrior_whirlwind",
+    "warrior_concussive_slam", "hunter_power_shot", "hunter_quick_shot", "hunter_multishot",
+    "hunter_explosive_shot", "hunter_arrow_barrage", "hunter_raptor_strike", "rogue_backstep",
+    "rogue_eviscerate", "rogue_blade_flurry", "rogue_kidney_shot", "rogue_fan_of_knives",
+    "rogue_poisoned_blades", "deathknight_rune_strike", "deathknight_soul_reaper",
+    "paladin_divine_storm", "shaman_primal_strike",
+}
+# Ratios apply to attributes a player can train, not reach, crit multiplier or geometry.
+KING_STATS = {stat: 1.1 for stat in (
+    "maxHealth", "maxResource", "attackPower", "spellPower", "moveSpeed", "critChance",
+    "armor", "resistance", "resourceRegen", "cooldownReduction", "castSpeed", "autoAttackDamage",
+)}
+KING_STATS.update(resourceCostMultiplier=.9, autoAttackInterval=1 / 1.1)
+
+
+@dataclass
+class Battle:
+    summons: list = field(default_factory=list)
+    serial: int = 0
+    control_at: float = -100
+    control_count: int = 0
+    heal_reset: float = 0
+    heal_budget: float = 0
+
+
+def active(actor, key, now, owner=None):
+    return next((e for e in actor.active_effects if e["abilityId"] == key
+                 and (not owner or e["sourceId"] == owner)
+                 and (e.get("endAt") or 0) > now), None)
+
+
+def visible(player, target, now):
+    return now >= target.stealth_until or bool(active(target, MARK, now, player.id))
+
+
+def status(game, source, target, key, duration, now, pvp, kind="buff"):
+    if pvp:
+        game._status_locked(source, target, key, kind, duration)
+    else:
+        game._upsert_active_effect_locked(target, source.id, key, kind, duration, now)
+        game._emit_locked(dict(type="status", sourceId=source.id, targetId=target.id,
+                               abilityId=key, status=kind, duration=duration))
+
+
+def can_see(game, source, target, pvp):
+    if pvp:
+        return game._has_los_locked(source, target)
+    return not game._line_of_sight_blocked_locked(source.x, source.z, target.x, target.z)
+
+
+def apply_stats(game, source, target, key, values, duration, now, pvp):
+    if target.dead:
+        return
+    old_max = target.stats["maxHealth"]
+    for stat, multiplier in values.items():
+        if stat not in target.stats:
+            continue
+        previous = next((b for b in target.stat_buffs if b["abilityId"] == key and b.get("stat") == stat), None)
+        if previous:
+            previous["endAt"] = now + duration
+        else:
+            target.stat_buffs.append(dict(stat=stat, multiplier=multiplier, add=0,
+                                          endAt=now + duration, abilityId=key))
+            if not pvp:
+                target.stats[stat] *= multiplier
+    if pvp:
+        game._rebuild_stats_locked(target)
+    target.hp *= target.stats["maxHealth"] / old_max
+    target.active_effects[:] = [e for e in target.active_effects if e["abilityId"] != key]
+    status(game, source, target, key, duration, now, pvp)
+
+
+def stat_factor(player, stat):
+    # Preserve permanent level gains and additive upgrades when multiplicative buffs expire.
+    return math.prod(b["multiplier"] for b in player.stat_buffs if b.get("stat") == stat)
+
+
+def cap_resources(player, old_health):
+    if old_health and player.stats["maxHealth"] != old_health:
+        player.hp *= player.stats["maxHealth"] / old_health
+    player.resource = min(player.resource, player.stats["maxResource"])
+
+
+def clear_slows(game, target, now, include_roots):
+    def removable(e):
+        key = e["abilityId"]
+        return e["kind"] == "debuff" and (
+            (include_roots and key in ROOTS)
+            or key in {FLAY, "hunter_call_wolf", "shaman_spirit_wolves"}
+            or any(t["type"] in ("slow", "cone_slow") for t in game.abilities.get(key, {}).get("effects", [])))
+    target.slow_until = target.slow_percent = 0
+    if include_roots:
+        release(target, ROOTS, now)
+    target.active_effects[:] = [e for e in target.active_effects if not removable(e)]
+
+
+def release(target, keys, now):
+    if not any(e["abilityId"] in keys and (e.get("endAt") or 0) > now for e in target.active_effects):
+        return
+    target.active_effects[:] = [e for e in target.active_effects if e["abilityId"] not in keys]
+    target.stun_until = max((e["endAt"] for e in target.active_effects if e.get("stun")), default=0)
+
+
+def control_duration(target, key, duration, now):
+    if active(target, CYCLONE, now) or target.shield > 10000:
+        return 0
+    if key in ROOTS and active(target, FREEDOM, now):
+        return 0
+    if key not in CONTROL:
+        return duration
+    b = target.battle
+    if now - b.control_at >= 8:
+        b.control_count = 0
+    if b.control_count >= 2:
+        return 0
+    b.control_count += 1
+    b.control_at = now
+    return min(CONTROL[key], duration) / b.control_count
+
+
+def protected(target, now):
+    return bool(active(target, CYCLONE, now))
+
+
+def no_auto(player, target, now):
+    # The caster drops their target on Blind or Polymorph. A manual re-selection,
+    # an ally's attack or an existing DoT must still be able to break it.
+    return protected(target, now) or active(player, DISARM, now)
+
+
+def tick_control(game, target, now, dt, pvp):
+    if protected(target, now):
+        return
+    sheep = active(target, SHEEP, now)
+    if sheep:
+        maximum = target.stats["maxHealth"] if pvp else target.max_health
+        target.hp = min(maximum, target.hp + maximum * .025 * dt)
+    if sheep or active(target, BLIND, now):
+        dark.displace(game, target, math.sin(now * 3) * 2.8, dt * .8, pvp)
+
+
+def slow(game, source, target, key, fraction, duration, now, pvp):
+    if protected(target, now) or (pvp and (active(target, FREEDOM, now) or target.shield > 10000)):
+        return
+    if now >= target.slow_until:
+        target.slow_percent = 0
+    target.slow_percent = max(target.slow_percent, fraction)
+    target.slow_until = max(target.slow_until, now + duration)
+    status(game, source, target, key, duration, now, pvp, "debuff")
+
+
+def moving_away(game, player, dx, dz, now, pvp):
+    if player.class_id != "hunter":
+        return False
+    return any(active(t, MARK, now, player.id) and (player.x - t.x) * dx + (player.z - t.z) * dz > 0
+               for t in (game.players if pvp else game.enemies).values() if t.hp > 0)
+
+
+def damaged(game, source, target, amount, ability, now, pvp):
+    if amount <= 0:
+        return
+    release(target, BREAKABLE, now)
+    if ability not in (FLAY, PAIN) or not active(source, EMBRACE, now):
+        return
+    b = source.battle
+    if now >= b.heal_reset:
+        b.heal_reset, b.heal_budget = now + 1, source.stats["maxHealth"] * .12
+    amount = min(amount, b.heal_budget / .50)
+    b.heal_budget -= amount * .50
+    if not protected(source, now):
+        dark.restore(game, source, amount * .30, EMBRACE, pvp)
+    allies = [a for a in game.players.values() if a is not source and not a.dead and not a.spectator
+              and a.disconnected_at is None and (not pvp or a.team == source.team)
+              and a.hp < a.stats["maxHealth"] and game._distance(source, a) <= 12
+              and not protected(a, now) and can_see(game, source, a, pvp)]
+    for ally in allies:
+        heal = min(ally.stats["maxHealth"] - ally.hp, amount * .20 / len(allies))
+        ally.hp += heal
+        source.healing_done += heal
+        if not pvp:
+            game._healing_threat_locked(source, heal)
+        game._emit_locked(dict(type="heal", sourceId=source.id, targetId=ally.id, amount=round(heal, 1),
+                               abilityId=EMBRACE, school="shadow"))
+
+
+def debt_tick(game, player, dot, now, pvp):
+    while dot["ticks"] and dot["nextTick"] <= now + 1e-6 and not player.dead:
+        dot["ticks"] -= 1
+        dot["nextTick"] += 1
+        if protected(player, now):
+            continue
+        amount = min(dot["amount"], player.hp)
+        player.hp -= amount
+        player.damage_taken += amount
+        dark.shorten_siphon(player, amount)
+        release(player, BREAKABLE, now)
+        game._emit_locked(dict(type="damage", sourceId=player.id, targetId=player.id, amount=round(amount, 1),
+                               abilityId=PACT, school="shadow"))
+        if player.hp <= 0:
+            if pvp:
+                game._eliminate_locked(player)
+            else:
+                player.dead = True
+                player.deaths += 1
+                player.kill_streak = 0
+                player.casting = player.direction = player.charge = None
+                player.input = {}
+                game._clear_player_dots_locked(player)
+    if not dot["ticks"] and dot in player.dots:
+        player.dots.remove(dot)
+
+
+def intercept(game, target, now):
+    guard = active(target, INTERVENE, now)
+    if guard:
+        protector = game.players.get(guard["sourceId"])
+        if protector and not protector.dead and not protector.spectator and protector.disconnected_at is None:
+            target.active_effects.remove(guard)
+            return protector, .7
+    return target, 1
+
+
+def direct_spell(ability):
+    if ability.get("targetType") != "enemy":
+        return False
+    return ability["id"] in {SHEEP, CYCLONE, "warlock_fear", "warlock_soul_harvest", "warlock_siphon_life",
+                             "shaman_chain_lightning", "deathknight_death_grip"} or any(
+        e.get("school") not in {None, "physical", "poison"} and e["type"] != "backstep"
+        for e in ability["effects"])
+
+
+def counter(game, source, victim, now, pvp):
+    reflection = active(victim, REFLECT, now, victim.id)
+    if reflection:
+        victim.active_effects.remove(reflection)
+        game._emit_locked(dict(type="status", status="reflected", abilityId=REFLECT, sourceId=victim.id,
+                               targetId=source.id, x=victim.x, z=victim.z))
+        return "reflected"
+    for owner in game.players.values():
+        if owner.dead or owner.spectator or (pvp and victim.team != owner.team):
+            continue
+        for summon in owner.battle.summons:
+            if (summon.kind == "grounding" and summon.hp > 0 and now < summon.end
+                    and game._distance(summon, victim) <= 7 and can_see(game, summon, victim, pvp)):
+                owner.battle.summons.remove(summon)
+                game._emit_locked(dict(type="status", status="grounded", abilityId=summon.ability,
+                                       sourceId=owner.id, targetId=source.id, summonId=summon.id,
+                                       x=summon.x, z=summon.z))
+                return "grounded"
+    return None
+
+
+@dataclass
+class Summon:
+    id: str
+    ability: str
+    kind: str
+    x: float
+    y: float
+    z: float
+    facing: float
+    hp: float
+    max_health: float
+    end: float
+    attack_at: float
+    special_at: float
+    slot: int
+    target_id: str | None = None
+
+    def snapshot(self):
+        return dict(id=self.id, abilityId=self.ability, kind=self.kind, targetId=self.target_id,
+                    hp=round(self.hp, 1), maxHealth=round(self.max_health, 1), facing=round(self.facing, 3),
+                    position=dict(x=round(self.x, 2), y=round(self.y, 2), z=round(self.z, 2)))
+
+
+# kind, number, health as a fraction of owner's max HP, duration
+SUMMON = {
+    "mage_mirror_image": ("image", 2, .17, 7),
+    "hunter_call_wolf": ("wolf", 1, .52, math.inf),
+    "shaman_grounding_totem": ("grounding", 1, .14, 6),
+    "shaman_spirit_wolves": ("spirit", 2, .29, 9),
+    SUCCUBUS: ("succubus", 1, .40, math.inf),
+    ARMY: ("ghoul", 1, .115, 10),
+    CIRCLE: ("circle", 1, 1, math.inf),
+}
+
+
+def summon(game, player, key, now, pvp, index=0):
+    kind, count, fraction, duration = SUMMON[key]
+    battle = player.battle
+    if key != ARMY:
+        battle.summons[:] = [s for s in battle.summons if s.kind != kind]
+    if key == SUCCUBUS:
+        player.bond.pet = player.bond.demon = None
+    for i in range(count):
+        battle.serial += 1
+        health = player.stats["maxHealth"] * fraction
+        pet = Summon(f"{player.id}:pet:{battle.serial}", key, kind, player.x, getattr(player, "y", 0), player.z,
+                     player.facing, health, health, now + duration, now + .55, now + (5 if key == SUCCUBUS else 0),
+                     index + i)
+        if key != CIRCLE:
+            angle = player.facing + (2.4 * index if key == ARMY else 1.65 if i else -1.65)
+            distance = (1.7 + index % 3 * .55) if key == ARMY else 1.45
+            dark.displace(game, pet, angle, distance, pvp)
+        battle.summons.append(pet)
+        if key == ARMY:
+            game._emit_locked(dict(type="status", status="raise", summonId=pet.id, abilityId=key,
+                                   sourceId=player.id, x=pet.x, z=pet.z))
+
+
+def summons(player, now):
+    if player.dead or not player.battle.summons:
+        return {}
+    return {"summons": [s.snapshot() for s in player.battle.summons if s.hp > 0 and s.end > now]}
+
+
+def hostile_pets(game, source, now):
+    for owner in game.players.values():
+        if not owner.dead and game._is_enemy_locked(source, owner):
+            for pet in owner.battle.summons:
+                if pet.hp > 0 and now < pet.end and pet.kind != "circle":
+                    yield pet
+
+
+def find_pet(game, source, ident, now):
+    if not ident or ":pet:" not in ident:
+        return None
+    return next((s for s in hostile_pets(game, source, now) if s.id == ident), None)
+
+
+def hit_pet(game, source_id, pet, amount, ability_id):
+    pet.hp = max(0, pet.hp - amount)
+    game._emit_locked(dict(type="damage", sourceId=source_id, targetId=pet.id, abilityId=ability_id,
+                           amount=round(amount, 1), x=pet.x, z=pet.z))
+    if pet.hp <= 0:
+        for actor in game.players.values():
+            if actor.target_id == pet.id:
+                actor.target_id = None
+
+
+def hit_pets(game, source, center, radius, amount, ability_id, now, cone=None):
+    if amount <= 0 or not radius:
+        return
+    for pet in hostile_pets(game, source, now):
+        if game._distance(center, pet) > radius or not game._has_los_locked(center, pet):
+            continue
+        if cone and math.cos(math.atan2(pet.x-source.x, pet.z-source.z)-source.facing) < cone:
+            continue
+        hit_pet(game, source.id, pet, amount * .8, ability_id)
+
+
+def direct_pet_hit(game, source, pet, ability):
+    # Summons are destructible, but never participate in player-only CC, life steal or score.
+    for e in ability["effects"]:
+        scaling = e.get("scaling", {})
+        amount = e.get("amount", 0) + source.stats.get(scaling.get("stat"), 0) * scaling.get("coefficient", 0)
+        if amount > 0:
+            hit_pet(game, source.id, pet, amount * .8, ability["id"])
+            if pet.hp <= 0:
+                break
+
+
+def pet_event(game, player, pet, target, action):
+    game._emit_locked(dict(type="status", status=action, sourceId=player.id, summonId=pet.id,
+                           targetId=target.id, x=pet.x, z=pet.z, abilityId=pet.ability))
+
+
+def hit(game, player, target, amount, school, key, pvp):
+    hp = target.hp
+    if pvp:
+        game._damage_locked(player, target, amount, school, key)
+    else:
+        game._damage_enemy_locked(player, target, amount, school, .7, key)
+    return max(0, hp - target.hp)
+
+
+def tick_summons(game, player, now, dt, pvp):
+    pets = player.battle.summons
+    if not pets:
+        return
+    pets[:] = [pet for pet in pets if pet.hp > 0 and now < pet.end]
+    enemies = game.players if pvp else game.enemies
+    candidates = [e for e in enemies.values() if e.hp > 0 and (
+        game._is_enemy_locked(player, e) and not e.dead and e.disconnected_at is None and visible(player, e, now)
+        if pvp else game.wave["state"] == "active" and
+        (e.alerted or player.target_id == e.id or active(e, MARK, now, player.id)
+         or any(p.kind == "ghoul" for p in pets)))
+        and not protected(e, now) and not any(active(e, key, now) for key in BREAKABLE)]
+    for pet in pets:
+        if pet.kind in {"circle", "grounding"}:
+            continue
+        reach = 14 if pet.kind == "image" else 2.7 if pet.kind == "succubus" else 1.9
+        valid = [e for e in candidates if e.hp > 0 and game._distance(player, e) < 23
+                 and game._distance(pet, e) < 23 and can_see(game, pet, e, pvp)]
+        if pet.kind == "ghoul":
+            # Spread the horde among nearby victims; keep each ghoul's target between ticks.
+            target = next((e for e in valid if pet.target_id == e.id), None)
+            if not target and valid:
+                target = valid[pet.slot % len(valid)]
+        else:
+            target = min(valid, key=lambda e: (
+                not (pet.kind == "wolf" and active(e, MARK, now, player.id)),
+                player.target_id != e.id, game._distance(pet, e)), default=None)
+        pet.target_id = target.id if target else None
+        angle = player.facing + (1.9 if pet.slot else -1.9)
+        x, z = player.x + 1.65 * math.sin(angle), player.z + 1.65 * math.cos(angle)
+        if target:
+            # Encircle targets instead of piling all ten units on the same point.
+            orbit = pet.slot * 2.4 if pet.kind == "ghoul" else angle
+            if pet.kind == "image":
+                gap = math.hypot(x - target.x, z - target.z)
+                factor = min(1, 11 / max(.1, gap))
+                x = target.x + (x - target.x) * factor + math.cos(now * 2 + pet.slot) * 1.6
+                z = target.z + (z - target.z) * factor + math.sin(now * 2 + pet.slot)
+            else:
+                x = target.x + math.sin(orbit) * 1.2
+                z = target.z + math.cos(orbit) * 1.2
+        dist = math.hypot(x - pet.x, z - pet.z)
+        if dist > .12:
+            pet.facing = math.atan2(x - pet.x, z - pet.z)
+            speed = 5.2 if pet.kind in {"image", "ghoul"} else 7
+            dark.displace(game, pet, pet.facing, min(dist, dt * speed), pvp)
+        if pvp:
+            game._resolve_arena_position_locked(pet, dt, pet.x, pet.z)
+        if not target:
+            continue
+        if pet.kind == "succubus" and now >= pet.special_at:
+            victim = min((e for e in valid if not getattr(e, "boss", False) and e.hp > 0
+                          and now >= e.stun_until and game._distance(pet, e) <= 8),
+                         key=lambda e: game._distance(pet, e), default=None)
+            if victim:
+                pet.special_at = now + 5
+                pet_event(game, player, pet, victim, "summon_fear")
+                response = counter(game, player, victim, now, True) if pvp else None
+                if response == "reflected":
+                    dark.apply(game, victim, [player], SUCCUBUS, dict(type="fear", duration=2), 0, now, pvp)
+                elif not response:
+                    dark.apply(game, player, [victim], SUCCUBUS, dict(type="fear", duration=2), 0, now, pvp)
+        if now < pet.attack_at or game._distance(pet, target) > reach or not can_see(game, pet, target, pvp):
+            continue
+        pet.facing = math.atan2(target.x - pet.x, target.z - pet.z)
+        pet_event(game, player, pet, target, "summon_attack")
+        power = player.stats["attackPower"]
+        magic = player.stats["spellPower"]
+        if pet.kind == "wolf":
+            raw, interval = 3 + power * .17, 1.6
+            if now >= pet.special_at:
+                pet.special_at = now + 8
+                slow(game, player, target, pet.ability, .30, 1.5, now, pvp)
+        elif pet.kind == "spirit":
+            raw, interval = 3 + magic * .13, 1.5
+            if now >= pet.special_at:
+                pet.special_at = math.inf
+                if pet.slot == 0:
+                    slow(game, player, target, pet.ability, .35, 1.2, now, pvp)
+        elif pet.kind == "image":
+            raw, interval = (32 + magic * .72) * .12, 1.6
+        elif pet.kind == "ghoul":
+            raw, interval = 1.1 + power * .045, 1.8
+        else:
+            raw, interval = 2.5 + magic * .09, 1.9
+        pet.attack_at = now + interval
+        dealt = hit(game, player, target, raw, "arcane" if pet.kind == "image" else "physical", pet.ability, pvp)
+        if pet.kind == "spirit" and not protected(player, now):
+            dark.restore(game, player, dealt * .30, pet.ability, pvp)
+
+
+def tick_channel(game, player, now, pvp):
+    cast = player.casting
+    key = cast["abilityId"]
+    if key not in CHANNELS:
+        return dark.tick_siphon(game, player, now, pvp)
+    ability = game.abilities[key]
+    target = (game.players if pvp else game.enemies).get(cast["targetId"])
+    if key == FLAY and (not target or target.hp <= 0 or game._distance(player, target) > ability["range"]
+                        or not can_see(game, player, target, pvp) or protected(target, now)
+                        or (pvp and (not visible(player, target, now) or target.disconnected_at is not None))):
+        player.casting = None
+        return
+    while cast["pulses"] and now + 1e-6 >= cast["endAt"] - (cast["pulses"]-1) * cast["interval"]:
+        at = cast["endAt"] - (cast["pulses"]-1) * cast["interval"]
+        if key == ARMY:
+            summon(game, player, key, at, pvp, round((at - cast["startAt"]) / .5) - 1)
+        else:
+            e = ability["effects"][0]
+            raw = (e["amount"] + player.stats["spellPower"] * e["scaling"]["coefficient"]) / e["ticks"]
+            if hit(game, player, target, raw, "shadow", key, pvp) > 0 and target.hp > 0:
+                slow(game, player, target, key, .40, .55, now, pvp)
+                for dot in target.dots:
+                    if dot["abilityId"] == PAIN and dot["sourceId"] == player.id and dot["endAt"] > now:
+                        dot["endAt"] = min(now + 6, dot["endAt"] + .5)
+                        aura = active(target, PAIN, now, player.id)
+                        if aura:
+                            aura["endAt"] = dot["endAt"]
+        cast["pulses"] -= 1
+        if not cast["pulses"] or (key == FLAY and target.hp <= 0):
+            player.casting = None
+            return
+
+
+def dash(game, player, ability, ground, now, pvp, cost):
+    key = ability["id"]
+    form = player.shapeshift_form if key == WILD else None
+    if form:
+        target = (game.players if pvp else game.enemies).get(player.target_id)
+        if not target or target.hp <= 0 or protected(target, now) or (
+                pvp and (not game._is_enemy_locked(player, target) or not visible(player, target, now))):
+            return game._reject_cast_locked(player, key, "target")
+    elif ground is not None:
+        coords = ground_coordinates(ground)
+        if not coords:
+            return game._reject_cast_locked(player, key, "bounds")
+        x, z = coords
+        target = SimpleNamespace(x=x, z=z, id=None, y=game._surface_height_locked(x, z, player.y) if pvp else 0)
+    else:
+        target = game.players.get(player.ally_target_id)
+        if (not target or target.dead or target.spectator or target.disconnected_at is not None
+                or (pvp and player.team != target.team)):
+            return game._reject_cast_locked(player, key, "target")
+    if game._distance(player, target) > ability["range"] + .05:
+        return game._reject_cast_locked(player, key, "range")
+    if not can_see(game, player, target, pvp):
+        return game._reject_cast_locked(player, key, "sight")
+    old_x, old_z = player.x, player.z
+    x, z = target.x, target.z
+    if form == "cat":
+        x, z = x - math.sin(target.facing) * 1.2, z - math.cos(target.facing) * 1.2
+    angle = math.atan2(x - old_x, z - old_z)
+    distance = math.hypot(x - old_x, z - old_z)
+    dark.displace(game, player, angle, max(0, distance - (.9 if target.id and form != "cat" else 0)), pvp)
+    player.facing = math.atan2(target.x-player.x, target.z-player.z) if target.id else angle
+    player.resource -= cost
+    cdr = 1 - player.stats["cooldownReduction"]
+    player.global_cooldown_until = now + game.constants["globalCooldown"] * cdr
+    player.cooldowns[key] = now + ability["cooldown"] * cdr
+    game._emit_locked(dict(type="cast_complete", sourceId=player.id, targetId=target.id, abilityId=key,
+                           x=player.x, z=player.z, fromX=old_x, fromZ=old_z))
+    if key == INTERVENE:
+        status(game, player, target if target.id else player, key, 3, now, pvp)
+    elif form == "cat":
+        apply_stats(game, player, player, key, {"autoAttackInterval": 1 / 1.35}, 3, now, pvp)
+        player.auto_attack_at = min(player.auto_attack_at, now + .15)
+    elif form == "bear" and not getattr(target, "boss", False):
+        slow(game, player, target, key, 1, 1.2, now, pvp)
+
+
+def circle(game, player, now, pvp):
+    origin = next((pet for pet in player.battle.summons if pet.kind == "circle"), None)
+    if origin and game._distance(origin, player) > 20:
+        return game._reject_cast_locked(player, CIRCLE, "range")
+    player.global_cooldown_until = now + game.constants["globalCooldown"] * (1-player.stats["cooldownReduction"])
+    event = dict(type="cast_complete", abilityId=CIRCLE, sourceId=player.id, targetId=player.id)
+    if not origin:
+        summon(game, player, CIRCLE, now, pvp)
+    else:
+        event.update(fromX=player.x, fromZ=player.z)
+        player.x, player.z = origin.x, origin.z
+        if pvp:
+            player.y = origin.y
+            clear_slows(game, player, now, False)
+        player.battle.summons.remove(origin)
+        player.cooldowns[CIRCLE] = now + 22 * (1 - player.stats["cooldownReduction"])
+    game._emit_locked(dict(**event, x=player.x, z=player.z))
+
+
+def apply(game, source, target, ability, now, pvp):
+    key = ability["id"]
+    if key in SUMMON:
+        summon(game, source, key, now, pvp)
+    elif key in {REFLECT, EMBRACE}:
+        status(game, source, source, key, ability["effects"][0]["duration"], now, pvp)
+    elif key == MARK:
+        for actor in (game.players if pvp else game.enemies).values():
+            actor.active_effects[:] = [e for e in actor.active_effects if not (
+                e["abilityId"] == MARK and e["sourceId"] == source.id)]
+        status(game, source, target, key, 10, now, pvp, "debuff")
+    elif key in (BLIND, SHEEP, CYCLONE):
+        if getattr(target, "boss", False):
+            return
+        if pvp:
+            game._stun_locked(source, target, key, CONTROL[key])
+        else:
+            game._stun_enemy_locked(source, target, key, ability["effects"][0]["duration"], now)
+        if key in BREAKABLE:
+            # Stop the caster's queued attacks but allow deliberate direct damage and periodic effects.
+            source.target_id = None
+            if not pvp:
+                source.suppress_auto_target = True
+    elif key == DISARM:
+        if target.casting and (target.casting["abilityId"] in WEAPONS or (
+                not pvp and not target.boss and game.enemy_attacks[target.casting["abilityId"]]["school"] == "physical")):
+            if pvp:
+                target.casting = None
+            else:
+                game._interrupt_enemy_locked(target)
+        status(game, source, target, key, 3, now, pvp, "debuff")
+    elif key == FREEDOM:
+        if pvp:
+            clear_slows(game, target, now, True)
+        apply_stats(game, source, target, key, {"moveSpeed": 1.15}, 4, now, pvp)
+    elif key == KINGS:
+        apply_stats(game, source, target, key, KING_STATS, 120, now, pvp)
+    elif key == PACT:
+        maximum = source.stats["maxHealth"]
+        dark.restore(game, source, maximum * .25, key, pvp)
+        source.dots.append(dict(abilityId=key, sourceId=source.id, nextTick=now+1, endAt=now+8,
+                                amount=maximum * .15 / 8, ticks=8, school="shadow", tickInterval=1))
+        status(game, source, source, key, 8, now, pvp, "debuff")
+
+
+def reflect(game, caster, victim, ability, now):
+    # Reflected spells use the original caster's power; never bounce between two mirrors.
+    for e in ability["effects"]:
+        scaling = e.get("scaling", {})
+        amount = e.get("amount", 0) + caster.stats.get(scaling.get("stat"), 0) * scaling.get("coefficient", 0)
+        if caster.dead:
+            break
+        if e["type"] == "dot":
+            caster.dots.append(dict(sourceId=victim.id, abilityId=REFLECT, amount=amount * .75,
+                                    school=e["school"], nextTick=now + e["tickInterval"],
+                                    endAt=now + e["duration"], tickInterval=e["tickInterval"]))
+            status(game, victim, caster, ability["id"], e["duration"], now, True, "debuff")
+        elif amount > 0:
+            game._damage_locked(victim, caster, amount * .75, e.get("school", "shadow"), REFLECT)
+        if e["type"] in ("fear", "grip"):
+            dark.apply(game, victim, [caster], ability["id"], e, amount, now, True)
+        elif ability["id"] in {SHEEP, CYCLONE}:
+            game._stun_locked(victim, caster, ability["id"], CONTROL[ability["id"]])
+        elif e["type"] == "slow":
+            game._apply_effect_locked(victim, caster, ability, e, None)

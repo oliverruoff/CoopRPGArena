@@ -866,3 +866,32 @@ body:not(.pvpUnified) #hud #target.idle { display: none !important; }
 @media (max-height: 520px) and (orientation: landscape) {
   #hud #nextWave:not([hidden]) { top: calc(var(--hud-top) + 42px); min-height: 44px; padding: 5px 9px; font-size: 12px; }
 }
+
+#hud #action button.inscribed[data-ability-id]:not([data-ability-id=""])::before {
+  background-image: var(--sigil);
+  background-position: center;
+  background-size: cover;
+}
+.pvpChoice .spellMini, .spellChoice .spellMini {
+  display: inline-block;
+  vertical-align: middle;
+  width: 1.48em;
+  height: 1.48em;
+  border-radius: 4px;
+  margin-right: .42em;
+  box-shadow: inset 0 0 0 1px #ffedc65e;
+}
+#hud #action button[data-summoned]:not(.insufficientResource)::after {
+  content: attr(data-summoned);
+  position: absolute;
+  top: 1px; right: 1px;
+  padding: 1px 4px;
+  border-radius: 6px;
+  font: bold 11px/1.1 system-ui;
+  color: #a9ffda;
+  background: #041621df;
+}
+#hud #action button[data-ability-id="warlock_demonic_circle"][data-summoned]::after {
+  content: "↩";
+}
+#hud .effectIcon[data-ability-id="paladin_blessing_of_kings"] .effectTimer { font-size: 9px; }

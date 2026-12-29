@@ -25,7 +25,7 @@ Für den Zugriff über eine einzelne WLAN-Adresse und localhost könnt ihr auf d
 
 Zieht in der Koop-Lobby mit einem Finger über eure Figur, um sie zu drehen. Im Koop und im PvP könnt ihr die Kamera mit einem Finger, durch Ziehen mit der Maus oder mit den Pfeiltasten drehen und neigen. Zoomt mit zwei Fingern oder dem Mausrad. Der kleine Kompass oder die Taste **Pos1** stellt die Startansicht wieder her. Stick und WASD bewegen euch immer in Bildschirmrichtung.
 
-Lasst beim Angreifen den Daumen auf dem Stick. Mit dem zweiten Finger könnt ihr gleichzeitig einen Angriff antippen, springen oder einen Bodenzauber platzieren. Bei Zaubern mit Wirkzeit und Kanalisierungen, die im Lauf beginnen, lauft ihr mit 60 % Tempo weiter. Sofortangriffe bremsen euch nicht. Habt ihr im Stand zu zaubern begonnen, bricht Loslaufen den Zauber ab.
+Lasst beim Angreifen den Daumen auf dem Stick. Mit dem zweiten Finger könnt ihr gleichzeitig einen Angriff antippen, springen oder einen Bodenzauber platzieren. Für Zauber mit Wirkzeit und Kanalisierungen müsst ihr stehen bleiben. Bewegung oder Springen bricht den Zauber ab. Sofortangriffe funktionieren auch im Lauf.
 
 1. **Class** · Gebt eure Namen ein und wählt eure Klassen. Zu dritt ist **Warrior, Priest und Hunter** eine gute Kombination. Der Warrior bindet die Gegner, der Priest hält die Gruppe am Leben und der Hunter nimmt gefährliche Fernkämpfer ins Visier. Ein Mage bringt Kontrolle mit, ein Rogue kann einzelne Ziele schnell erledigen.
 2. **Blessings** · Wählt genau drei Boni. Derselbe Bonus darf mehrfach vorkommen. **Use suggested 3** übernimmt die Empfehlungen eurer Klasse. **All blessings** öffnet die vollständige Auswahl. Mit **×** entfernt ihr einen einzelnen Bonus.
@@ -40,11 +40,30 @@ Fällt ein Held im Kampf unter 10 % Leben, ruft der Sprecher beispielsweise „W
 Ein gelber Kegel zeigt, wohin ein Gegner gerade schaut. Bäume, Ruinen und Felsen bieten Deckung. Sieht der Gegner jemanden oder wird er getroffen, wird der Kegel rot. Gestreifte Flächen markieren, wo der nächste Angriff einschlägt.
 
 1. Ohne gewähltes Gegnerziel trifft eine gezielte Angriffsfähigkeit den nächsten erreichbaren Gegner mit freier Sicht. Ein bewusst gewähltes lebendes Ziel bleibt ausgewählt. Heilung und Bodenzauber behalten ihre eigene Zielwahl.
-2. Bewegt euch mit WASD. Tab wechselt das gegnerische Ziel, Umschalt+Tab das verbündete. Ihr könnt auch eine Figur oder einen Gruppenrahmen anklicken. Das Kürzel oben links am Zauber zeigt seine Taste. Nutzt **1–9**, **0** und **V**. Statt 5 bis 0 gehen auch **Q, E, R, F, G, C**. Mit der Maus könnt ihr Fähigkeiten umsortieren. Am Handy nutzt ihr den Stick und tippt auf Ziel und Fähigkeit.
+2. Bewegt euch mit WASD. Tab wechselt das gegnerische Ziel, Umschalt+Tab das verbündete. Ihr könnt auch eine Figur oder einen Gruppenrahmen anklicken. Das Kürzel oben links am Zauber zeigt seine Taste. Nutzt **1–9**, **0** und **V**. Statt 5 bis 0 gehen auch **Q, E, R, F, G, C**. Im Koop sind die Plätze 12 bis 15 mit **X, T, B, H** belegt. Mit der Maus könnt ihr Fähigkeiten umsortieren. Am Handy nutzt ihr den Stick und tippt auf Ziel und Fähigkeit.
 3. **Bodenzauber** wie Arrow Barrage zeigen alle erreichbaren Stellen in Grün. Der Leuchtring zeigt, was ihr trefft. Klickt oder lasst den Finger auf einer gültigen Stelle los. Bei Rot seht ihr oben den Grund und könnt das Ziel korrigieren. Mit Esc, Rechtsklick oder erneutem Tippen auf die Fähigkeit brecht ihr ab.
 4. Achtet auf die Füße eurer Figur. Verlasst rot gestreifte Flächen, bevor der Countdown endet. Beim ersten Boss in Welle 5 weicht ihr dem Kreuz am besten diagonal aus. Unter dem Bossnamen steht, wie ihr den nächsten Spezialangriff übersteht.
 5. Nach einem Stufenaufstieg gibt es eine neue Fähigkeit oder bessere Werte. Über **Spend upgrade** holt ihr die Auswahl zurück. Verteilt die Punkte vor der Reliktwahl. Ein neues Relikt ersetzt das bisherige für diese Runde.
 6. In der Pause könnt ihr euch 20 Sekunden Zeit lassen. Mit **Next wave** geht es weiter, sobald alle zugestimmt haben. Wer während des Kampfes dazukommt, kann zuschauen und in der nächsten Lobby über **Join party** einen freien Platz belegen.
+
+## Klassenfähigkeiten
+
+Im Koop lernt ihr diese Fähigkeiten beim Stufenaufstieg. Im PvP könnt ihr sie vor der Runde einzeln auswählen.
+
+| Klasse | Erste Fähigkeit | Zweite Fähigkeit |
+| --- | --- | --- |
+| Warrior | **Spell Reflection** wirft den nächsten direkten Zauber zurück. | **Intervene** bringt euch zu einem Verbündeten und fängt den nächsten direkten Treffer ab. |
+| Hunter | **Call Wolf** ruft einen Begleiter, der markierte Gegner bevorzugt. | **Hunter's Mark** deckt euer Ziel auch in Verstohlenheit auf. Beim Zurückweichen seid ihr schneller. |
+| Priest | **Mind Flay** verlangsamt und verlängert euer Shadow Word: Pain. | **Vampiric Embrace** heilt euch und verwundete Verbündete in der Nähe durch euren Schattenschaden. |
+| Mage | **Polymorph** verwandelt ein Ziel in ein Schaf, bis es Schaden nimmt. Dabei regeneriert es Leben. | **Mirror Image** erschafft zwei angreifende Doppelgänger für sieben Sekunden. |
+| Rogue | **Blind** endet bei jedem Schaden, auch durch laufende Gifte. | **Dismantle** blockiert Waffenangriffe. Über dem Ziel erscheinen gekreuzte Waffen. |
+| Druid | **Cyclone** macht das Ziel handlungsunfähig und schützt es vor Schaden und Heilung. | **Wild Charge** springt als Katze hinter das Ziel, hält es als Bär fest und bringt euch in normaler Gestalt zu einem Verbündeten oder Bodenpunkt. |
+| Shaman | **Grounding Totem** fängt einen direkten Zauber im Umkreis von sieben Metern ab. | **Spirit Wolves** verlangsamen beim Ansprung und heilen euch mit ihren Bissen. |
+| Paladin | **Hand of Freedom** löst Verlangsamungen und Wurzeln und gibt vier Sekunden lang 15 % mehr Tempo. | **Blessing of Kings** stärkt Attribute für zwei Minuten um 10 %. Ihr könnt mehrere Gruppenmitglieder nacheinander segnen. |
+| Death Knight | **Death Pact** gibt sofort 25 % des maximalen Lebens zurück. Über acht Sekunden verliert ihr wieder 15 %. | **Army of the Dead** ruft alle 0,5 Sekunden einen Ghul für je zehn Sekunden. Jeder Treffer beim Kanalisieren kostet euch einen Ghul. |
+| Warlock | **Demonic Circle** setzt einen Rückkehrpunkt. Erneutes Wirken bringt euch aus bis zu 20 Metern zurück. | **Summon Succubus** ersetzt euren Dämon. Sie kämpft im Nahkampf und versucht alle fünf Sekunden, einen Gegner zwei Sekunden in Furcht zu versetzen. |
+
+Im PvP wirken wiederholte Kontrollzauber kürzer. Im Koop widerstehen Bosse unter anderem Blind, Polymorph und Cyclone.
 
 ## Die späteren Wellen
 
@@ -68,7 +87,8 @@ Nach insgesamt 1, 5 und 15 geschafften Wellen bekommt ihr je einen Talentpunkt. 
 
 ## PvP und schnelle Hilfe
 
-- **Teams** bietet Kämpfe bis 3 gegen 3 auf der Brücke von Blade Gorge. **Free-for-all** führt euch zu zweit bis sechst nach Tidevault. **Quick build** verteilt alle zehn Punkte, **+ Training Bot** füllt die Arena zum Üben. Sobald der Ring schrumpft, haltet euch innerhalb der Markierung. Für eine Revanche stimmen alle mit **Rematch** ab.
+- Unter **Random arena** könnt ihr euch vor dem Bereitmachen auf eine Karte einigen. Sonst zieht der Server vor jeder Runde eine zufällige Karte. **Skyreach Highlands** bietet in beiden Modi vier Säulen als Deckung. Bei **Teams** bis 3 gegen 3 gibt es außerdem die Brücke von Blade Gorge, bei **Free-for-all** für zwei bis sechs Spieler die Insel Tidevault.
+- **Quick build** verteilt alle zehn Punkte, **+ Training Bot** füllt die Arena zum Üben. Sobald der Ring schrumpft, haltet euch innerhalb der Markierung. Für eine Revanche stimmen alle mit **Rematch** ab.
 - **Verbindung weg?** Öffnet dieselbe Adresse im selben Tab erneut. Im Koop ist der Platz für 30 Sekunden reserviert, im PvP für 10 Sekunden.
 - **Es ruckelt?** Im Zahnrad-Menü die automatische Auflösung aktivieren. Für einfachere Grafik hängt `?q=low` an die Spieladresse. Musik und Effekte haben getrennte Regler.
 - **Neuer Host?** Die [Installationsanleitung](../README.md#host-a-game-night) beschreibt die Voraussetzungen und die Ersteinrichtung.

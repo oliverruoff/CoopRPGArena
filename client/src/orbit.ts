@@ -157,7 +157,7 @@ export function installOrbit(
       impactDuration = duration;
       impactStart = performance.now();
     },
-    update(deltaMs: number, baseRadius: number, floor: number, immediate = false, leapHeight = 0) {
+    update(deltaMs: number, baseRadius: number, floor: number, immediate = false, leapHeight = 0, arrival = 0) {
       const dt = clamp(deltaMs, 0, 64) / 1000;
       if (mouseDrag && (!playing() || aiming())) cancel();
       if (arrows.size) {
@@ -166,7 +166,7 @@ export function installOrbit(
       }
       const ease = immediate ? 1 : 1 - Math.exp(-dt * 26);
       camera.alpha += (heading - camera.alpha) * ease;
-      camera.beta += (tilt - camera.beta) * ease;
+      camera.beta += (tilt + (1.21 - tilt) * arrival - camera.beta) * ease;
       if (Math.abs(heading - camera.alpha) < .0001) camera.alpha = heading;
       radius += (baseRadius * (playing() ? zoom : 1) - radius) * (immediate ? 1 : 1 - Math.exp(-dt * 10));
       const progress = (performance.now() - impactStart) / impactDuration;

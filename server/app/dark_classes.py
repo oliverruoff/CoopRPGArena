@@ -197,6 +197,7 @@ def displace(game, victim, angle, distance, pvp):
         if pvp:
             game._resolve_arena_position_locked(victim, 0, x, z)
         else:
+            game._push_out_of_map_objects_locked(victim)
             game._clamp_actor_to_arena_locked(victim)
             game._push_out_of_map_objects_locked(victim)
 
@@ -212,6 +213,7 @@ def apply(game, source, enemies, ability, effect, amount, now, pvp):
     if kind == "presence":
         source.bond.presence = effect["form"]
     elif kind == "summon":
+        source.battle.summons[:] = [s for s in source.battle.summons if s.kind != "succubus"]
         source.bond.pet = effect["pet"]
         source.bond.demon = Demon(source.x, source.z, source.y if pvp else 0, source.facing)
         x, z = formation(source, source.bond.pet == "imp")
@@ -225,7 +227,9 @@ def apply(game, source, enemies, ability, effect, amount, now, pvp):
                 duration = effect["duration"]
                 angle = math.atan2(target.x-source.x, target.z-source.z)
                 if pvp:
-                    game._stun_locked(source, target, ability, duration)
+                    duration = game._stun_locked(source, target, ability, duration)
+                    if not duration:
+                        continue
                 else:
                     game._stun_enemy_locked(source, target, ability, duration, now)
                 if kind == "fear":

@@ -22,7 +22,7 @@ async function selectMageBuild(page: any, spellCount = 0) {
 
 test("desktop lobby uses explicit team controls and the shared arena", async ({ page }) => {
   await page.goto("/pvp");
-  await expect(page.getByRole("heading", { name: "Blade Gorge" })).toBeVisible();
+  await expect(page.getByTestId("pvp-choose-arena")).toHaveText("Random arena");
   await page.getByTestId("team-blue").click();
   await selectMageBuild(page, 5);
   await expect(page.locator("#pvpPointsUsed")).toHaveText("10");
@@ -96,6 +96,8 @@ test("adding a bot before choosing a team still starts a desktop match", async (
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.goto("/pvp");
+  await page.getByTestId("pvp-choose-arena").click();
+  await page.getByTestId("pvp-arena-blade_ridge").click();
   await page.getByTestId("pvp-add-bot").click();
   await selectMageBuild(page, 5);
   await expect(page.getByTestId("team-blue")).toHaveAttribute("aria-pressed", "true");
@@ -127,11 +129,16 @@ test("adding a bot before choosing a team still starts a desktop match", async (
       braziers: scene.meshes.filter((mesh: any) => mesh.name.startsWith("brazier-bowl-")).length,
     };
   })).toEqual({ leftEndRamp: false, rightEndRamp: false, centerRamps: 4, rimSpikes: 40, rimLedges: 40, boundaryFloorVertices: 41, braziers: 8 });
-  await expect.poll(() => page.evaluate(() => (document.querySelector("#renderCanvas") as any).scene.activeCamera.radius)).toBe(60);
+  // Orbit starts at the midpoint of the supported zoom range. Wait for the
+  // preparation camera to settle before the gates open and the camera closes.
+  await expect.poll(() => page.evaluate(() => (document.querySelector("#renderCanvas") as any).scene.activeCamera.radius)).toBeCloseTo(60 * .77, 1);
   await page.waitForTimeout(5200);
   const match = await (await request.get("http://127.0.0.1:8000/debug/pvp/state")).json();
   const opponent = Object.values<any>(match.players).find((player) => player.name === "Training Bot" && !player.disconnected);
   const human = Object.values<any>(match.players).find((player) => player.classId === "mage" && player.team === "blue" && !player.disconnected);
+  // Both spawn points are behind cover and the other gate is off-screen.
+  await request.post("http://127.0.0.1:8000/debug/pvp/action", { data: { action: "place_player", payload: { playerId: human.id, x: 0, y: 0, z: 8 } } });
+  await request.post("http://127.0.0.1:8000/debug/pvp/action", { data: { action: "place_player", payload: { playerId: opponent.id, x: 1, y: 0, z: 8 } } });
   await request.post("http://127.0.0.1:8000/debug/pvp/action", { data: { action: "set_target", payload: { playerId: human.id, targetId: opponent.id } } });
   await expect.poll(async () => {
     const snapshot = await (await request.get("http://127.0.0.1:8000/debug/pvp/state")).json();
@@ -140,8 +147,6 @@ test("adding a bot before choosing a team still starts a desktop match", async (
   const opponentBar = page.getByTestId("enemy-hp-bar").filter({ hasText: "TARGET" });
   await expect(opponentBar).toBeVisible();
   await expect(opponentBar).toHaveClass(/pvpEnemyPlayer/);
-  await request.post("http://127.0.0.1:8000/debug/pvp/action", { data: { action: "place_player", payload: { playerId: human.id, x: 0, y: 0, z: 8 } } });
-  await request.post("http://127.0.0.1:8000/debug/pvp/action", { data: { action: "place_player", payload: { playerId: opponent.id, x: 1, y: 0, z: 8 } } });
   const beforeCast = await (await request.get("http://127.0.0.1:8000/debug/pvp/state")).json();
   const opponentHpBeforeCast = beforeCast.players[opponent.id].hp;
   await request.post("http://127.0.0.1:8000/debug/pvp/action", { data: { action: "cast_ability", payload: { playerId: human.id, slot: 1 } } });
@@ -229,6 +234,8 @@ test("three independent fighters contest Tidevault, stay at the edge and vote to
   try {
     await Promise.all(party.map(p => p.goto("/pvp?q=low")));
     await page.getByTestId("pvp-mode-ffa").click();
+    await page.getByTestId("pvp-choose-arena").click();
+    await page.getByTestId("pvp-arena-tidevault").click();
     await expect(page.getByRole("heading", { name: "Tidevault" })).toBeVisible();
     await Promise.all(others.map(p => p.getByTestId("pvp-join-ffa").click()));
     await Promise.all(party.map(async (p, index) => {
@@ -244,6 +251,13 @@ test("three independent fighters contest Tidevault, stay at the edge and vote to
     await Promise.all(party.map(p => p.getByTestId("pvp-ready").click()));
     await expect(page.locator("#hud")).toBeVisible({timeout:15000});
     await expect(page.getByTestId("wave-counter")).toContainText("3 standing");
+    // The randomized spawn triangle crosses the six obelisks. Test the two
+    // enemy frames from a clear stretch of the outer lane near the edge.
+    const opening = await (await request.get("http://127.0.0.1:8000/debug/pvp/state")).json();
+    const fighters = Object.values<any>(opening.players).filter(p => !p.spectator);
+    for (const [i,p] of fighters.entries()) {
+      await action("place_player", {playerId:p.id, x:18, y:0, z:(i-1)*4});
+    }
     await expect(page.getByTestId("enemy-hp-bar")).toHaveCount(2);
     await expect.poll(() => page.evaluate(() => (document.querySelector("#renderCanvas") as any).scene
       .getMeshByName("tidevault-floor")?.isEnabled())).toBe(true);

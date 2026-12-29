@@ -20,25 +20,43 @@ SPELL_ORDER = {
     "paladin": ["divine_storm", "flash_of_light"],
     "druid": ["starfall", "rejuvenation"],
     "rogue": ["blade_flurry", "kidney_shot"],
+    "warlock": ["summon_imp", "corruption", "immolate", "soul_harvest"],
+    "deathknight": ["blood_presence", "howling_blast", "bone_aegis"],
+}
+# Keep the original eight-class comparison reproducible unless explicitly opted in.
+TACTICS = {
+    "warrior": ["spell_reflection", "intervene"],
+    "hunter": ["call_wolf", "hunters_mark"],
+    "priest": ["shadow_word_pain", "vampiric_embrace", "mind_flay"],
+    "mage": ["mirror_image", "polymorph"],
+    "rogue": ["dismantle", "blind"],
+    "druid": ["cyclone", "wild_charge"],
+    "shaman": ["spirit_wolves", "grounding_totem"],
+    "paladin": ["blessing_of_kings", "hand_of_freedom"],
+    "deathknight": ["army_of_the_dead", "death_pact"],
+    "warlock": ["summon_succubus", "demonic_circle"],
 }
 DIRECTIONS = [(0, 0)] + [(math.cos(i * math.tau / 8), math.sin(i * math.tau / 8)) for i in range(8)]
 DEFAULT_TEAMS = ["warrior", "warrior,priest,hunter", "warrior,priest,hunter,mage,rogue"]
 
 
-def choose_rewards(game: Game, player: Player) -> None:
+def choose_rewards(game: Game, player: Player, tactics: bool = False) -> None:
     if player.pending_upgrades:
         choices = {upgrade["id"] for upgrade in player.pending_upgrades}
-        spells = [f"learn:{player.class_id}_{s}" for s in SPELL_ORDER[player.class_id]]
+        order = SPELL_ORDER[player.class_id]
+        if tactics:
+            order = TACTICS[player.class_id] + [s for s in order if s != "summon_imp"]
+        spells = [f"learn:{player.class_id}_{s}" for s in order]
         fallback = "max_health" if player.level % 2 else "attack_speed"
         game._choose_upgrade_locked(player, next((spell for spell in spells if spell in choices), fallback))
     if player.legacy.run.offers:
         player.legacy.equip(player, player.legacy.run.offers[0]["offer"])
 
 
-async def act(game: Game, player: Player, now: float, reaction: float) -> None:
+async def act(game: Game, player: Player, now: float, reaction: float, tactics: bool = False) -> None:
     if player.dead:
         return
-    choose_rewards(game, player)
+    choose_rewards(game, player, tactics)
     if not game.enemies:
         player.input = {}
         return
@@ -46,7 +64,10 @@ async def act(game: Game, player: Player, now: float, reaction: float) -> None:
     def blocked(enemy):
         return game._line_of_sight_blocked_locked(player.x, player.z, enemy.x, enemy.z)
 
-    target = min(game.enemies.values(), key=lambda e: (blocked(e), game._distance(player, e)))
+    targets = list(game.enemies.values())
+    if tactics:
+        targets = [e for e in targets if now >= e.stun_until] or targets
+    target = min(targets, key=lambda e: (blocked(e), game._distance(player, e)))
     warnings = [e for e in game.ground_effects if e.get("telegraph") and now >= e["impactAt"] - e["duration"] + reaction]
     speed = player.stats["moveSpeed"]
 
@@ -76,21 +97,46 @@ async def act(game: Game, player: Player, now: float, reaction: float) -> None:
             continue
         if now < player.cooldowns.get(spell, 0) or game._ability_cost_locked(player, ability) > player.resource:
             continue
-        if ability["targetType"] == "ally":
-            if ally.hp > .72 * ally.stats["maxHealth"]:
-                continue
-            await game.handle_message(player.id, {"type": "select_target", "targetId": ally.id})
-        if ability["targetType"] == "enemy" and game._distance(player, target) > ability["range"]:
+        pets = player.battle.summons
+        if ((spell == "warlock_summon_imp" and player.bond.pet)
+                or (spell == "deathknight_blood_presence" and player.bond.presence)):
             continue
+        if spell in {"hunter_call_wolf", "warlock_summon_succubus"} and any(s.ability == spell for s in pets):
+            continue
+        if spell == "warlock_demonic_circle" and any(s.kind == "circle" for s in pets):
+            if player.hp > player.stats["maxHealth"] * .5 or not warnings:
+                continue
+        if spell == "deathknight_death_pact" and player.hp > player.stats["maxHealth"] * .7:
+            continue
+        if ability["targetType"] in {"enemy", "hybrid"} and game._distance(player, target) > ability["range"]:
+            continue
+        if spell in {"mage_polymorph", "druid_cyclone", "rogue_blind"}:
+            secondary = next((e for e in targets if e != target and not e.boss and now >= e.stun_until
+                              and not blocked(e) and game._distance(player, e) <= ability["range"]), None)
+            if not secondary:
+                continue
+            await game.handle_message(player.id, {"type": "select_target", "targetId": secondary.id})
+        if ability["targetType"] == "ally":
+            recipient = ally
+            if spell == "paladin_blessing_of_kings":
+                recipient = next((p for p in game.players.values() if not p.dead and game._distance(player, p) <= ability["range"]
+                                  and not blocked(p) and not any(e["abilityId"] == spell and e["endAt"] > now
+                                                                for e in p.active_effects)), None)
+                if recipient is None:
+                    continue
+            elif ally.hp > .72 * ally.stats["maxHealth"] and spell != "paladin_hand_of_freedom":
+                continue
+            await game.handle_message(player.id, {"type": "select_target", "targetId": recipient.id})
         if (ability["targetType"] == "self" and game._distance(player, target) > 3.2
-                and spell not in ("hunter_adrenaline", "shaman_healing_stream_totem")):
+                and spell not in ("hunter_adrenaline", "shaman_healing_stream_totem", "warlock_summon_imp")
+                and ability["effects"][0]["type"] != "tactical"):
             continue
         await game.handle_message(player.id, {"type": "cast_ability", "abilitySlot": player.ability_slots[spell],
                                               "groundPosition": {"x": target.x, "z": target.z}})
         break
 
 
-async def run(team: list[str], seed: int, waves: int, reaction: float) -> None:
+async def run(team: list[str], seed: int, waves: int, reaction: float, tactics: bool = False) -> None:
     random.seed(seed)
     now = 1000.0
     # Patch the game module's clock only. The event loop retains its real wall clock.
@@ -115,7 +161,7 @@ async def run(team: list[str], seed: int, waves: int, reaction: float) -> None:
                 break
             if frame % 4 == 0:
                 for p in game.players.values():
-                    await act(game, p, now, reaction)
+                    await act(game, p, now, reaction, tactics)
         mode = "ignore" if math.isinf(reaction) else f"{reaction:.2f}s"
         players = list(game.players.values())
         print(f"| {', '.join(team)} | {mode} | {outcome} | {players[0].legacy.run.waves} | "
@@ -128,6 +174,7 @@ async def main():
     parser.add_argument("--seed", type=int, default=22)
     parser.add_argument("--waves", type=int, default=15)
     parser.add_argument("--reaction", type=float, default=.45, help="Seconds after warning before reacting")
+    parser.add_argument("--tactics", action="store_true", help="Learn the new class skills first and exercise summons and buffs.")
     parser.add_argument("--team", action="append", help="Comma-separated class IDs. Repeat to compare multiple teams.")
     args = parser.parse_args()
     if args.waves < 1 or args.reaction < 0:
@@ -139,7 +186,7 @@ async def main():
         if len(team) > 5 or any(c not in SPELL_ORDER for c in team):
             parser.error("Supply 1–5 comma-separated class IDs.")
         for reaction in (math.inf, args.reaction):
-            await run(team, args.seed, args.waves, reaction)
+            await run(team, args.seed, args.waves, reaction, args.tactics)
 
 
 if __name__ == "__main__":

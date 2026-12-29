@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .encounters import INTRO_WAVES, danger_shapes, in_danger, pack_health_budget, wave_multipliers, wave_plan, wave_roster
-from . import dark_classes as dark
+from . import dark_classes as dark, tactics
 from .charge import Charge, HeroicLeap
 from .food import collect_roll, conjure_rolls, tick_roll
 from .inputs import combat_events, ground_coordinates, input_direction, is_moving, movement_keys, movement_vector
@@ -21,7 +21,7 @@ from .legacy import Legacy, ProfileStore, Run, rebuild_lobby_stats
 DATA_DIR = Path(__file__).parent / "game_data"
 NO_ACTIVE_PLAYERS_RESET_SECONDS = 30
 RECONNECT_SECONDS = 30
-MAX_ABILITY_SLOTS = 11
+MAX_ABILITY_SLOTS = 15
 MAX_PARTY_SIZE = 5
 
 
@@ -57,6 +57,7 @@ class Player:
     last_cast_error: float = 0
     auto_attack_at: float = 0
     jump_until: float = 0
+    battle: tactics.Battle = field(default_factory=tactics.Battle)
     bond: dark.Bond = field(default_factory=dark.Bond)
     charge: Charge | HeroicLeap | None = None
     stats: dict[str, float] = field(default_factory=dict)
@@ -446,6 +447,7 @@ class Game:
             player.auto_attack_haste_until = 0
             player.auto_attack_haste_multiplier = 1
             player.stealth_until = 0
+            player.battle = tactics.Battle()
             player.bond = dark.Bond()
             player.shapeshift_form = None
             player.shapeshift_multipliers = {}
@@ -565,6 +567,7 @@ class Game:
             player.auto_attack_haste_until = 0
             player.auto_attack_haste_multiplier = 1
             player.stealth_until = 0
+            player.battle = tactics.Battle()
             player.bond = dark.Bond()
             player.shapeshift_form = None
             player.shapeshift_multipliers = {}
@@ -759,6 +762,7 @@ class Game:
             if player.dead:
                 continue
             self._tick_player_auras_locked(player, now)
+            tactics.tick_summons(self, player, now, dt, False)
             if player.bond.pet:
                 dark.tick_demon(self, player, now, False, dt)
             if player.shield_until and now >= player.shield_until:
@@ -783,8 +787,11 @@ class Game:
                 player.direction = None
             if dx or dz:
                 player.facing = math.atan2(dx, dz)
-            player.x += dx * player.stats.get("moveSpeed", 5) * dt
-            player.z += dz * player.stats.get("moveSpeed", 5) * dt
+            speed = player.stats.get("moveSpeed", 5)
+            if tactics.moving_away(self, player, dx, dz, now, False):
+                speed *= 1.10
+            player.x += dx * speed * dt
+            player.z += dz * speed * dt
             self._push_out_of_map_objects_locked(player)
             arena = self.constants["arenaRadius"] - 1
             dist = math.hypot(player.x, player.z)
@@ -802,10 +809,11 @@ class Game:
                 nearest = min(reachable, key=lambda e: self._distance(player, e), default=None)
                 if nearest:
                     player.target_id = nearest.id
-            if now >= player.auto_attack_at and player.target_id in self.enemies:
+            if (now >= player.auto_attack_at and player.target_id in self.enemies
+                    and not (player.casting and player.casting["abilityId"] in tactics.CHANNELS)):
                 enemy = self.enemies[player.target_id]
                 auto_range = player.stats.get("autoAttackRange", 2.0)
-                if self._distance(player, enemy) <= auto_range and not self._line_of_sight_blocked_locked(player.x, player.z, enemy.x, enemy.z):
+                if not tactics.no_auto(player, enemy, now) and self._distance(player, enemy) <= auto_range and not self._line_of_sight_blocked_locked(player.x, player.z, enemy.x, enemy.z):
                     self._break_stealth_locked(player)
                     dx = enemy.x - player.x
                     dz = enemy.z - player.z
@@ -824,7 +832,7 @@ class Game:
                     interval = player.stats["autoAttackInterval"] / (player.auto_attack_haste_multiplier if now < player.auto_attack_haste_until else 1)
                     player.auto_attack_at = now + interval
             if player.casting and "pulses" in player.casting:
-                dark.tick_siphon(self, player, now, False)
+                tactics.tick_channel(self, player, now, False)
                 continue
             if player.casting:
                 self._tick_channel_cast_locked(player, now)
@@ -852,6 +860,7 @@ class Game:
         enemy.stun_until = max(enemy.stun_until, now + duration)
         self._interrupt_enemy_locked(enemy)
         self._upsert_active_effect_locked(enemy, source.id, ability_id, "debuff", duration, now)
+        enemy.active_effects[-1]["stun"] = True
         self._emit_locked({"type": "status", "sourceId": source.id, "targetId": enemy.id,
                            "abilityId": ability_id, "status": "stunned", "duration": duration})
 
@@ -861,7 +870,9 @@ class Game:
             if enemy.id not in self.enemies:
                 continue
             if now < enemy.stun_until:
-                dark.flee(self, enemy, now, dt, False)
+                tactics.tick_control(self, enemy, now, dt, False)
+                if not tactics.protected(enemy, now):
+                    dark.flee(self, enemy, now, dt, False)
                 if enemy.casting:
                     self._interrupt_enemy_locked(enemy)
                 continue
@@ -994,6 +1005,9 @@ class Game:
         if now < enemy.stun_until:
             return
         attack = self.enemy_attacks[ability_id]
+        if attack.get("school") == "physical" and not enemy.boss and tactics.active(enemy, tactics.DISARM, now):
+            enemy.attack_at = now + .15
+            return
         duration = attack["windup"]
         enemy.facing = math.atan2(target.x - enemy.x, target.z - enemy.z)
         enemy.casting = {"abilityId": ability_id, "targetId": target.id, "startAt": now,
@@ -1011,6 +1025,12 @@ class Game:
         # Alternate axes after each pair of boss attacks. Overlapping shapes share one hit.
         rotation = (enemy.rotation_index // 2 + enemy.phase - 1) * math.pi / 4
         tx, tz = target.x, target.z
+        if not enemy.boss and ability_id in ("enemy_swing", "enemy_bolt", "enemy_volley", "enemy_pierce"):
+            image = next((pet for pet in target.battle.summons if pet.kind == "image" and pet.hp > 0
+                          and now < pet.end and tactics.can_see(self, enemy, pet, False)), None)
+            if image:
+                tx, tz = image.x, image.z
+                enemy.casting["targetId"] = image.id
         if attack.get("echoPosition") and enemy.last_mark:
             tx, tz, previous_angle = enemy.last_mark
             rotation = previous_angle + math.pi / 4
@@ -1036,7 +1056,7 @@ class Game:
 
     def _finish_mend_locked(self, caster: Enemy) -> None:
         target = self.enemies.get(caster.casting["targetId"])
-        if not target or self._distance(caster, target) > self.enemy_attacks["enemy_mend"]["range"]:
+        if not target or tactics.protected(target, time.monotonic()) or self._distance(caster, target) > self.enemy_attacks["enemy_mend"]["range"]:
             return
         if self._line_of_sight_blocked_locked(caster.x, caster.z, target.x, target.z):
             return
@@ -1124,6 +1144,8 @@ class Game:
             if not effect.get("telegraph") or now < effect["impactAt"]:
                 continue
             travel = effect.get("travel", 0)
+            if effect not in self.ground_effects:
+                continue
             if now >= effect["expiresAt"]:
                 self.ground_effects.remove(effect)
             source_id, ability = effect["sourceId"], effect["abilityId"]
@@ -1151,7 +1173,21 @@ class Game:
                 effect["_front"] = end
                 effect.setdefault("_hit", set())
             for player in self.players.values():
-                if not self._is_present_locked(player) or player.dead or self._is_ice_blocked_locked(player, now):
+                if not self._is_present_locked(player) or player.dead:
+                    continue
+                for pet in player.battle.summons:
+                    # An intercepted bolt consumes the totem once, before damage.
+                    # Its warning circle may visually overlap the totem at impact.
+                    if pet.kind == "grounding" and ability in {"enemy_bolt", "enemy_withering_curse"}:
+                        continue
+                    pet_hit = (effect["group"], pet.id)
+                    if (pet.hp > 0 and pet.kind != "circle" and pet_hit not in hits
+                            and pet.id not in effect.get("_hit", ()) and in_danger(geometry, pet.x, pet.z)):
+                        hits.add(pet_hit)
+                        if travel:
+                            effect["_hit"].add(pet.id)
+                        tactics.hit_pet(self, source_id, pet, effect["damage"], ability)
+                if self._is_ice_blocked_locked(player, now):
                     continue
                 hit = (effect["group"], player.id)
                 if hit in hits or player.id in effect.get("_hit", ()) or not in_danger(geometry, player.x, player.z):
@@ -1159,11 +1195,25 @@ class Game:
                 hits.add(hit)
                 if travel:
                     effect["_hit"].add(player.id)
+                scale = 1
+                if source and not source.boss and ability in {"enemy_swing", "enemy_bolt", "enemy_withering_curse"}:
+                    if effect["school"] != "physical":
+                        counter = tactics.counter(self, source, player, now, False)
+                        if counter == "reflected":
+                            self._damage_enemy_locked(player, source, effect["damage"] * .75,
+                                                      effect["school"], 1, tactics.REFLECT)
+                            if source.hp <= 0:
+                                break
+                        if counter:
+                            continue
+                    player, scale = tactics.intercept(self, player, now)
                 if ability == "enemy_withering_curse":
-                    self._apply_curse_locked(player, effect, now)
+                    self._apply_curse_locked(player, dict(effect, damage=effect["damage"] * scale), now)
                     continue
                 mitigation = "armor" if effect["school"] == "physical" else "resistance"
-                raw = self._mitigate(effect["damage"], player.stats.get(mitigation, 0))
+                if source and effect["school"] == "physical" and tactics.active(source, tactics.DISARM, now):
+                    scale *= .7 if source.boss else 0
+                raw = self._mitigate(effect["damage"] * scale, player.stats.get(mitigation, 0))
                 damage = self._incoming_hit_locked(player, raw, now)
                 player.damage_taken += damage
                 if player.class_id == "warrior":
@@ -1193,6 +1243,11 @@ class Game:
 
     def _tick_player_dots_locked(self, player: Player, now: float) -> None:
         for dot in list(player.dots):
+            if dot["abilityId"] == tactics.PACT:
+                tactics.debt_tick(self, player, dot, now, False)
+                if player.dead:
+                    return
+                continue
             if now >= dot["endAt"]:
                 player.dots.remove(dot)
                 continue
@@ -1217,8 +1272,10 @@ class Game:
 
     @staticmethod
     def _clear_player_dots_locked(player: Player) -> None:
-        ability_ids = {dot.get("abilityId") for dot in player.dots}
-        player.dots = []
+        ability_ids = {dot.get("abilityId") for dot in player.dots if player.dead or dot["abilityId"] != tactics.PACT}
+        player.dots = [dot for dot in player.dots if dot["abilityId"] not in ability_ids]
+        if player.dead:
+            player.battle.summons.clear()
         player.active_effects = [effect for effect in player.active_effects if effect.get("abilityId") not in ability_ids]
 
     def _enemy_target_locked(self, enemy: Enemy, now: float) -> Player | None:
@@ -1373,6 +1430,10 @@ class Game:
             return self._reject_cast_locked(player, ability_id, "resource")
         if ability.get("castTime", 0) > 0 and (is_moving(player.input) or now < player.jump_until):
             return self._reject_cast_locked(player, ability_id, "moving")
+        if ability["targetType"] == "hybrid":
+            return tactics.dash(self, player, ability, ground_position, now, False, cost)
+        if ability_id == tactics.CIRCLE:
+            return tactics.circle(self, player, now, False)
         if ability["targetType"] == "ground":
             self._cast_ground_ability_locked(player, ability_id, ground_position)
             return
@@ -1399,7 +1460,8 @@ class Game:
             target = target or player
         if ability_id == "paladin_lay_on_hands" and (not target or target is not player and (getattr(target, "dead", False) or self._distance(player, target) > ability.get("range", 0) or self._line_of_sight_blocked_locked(player.x, player.z, target.x, target.z))):
             target = player
-        if not target:
+        if not target or (ability["targetType"] == "ally" and target.dead
+                          and ability_id in {tactics.FREEDOM, tactics.KINGS, "paladin_blessing_of_might"}):
             return self._reject_cast_locked(player, ability_id, "target")
         if self._distance(player, target) > ability.get("range", 0):
             return self._reject_cast_locked(player, ability_id, "range")
@@ -1410,7 +1472,7 @@ class Game:
             dx = target.x - player.x
             dz = target.z - player.z
             player.facing = math.atan2(dx, dz)
-            effective_cast_time = cast_time / max(0.1, player.stats.get("castSpeed", 1.0))
+            effective_cast_time = cast_time if ability_id in tactics.CHANNELS else cast_time / max(0.1, player.stats.get("castSpeed", 1.0))
             cdr = player.stats.get("cooldownReduction", 0.0)
             gcd_duration = self.constants["globalCooldown"] * (1 - cdr) if ability.get("globalCooldown") else 0
             gcd_until = now + gcd_duration
@@ -1419,7 +1481,7 @@ class Game:
             player.casting = {"abilityId": ability_id, "targetId": getattr(target, "id", None), "startAt": now,
                               "endAt": now + effective_cast_time, "duration": effective_cast_time,
                               "gcdUntil": gcd_until}
-            if ability_id == "warlock_siphon_life":
+            if ability_id == "warlock_siphon_life" or ability_id in tactics.CHANNELS:
                 dark.begin_siphon(player, ability, now, cost)
             for effect in ability.get("effects", []):
                 if effect.get("type") == "channel_damage":
@@ -1450,7 +1512,8 @@ class Game:
             target = target or player
         if ability_id == "paladin_lay_on_hands" and (not target or target is not player and (getattr(target, "dead", False) or self._distance(player, target) > ability.get("range", 0) or self._line_of_sight_blocked_locked(player.x, player.z, target.x, target.z))):
             target = player
-        if not target:
+        if not target or (ability["targetType"] == "ally" and target.dead
+                          and ability_id in {tactics.FREEDOM, tactics.KINGS, "paladin_blessing_of_might"}):
             return self._reject_cast_locked(player, ability_id, "target")
         if self._distance(player, target) > ability.get("range", 0):
             return self._reject_cast_locked(player, ability_id, "range")
@@ -1465,6 +1528,10 @@ class Game:
             player.global_cooldown_until = now + self.constants["globalCooldown"] * (1 - cdr)
         if ability_id != "warrior_charge":
             self._emit_locked({"type": "cast_complete", "sourceId": player.id, "targetId": getattr(target, "id", None), "abilityId": ability_id})
+        if ability["effects"][0]["type"] == "tactical":
+            return tactics.apply(self, player, target, ability, now, False)
+        if ability_id == "paladin_blessing_of_might":
+            return tactics.apply_stats(self, player, target, ability_id, {"attackPower": 1.12, "spellPower": 1.12}, 60, now, False)
         for effect in ability["effects"]:
             amount = effect.get("amount", 0) + player.stats.get(effect.get("scaling", {}).get("stat", ""), 0) * effect.get("scaling", {}).get("coefficient", 0)
             enemy_targets = self._effect_enemy_targets_locked(player, target, effect)
@@ -1560,19 +1627,8 @@ class Game:
                     self._upsert_active_effect_locked(target, player.id, ability_id, "buff", effect.get("duration", 6), now)
                     self._emit_locked({"type": "status", "sourceId": player.id, "targetId": target.id, "abilityId": ability_id, "status": "shielded", "duration": effect.get("duration", 6)})
             elif effect["type"] == "stat_buff":
-                stat = effect.get("stat")
-                if stat:
-                    multiplier = effect.get("multiplier", 1)
-                    add = effect.get("add", 0)
-                    for existing in list(player.stat_buffs):
-                        if existing.get("abilityId") == ability_id and existing.get("stat") == stat:
-                            player.stats[stat] = existing.get("previous", player.stats.get(stat, 0))
-                            player.stat_buffs.remove(existing)
-                    previous = player.stats.get(stat, 0)
-                    player.stats[stat] = player.stats.get(stat, 0) * multiplier + add
-                    player.stat_buffs.append({"stat": stat, "previous": previous, "endAt": now + effect.get("duration", 4), "abilityId": ability_id})
-                    self._upsert_active_effect_locked(player, player.id, ability_id, "buff", effect.get("duration", 4), now)
-                    self._emit_locked({"type": "status", "sourceId": player.id, "targetId": player.id, "abilityId": ability_id, "status": "buffed", "duration": effect.get("duration", 4)})
+                tactics.apply_stats(self, player, player, ability_id, {effect["stat"]: effect["multiplier"]},
+                                    effect["duration"], now, False)
             elif effect["type"] == "immobilize":
                 player.input = {}
                 player.direction = None
@@ -1828,7 +1884,7 @@ class Game:
         for stat, multiplier in player.shapeshift_multipliers.items():
             player.stats[stat] = player.stats.get(stat, 0) * multiplier
         for stat, add in player.shapeshift_adds.items():
-            player.stats[stat] = player.stats.get(stat, 0) + add
+            player.stats[stat] = player.stats.get(stat, 0) + add * tactics.stat_factor(player, stat)
         player.stats["critChance"] = max(0, player.stats.get("critChance", 0))
         player.hp = min(player.stats.get("maxHealth", old_max), max(1, player.stats.get("maxHealth", old_max) * hp_ratio))
         player.auto_attack_at = min(player.auto_attack_at, time.monotonic() + player.stats.get("autoAttackInterval", 1.4))
@@ -1837,7 +1893,7 @@ class Game:
         if not player.shapeshift_form:
             return
         for stat, add in player.shapeshift_adds.items():
-            player.stats[stat] = player.stats.get(stat, 0) - add
+            player.stats[stat] = player.stats.get(stat, 0) - add * tactics.stat_factor(player, stat)
         for stat, multiplier in player.shapeshift_multipliers.items():
             if multiplier:
                 player.stats[stat] = player.stats.get(stat, 0) / multiplier
@@ -2096,8 +2152,10 @@ class Game:
                 player.stat_buffs.remove(buff)
                 continue
             stat = buff["stat"]
-            player.stats[stat] = buff.get("previous", player.stats.get(stat, 0))
+            old_health = player.stats["maxHealth"]
+            player.stats[stat] /= buff["multiplier"]
             player.stat_buffs.remove(buff)
+            tactics.cap_resources(player, old_health)
 
     def _tick_channel_cast_locked(self, player: Player, now: float) -> None:
         casting = player.casting
@@ -2175,11 +2233,15 @@ class Game:
 
     def _damage_enemy_locked(self, player: Player, enemy: Enemy, raw: float, school: str, threat_multiplier: float, ability_id: str | None = None) -> None:
         now = time.monotonic()
+        if tactics.protected(enemy, now):
+            return
         mitigation = enemy.armor if school == "physical" else enemy.resistance
-        critical = random.random() < player.stats.get("critChance", 0)
+        mark = .05 if tactics.active(enemy, tactics.MARK, now, player.id) else 0
+        critical = random.random() < player.stats.get("critChance", 0) + mark
         damage = self._mitigate(raw * (player.stats.get("critMultiplier", 1.5) if critical else 1), mitigation)
         if ability_id == "deathknight_plague_presence":
             damage, critical = raw, False
+        tactics.damaged(self, player, enemy, min(enemy.hp, damage), ability_id, now, False)
         enemy.hp = max(0, enemy.hp - damage)
         player.damage_dealt += damage
         player.wave_damage += damage
@@ -2282,7 +2344,7 @@ class Game:
             player.level += 1
             growth = self.classes[player.class_id or "warrior"].get("statGrowth", {})
             for stat, inc in growth.items():
-                player.stats[stat] = player.stats.get(stat, 0) + inc
+                player.stats[stat] = player.stats.get(stat, 0) + inc * tactics.stat_factor(player, stat)
             player.hp = min(player.stats["maxHealth"], player.hp + growth.get("maxHealth", 0))
             player.pending_upgrades = self._level_choices_locked(player)
             player.pending_upgrade_count += 1
@@ -2352,7 +2414,7 @@ class Game:
             if upgrade["mode"] == "mult":
                 player.stats[stat] = player.stats.get(stat, 0) * upgrade["value"]
             else:
-                player.stats[stat] = player.stats.get(stat, 0) + upgrade["value"]
+                player.stats[stat] = player.stats.get(stat, 0) + upgrade["value"] * tactics.stat_factor(player, stat)
             if stat == "maxHealth":
                 player.hp = min(player.stats["maxHealth"], player.hp + 20)
             elif stat == "maxResource":
@@ -2512,7 +2574,7 @@ class Game:
             "nextWaveReady": p.next_wave_ready,
             "hp": round(p.hp, 1), "maxHealth": round(p.stats.get("maxHealth", 1), 1),
             "resource": round(p.resource, 1), "maxResource": round(p.stats.get("maxResource", 100), 1),
-            **p.bond.snapshot(),
+            **p.bond.snapshot(), **tactics.summons(p, now),
             "resourceType": self.classes.get(p.class_id or "", {}).get("resourceType"),
             "level": p.level, "xp": p.xp, "dead": p.dead, "targetId": p.target_id,
             "allyTargetId": p.ally_target_id, "position": {"x": round(p.x, 2), "z": round(p.z, 2)}, "facing": round(p.facing, 2),
@@ -2534,8 +2596,8 @@ class Game:
             "sprinting": any(buff.get("abilityId") == "rogue_sprint" and now < buff.get("endAt", 0) for buff in p.stat_buffs),
             "activeBuffs": [
                 {"abilityId": buff.get("abilityId"), "remaining": max(0, round(buff.get("endAt", now) - now, 1))}
-                for buff in p.stat_buffs
-                if buff.get("abilityId") and now < buff.get("endAt", 0)
+                for buff in {b["abilityId"]: b for b in p.stat_buffs if b.get("abilityId")}.values()
+                if now < buff.get("endAt", 0)
             ],
             "activeEffects": self._active_effects_dict(p, now) + p.bond.buffs(p.id),
             "form": p.shapeshift_form,

@@ -1,8 +1,9 @@
+import { concealedFrom, sigil, type Visibility } from "./special-spells";
 export const isPvpMode = location.pathname.startsWith("/pvp");
 
 type Send = (message: Record<string, unknown>) => void;
 type Stats = Record<string, number>;
-type Fighter = {
+type Fighter = Visibility & {
   id: string; name: string; classId: string; team: string | null; build: string[];
   targetId: string | null; occluded?: boolean; stealthed: boolean; stunned: boolean;
   wins: number; ready: boolean; isBot: boolean; disconnected: boolean;
@@ -15,7 +16,8 @@ type Spell = {
   range: number; cooldown: number; castTime: number; resourceCost: { amount: number; type: string };
 };
 export type PvpState = {
-  arena?: { id: string; radius:number; boundary?: {x:number; z:number}[]; pillars:{x:number; z:number; radius:number}[] };
+  arenaChoice: keyof typeof arenaNames;
+  arena?: { id: Exclude<keyof typeof arenaNames, "random">; radius:number; boundary?: {x:number; z:number}[]; pillars:{x:number; z:number; radius:number}[] };
   players: Record<string,Fighter>; you: string; mode: "teams" | "ffa";
   classes: Record<string, { id: string; name: string; baseStats: Stats }>;
   abilities: Record<string, Spell>; attributes: Record<string,Attribute>;
@@ -26,6 +28,9 @@ export type PvpState = {
 };
 
 let latest: PvpState;
+const arenaNames = {
+  random: "Random arena", blade_ridge: "Blade Gorge", tidevault: "Tidevault", skyreach: "Skyreach Highlands",
+};
 const statLabels: Record<string,string> = {
   maxHealth:"Health", maxResource:"Resource", attackPower:"Attack Power", spellPower:"Spell Power",
   armor:"Armor", resistance:"Magic Resistance", critChance:"Critical Chance", moveSpeed:"Move Speed",
@@ -97,7 +102,9 @@ export function installPvpLobby(send: Send) {
   lobby.innerHTML = `
     <header class="pvpUnifiedHeader">
       <img src="/favicon.svg" alt="">
-      <div><span class="pvpEyebrow">Arena · PvP</span><h1 id="pvpArena">Blade Gorge</h1></div>
+      <div class="pvpArenaTitle"><span class="pvpEyebrow">Arena · PvP</span>
+        <h1><button id="pvpArena" data-testid="pvp-choose-arena" aria-haspopup="dialog">Random arena</button></h1>
+      </div>
       <nav aria-label="Battle mode">
         <button data-mode-choice="teams" data-testid="pvp-mode-teams">Teams <small>1v1 – 3v3</small></button>
         <button data-mode-choice="ffa" data-testid="pvp-mode-ffa">Free-for-all <small>2 – 6 fighters</small></button>
@@ -105,6 +112,16 @@ export function installPvpLobby(send: Send) {
       <a href="/">Co-op</a>
       <button type="button" class="settingsButton" aria-label="Settings"></button>
     </header>
+    <dialog id="arenaPicker" aria-labelledby="arenaPickerTitle">
+      <header><h2 id="arenaPickerTitle">Choose the arena</h2>
+        <button id="closeArenaPicker" aria-label="Close arena selection">×</button></header>
+      <div>
+        <button data-arena="random" data-testid="pvp-arena-random"><b>Random arena</b><small>Draw again each round</small></button>
+        <button data-arena="blade_ridge" data-testid="pvp-arena-blade_ridge"><b>Blade Gorge</b><small>Bridge · Two levels</small></button>
+        <button data-arena="tidevault" data-testid="pvp-arena-tidevault"><b>Tidevault</b><small>Island · Six obelisks</small></button>
+        <button data-arena="skyreach" data-testid="pvp-arena-skyreach"><b>Skyreach Highlands</b><small>Floating isle · Four pillars</small></button>
+      </div>
+    </dialog>
     <main class="pvpUnifiedGrid">
       <section class="pvpTeamPanel blue">
         <span class="pvpEyebrow" id="pvpLeftBanner">Western gate</span>
@@ -162,10 +179,15 @@ export function installPvpLobby(send: Send) {
   el("restart").insertAdjacentHTML("beforebegin", '<button id="pvpRematch" data-testid="pvp-rematch">Rematch</button>');
   btn("pvpRematch").onclick = () => send({type:"rematch"});
   el("endMatch").textContent = "Concede";
+  const picker = el("arenaPicker") as HTMLDialogElement;
   lobby.onclick = event => {
     const button = (event.target as HTMLElement).closest("button");
     if (!button || !latest) return;
-    const {team, class: classId, choice, tab, modeChoice, refund} = button.dataset;
+    const {team, class: classId, choice, tab, modeChoice, refund, arena} = button.dataset;
+    if (arena) {
+      send({type:"select_arena", arena});
+      picker.close();
+    }
     const me = latest.players[latest.you];
     if (modeChoice) send({type:"select_mode", mode:modeChoice});
     if (team) send({type:"select_team", team});
@@ -182,6 +204,8 @@ export function installPvpLobby(send: Send) {
       el("pvpChoices").scrollTop = 0;
     }
     switch (button.id) {
+      case "pvpArena": picker.showModal(); break;
+      case "closeArenaPicker": picker.close(); break;
       case "pvpBench": send({type:"sit_out"}); break;
       case "pvpQuick": send({type:"quick_build"}); break;
       case "pvpReset": send({type:"reset_build"}); break;
@@ -228,9 +252,10 @@ function renderChoices(state: PvpState, me: Fighter) {
   markup("pvpChoices", (tab === "stats" ? stats : spells).map(entry => {
     const count = me.build.filter(item => item === entry.id).length;
     const full = me.build.length === state.buildPoints && !(tab === "spells" && count);
+    const art = tab === "spells" && sigil(entry.id.slice(6));
     return `<div class="pvpChoice${count ? " selected" : ""}">
       <button data-choice="${entry.id}" data-testid="${entry.test}" ${full ? "disabled" : ""}>
-        <span><b>${escapeHtml(entry.name)}</b><small>${escapeHtml(entry.info)}</small><em>${escapeHtml(entry.details)}</em></span>
+        <span><b>${art ? `<i class="spellMini" style="background:${art} center/cover"></i>` : ""}${escapeHtml(entry.name)}</b><small>${escapeHtml(entry.info)}</small><em>${escapeHtml(entry.details)}</em></span>
         <strong>${count ? (tab === "stats" ? count : "✓") : "+"}</strong>
       </button>
       ${tab === "stats" && count ? `<button data-refund="${entry.id}" aria-label="Refund ${entry.name}">−</button>` : ""}
@@ -243,8 +268,10 @@ export function renderPvpLobby(state: PvpState, send: Send) {
   const me = state.players[state.you];
   const lobby = el("lobby");
   const inLobby = state.matchState === "lobby";
+  const picker = el("arenaPicker") as HTMLDialogElement;
   lobby.style.display = inLobby ? "block" : "none";
   if (!inLobby) {
+    if (picker.open) picker.close();
     document.body.classList.remove("pvpStatsOpen");
     return;
   }
@@ -259,11 +286,22 @@ export function renderPvpLobby(state: PvpState, send: Send) {
     <em class="${p.ready ? "ready" : ""}">${p.ready ? "Ready" : "Picking"}</em></div>`;
   const blue = players.filter(p => p.team === "blue" || ffa);
   const red = players.filter(p => p.team === "red");
-  el("pvpArena").textContent = ffa ? "Tidevault" : "Blade Gorge";
+  const choice = state.arenaChoice || "random";
+  if (locked && picker.open) picker.close();
+  btn("pvpArena").disabled = locked;
+  el("pvpArena").textContent = arenaNames[choice];
+  picker.querySelectorAll<HTMLButtonElement>("[data-arena]").forEach(b => {
+    b.hidden = b.dataset.arena === (ffa ? "blade_ridge" : "tidevault");
+    b.setAttribute("aria-pressed", String(b.dataset.arena === choice));
+  });
+  picker.dataset.mode = state.mode;
   el("pvpLeftTeam").textContent = ffa ? "Gladiators" : "Blue Team";
   el("pvpLeftBanner").textContent = ffa ? "Free-for-all" : "Western gate";
-  el("pvpRulesText").textContent = ffa ? "Fight alone. Last fighter standing wins. Obelisks block spells." : "Eliminate the other team. Use the ramps and bridge to break line of sight.";
-  el("pvpLock").textContent = locked ? "Mode locked while players are ready." : "Switching modes clears teams and bots. Builds carry over.";
+  const rule = ffa ? "Last fighter standing wins." : "Eliminate the other team.";
+  el("pvpRulesText").textContent = rule + (choice === "random"
+    ? ` Each round takes place in ${ffa ? "Tidevault" : "Blade Gorge"} or Skyreach Highlands.`
+    : choice === "blade_ridge" ? " Use the ramps and bridge to break line of sight." : " Take cover behind pillars to block spells.");
+  el("pvpLock").textContent = locked ? "Mode and arena locked while players are ready." : "Switching modes clears teams and bots. Builds carry over.";
   el("pvpRedPanel").hidden = ffa;
   el("pvpBench").hidden = !me.team;
   markup("pvpBlue", blue.map(card).join(""));
@@ -310,7 +348,7 @@ export function renderPvpLobby(state: PvpState, send: Send) {
   if (document.activeElement !== input && input.value !== me.name) input.value = me.name;
 }
 
-function showCountdown(host: HTMLElement, remaining: number | null, lobby = false) {
+function showCountdown(host: HTMLElement, remaining: number | null, lobby = false, arena = "") {
   const value = remaining && remaining > 0 ? String(Math.ceil(remaining)) : "";
   if (host.dataset.seconds === value) return;
   const start = !lobby && remaining === 0 && !!host.dataset.seconds;
@@ -319,9 +357,9 @@ function showCountdown(host: HTMLElement, remaining: number | null, lobby = fals
   if (!value && !start) return;
   const beat = document.createElement("span");
   beat.className = "arenaBeat" + (start ? " arenaFight" : "");
-  if (lobby) {
+  if (lobby || (arena && !start)) {
     const label = document.createElement("small");
-    label.textContent = "Battle begins in ";
+    label.textContent = lobby ? "Battle begins in " : arena;
     beat.append(label);
   }
   const digit = document.createElement("b");
@@ -350,7 +388,8 @@ export function renderPvpRound(state: PvpState, yaw = 0) {
     el("wave").textContent = `${mode} · ${count} · ${Math.floor(state.elapsed ?? 0)}s`;
     el("level").textContent = ffa ? "Free-for-all" : me.team === "blue" ? "Blue Team" : "Red Team";
   }
-  showCountdown(el("arenaCountdown"), state.matchState === "running" ? state.preparation : null);
+  showCountdown(el("arenaCountdown"), state.matchState === "running" ? state.preparation : null,
+    false, state.arena ? arenaNames[state.arena.id] : "");
   warning.textContent = alert;
   if (state.matchState !== "victory") return;
   const draw = state.winner === "draw";
@@ -400,7 +439,7 @@ function drawMap(state: PvpState, me: Fighter, alive: Fighter[], yaw: number) {
   for (const p of alive) {
     const self = p.id === me.id;
     const ally = me.spectator ? p.team === "blue" : p.team === me.team;
-    if (!ally && (p.stealthed || p.occluded)) continue;
+    if (!ally && concealedFrom(p, me.id)) continue;
     ctx.beginPath();
     ctx.arc(p.position.x,p.position.z,self ? 1.65 : 1.25,0,Math.PI*2);
     ctx.fillStyle = self ? "#ffe39b" : ally ? "#56e2ff" : "#ff6451";

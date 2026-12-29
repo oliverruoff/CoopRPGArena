@@ -1,7 +1,9 @@
 import { buildCage } from "./pvp-cage";
+import { skyreachAir } from "./skyreach-air";
 import { deathGrip, pullPosition, seal } from "./rune-effects";
 import { cinnamonRoll } from "./cinnamon-roll";
 import { spellEffects } from "./spell-effects";
+import { battleMagic } from "./battle-magic";
 import { ArcRotateCamera, Color3, Color4, DirectionalLight, Engine, HemisphericLight, Matrix, Mesh, MeshBuilder, Quaternion, Scene, ShaderMaterial, StandardMaterial, TransformNode, Vector3, VertexData } from "@babylonjs/core";
 import "./style.css";
 import { renderSharedPartyFrame, updateSmoothCastBar } from "./shared-combat-ui";
@@ -22,6 +24,8 @@ import { createHero, poseHero } from "./heroes";
 import { makePlinth } from "./hero-stage";
 import { createSanctum, regions, type Region } from "./sanctum";
 import { installLegacy, renderLegacy, resumeLegacy, type LegacyState } from "./legacy";
+import { companionMeshes, type Summon } from "./companions";
+import { sigil, concealedFrom } from "./special-spells";
 import { abilityIcon, updateEncounter } from "./battle-ui";
 import { Soundtrack, type Sample } from "./soundtrack";
 import { settings, installSettings, mobileGraphics } from "./settings";
@@ -42,7 +46,7 @@ type Vec = { x: number; z: number; y?: number };
 type CastState = { name?: string; hint?: string; abilityId: string; targetId: string | null; duration: number; remaining: number; progress: number };
 type AutoAttackState = { remaining: number; interval: number; progress: number };
 type ActiveEffect = { id: string; abilityId: string; sourceId: string; kind: "buff" | "debuff"; duration: number | null; remaining: number | null; permanent: boolean; stacks: number };
-type PlayerState = { occluded?: boolean; leapTime?:number; petPosition?:Vec; petFacing?:number; presence?:string; pet?:string; feared?:boolean; stunRemaining?: number; damageDealt?: number; waveDamage?: number; charging?: boolean; nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
+type PlayerState = { summons?: Summon[]; occluded?: boolean; leapTime?:number; petPosition?:Vec; petFacing?:number; presence?:string; pet?:string; feared?:boolean; stunRemaining?: number; damageDealt?: number; waveDamage?: number; charging?: boolean; nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
 type EnemyState = { feared?:boolean; stunRemaining?: number; elite?: boolean; phase?: number; targetId?: string; id: string; type: string; name: string; hp: number; maxHealth: number; position: Vec; boss: boolean; alerted?: boolean; facing?: number; activeEffects?: ActiveEffect[]; casting?: CastState | null };
 type MapObject = { id: string; type: string; x: number; z: number; radius?: number; width?: number; depth?: number; blocksSight?: boolean; variant?: number; rotation?: number };
 type GroundEffect = Danger & { id: string; type: string; sourceId?: string; abilityId?: string; x: number; z: number; radius: number; remaining?: number; totemType?: string };
@@ -94,7 +98,7 @@ const enemyAbilityNames: Record<string, string> = {
 const SNAPSHOT_INTERVAL_MS = 1000 / 20;
 
 // Binding, tooltip, keyboard handling and dragged slots must always agree.
-const slotKeys = ["", "1", "2", "3", "4", "q", "e", "r", "f", "g", "c", "v"];
+const slotKeys = ["", "1", "2", "3", "4", "q", "e", "r", "f", "g", "c", "v", ...(isPvpMode ? [] : ["x", "t", "b", "h"])];
 const MAX_ABILITY_SLOTS = slotKeys.length - 1;
 const keySlots: Record<string, number> = {};
 const skillButtons = slotKeys.slice(1).map((key, index) => {
@@ -427,6 +431,7 @@ function buildUnifiedPvpArena() {
 function animatePvpStartGates() {
   if (!isPvpMode || !state) return;
   updatePvpTerrain?.(state as unknown as PvpState);
+  skyreachAir(audioContext,soundtrack,state as unknown as PvpState);
   const waiting = state.matchState==="running" && (state.wave.nextWaveIn ?? 0)>0;
   if (waiting) {
     for (const [id,p] of Object.entries(state.players)) {
@@ -463,6 +468,7 @@ let lastUiRenderAt = 0;
 let staticWorldDirty = true;
 let lastStaticWorldSignature = "";
 const meshes = new Map<string, TransformNode>();
+const magic = battleMagic(scene,meshes,lowSpecMode || mobileGraphics);
 const mapMeshes = new Map<string, TransformNode>();
 const groundEffectMeshes = new Map<string, TransformNode>();
 const enemyBars = new Map<string, HTMLElement>();
@@ -1022,8 +1028,17 @@ function clearTarget() {
 function pickTarget(x: number, y: number) {
   if (state?.players[state.you]?.spectator) return;
   unlockAudio();
-  const pick = scene.pick(x, y, mesh => !!mesh.metadata?.entityId && mesh.isEnabled() && mesh.isPickable && mesh.isVisible);
-  const id = pick?.pickedMesh?.metadata?.entityId;
+  const me = state?.players[state.you];
+  const hostile = new Set<string>();
+  if (state && isPvpMode && me) {
+    for (const owner of Object.values(state.players)) {
+      if ((owner as any).team === (me as any).team) continue;
+      for (const pet of owner.summons ?? []) if (pet.kind !== "circle" && pet.hp > 0) hostile.add(pet.id);
+    }
+  }
+  const pick = scene.pick(x, y, mesh => (mesh.metadata?.summonId ? hostile.has(mesh.metadata.summonId)
+    : !!mesh.metadata?.entityId) && mesh.isEnabled() && mesh.isPickable && mesh.isVisible);
+  const id = pick?.pickedMesh?.metadata?.summonId ?? pick?.pickedMesh?.metadata?.entityId;
   if (!id) return clearTarget();
   if (state?.players[id]) {
     targetPartyPlayer(id);
@@ -1060,11 +1075,13 @@ engine.runRenderLoop(() => {
     lastCanvasFilter = canvasFilter;
   }
   renderPendingUi();
+  magic.restore();
   renderWorld();
   animateFallen();
   updateLobbyPreviewPlacement();
-  if (currentState?.matchState==="lobby") {scene.render();return;}
+  if (currentState?.matchState==="lobby") {magic.render(null);scene.render();return;}
   animateWorld();
+  magic.render(currentState ?? null);
   animatePvpStartGates();
   groundAim.update();
   updateHoverRangeIndicator();
@@ -1083,6 +1100,8 @@ function movementDirection() {
   return { x: x * cos - z * sin, z: x * sin + z * cos };
 }
 let lastInputYaw = 0, lastInputAt = 0;
+const reduceCameraMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+let skyreachArrival = 0;
 function updateCamera(immediate = false) {
   const portrait = document.body.classList.contains("mobilePortrait");
   const me = state?.players[state.you];
@@ -1092,7 +1111,18 @@ function updateCamera(immediate = false) {
   const floor = playing && !me?.spectator ? me?.position.y ?? 0 : 0;
   const lift = playing && me && !me.dead && me.leapTime !== undefined
     ? leapFrame(leapElapsed(me))?.height : 0;
-  orbit.update(engine.getDeltaTime(), radius, floor, immediate || !playing, lift);
+  // Reveal the floating island during preparation. Ease back to the fighter
+  // before movement unlocks without turning their controls or changing zoom.
+  const approach = playing && isPvpMode && !me?.spectator && !reduceCameraMotion.matches
+    && (state as unknown as PvpState).arena?.id === "skyreach" && (state?.wave.nextWaveIn ?? 0) > 0;
+  if (approach) {
+    const progress = Math.max(0, Math.min(1, ((state!.wave.nextWaveIn ?? 0) - 1.15) / 3.42));
+    const target = progress*progress*(3-2*progress);
+    skyreachArrival = target === 1 ? 1 : lerpValue(skyreachArrival, target, 1-Math.exp(-engine.getDeltaTime()*.011));
+    camera.target.x *= 1-skyreachArrival;
+    camera.target.z *= 1-skyreachArrival;
+  } else skyreachArrival = 0;
+  orbit.update(engine.getDeltaTime(), radius, floor, immediate || !playing, lift, skyreachArrival);
   // Refresh projection before the world-space HUD, ground reticle and terrain update.
   camera.getViewMatrix();
   if (playing && !me?.spectator && (orbit.running || input.up || input.down || input.left || input.right)
@@ -1290,7 +1320,13 @@ function renderUi() {
   }
   const selectedAllyId = me.allyTargetId || optimisticAllyTargetId;
   syncPartyFrames(Object.values(state.players).filter((p) => !p.spectator && (!isPvpMode || (p as any).team === (me as any).team)), selectedAllyId);
-  const target = me.targetId ? state.enemies[me.targetId] || state.players[me.targetId] : me.allyTargetId ? state.players[me.allyTargetId] : null;
+  const pet = isPvpMode && me.targetId && !state.players[me.targetId]
+    ? Object.values(state.players).flatMap(p => p.summons ?? []).find(s => s.id === me.targetId) : undefined;
+  const target = pet ? { ...pet, name: state.abilities[pet.abilityId]?.name ?? pet.kind, activeEffects: [] }
+    : me.targetId ? state.enemies[me.targetId] || state.players[me.targetId] : me.allyTargetId ? state.players[me.allyTargetId] : null;
+  for (const [id, node] of companionMeshes) {
+    if (node.metadata?.footing) paintFooting(node, id === pet?.id ? "enemy" : "none");
+  }
   targetFrame.classList.toggle("bossSelected", !!target && "boss" in target && target.boss && !target.activeEffects?.length);
   if (!groundAim.slot) {
     targetFrame.classList.toggle("idle", !target);
@@ -1310,15 +1346,23 @@ function renderUi() {
     const lacksResource = resourceShortfall > 0;
     if (btn.dataset.abilityId !== (abilityId || "")) {
       btn.style.setProperty("--icon", abilityIcon(abilityId || ""));
+      btn.style.setProperty("--sigil", sigil(abilityId || ""));
+      btn.classList.toggle("inscribed", !!sigil(abilityId || ""));
       btn.dataset.abilityId = abilityId || "";
     }
     btn.classList.toggle("onCooldown", shownCooldown > 0);
     btn.classList.toggle("globalCooldown", globalCooldown > 0 && cooldown <= globalCooldown);
     btn.classList.toggle("insufficientResource", lacksResource);
-    btn.classList.toggle("bondActive", Boolean((me.presence && abilityId === `deathknight_${me.presence}_presence`) ||
+    const summoned = me.summons?.filter(s => s.abilityId === abilityId);
+    const returning = abilityId === "warlock_demonic_circle" && summoned?.length;
+    btn.classList.toggle("bondActive", Boolean(summoned?.length || (me.presence && abilityId === `deathknight_${me.presence}_presence`) ||
       (me.pet && abilityId === `warlock_summon_${me.pet}`)));
     btn.title = lacksResource ? `${formatResourceAmount(resourceShortfall)} more ${resourceLabel(ability?.resourceCost?.type || me.resourceType)} required` : "";
-    btn.querySelector<HTMLElement>(".abilityName")!.textContent = ability?.name || "Empty";
+    const label = returning ? "Return" : ability?.name || "Empty";
+    btn.querySelector<HTMLElement>(".abilityName")!.textContent = label;
+    btn.setAttribute("aria-label", label);
+    if (summoned?.length) btn.dataset.summoned = String(summoned.length);
+    else delete btn.dataset.summoned;
     btn.querySelector<HTMLElement>(".cooldownText")!.textContent = shownCooldown > 0 ? formatCooldown(shownCooldown, globalCooldown > 0 && cooldown <= globalCooldown) : "";
     btn.querySelector<HTMLElement>(".cooldownOverlay")!.style.display = shownCooldown > 0 ? "block" : "none";
   }
@@ -1391,6 +1435,8 @@ function renderPendingUi() {
 }
 
 function interpolatedPosition(id: string, current: Vec, kind: "player" | "enemy"): Vec {
+  const dash=magic.travelPosition(id,current);
+  if(dash)return dash;
   const pull = pullPosition(id,current);
   if(pull)return pull;
   const previous = kind === "player" ? previousState?.players[id]?.position : previousState?.enemies[id]?.position;
@@ -1510,7 +1556,8 @@ function formatStatImprovement(stat: string, current: number, base: number) {
 function renderLevelChoice(choice: Upgrade) {
   if (choice.choiceType === "spell" && choice.abilityId && state?.abilities[choice.abilityId]) {
     const ability = state.abilities[choice.abilityId];
-    return `<button class="spellChoice" data-upgrade="${choice.id}"><b>${choice.name}</b><span>${ability.description || choice.description || abilityDescription(choice.abilityId)}</span></button>`;
+    const art = sigil(choice.abilityId);
+    return `<button class="spellChoice" data-upgrade="${choice.id}"><b>${art ? `<i class="spellMini" style="background:${art} center/cover"></i>` : ""}${choice.name}</b><span>${ability.description || choice.description || abilityDescription(choice.abilityId)}</span></button>`;
   }
   return `<button data-upgrade="${choice.id}">${choice.name}</button>`;
 }
@@ -1580,16 +1627,18 @@ function renderEffectIcon(effect: ActiveEffect) {
   const name = ability?.name || effect.abilityId.replaceAll("_", " ");
   const timer = effect.permanent ? "∞" : formatEffectTime(effect.remaining || 0);
   const icon = effectIcon(effect.abilityId);
+  const art = sigil(effect.abilityId);
   return `<span class="effectIcon effectIcon--${effect.kind}" tabindex="0" role="img" data-testid="effect-icon" data-effect-id="${escapeHtml(effect.id)}" data-ability-id="${escapeHtml(effect.abilityId)}" data-source-id="${escapeHtml(effect.sourceId)}" data-kind="${effect.kind}" data-remaining="${effect.remaining ?? ""}" data-permanent="${effect.permanent}" aria-label="${escapeHtml(name)}, ${effect.kind}">
-    <span class="effectArt" style="--effect-hue:${icon.hue}">${icon.symbol}</span>
+    <span class="effectArt" style="--effect-hue:${icon.hue};${art ? 'background:' + art + ' center/cover' : ''}">${art ? '' : icon.symbol}</span>
     <b class="effectTimer">${timer}</b>${effect.stacks > 1 ? `<i class="effectStacks">${effect.stacks}</i>` : ""}
   </span>`;
 }
 
 function formatEffectTime(seconds: number) {
   if (seconds < 10) return seconds.toFixed(1);
-  if (seconds < 60) return String(Math.ceil(seconds));
-  return `${Math.floor(seconds / 60)}m`;
+  const whole = Math.ceil(seconds);
+  if (whole < 60) return String(whole);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
 function effectIcon(id: string) {
@@ -1839,7 +1888,7 @@ function startTechnique(event: CombatEvent) {
     autoSwingHands.set(who, side < 0 ? "left" : "right");
   }
   const charged = !!state?.abilities[id]?.castTime;
-  const target = event.targetId ? meshes.get(event.targetId) : undefined;
+  const target = event.targetId ? meshes.get(event.targetId) ?? companionMeshes.get(event.targetId) : undefined;
   const point =
     event.x !== undefined && event.z !== undefined
       ? new Vector3(event.x, player.position.y ?? 0, event.z)
@@ -1968,7 +2017,9 @@ function processEvents(events: CombatEvent[]) {
   for (const event of events) {
     if (!event.id || event.id <= lastEventId) continue;
     lastEventId = event.id;
-    if (event.sourceId && state.players[event.sourceId]?.occluded && event.type !== "death" && event.targetId !== state.you) continue;
+    const hidden = event.sourceId && state.players[event.sourceId]?.occluded;
+    if (!hidden || event.status==="summon_attack" || event.status==="summon_fear") magic.event(event);
+    if (hidden && event.type !== "death" && event.targetId !== state.you) continue;
     if(event.type==="grip" && event.sourceId && event.targetId && event.x!==undefined && event.z!==undefined){
       const actor=meshes.get(event.sourceId), victim=meshes.get(event.targetId);
       if(actor && victim) deathGrip(actor,victim,event.targetId,event.x,event.z);
@@ -2069,7 +2120,7 @@ function processEvents(events: CombatEvent[]) {
         spells.flight(origin,caster,caster.position,event.abilityId,360);
       }
     }
-    if (event.type==="damage" && event.abilityId?.startsWith("warlock_summon_")) {
+    if (event.type==="damage" && event.abilityId?.match(/^warlock_summon_(imp|warden)$/)) {
       const pet = meshes.get(event.sourceId || "")?.metadata.bondNode;
       const victim = meshes.get(event.targetId || "");
       if (pet && victim) {
@@ -2127,17 +2178,19 @@ function showAbilityTooltip(button: HTMLButtonElement) {
     if (effect.type === "stealth") return `Vanish: undetectable for ${effect.duration || 0}s`;
     if (effect.type === "shapeshift") return effect.form ? `Shapeshift: ${effect.form}` : "Return to humanoid form";
     if (effect.type === "slow") return `Slow: ${Math.round((effect.slowPercent || 0) * 100)}% for ${effect.duration || 0}s`;
-    return effect.type;
-  }).join(" • ");
+    return effect.type === "tactical" ? "" : effect.type;
+  }).filter(Boolean).join(" • ");
   const resourceShortfall = abilityResourceShortfall(me, ability);
   const resourceWarning = resourceShortfall > 0
     ? `<div class="resourceWarning">Unavailable: <b>${formatResourceAmount(resourceShortfall)} more ${resourceLabel(ability.resourceCost?.type || me.resourceType)} required</b></div>`
     : "";
   tooltip.innerHTML = `<h3>${ability.name} <kbd>${button.getAttribute("aria-keyshortcuts")?.split(" ").join(" / ")}</kbd></h3><p>${abilityDescription(abilityId)}</p><div>Cost: <b>${cost} ${resourceLabel(ability.resourceCost?.type || "resource")}</b></div><div>Cooldown: <b>${formatAbilityCooldown(cooldown)}</b> • Cast: <b>${ability.castTime || 0}s</b> • Range: <b>${ability.range || "-"}</b></div>${resourceWarning}${effectText ? `<div>${effectText}</div>` : ""}`;
   const rect = button.getBoundingClientRect();
-  tooltip.style.left = `${rect.left + rect.width / 2}px`;
-  tooltip.style.top = `${rect.top - 12}px`;
   tooltip.style.display = "block";
+  const pad = tooltip.offsetWidth / 2 + 8;
+  const x = Math.max(pad, Math.min(innerWidth - pad, rect.left + rect.width / 2));
+  tooltip.style.left = `${x}px`;
+  tooltip.style.top = `${Math.max(tooltip.offsetHeight + 6, rect.top - 12)}px`;
 }
 
 function hideAbilityTooltip() {
@@ -2371,11 +2424,11 @@ function renderClassStatRows(classId: string) {
 
 function renderClassAbility(ability: Ability) {
   const me = state?.players[state.you];
-  const key = slotKeys[ability.slot] || String(ability.slot);
+  const key = slotKeys[me?.abilitySlots?.[ability.id] ?? ability.slot] || String(ability.slot);
   const cost = ability.resourceCost ? `${ability.resourceCost.amount} ${resourceLabel(ability.resourceCost.type)}` : "None";
   const effects = (ability.effects || []).map((effect) => formatAbilityEffectSummary(effect)).filter(Boolean).join(" • ");
   const school = ability.effects?.find((effect) => effect.school)?.school || ability.targetType;
-  return `<div class="classAbility"><span class="abilitySigil" data-ability-id="${ability.id}" style="--icon:${abilityIcon(ability.id)}"></span><div class="abilityCopy">
+  return `<div class="classAbility"><span class="abilitySigil" data-ability-id="${ability.id}" style="--icon:${abilityIcon(ability.id)};${sigil(ability.id) ? 'background:' + sigil(ability.id) + ' center/cover' : ''}"></span><div class="abilityCopy">
     <div class="classAbilityHeader"><b>${ability.name}</b><span class="classAbilityKey">${key.toUpperCase()}</span></div>
     <div class="classAbilityTags"><span>${ability.targetType}</span><span>${ability.range || "-"}m</span><span>${formatAbilityCooldown(effectiveAbilityCooldown(ability, me?.stats))} CD</span><span>${ability.castTime || 0}s cast</span><span>${cost}</span></div>
     <p>${ability.description || abilityDescription(ability.id)}</p>
@@ -2543,6 +2596,7 @@ function renderWorld() {
     groundSnapshot = state;
   }
   if(state.matchState==="lobby"){
+    for (const id of enemyBars.keys()) removeEnemyBar(id);
     if(meshes.size) {
       for(const [id,node] of meshes) {
         node.dispose(false,true);
@@ -2573,7 +2627,7 @@ function renderWorld() {
       node = undefined;
     }
     node ||= createPlayer(p);
-    updateBond(node,p.dead ? undefined : p.pet ?? p.presence,performance.now()/1000,p.petPosition,p.petFacing);
+    updateBond(node,p.dead || p.pet === "succubus" ? undefined : p.pet ?? p.presence,performance.now()/1000,p.petPosition,p.petFacing);
     const position = interpolatedPosition(p.id, p.position, "player");
     node.position.x = position.x;
     node.position.z = position.z;
@@ -2593,7 +2647,7 @@ function renderWorld() {
     const height = jump?.height ?? 0;
     node.position.y = meta.floorY + height;
     meta.footingMesh.position.y = .045 - height;
-    const concealed = isPvpMode && (p.occluded || p.stealthed) && (p as any).team !== (state.players[state.you] as any)?.team;
+    const concealed = isPvpMode && concealedFrom(p, state.you) && (p as any).team !== (state.players[state.you] as any)?.team;
     node.setEnabled(state.matchState !== "lobby" && !concealed);
     meta.bondNode?.setEnabled(node.isEnabled());
     if (state.matchState === "running" && !concealed && p.level > meta.lastLevel) {
@@ -3495,9 +3549,7 @@ function updateOverheadUi() {
     placeNameplate(bottom,bottom.y-top.y+7);
   }
   const isPvpOpponent = (player: PlayerState | undefined) => Boolean(isPvpMode && player && me && (player as any).team && (player as any).team !== (me as any).team);
-  for (const id of enemyBars.keys()) {
-    if (!state.enemies[id] && !isPvpOpponent(state.players[id])) removeEnemyBar(id);
-  }
+  const mirrors=new Set<string>();
   for (const id of playerNameLabels.keys()) {
     if (!state.players[id]) removePlayerNameLabel(id);
   }
@@ -3514,7 +3566,17 @@ function updateOverheadUi() {
     if (!node) continue;
     const opponent = isPvpOpponent(player);
     const enemyTargeted = opponent && me?.targetId === player.id;
-    if (opponent && (player.occluded || player.stealthed)) {
+    if(opponent&&!player.dead){
+      for(const pet of player.summons??[]){
+        if(pet.kind!=="image")continue;
+        const image=companionMeshes.get(pet.id);
+        if(!image?.isEnabled())continue;
+        mirrors.add(pet.id);
+        const copy:EnemyState={id:pet.id,name:player.name,type:"image",position:pet.position,boss:false,hp:pet.hp,maxHealth:pet.maxHealth};
+        updateActorHealthBar(copy,image,me?.targetId===pet.id,playerNameHeight(player));
+      }
+    }
+    if (opponent && concealedFrom(player, state.you)) {
       removePlayerNameLabel(player.id);
       removeEnemyBar(player.id);
       continue;
@@ -3530,7 +3592,7 @@ function updateOverheadUi() {
     const displayName = allyTargeted ? `◆ ${player.name}` : player.name;
     if (element.textContent !== displayName) element.textContent = displayName;
     element.classList.toggle("targetedAlly", allyTargeted);
-    const screen = projectToScreen(node.position.add(new Vector3(0, playerNameHeight(player), 0)));
+    const screen = projectToScreen(node.position.add(new Vector3(0, magic.nameHeight(player,node,playerNameHeight(player)), 0)));
     // Keep a screen-space gap even when the camera is zoomed out. The druid's
     // snout and ears can reach beyond the projected centre of the model.
     // Reserve from the bottom edge like enemy health bars. This keeps the
@@ -3539,6 +3601,9 @@ function updateOverheadUi() {
     placeNameplate(screen, 26);
     element.style.transform = `translate3d(${screen.x}px, ${screen.y}px, 0) translate(-50%, -100%)`;
     element.style.display = screen.visible ? "block" : "none";
+  }
+  for (const id of enemyBars.keys()) {
+    if (!mirrors.has(id) && !state.enemies[id] && !isPvpOpponent(state.players[id])) removeEnemyBar(id);
   }
   for (const enemy of Object.values(state.enemies)) {
     const targeted = state.players[state.you]?.targetId === enemy.id;
@@ -3555,7 +3620,7 @@ function updateOverheadUi() {
 
 function updateActorHealthBar(actor: EnemyState | PlayerState, node: TransformNode, targeted: boolean, height: number) {
     const element = enemyBars.get(actor.id) || createEnemyBar(actor);
-    const screen = projectToScreen(node.position.add(new Vector3(0, height, 0)));
+    const screen = projectToScreen(node.position.add(new Vector3(0, magic.nameHeight(actor,node,height), 0)));
     placeNameplate(screen, actor.casting ? 43 : 32);
     if (screen.visible) element.style.transform = `translate3d(${screen.x}px, ${screen.y}px, 0) translate(-50%, -100%)`;
     element.style.display = screen.visible ? "block" : "none";
@@ -3576,11 +3641,14 @@ function updateActorHealthBar(actor: EnemyState | PlayerState, node: TransformNo
     }
     if (previousPercent !== currentPercent) element.dataset.hpPercent = `${currentPercent}`;
     element.classList.toggle("targetedEnemy", targeted);
-    element.classList.toggle("pvpEnemyPlayer", isPvpMode && Boolean(state?.players[actor.id]));
+    element.classList.toggle("pvpEnemyPlayer", isPvpMode && Boolean(state?.players[actor.id] || node.metadata?.kind==="image"));
     const label = element.querySelector<HTMLElement>(".enemyHpName")!;
     const stun = "iceBlocked" in actor && actor.iceBlocked ? 0 : (actor.stunRemaining ?? 0) - (performance.now() - snapshotReceivedAt) / 1000;
     element.classList.toggle("stunnedEnemy", stun > 0);
-    const displayName = stun > 0 ? `${actor.feared ? "FEARED" : "STUNNED"} ${stun.toFixed(1)}s` : targeted ? `▼ TARGET: ${actor.name}` : actor.name;
+    const control = actor.activeEffects?.some(e=>e.abilityId==="druid_cyclone") ? "CYCLONE"
+      : actor.activeEffects?.some(e=>e.abilityId==="mage_polymorph") ? "SHEEP"
+      : actor.activeEffects?.some(e=>e.abilityId==="rogue_blind") ? "BLINDED" : actor.feared ? "FEARED" : "STUNNED";
+    const displayName = stun > 0 ? `${control} ${stun.toFixed(1)}s` : targeted ? `▼ TARGET: ${actor.name}` : actor.name;
     if (label.textContent !== displayName) label.textContent = displayName;
     const casting = "casting" in actor ? actor.casting || null : null;
     element.classList.toggle("castingOnly", Boolean(casting && !targeted && currentPercent >= 100));
@@ -3658,7 +3726,7 @@ function projectToScreen(position: Vector3) {
 
 function playAutoAttackEffect(event: CombatEvent) {
   const source = event.sourceId ? meshes.get(event.sourceId) : null;
-  const target = event.targetId ? meshes.get(event.targetId) : null;
+  const target = event.targetId ? meshes.get(event.targetId) ?? companionMeshes.get(event.targetId) : null;
   if (!source || !target) return;
   const sourcePlayer = event.sourceId ? state?.players[event.sourceId] : null;
   const sourceEnemy = event.sourceId ? state?.enemies[event.sourceId] : null;
@@ -3688,9 +3756,22 @@ function playAutoAttackEffect(event: CombatEvent) {
   }
 }
 
+// Merge the horde's small hits per victim so an army cannot obscure the
+// battlefield with overlapping critical text, flashes and camera shakes.
+const hordeHits = new WeakMap<TransformNode, { amount: number; end: number; element: HTMLElement }>();
 function playImpactEffect(event: CombatEvent, healing: boolean) {
-  const target = event.targetId ? meshes.get(event.targetId) : null;
+  const target = event.targetId ? meshes.get(event.targetId) ?? companionMeshes.get(event.targetId) : null;
   if (!target) return;
+  if (!healing && event.abilityId === "deathknight_army_of_the_dead") {
+    if (event.sourceId !== state?.you && event.targetId !== state?.you) return;
+    const previous = hordeHits.get(target);
+    if (previous && performance.now() < previous.end) {
+      previous.amount += event.amount ?? 0;
+      previous.element.textContent = String(Math.round(previous.amount));
+      return;
+    }
+    event = { ...event, critical: false };
+  }
   const color = healing ? new Color3(1, 0.85, 0.25) : effectColor(event.abilityId || "", event.school || "");
   const critical = !healing && Boolean(event.critical);
   if (event.amount || event.mana) spawnFloatingNumber(target, event, healing);
@@ -3701,7 +3782,7 @@ function playImpactEffect(event: CombatEvent, healing: boolean) {
 
 function playArcaneMissileTick(event: CombatEvent) {
   const source = event.sourceId ? meshes.get(event.sourceId) : null;
-  const target = event.targetId ? meshes.get(event.targetId) : null;
+  const target = event.targetId ? meshes.get(event.targetId) ?? companionMeshes.get(event.targetId) : null;
   if (!source || !target) return;
   spells.flight(weaponOrigin(source,0),target,target.position,"mage_arcane_missiles",260);
 }
@@ -3719,6 +3800,10 @@ function spawnFloatingNumber(target: TransformNode, event: CombatEvent, healing:
   }
   document.querySelector("#overhead")!.appendChild(element);
   const started = performance.now();
+  if (event.abilityId === "deathknight_army_of_the_dead") {
+    hordeHits.set(target, { amount: event.amount ?? 0, end: started + 480, element });
+    element.style.fontSize = "16px";
+  }
   const lastValidPosition = target.position.clone();
   const personal = target.name === state?.you;
   const observer = scene.onBeforeRenderObservable.add(() => {
@@ -4187,7 +4272,31 @@ const spellSample: Partial<Record<SoundFamily, Sample>> = {
   nature: "radiance", arcane: "shade", shadow: "shade", poison: "shade", physical: "steel",
 };
 
+// Gain and pitch are mixed before distance attenuation and the common SFX bus.
+const specialReleases: Record<string, [Sample, number, number?, number?][]> = {
+  warrior_spell_reflection: [["parry", .61, .93]],
+  warrior_intervene: [["guard", .72, 1.17], ["steel", .22, .82, .18]],
+  hunter_call_wolf: [["wolf", .47, .83]],
+  hunter_hunters_mark: [["mark", .36, .96], ["draw", .4, 1.31]],
+  priest_vampiric_embrace: [["shade", .43, .65], ["radiance", .17, .81, .16]],
+  mage_polymorph: [["ember", .24, 1.7], ["beast", .32, 2.2, .14]],
+  mage_mirror_image: [["frost", .34, 1.18], ["frost", .26, 1.47, .15], ["frost", .18, 1.75, .28]],
+  rogue_blind: [["release", .56, .8], ["draw", .31, 1.65]],
+  rogue_dismantle: [["steel", .61, 1.21], ["steel", .45, .87, .1]],
+  druid_cyclone: [["cyclone", .56, 1.2]],
+  druid_wild_charge: [["wild", .41, .83], ["release", .32, 1.22]],
+  shaman_grounding_totem: [["grounding", .69], ["storm", .24, 1.51, .12]],
+  shaman_spirit_wolves: [["spirits", .49, .85], ["spirits", .25, 1.11, .13]],
+  paladin_hand_of_freedom: [["freedom", .44], ["steel", .24, 1.53]],
+  paladin_blessing_of_kings: [["kings", .4, 1.07], ["radiance", .28, .9, .06]],
+  deathknight_death_pact: [["pact", .49], ["beast", .16, .69]],
+  warlock_demonic_circle: [["circle", .44, 1.16], ["ember", .26, .83]],
+  warlock_summon_succubus: [["whip", .59], ["shade", .27, 1.36]],
+};
+
 function playCastStartSound(event: CombatEvent) {
+  if (event.abilityId === "deathknight_army_of_the_dead") return foley(event, "army", .67, .81);
+  if (event.abilityId === "priest_mind_flay") return foley(event, "shade", .35, .76);
   const id = event.abilityId || "";
   const family = soundFamily(event);
   if (family === "bow") {
@@ -4202,6 +4311,11 @@ function playCastStartSound(event: CombatEvent) {
 }
 
 function playCastReleaseSound(event: CombatEvent) {
+  const cue = specialReleases[event.abilityId || ""];
+  if (cue) {
+    cue.forEach(([sample, gain, rate, delay], i) => foley(event, sample, gain, rate, delay, event.abilityId + "-" + i));
+    return;
+  }
   const id = event.abilityId || "";
   const family = soundFamily(event);
   if (family === "bow") return looseArrow(event);
@@ -4319,12 +4433,28 @@ function beastSwipe(kind: "bear" | "cat", volume: number) {
 }
 
 function playStatusSound(event: CombatEvent) {
+  if (event.status === "raise") {
+    foley(event, "storm", .23, 1.34);
+    foley(event, "grounding", .21, 1.52, .11);
+  }
+  if (event.status === "reflected") foley(event, "parry", .56, 1.4);
+  if (event.status === "grounded") foley(event, "storm", .46, .74);
+  if (event.status === "summon_fear") foley(event, "shade", .31, .68);
+  if (event.status === "summon_attack") {
+    const pet = event.abilityId;
+    if (pet === "warlock_summon_succubus") foley(event, "release", .21, 1.38);
+    else if (pet === "mage_mirror_image") foley(event, "frost", .12, 1.45);
+    else if (pet !== "deathknight_army_of_the_dead" || Math.random() < .18)
+      foley(event, "beast", .13, pet === "shaman_spirit_wolves" ? 1.54 : 1.06, 0, "bite");
+  }
   if (event.status === "stunned") foley(event, "steel", .28, .77, .05);
   if (event.status === "slowed") foley(event, "frost", .23, 1.32);
 }
 
 let lastHitAt = 0;
 function playHitSound(event: CombatEvent) {
+  if (event.abilityId === "priest_mind_flay") foley(event, "flay", .68, 1.3);
+  if (event.abilityId === "deathknight_death_pact") return;
   if (event.targetId === state?.you) {
     // A compact body impact remains audible even in a crowd.
     const now = performance.now();
@@ -4449,7 +4579,10 @@ function cast(slot: number) {
     if (button) showAbilityTooltip(button);
     return;
   }
-  if (ability?.targetType === "ground") {
+  const needsPoint = ability?.targetType === "hybrid" &&
+    (ability.id !== "druid_wild_charge" || !me?.form || me.form === "none") &&
+    (!me?.allyTargetId || me.allyTargetId === me.id);
+  if (ability?.targetType === "ground" || needsPoint) {
     hideAbilityTooltip();
     groundAim.begin(ability, slot);
     return;

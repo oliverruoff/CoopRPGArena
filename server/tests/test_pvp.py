@@ -16,11 +16,34 @@ def configured_player(game: PvPGame, team: str, class_id: str = "priest"):
 def start_duel(game: PvPGame, blue_class: str = "priest", red_class: str = "warrior"):
     blue = configured_player(game, "blue", blue_class)
     red = configured_player(game, "red", red_class)
+    message(game, blue, "select_arena", arena="blade_ridge")
     blue.ready = red.ready = True
     assert game._all_ready_locked()
     game._start_match_locked()
     game.gates_open_at = 0
     return blue, red
+
+
+def test_summon_visibility_is_independent_of_owner():
+    from app import tactics
+
+    game = PvPGame()
+    viewer, hunter = start_duel(game, red_class="hunter")
+    viewer.x, viewer.y, viewer.z = -13, 0, 0
+    hunter.x, hunter.y, hunter.z = -3, 0, 0
+    tactics.summon(game, hunter, "hunter_call_wolf", time.monotonic(), True)
+    wolf = hunter.battle.summons[0]
+    wolf.x, wolf.y, wolf.z = -11, 0, 0
+    remote = game._snapshot_locked(viewer.id)["players"][hunter.id]
+    assert remote["occluded"] and remote["summons"][0]["id"] == wolf.id
+    hunter.x, wolf.x = wolf.x, hunter.x
+    tactics.pet_event(game, hunter, wolf, viewer, "summon_attack")
+    hidden = game._snapshot_locked(viewer.id)
+    remote = hidden["players"][hunter.id]
+    assert not remote.get("occluded") and not remote["summons"]
+    assert remote["hiddenSummons"] == [wolf.id]
+    assert not any(e.get("summonId") == wolf.id for e in hidden["events"])
+    assert game._snapshot_locked(hunter.id)["players"][hunter.id]["summons"]
 
 
 def test_pvp_requires_two_teams_and_exactly_ten_build_points():
@@ -355,10 +378,11 @@ def message(game, player, action, **payload):
     asyncio.run(game.handle_message(player.id, {"type": action, **payload}))
 
 
-def free_for_all(size=3):
+def free_for_all(size=3, arena="tidevault"):
     game = PvPGame()
     fighters = [game.add_player_locked() for _ in range(size)]
     message(game, fighters[0], "select_mode", mode="ffa")
+    message(game, fighters[0], "select_arena", arena=arena)
     for p in fighters:
         message(game, p, "join_ffa")
         message(game, p, "select_class", classId="mage")
@@ -426,6 +450,66 @@ def test_ffa_map_matches_cover_and_collision():
     a.x, a.z = 33, 40
     game._resolve_arena_position_locked(a, 0.1)
     assert abs(hypot(a.x, a.z) - arena["radius"]) < 1e-6
+
+
+def test_skyreach_cover_spawn_and_selection_lock():
+    from math import hypot
+
+    game = PvPGame()
+    a = configured_player(game, "blue")
+    b = configured_player(game, "red")
+    for choice in ("tidevault", "invalid", [], None):
+        message(game, a, "select_arena", arena=choice)
+        assert game.arena_choice == "random"
+    message(game, a, "select_arena", arena="skyreach")
+    a.ready = True
+    message(game, b, "select_arena", arena="blade_ridge")
+    assert game.arena_choice == "skyreach"
+    b.ready = True
+    game._start_match_locked()
+    assert a.x == -18 and b.x == 18
+    assert game._has_los_locked(a, b)
+    ffa, players = free_for_all(2, "skyreach")
+    for match, (a, b) in ((game, (a, b)), (ffa, players)):
+        message(match, a, "select_arena", arena="random")
+        snapshot = match._snapshot_locked(a.id)
+        assert snapshot["selectedArena"] == snapshot["arenaChoice"] == snapshot["arena"]["id"] == "skyreach"
+        arena = snapshot["arena"]
+        assert len(arena["pillars"]) == 4
+        assert "bridge" not in arena and match._surface_height_locked(7, 6, 5) == 0
+        for pillar in arena["pillars"]:
+            x, z = pillar["x"], pillar["z"]
+            a.x, a.z, b.x, b.z = x - 3, z, x + 3, z
+            assert match._snapshot_locked(a.id)["players"][b.id]["occluded"]
+            a.x = x
+            match._resolve_arena_position_locked(a, .05)
+            assert hypot(a.x - x, a.z - z) >= pillar["radius"]
+        a.x, a.z = 24, 15
+        match._resolve_arena_position_locked(a, .05)
+        assert abs(hypot(a.x, a.z) - arena["radius"]) < 1e-6
+
+
+def test_random_arena_draws_again_on_rematch_and_scopes_pool_to_mode():
+    from unittest.mock import patch
+
+    game = PvPGame()
+    a = configured_player(game, "blue")
+    b = configured_player(game, "red")
+    assert game._snapshot_locked(a.id)["arenaChoice"] == "random"
+    with patch("app.pvp_game.random.choice", side_effect=["skyreach", "blade_ridge"]) as choose:
+        a.ready = b.ready = True
+        game._start_match_locked()
+        assert game.selected_arena == "skyreach"
+        message(game, b, "surrender")
+        message(game, a, "rematch")
+        message(game, b, "rematch")
+        game._start_match_locked()
+        assert game.selected_arena == "blade_ridge" and a.x == -26
+        assert choose.call_count == 2 and choose.call_args.args[0] == ("blade_ridge", "skyreach")
+    with patch("app.pvp_game.random.choice", return_value="skyreach") as choose:
+        ffa, _ = free_for_all(3, "random")
+        choose.assert_called_once_with(("tidevault", "skyreach"))
+        assert ffa.selected_arena == "skyreach"
 
 
 def test_ffa_six_fighter_limit_and_lock():

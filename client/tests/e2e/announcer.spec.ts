@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { calls, healthCalls, transitions } from "../../src/announcer";
+import { arenaCalls, calls, healthCalls, transitions } from "../../src/announcer";
 
 const fight = {
   matchState: "running",
@@ -84,7 +84,7 @@ async function startRun(page: Page, request: APIRequestContext, classId: string)
   await page.getByTestId("ready-button").click();
   await expect(page.getByTestId("wave-counter")).toContainText("Wave 1", {timeout:14000});
   await expect.poll(heard).toEqual(["start"]);
-  await expect.poll(async () => (await trace()).decoded.sort()).toEqual([...calls, ...healthCalls(classId)].sort());
+  await expect.poll(async () => (await trace()).decoded.sort()).toEqual([...calls, ...arenaCalls, ...healthCalls(classId)].sort());
   return { debug, trace, heard };
 }
 
@@ -115,7 +115,9 @@ test("real PvE clips decode, play in sequence and respect mute and the PvP bound
 });
 
 test("PvE calls a critical paladin and the recovery once, even through a second health dip", async ({ page, request }) => {
-  const { debug, trace, heard } = await startRun(page, request, "paladin");
+  const { debug, trace, heard: allCalls } = await startRun(page, request, "paladin");
+  // A nearby auto-attack kill can add an independent first-blood announcement.
+  const heard = async () => (await allCalls()).filter(name => !name.startsWith("pvp-"));
   const state = await (await request.get(api + "/state")).json();
   const playerId = Object.keys(state.players)[0];
   const { hp, maxHealth } = state.players[playerId];

@@ -105,9 +105,10 @@ test("lobby ability cooldown follows live cooldown reduction", async ({ page }) 
   await page.goto("/");
   await page.getByTestId("class-mage").click();
   const preview = page.getByTestId("class-preview-info");
-  await expect(preview).toContainText("3.0s CD");
+  const polymorph = preview.locator(".classAbility").filter({hasText:"Polymorph"});
+  await expect(polymorph).toContainText("22.0s CD");
   await page.getByTestId("lobby-upgrade-cooldown_reduction").click();
-  await expect(preview).toContainText("2.9s CD");
+  await expect(polymorph).toContainText("20.9s CD");
 });
 
 test("lobby canvas renders sharply at device pixel resolution", async ({ browser }) => {
@@ -320,7 +321,7 @@ test("single player can start, move, target, level, and reach the boss wave", as
   await expect(page.getByTestId("target-frame")).toContainText("Brute");
   await page.getByTestId("ability-slot-1").hover();
   await expect(page.getByTestId("ability-tooltip")).toContainText("Cost:");
-  await expect(page.getByTestId("ability-tooltip")).toContainText("Cooldown: 3.0s");
+  await expect(page.getByTestId("ability-tooltip")).toContainText("Cooldown: 0.0s");
   await expect(page.getByTestId("ability-tooltip")).toContainText("burns");
   await page.getByTestId("ability-slot-1").click();
   await expect(page.getByTestId("cast-bar")).toBeVisible();
@@ -393,7 +394,7 @@ test("priest can heal ally and create threat", async ({ browser, request }) => {
   const priestId = Object.values<any>(state.players).find((p) => p.classId === "priest").id;
   const warriorId = Object.values<any>(state.players).find((p) => p.classId === "warrior").id;
   const {enemyId} = await (await request.post("http://127.0.0.1:8000/debug/action", {
-    data: {action:"spawn_enemy", payload:{type:"goblin", position:{x:3,z:0}}}
+    data: {action:"spawn_enemy", payload:{type:"goblin", position:{x:state.players[priestId].position.x + 2,z:0}}}
   })).json();
   await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "set_player_hp", payload: { playerId: warriorId, hp: 40 } } });
   await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "set_ally_target", payload: { playerId: priestId, targetId: warriorId } } });
@@ -521,7 +522,7 @@ test("arrow barrage renders in the shared spell batch", async ({ page, request }
   const playerId = Object.values<any>(started.players).find((player) => player.classId === "hunter").id;
   await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "give_xp", payload: { playerId, amount: 600 } } });
   await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "choose_upgrade", payload: { playerId, upgradeId: "learn:hunter_arrow_barrage" } } });
-  const barrageButton = page.locator('[data-ability-id="hunter_arrow_barrage"]');
+  const barrageButton = page.locator('#action [data-ability-id="hunter_arrow_barrage"]');
   await expect(barrageButton).toContainText("Arrow Barrage");
 
   await barrageButton.click();
@@ -531,7 +532,20 @@ test("arrow barrage renders in the shared spell batch", async ({ page, request }
     const guide = canvas.scene.getMeshByName("ground-placement");
     return !!guide?.isEnabled() && guide.material.isReady(guide);
   })).toBe(true);
-  await page.getByTestId("arena").click({ position: { x: 640, y: 135 } });
+  // Find an out-of-range floor point at the current FOV rather than relying
+  // on a particular camera zoom or the wave's randomized cover.
+  const canvas = page.getByTestId("arena");
+  const point = await canvas.evaluate((el: any) => {
+    const scene = el.scene, origin = scene.activeCamera.target;
+    for (let y = 110; y < 320; y += 5) for (let x = 170; x <= 1110; x += 20) {
+      const ray = scene.createPickingRay(x, y, null, scene.activeCamera);
+      const floor = ray.origin.add(ray.direction.scale(-ray.origin.y / ray.direction.y));
+      if (Math.hypot(floor.x, floor.z) < 25 && Math.hypot(floor.x-origin.x, floor.z-origin.z) > 19)
+        return { x, y };
+    }
+    throw Error("No distant floor point in this camera");
+  });
+  await canvas.click({ position: point });
   await expect(page.locator("#target")).toContainText("Out of range");
   await expect(page.getByTestId("arena")).toHaveAttribute("data-aim", "blocked");
   await expect(barrageButton).not.toHaveClass(/onCooldown/);

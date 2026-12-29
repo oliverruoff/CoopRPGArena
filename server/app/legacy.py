@@ -12,6 +12,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .tactics import stat_factor
+
 if TYPE_CHECKING:
     from .game import Player
 
@@ -149,7 +151,7 @@ def _apply_relic(player: Player, item: dict, remove: bool = False) -> None:
         if data.get("multiply"):
             player.stats[stat] *= (1 + amount) ** (-1 if remove else 1)
         else:
-            delta = amount * player.shapeshift_multipliers.get(stat, 1)
+            delta = amount * player.shapeshift_multipliers.get(stat, 1) * stat_factor(player, stat)
             player.stats[stat] += -delta if remove else delta
 
 

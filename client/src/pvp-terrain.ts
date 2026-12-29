@@ -2,11 +2,12 @@ import { Color3, Mesh, MeshBuilder, Scene, ShaderMaterial, StandardMaterial, Tex
 import { fortress } from "./pvp-fortress";
 import type { PvpState } from "./pvp-mode";
 import { finishBridge, showBridgeFighters } from "./pvp-bridge";
+import { buildSkyreach } from "./skyreach";
 
 // The same surface test as the server. Lower-floor players can aim under
 // the bridge, upper-floor players can drop effects onto the deck.
 export function pvpHeight(state: PvpState, x: number, z: number) {
-  if (state.mode === "ffa") return 0;
+  if (!state.arena?.boundary) return 0;
   if (Math.abs(Math.abs(x) - 7) <= 2.3 && Math.abs(z) >= 4 && Math.abs(z) <= 10)
     return (10 - Math.abs(z)) * 5 / 6;
   return Math.abs(x) <= 18 && Math.abs(z) <= 4 && state.players[state.you]?.position.y > 2.2 ? 5 : 0;
@@ -133,19 +134,24 @@ export function installPvpTerrain(scene: Scene, firstArenaMesh: number, low: boo
   });
   ocean.material=water;
   let vault: TransformNode | undefined;
+  let highlands: ReturnType<typeof buildSkyreach> | undefined;
   return (state: PvpState) => {
-    if (state.matchState === "lobby") return;
-    const ffa=state.mode==="ffa";
-    if (ffa && !vault && state.arena?.id === "tidevault")
+    if (state.matchState === "lobby" || !state.arena) return;
+    const sea=state.arena.id==="tidevault", sky=state.arena.id==="skyreach";
+    if (sea && !vault)
       vault=buildTidevault(scene,state.arena.radius,state.arena.pillars);
-    if(gorge.isEnabled()===ffa) gorge.setEnabled(!ffa);
-    if(vault && vault.isEnabled()!==ffa) vault.setEnabled(ffa);
-    if(!ffa) showBridgeFighters(scene,state);
+    if (sky && !highlands) highlands=buildSkyreach(scene,state.arena,low);
+    if(gorge.isEnabled()===(sea||sky)) gorge.setEnabled(!sea&&!sky);
+    if(vault && vault.isEnabled()!==sea) vault.setEnabled(sea);
+    if(highlands && highlands.root.isEnabled()!==sky) highlands.root.setEnabled(sky);
+    if(ocean.isEnabled()===sky) ocean.setEnabled(!sky);
     const t=(performance.now()/1000)%2000;
-    if(ffa && vault && !seaLights)seaLights=fortress(scene,vault,flagstones,true,low);
-    (ffa?seaLights:gorgeLights)?.(t);
-    ocean.position.y=ffa?-1.24:-5.4;
-    water.setFloat("time",t).setFloat("cold",ffa ? 1 : 0);
+    if(sky) { highlands!.update(t,state); return; }
+    if(!sea) showBridgeFighters(scene,state);
+    if(sea && vault && !seaLights)seaLights=fortress(scene,vault,flagstones,true,low);
+    (sea?seaLights:gorgeLights)?.(t);
+    ocean.position.y=sea?-1.24:-5.4;
+    water.setFloat("time",t).setFloat("cold",sea ? 1 : 0);
   };
 }
 

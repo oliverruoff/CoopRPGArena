@@ -2,7 +2,7 @@
 
 [![Hero selection in Sunfall Citadel](media/sunfall.jpg)](media/sunfall.jpg)
 
-Play endless co-op waves with one to five players in the browser, fight team battles on Blade Gorge, or be the last survivor in Tidevault. Each server hosts one co-op party and one independent PvP lobby. Players only need a WebGL browser.
+Play endless co-op waves with one to five players in the browser, fight team battles on Blade Gorge, or be the last survivor in Tidevault. Both PvP modes also take place on Skyreach Highlands. Each server hosts one co-op party and one independent PvP lobby. Players only need a WebGL browser.
 
 [Deutscher Schnellstart für den Spieleabend](docs/spielabend.md)
 
@@ -32,7 +32,7 @@ To listen only on localhost and one private address, use `python3 scripts/play.p
 ## Endless waves
 
 1. **Class → Blessings → Ready**. Pick a hero and exactly three bonuses. Repeat a bonus, choose from **All blessings**, or take the suggested three. Use **×** to replace a single pick. Click **Ready for battle**. Everyone must ready up. A Warrior, Priest and Hunter make a straightforward first party.
-2. Move with WASD. Press Space to jump, Tab to cycle enemies and Shift+Tab for allies. Click a unit or party frame to select it. Press the key on a skill's corner badge to cast. Keys 1–9 and 0 work on the number row and keypad. Q, E, R, F, G and C are alternatives for 5 through 0. V casts the last slot. Drag skills to swap them. On a phone, use the stick and tap skills.
+2. Move with WASD. Press Space to jump, Tab to cycle enemies and Shift+Tab for allies. Click a unit or party frame to select it. Press the key on a skill's corner badge to cast. Keys 1–9 and 0 work on the number row and keypad. Q, E, R, F, G and C are alternatives for 5 through 0. V casts slot 11. In co-op, X, T, B and H cover slots 12–15. Drag skills to swap them. On a phone, use the stick and tap skills.
 3. For spells such as Arrow Barrage, aim at green ground. The small central dot is the placement point and the bright ring shows the full area hit. The game explains invalid positions and lets you aim again without spending resources. Click or lift your finger on a valid spot to cast. Press Escape, right-click or tap the skill again to cancel.
 4. Yellow cones show enemy sight. Cover blocks vision. A red cone means the enemy has engaged. An offensive single-target spell without a living enemy selected chooses the closest visible opponent in range. Step off striped attack zones before impact. Some bosses mark both the center and outer ring. Look for an unmarked band and follow the hint under the boss name.
 5. Spend level-ups on abilities or stats. **Choose later** collapses the menu. Check for relics during the 20-second break. One relic can be equipped at a time. Vote **Next wave** to skip the rest of the break when everyone agrees.
@@ -44,7 +44,7 @@ The settings gear controls music, sound effects, the PvE arena announcer, camera
 
 ## Arena PvP
 
-Use **Teams** for up to three players per side on Blade Gorge, or **Free-for-all** for two to six individuals in Tidevault. Select **Quick build** for six skills and four attributes, or distribute ten points manually. Add training bots for practice. A shrinking ring forces an endgame. Co-op mastery and equipment confer no advantage. See [PvP rules, builds and rematches](docs/pvp.md).
+Use **Teams** for up to three players per side or **Free-for-all** for two to six individuals. Tap **Random arena** to choose a map or leave it on random to draw a map every round. Select **Quick build** for six skills and four attributes, or distribute ten points manually. Add training bots for practice. Co-op mastery and equipment confer no advantage. See [PvP rules, builds and rematches](docs/pvp.md).
 
 ## Classes
 
@@ -52,7 +52,7 @@ Drag the model in the co-op lobby to see each hero from any angle. In co-op and 
 
 Keep a thumb on the stick while tapping attacks, jumping or aiming with another finger. Stand still to cast or channel. Moving or jumping interrupts the spell. Instant abilities keep full speed.
 
-The game ships with **eight** classes. Each has its own resource (Rage, Focus, Mana, Energy) and a clearly defined role. Pick the one that fits your playstyle — or coordinate a comp with your team.
+Choose from **ten** classes. In co-op, spend a level-up to learn a skill. In PvP, pick skills before the match. The [German quick start](docs/spielabend.md#klassenfähigkeiten) lists two tactical options per class.
 
 | Class | Role | Resource | HP | Range |
 |-------|------|----------|----|----|
@@ -64,6 +64,8 @@ The game ships with **eight** classes. Each has its own resource (Rage, Focus, M
 | [Druid](#druid)    | Bear / Cat shapeshifter | Mana | 118 | Hybrid |
 | [Shaman](#shaman)  | Elemental caster / totems | Mana | 108 | 18m / melee |
 | [Paladin](#paladin) | Two-handed holy bruiser | Mana | 132 | Melee / 14m |
+| [Death Knight](#death-knight) | Frontline / disruption | Energy | 146 | Melee |
+| [Warlock](#warlock) | Curses / demon control | Mana | 103 | Ranged |
 
 ### Warrior
 
@@ -262,6 +264,14 @@ A heavily armored holy bruiser with a two-handed mace. Calls down judgement, pro
 - Mana can run dry if you spam Flash of Light, Consecration, and Blessing together.
 - Less raw tanking than Warrior and less healing throughput than Priest or Shaman.
 - Long cooldowns punish panic usage.
+
+### Death Knight
+
+Pull an enemy into melee with Death Grip. Switch between Blood, Plague and Frost to drain life, spread poison or protect allies. Death Pact restores 25% of maximum health immediately and costs 15% over the next eight seconds. Find cover before channeling Army of the Dead. Each hit costs one of the ten possible ghouls.
+
+### Warlock
+
+Place a Demonic Circle before pushing forward. Cast it again within 20 m to retreat and clear slows. Choose one demon at a time. A Succubus interrupts nearby enemies with fear, giving you time to apply curses or finish a cast.
 
 ## Start Development Stack
 

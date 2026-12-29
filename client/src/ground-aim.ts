@@ -17,6 +17,7 @@ type Context = {
 
 export const failures: Record<string, string> = {
   target: "No visible target in range",
+  disarmed: "Disarmed · Weapon skills unavailable",
   range: "Out of range · Move closer",
   sight: "Line of sight blocked · Move around cover",
   bounds: "Outside the arena",
@@ -73,7 +74,7 @@ function onGround(scene: Scene, x: number, y: number, pvp?: PvpState): Point | n
   if (d.y >= -1e-5) return null;
   const floor = -o.y/d.y;
   let t = floor;
-  if (pvp?.mode === "teams") {
+  if (pvp?.arena?.boundary) {
     const deck = (5-o.y)/d.y;
     if (pvp.players[pvp.you].position.y > 2.2 && Math.abs(o.x+deck*d.x) <= 18 && Math.abs(o.z+deck*d.z) <= 4)
       t = deck;
@@ -160,7 +161,7 @@ export function installGroundAim(
 
   function begin(spell: Spell, slot: number) {
     if (active) cancel();
-    const radius = spell.effects?.find(e=>e.radius)?.radius ?? 5.2;
+    const radius = spell.effects?.find(e=>e.radius)?.radius ?? (spell.id === "warrior_intervene" || spell.id === "druid_wild_charge" ? 1 : 5.2);
     const button = document.querySelector<HTMLElement>(`#action [data-ability-id="${CSS.escape(spell.id)}"]`);
     active = { spell, slot, radius, button };
     button?.classList.add("placing");

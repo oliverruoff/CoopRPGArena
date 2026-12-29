@@ -27,6 +27,44 @@ body.pvpUnified #lobby {
 .pvpUnifiedHeader img { width: 44px; height: 44px; }
 .pvpEyebrow { color: var(--pvp-gold); font-size: 10px; font-weight: 800; letter-spacing: .19em; text-transform: uppercase; }
 #lobby .pvpUnifiedHeader h1 { margin: 0; color: #fff2d6; font: 500 32px Georgia, serif; }
+#lobby .pvpArenaTitle { min-width: 0; }
+#lobby #pvpArena {
+  display: flex; align-items: center; gap: .38em; padding: 2px 0; color: inherit;
+  font: inherit; background: none; box-shadow: none; border: 0; text-align: left;
+}
+#pvpArena::after { content: ""; width: .3em; height: .3em; border: solid var(--pvp-gold); border-width: 0 2px 2px 0; transform: translateY(-18%) rotate(45deg); }
+#lobby #pvpArena:enabled:hover { color: var(--pvp-gold); }
+#pvpArena:disabled::after { display: none; }
+#arenaPicker {
+  box-sizing: border-box; width: min(940px,94vw); max-height: 92dvh; padding: clamp(12px,2vw,24px);
+  color: #fff6e3; border: 1px solid #deb56985; border-radius: 14px; background: linear-gradient(160deg,#142c36,#07121b);
+  box-shadow: 0 24px 80px #000b; overscroll-behavior: contain;
+}
+#arenaPicker::backdrop { background: #020914ce; }
+#arenaPicker header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+#arenaPicker h2 { margin: 0; font: 500 24px Georgia,serif; }
+#closeArenaPicker { width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 24px; }
+#arenaPicker > div { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+#arenaPicker button[data-arena] {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 5px;
+  text-align: left; min-height: clamp(146px,30vh,250px); padding: 14px; color: #fffaef;
+  border: 2px solid #93aec74a; border-radius: 9px;
+  background: linear-gradient(0deg,#020b13 0%,#051020dc 16%,#06111900 67%),var(--landscape) center/cover;
+}
+#arenaPicker button[data-arena]:hover, #arenaPicker button[aria-pressed=true] {
+  border-color: #ffde8d; box-shadow: 0 0 15px #f4ba4e38,inset 0 0 26px #f8c56d28;
+}
+#arenaPicker [data-arena] b { font: 500 clamp(18px,2vw,24px) Georgia,serif; text-shadow: 0 1px 5px #000; }
+#arenaPicker [aria-pressed=true] b, #arenaPicker button small { color: #ffdf9a; }
+#arenaPicker button small { font-size: 12px; }
+#arenaPicker [data-arena=skyreach] { --landscape: url('/art/skyreach.jpg'); }
+#arenaPicker [data-arena=blade_ridge] { --landscape: url('/art/blade_ridge.jpg'); }
+#arenaPicker [data-arena=tidevault] { --landscape: url('/art/tidevault.jpg'); }
+#arenaPicker [data-arena=random] { --landscape: url('/art/citadel.jpg'); }
+@media(max-width:680px) and (orientation:portrait) {
+  #arenaPicker > div { grid-template-columns: 1fr; gap: 8px; }
+  #arenaPicker button[data-arena] { min-height: clamp(96px,20dvh,180px); }
+}
 .pvpUnifiedHeader a { margin-left: auto; font-size: 14px; color: #eaf3f3; text-decoration: none; }
 .pvpUnifiedHeader a:hover { color: var(--pvp-gold); }
 .pvpUnifiedHeader nav { display: flex; padding: 4px; background: #041019c7; border-radius: 9px; margin-left: auto; }
@@ -238,7 +276,7 @@ body.pvpUnified #lobby {
   .pvpUnifiedHeader img { width: 34px; height: 34px; }
   .pvpUnifiedHeader nav { order: 5; margin: 0; width: 100%; }
   .pvpUnifiedHeader nav button { min-width: 0; flex: 1; }
-  #lobby .pvpUnifiedHeader h1 { font-size: 23px; }
+  #lobby .pvpUnifiedHeader h1 { font-size: clamp(16px,5.25vw,23px); }
   .pvpUnifiedGrid { display: flex; flex-direction: column; align-items: stretch; max-width: 690px; padding: 10px; gap: 10px; }
   .pvpBuild { order: 1; }
   .pvpTeamPanel.blue { order: 2; }
