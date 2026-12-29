@@ -12,7 +12,10 @@ from typing import Any
 
 from . import bots
 from .casting import stop_cast, swing_clock, swing_state
-from .encounters import INTRO_WAVES, danger_shapes, in_danger, pack_health_budget, wave_multipliers, wave_plan, wave_roster
+from .encounters import (
+    INTRO_WAVES, MAX_ENEMIES, REINFORCEMENT_INTERVAL, SURVIVAL_SECONDS, Survival,
+    danger_shapes, in_danger, pack_health_budget, wave_multipliers, wave_plan, wave_roster,
+)
 from . import dark_classes as dark, tactics
 from .charge import Charge, HeroicLeap
 from .food import collect_roll, conjure_rolls, tick_roll
@@ -156,6 +159,7 @@ class Game:
         self.classes["warrior"]["startingResource"] = self.constants["pveOpeningRage"]
         self._surge_at = math.inf
         self._surge_count = 0
+        self.survival: Survival | None = None
         # Caster wands keep solo healers and mana-starved mages in play in PvE.
         for caster, wand in self.constants["pveWands"].items():
             self.classes[caster]["baseStats"]["autoAttackRange"] = wand["range"]
@@ -194,6 +198,7 @@ class Game:
             self.match_end_at = None
             self.match_stats = {}
             self.no_active_players_since = None
+            self.survival = None
             self.wave = {"number": 0, "state": "lobby", "aliveEnemies": 0}
             self.countdown_until = None
             self.events.clear()
@@ -216,6 +221,8 @@ class Game:
                 existing.disconnected_at = None
                 if self.match_state != "lobby" and existing.was_active and existing.class_id is not None:
                     existing.spectator = False
+                    if self.survival and self.no_active_players_since is not None:
+                        self.survival.start += time.monotonic() - self.no_active_players_since
                     self.no_active_players_since = None
                 return existing
         if self.match_state == "lobby" and not bot and not self._open_seats_locked():
@@ -421,6 +428,7 @@ class Game:
 
     def _restart_to_lobby_locked(self, keep_connected_spectators: bool = True) -> None:
         self.enemies.clear()
+        self.survival = None
         self.match_state = "lobby"
         self.wave = {"number": 0, "state": "lobby", "aliveEnemies": 0}
         self.countdown_until = None
@@ -628,6 +636,7 @@ class Game:
         active = [p for p in self.players.values() if self._is_present_locked(p)]
         size = max(1, len(active))
         roster = wave_roster(plan, number, size)
+        self.survival = None
         self.wave = {
             "number": number, "name": plan["name"], "zone": plan["zone"],
             "state": "active", "boss": boss_wave, "aliveEnemies": 0, "nextWaveAt": None,
@@ -663,6 +672,7 @@ class Game:
             enemy.patrol_at = now if enemy.boss else now + 0.55 + 1.65 * (index // (2 + size))
             enemy.wander_x, enemy.wander_z = -enemy.x * .65, -enemy.z * .65
             enemy.wander_until = enemy.patrol_at + 20
+        scale = 1.0
         if not boss_wave and number >= 6:
             # Keep the relative durability of each role and its elite modifier.
             effective_hp = sum(e.max_health * (1 + e.armor / 100) for e in self.enemies.values())
@@ -670,9 +680,42 @@ class Game:
             for enemy in self.enemies.values():
                 enemy.hp = enemy.max_health = round(enemy.max_health * scale, 1)
 
+        if not boss_wave and number % 10 == 4:
+            # Keep the chapter's opening pack intact. The timed groups add at
+            # most half a pack of XP in total and never stack extra healers.
+            pool = [kind for kind in roster if kind not in {"oracle", "bellwing"}]
+            batch_size = min(5, 2 + size // 2)
+            batches = (SURVIVAL_SECONDS - 1) // REINFORCEMENT_INTERVAL
+            xp = sum(e.xp for e in self.enemies.values()) // (2 * batches * batch_size)
+            health, damage = (.5, .6) if number == 4 else (.6, .75)
+            self.survival = Survival(now, pool, batch_size, health_scale=scale * health,
+                                     damage_scale=damage, xp=xp, slot=len(roster))
+
         if number == 1:
             self._leader_id, self._leader_streak = None, 0
         self._halfway_hp = sum(e.hp for e in self.enemies.values()) / 2
+
+    def _tick_survival_locked(self, now: float) -> None:
+        siege = self.survival
+        if not siege:
+            return
+        if not siege.remaining(now):
+            if not self.enemies:
+                self._clear_wave_locked(now)
+            return
+        # Skip missed groups after a slow frame. Never bank enemies at the cap.
+        batch = int((now - siege.start) // REINFORCEMENT_INTERVAL)
+        if batch <= siege.batch:
+            return
+        siege.batch = batch
+        for _ in range(min(siege.batch_size, MAX_ENEMIES - len(self.enemies))):
+            enemy = self.spawn_enemy_locked(siege.pool[siege.slot % len(siege.pool)], slot=siege.slot)
+            siege.slot += 1
+            enemy.hp = enemy.max_health = round(enemy.max_health * siege.health_scale, 1)
+            enemy.damage *= siege.damage_scale
+            enemy.xp = siege.xp
+            enemy.wander_x, enemy.wander_z = -enemy.x * .65, -enemy.z * .65
+            enemy.wander_until = now + 20
 
     def _check_wave_leader_locked(self):
         # Sample once, including waves consisting of one boss.
@@ -776,6 +819,7 @@ class Game:
             self._check_end_states_locked()
             if self.match_state != "running":
                 return
+            self._tick_survival_locked(now)
             self._tick_players_locked(now, dt)
             self._tick_enemies_locked(now, dt)
             self._tick_ground_effects_locked(now)
@@ -2386,14 +2430,19 @@ class Game:
         self._emit_locked(event)
         self.wave["aliveEnemies"] = len(self.enemies)
         if not self.enemies and self.match_state == "running" and self.wave.get("state") != "break":
-            self._remove_warnings_locked("arena")
-            for player in self.players.values():
-                self._clear_player_dots_locked(player)
-            self._heal_survivors_for_wave_clear_locked()
-            self._award_wave_locked()
             now = time.monotonic()
-            self.wave["nextWaveAt"] = now + self.constants["waveBreakDuration"]
-            self.wave["state"] = "break"
+            if not self.survival or not self.survival.remaining(now):
+                self._clear_wave_locked(now)
+
+    def _clear_wave_locked(self, now: float) -> None:
+        self.survival = None
+        self._remove_warnings_locked("arena")
+        for player in self.players.values():
+            self._clear_player_dots_locked(player)
+        self._heal_survivors_for_wave_clear_locked()
+        self._award_wave_locked()
+        self.wave["nextWaveAt"] = now + self.constants["waveBreakDuration"]
+        self.wave["state"] = "break"
 
     def _award_wave_locked(self) -> None:
         players = [p for p in self.players.values() if self._is_present_locked(p)]
@@ -2619,13 +2668,20 @@ class Game:
 
     def _broadcast_locked(self) -> dict[str, Any]:
         now = time.monotonic()
+        wave = dict(self.wave, aliveEnemies=len(self.enemies), nextWaveIn=None)
+        if wave.get("nextWaveAt") is not None:
+            wave["nextWaveIn"] = max(0, round(wave["nextWaveAt"] - now, 1))
+        if self.survival and wave["state"] == "active":
+            clock = now if self.no_active_players_since is None else self.no_active_players_since
+            wave.update(survivalRemaining=self.survival.remaining(clock), survivalDuration=SURVIVAL_SECONDS,
+                        reinforcementInterval=REINFORCEMENT_INTERVAL, reinforcementsIn=self.survival.next_in(clock))
         return {
             "type": "state_snapshot",
             "matchState": self.match_state,
             "countdown": max(0, round((self.countdown_until or now) - now, 1)) if self.countdown_until else None,
             "players": {pid: self._player_dict(p, now) for pid, p in self.players.items()},
             "enemies": {eid: self._enemy_dict(e) for eid, e in self.enemies.items()},
-            "wave": {**self.wave, "aliveEnemies": len(self.enemies), "nextWaveIn": max(0, round((self.wave.get("nextWaveAt", now) - now), 1)) if self.wave.get("nextWaveAt") is not None else None},
+            "wave": wave,
             "mapRevision": self._map_revision,
             "groundEffects": self._ground_effects_dict(now),
             "matchStats": self.match_stats,
@@ -2760,6 +2816,8 @@ class Game:
             elif action == "force_wave_complete":
                 self.enemies.clear()
                 self.wave["aliveEnemies"] = 0
+                if self.survival:
+                    self._clear_wave_locked(time.monotonic())
                 for p in self.players.values():
                     if p.dead:
                         p.dead = False
@@ -2777,6 +2835,7 @@ class Game:
             elif action == "set_enemy_target":
                 self.players[payload["playerId"]].target_id = payload["targetId"]
             elif action == "reset_match":
+                self.survival = None
                 self.players.clear(); self.enemies.clear(); self.ground_effects.clear(); self.match_state = "lobby"; self.wave = {"number": 0, "state": "lobby", "aliveEnemies": 0}; self.countdown_until = None
                 self.no_active_players_since = None
             elif action == "add_bot":

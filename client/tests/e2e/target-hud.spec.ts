@@ -55,8 +55,11 @@ test("portrait stays fixed, timed icons reveal color and combat numbers rise", a
   const numbers = page.locator("#overhead .floatingNumber");
   await expect(numbers.and(page.locator("[data-kind=ability]")).first()).toHaveCSS("color","rgb(255, 223, 50)");
   await expect(page.locator("#party .self .portraitNumber[data-kind=incoming]").first()).toHaveCSS("color","rgb(255, 73, 73)");
-  const attack = numbers.and(page.locator("[data-kind=attack]")).first();
+  // An old hit may already be fading by the time the incoming hit appears.
+  // Sample a full-opacity number with enough lifetime for the motion check.
+  const attack = numbers.and(page.locator("[data-kind=attack]")).last();
   await expect(attack).toHaveCSS("color","rgb(255, 255, 255)");
+  await expect(attack).toHaveCSS("opacity", "1");
   const deltaY = await attack.evaluate(async el => {
     const before = el.getBoundingClientRect().y;
     await new Promise(resolve => setTimeout(resolve,150));

@@ -1,0 +1,36 @@
+{
+  "baseStats": {
+    "warrior": {"maxHealth": 148, "autoAttackDamage": 10},
+    "hunter": {"autoAttackDamage": 7},
+    "priest": {"maxHealth": 110},
+    "mage": {"maxHealth": 117, "spellPower": 27},
+    "rogue": {"maxHealth": 107, "autoAttackDamage": 5},
+    "deathknight": {"maxHealth": 144},
+    "shaman": {"maxHealth": 112},
+    "paladin": {"maxHealth": 143, "maxResource": 125, "spellPower": 17},
+    "warlock": {"maxHealth": 122, "spellPower": 26}
+  },
+  "effects": {
+    "warrior_shield_wall": {"shield": {"amount": 38}},
+    "warrior_thunder_clap": {"damage": {"amount": 12}},
+    "hunter_explosive_shot": {"damage": {"amount": 18, "radius": 2.6}, "dot": {"radius": 2.6}},
+    "hunter_arrow_barrage": {"ground_aoe": {"amount": 6}},
+    "mage_frostbolt": {"damage": {"amount": 29}},
+    "mage_frost_nova": {"damage": {"amount": 22}},
+    "rogue_backstep": {"backstep": {"amount": 21}},
+    "rogue_poisoned_blades": {"dot": {"amount": 6}},
+    "druid_rejuvenation": {"hot": {"amount": 7}},
+    "druid_wild_growth": {"hot": {"radius": 11}},
+    "shaman_frost_shock": {"damage": {"amount": 20}},
+    "shaman_lightning_bolt": {"damage": {"amount": 29}},
+    "shaman_searing_totem": {"totem": {"damageAmount": 7}},
+    "shaman_healing_stream_totem": {"totem": {"healAmount": 5, "tickInterval": 1.6}},
+    "shaman_riptide": {"heal": {"amount": 17, "radius": 8}, "hot": {"amount": 5, "radius": 8}},
+    "paladin_divine_storm": {"damage": {"radius": 3.2}, "heal": {"amount": 20, "radius": 3.2}},
+    "warlock_corruption": {"dot": {"amount": 7}}
+  },
+  "descriptions": {
+    "shaman_riptide": "Instantly heal your target and allies within 8 m, then continue healing them over time.",
+    "shaman_healing_stream_totem": "Place a totem that heals allies within 6 m every 1.6 seconds for 15 seconds."
+  }
+}

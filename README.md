@@ -29,19 +29,28 @@
 3. Bei jedem Stufenaufstieg wählst du eine Fähigkeit oder stärkere Werte. Verschiebe die Entscheidung mit **Choose later** und öffne sie in der nächsten Pause über **Spend upgrade**.
 4. Vergleicht eure Relikte und stimmt mit **Next wave** für die nächste Runde. Nach Welle 50 geht es mit gefährlicheren Gegnergruppen und neuen Kombinationen von Bossangriffen weiter.
 
+**Hold the line** beginnt in Welle 4 und kehrt alle zehn Wellen zurück. Zwei Minuten lang rückt alle zehn Sekunden Verstärkung an. Der Sprecher kündigt die Welle und das Ende des Ansturms an. Bei 0:00 müsst ihr nur noch die verbliebenen Gegner besiegen. Dann folgt die normale Pause.
+
 **Tipp für die erste Gruppe**
 
 Ein Krieger bindet die Gegner, ein Priester hält ihn am Leben und ein Jäger konzentriert die Angriffe auf das markierte Ziel. Ein Magier und ein Schamane bringen Flächenkontrolle und Schutz vor Zaubern mit. Als sechster Held kann ein Todesritter einzelne Gegner mit **Death Grip** aus der Gruppe ziehen.
 
 ## PvP
 
-Zehn Punkte pro Spieler, jede Runde ein neuer Plan. **Quick build** verteilt sechs Punkte auf Fähigkeiten und vier auf Attribute. Du kannst die Punkte auch einzeln vergeben. Eure Koop-Relikte und Talente bleiben draußen.
+Du hast zehn Punkte. Wähle bis zu sechs Fähigkeiten und investiere den Rest in Attribute. **Quick build** verteilt sechs Punkte auf Fähigkeiten und vier auf Attribute. Eure Koop-Relikte und Talente bleiben draußen.
+
+Zieh deine Zaubersymbole schon in der Lobby auf die gewünschten Tasten. Auf dem Handy kannst du zum Tauschen auch zwei Plätze nacheinander antippen. Die Belegung bleibt bei einer Revanche erhalten.
+
+In den fünf Sekunden vor dem Öffnen der Käfige kannst du Schutzzauber wirken, Fallen legen und Begleiter beschwören. Bewegung und Treffer sind erst ab dem Start möglich. Krieger erhalten für die Vorbereitung 25 Wut. Ungenutzte Wut verfällt beim Start.
+
+![Duskveil Abbey vor dem Öffnen der Käfige im 3 gegen 3](media/duskveil.jpg)
 
 | Arena | Wo ihr kämpft | Taktik |
 | --- | --- | --- |
+| **Duskveil Abbey** · beide Modi | Verfallener Klosterfriedhof mit einer Gruft und vier Feuersäulen | Nutzt die Gruft als Deckung und wechselt für einen Flankenangriff zwischen den Säulen hindurch die Seite. |
 | **Skyreach Highlands** · beide Modi | Schwebende Insel mit vier Säulen | Brich die Sichtlinie hinter einer Säule. Wechsle die Seite, bevor dein Verfolger um die Ecke kommt. |
 | **Blade Gorge** · Teams | Brücke mit Rampen und einem Weg darunter | Nutzt die Höhe für Fernangriffe. Wer unten durchläuft, kann die andere Seite überraschen. |
-| **Tidevault** · Free-for-all | Kreisförmige Insel mit sechs Obelisken | Halte dir einen Weg in die Mitte frei, wenn der Ring enger wird. |
+| **Tidevault** · Free-for-all | Kreisförmige Insel mit sechs Obelisken | Nutze die Obelisken, um Fernangriffe zu unterbrechen. |
 
 Tippt vor dem Bereitmachen auf **Random arena**, um eine Karte festzulegen. Lasst ihr die Auswahl auf Zufall, wird bei jedem **Rematch** neu ausgelost.
 

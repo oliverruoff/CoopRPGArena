@@ -44,7 +44,7 @@ body.pvpUnified #lobby {
 #arenaPicker header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 #arenaPicker h2 { margin: 0; font: 500 24px Georgia,serif; }
 #closeArenaPicker { width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 24px; }
-#arenaPicker > div { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+#arenaPicker > div { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; }
 #arenaPicker button[data-arena] {
   display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 5px;
   text-align: left; min-height: clamp(146px,30vh,250px); padding: 14px; color: #fffaef;
@@ -60,10 +60,15 @@ body.pvpUnified #lobby {
 #arenaPicker [data-arena=skyreach] { --landscape: url('/art/skyreach.jpg'); }
 #arenaPicker [data-arena=blade_ridge] { --landscape: url('/art/blade_ridge.jpg'); }
 #arenaPicker [data-arena=tidevault] { --landscape: url('/art/tidevault.jpg'); }
+#arenaPicker [data-arena=duskveil] { --landscape: url('/art/duskveil.jpg'); }
 #arenaPicker [data-arena=random] { --landscape: url('/art/citadel.jpg'); }
-@media(max-width:680px) and (orientation:portrait) {
-  #arenaPicker > div { grid-template-columns: 1fr; gap: 8px; }
-  #arenaPicker button[data-arena] { min-height: clamp(96px,20dvh,180px); }
+@media(max-width:800px) and (orientation:portrait) {
+  #arenaPicker > div { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  #arenaPicker button[data-arena] { min-height: clamp(112px,26dvh,220px); padding: 10px; }
+}
+@media(max-height:500px) and (orientation:landscape) {
+  #arenaPicker > div { gap: 6px; }
+  #arenaPicker button[data-arena] { padding: 8px; min-height: clamp(108px,49dvh,200px); }
 }
 .pvpUnifiedHeader a { margin-left: auto; font-size: 14px; color: #eaf3f3; text-decoration: none; }
 .pvpUnifiedHeader a:hover { color: var(--pvp-gold); }
@@ -123,7 +128,7 @@ body.pvpUnified #lobby {
 .pvpName #playerName { min-width: 0; width: min(250px,100%); background: #06121bc9; border-radius: 6px; line-height: 1; padding-block: 9px; }
 .pvpClassGrid { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 7px; margin: 15px 0 22px; }
 .pvpClassGrid button { min-width: 0; display: grid; grid-template-columns: auto 1fr; column-gap: 8px; padding: 5px; text-align: left; }
-.pvpClassGrid button > span { grid-row: 1/3; align-self: center; width: clamp(36px,3.8vw,60px); aspect-ratio: 1; border-radius: 4px; }
+.pvpClassGrid button > span { grid-row: 1/3; align-self: center; width: 44px; aspect-ratio: 1; border-radius: 4px; }
 .pvpClassGrid button b { align-self: end; font-size: 14px; }
 .pvpClassGrid button small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--pvp-muted); font-weight: 500; font-size: 11px; }
 @media (min-width: 860px) and (max-width: 1380px) {
@@ -136,13 +141,45 @@ body.pvpUnified #lobby {
 .pvpProgress { flex: 1; height: 4px; background: #85959d36; border-radius: 2px; }
 .pvpProgress i { display: block; height: 100%; background: var(--pvp-aqua); transition: width 150ms ease; }
 .pvpTabs { display: flex; gap: 6px; margin: 11px 0 8px; }
+.pvpTabs button.suggested { border-color: var(--pvp-aqua); color: var(--pvp-aqua); }
+#pvpSpellCount { font-variant-numeric: tabular-nums; color: var(--pvp-aqua); margin-left: .25em; }
+.pvpLoadout { padding-bottom: 10px; }
+.pvpLoadoutHeading { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.pvpLoadoutHeading .pvpEyebrow { flex-shrink: 0; }
+#pvpSlotHint { font-size: 12px; color: #c3d6e0; }
+#pvpSlots { display: grid; grid-template-columns: repeat(11,minmax(0,1fr)); gap: 5px; }
+#pvpSlots button {
+  position: relative; min-width: 0; padding: 0; height: clamp(42px,4vw,54px);
+  color: #9ab2c3; background: #04111b center/cover no-repeat;
+  border: 1px solid #759baf55; box-shadow: inset 0 2px 6px #0006; opacity: 1;
+}
+#pvpSlots kbd, .pvpChoice kbd { font: 700 12px/1.2 system-ui,sans-serif; }
+#pvpSlots button[data-pvp-spell] { border-color: #e5bf76a8; }
+#pvpSlots [data-pvp-spell] kbd {
+  position: absolute; bottom: 1px; left: 1px; padding: 1px 3px;
+  color: #fff3cc; background: #020919db; border-radius: 4px;
+}
+#pvpSlots button[aria-pressed=true], #pvpSlots button.dropTarget, #pvpSlots button:focus-visible {
+  outline: 2px solid var(--pvp-gold); outline-offset: 1px;
+}
+#pvpSlots button.dropTarget { outline-color: var(--pvp-aqua); box-shadow: inset 0 0 12px #75e8d2bf; }
+#pvpSlots [data-pvp-spell], .pvpChoice [data-pvp-spell] .spellMini {
+  cursor: grab; touch-action: none; user-select: none; -webkit-touch-callout: none;
+}
+.pvpChoice [data-pvp-spell] { cursor: grab; user-select: none; }
+.pvpChoice [data-pvp-spell] strong { display: grid; justify-items: center; }
+.pvpChoice kbd { color: #fff3cc; }
+.pvpSpellDrag {
+  position: fixed; top: 0; left: 0; width: 44px; height: 44px; pointer-events: none; z-index: 100;
+  background-size: cover; border: 1px solid var(--pvp-gold); border-radius: 7px; box-shadow: 0 5px 14px #000c;
+}
 #pvpReset { margin-left: auto; }
-#pvpQuick { color: var(--pvp-aqua); border-color: #5daaa5a1; }
+#pvpQuick { margin-left: auto; color: var(--pvp-aqua); border-color: #5daaa5a1; }
 #pvpChoices {
   display: grid;
   grid-template-columns: repeat(2,1fr);
   gap: 7px;
-  max-height: clamp(164px,calc(100dvh - 535px),405px);
+  max-height: 405px;
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: #4a7c7b #081621;
@@ -153,6 +190,7 @@ body.pvpUnified #lobby {
 .pvpChoice button { flex: 1; display: flex; justify-content: space-between; gap: 8px; align-items: center; border: 0; text-align: left; background: none; box-shadow: none; }
 .pvpChoice.selected { border-color: #76c3bd91; background: #17434885; }
 .pvpChoice.selected button { opacity: 1; }
+.pvpChoice button:disabled { opacity: .73; }
 .pvpChoice button span { display: grid; gap: 3px; }
 .pvpChoice button small { font-size: 11px; line-height: 1.35; color: #bccdd6; font-weight: 500; }
 .pvpChoice button em { color: var(--pvp-gold); font: 500 10px/1.35 system-ui, sans-serif; }
@@ -210,6 +248,38 @@ body.pvpUnified #lobby {
   clip-path: polygon(0 50%, 78% 39%, 90% 0, 100% 50%, 90% 100%, 78% 61%);
 }
 .arenaBeat::after { left: calc(100% + .08em); transform: scaleX(-1); }
+/* Leave the player's feet and ground targeting reticle clear during setup. */
+#arenaCountdown .arenaBeat:not(.arenaFight) {
+  position: absolute;
+  top: 26%;
+  padding: 6px 15px;
+  gap: 2px 12px;
+  grid-template-columns: auto 1fr;
+  background: linear-gradient(90deg, transparent, #06141ee8 9% 91%, transparent);
+  font-size: clamp(32px, 5vmin, 56px);
+  filter: none;
+  animation: none;
+}
+#arenaCountdown .arenaBeat:not(.arenaFight) b {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  animation: arenaPulse .26s ease-out;
+}
+#arenaCountdown .arenaBeat small {
+  font-size: clamp(12px, 1.8vmin, 21px);
+  letter-spacing: .08em;
+}
+#arenaCountdown .arenaBeat em {
+  color: #b6ede5;
+  font: 600 clamp(10px, 1.35vmin, 14px)/1.2 system-ui,sans-serif;
+}
+@media (max-width: 470px) and (orientation: portrait) {
+  #arenaCountdown .arenaBeat:not(.arenaFight) { top: max(26%, calc(var(--hud-top) + 145px + min(17.25vw, 69px))); }
+}
+@keyframes arenaPulse { from { transform: scale(1.2); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  #arenaCountdown .arenaBeat:not(.arenaFight) b { animation: none; }
+}
 .arenaFight { font-size: min(16vmin, 156px); animation-duration: .72s; }
 @keyframes arenaStrike {
   0% { opacity: 0; transform: scale(1.65) translateY(-8%); }
@@ -271,11 +341,35 @@ body.pvpUnified #lobby {
   .pvpClassGrid button small { font-size: 10px; }
   .pvpUnifiedGrid section { padding: 10px; }
 }
+@media (min-width: 921px) {
+  .pvpUnifiedHeader { box-sizing: border-box; height: 88px; padding-block: 8px; }
+  .pvpUnifiedGrid { padding-block: 2dvh; }
+  .pvpBuild {
+    display: flex; flex-direction: column; box-sizing: border-box;
+    max-height: max(580px,calc(96dvh - 88px));
+  }
+  .pvpBuild > :not(#pvpChoices) { flex-shrink: 0; }
+  #pvpChoices { min-height: 145px; }
+}
+@media (min-width: 921px) and (max-height: 800px) {
+  .pvpUnifiedHeader { height: 74px; }
+  .pvpUnifiedGrid section.pvpBuild { max-height: max(516px,calc(96dvh - 74px)); padding-block: 10px; }
+  .pvpClassGrid { margin-block: 10px; }
+  .pvpClassGrid button {
+    grid-template-columns: auto minmax(0,1fr); align-items: center; justify-items: start; gap: 5px;
+  }
+  .pvpClassGrid button > span { grid-row: auto; width: 30px; }
+  .pvpClassGrid button b { font-size: 12px; align-self: center; }
+  .pvpClassGrid button small { display: none; }
+  .pvpBuild footer { margin-top: 9px; }
+}
 @media (max-width: 920px) {
-  .pvpUnifiedHeader { flex-wrap: wrap; padding: 10px 14px; gap: 10px; }
+  .pvpUnifiedHeader { flex-wrap: wrap; padding: 8px 14px; gap: 8px; }
   .pvpUnifiedHeader img { width: 34px; height: 34px; }
   .pvpUnifiedHeader nav { order: 5; margin: 0; width: 100%; }
-  .pvpUnifiedHeader nav button { min-width: 0; flex: 1; }
+  .pvpUnifiedHeader nav button { min-height: 36px; min-width: 0; flex: 1; }
+  .pvpUnifiedHeader nav button small { display: none; }
+  #lobby #pvpArena { min-height: 28px; }
   #lobby .pvpUnifiedHeader h1 { font-size: clamp(16px,5.25vw,23px); }
   .pvpUnifiedGrid { display: flex; flex-direction: column; align-items: stretch; max-width: 690px; padding: 10px; gap: 10px; }
   .pvpBuild { order: 1; }
@@ -284,11 +378,18 @@ body.pvpUnified #lobby {
   .pvpMobileTeams { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
   .pvpMobileTeams [data-join-ffa] { grid-column: 1/-1; }
   .pvpBuildTop, .pvpName { gap: 7px; }
-  .pvpClassGrid { grid-template-columns: repeat(2,minmax(0,1fr)); margin-block: 10px; gap: 5px; }
-  .pvpClassGrid button > span { width: 40px; }
-  .pvpClassGrid button b { font-size: 14px; }
+  .pvpClassGrid { margin-block: 10px; gap: 5px; }
+  .pvpClassGrid button {
+    grid-template-columns: minmax(0,1fr); align-content: center; justify-items: center;
+    gap: 3px; padding: 5px 1px; text-align: center;
+  }
+  .pvpClassGrid button > span { grid-row: auto; width: 34px; }
+  .pvpClassGrid button b { font-size: clamp(10px,2.95vw,13px); line-height: 1.15; }
+  .pvpClassGrid button small { display: none; }
   .pvpBuild h2 { font-size: 18px; }
-  .pvpTabs { position: sticky; z-index: 1; top: 0; padding: 6px 0; margin-top: 3px; background: #0c1a25; }
+  .pvpBuildControls { position: sticky; z-index: 1; top: 0; padding-top: 6px; margin-top: 3px; background: #0c1a25; }
+  .pvpTabs { margin-top: 0; }
+  #pvpChoices .spellMini { height: 32px; width: 32px; }
   #pvpChoices { grid-template-columns: 1fr; max-height: none; overflow: visible; }
   .pvpBuild footer { position: sticky; z-index: 2; bottom: 0; padding: 10px 0 max(10px,env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(2,1fr); background: #07141dfa; }
   #pvpHint { grid-column: 1/-1; grid-row: 1; }
@@ -296,9 +397,25 @@ body.pvpUnified #lobby {
   #pvpLiveStats { top: auto; bottom: 0; left: 0; right: 0; width: 100%; max-height: 70dvh; }
   #pvpWinner { font-size: 16px; }
 }
+@media (max-width: 540px) {
+  #pvpSlots { grid-template-columns: repeat(12,minmax(0,1fr)); gap: 4px; }
+  #pvpSlots button { grid-column: span 2; height: 44px; }
+  #pvpSlots button:nth-child(7) { grid-column: 2 / span 2; }
+  #pvpSlotHint { font-size: 11px; }
+  .pvpLoadoutHeading { gap: 6px; }
+  .pvpLoadoutHeading .pvpEyebrow { letter-spacing: .1em; }
+}
+@media (max-width: 920px) and (max-height: 480px) {
+  .pvpBuild footer { grid-template-columns: auto 1fr auto; padding-block: 5px; }
+  .pvpBuild footer #pvpHint, .pvpBuild footer #pvpReady { grid-column: auto; grid-row: auto; }
+  .pvpBuildControls { padding-top: 3px; }
+  .pvpTabs, .pvpLoadoutHeading { margin-bottom: 4px; }
+}
 @media (max-width: 370px) {
   .pvpName span, .pvpProgress, .pvpUnifiedHeader img { display: none; }
+  .pvpLoadoutHeading .pvpEyebrow { display: none; }
   .pvpUnifiedGrid button { font-size: 12px; padding: 6px; }
+  .pvpClassGrid button { padding: 5px 1px; }
   .pvpBuild h2 { font-size: 16px; }
   .pvpClassGrid button > span { width: 32px; }
 }

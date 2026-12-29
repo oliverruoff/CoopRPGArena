@@ -11,6 +11,7 @@ import { adaptPvpSnapshot, installPvpLobby, isPvpMode, pvpWsUrl, renderPvpLobby,
 import { installOrbit } from "./orbit";
 import { failures as castFailures, installGroundAim } from "./ground-aim";
 import { bindContact, bindCombatButton } from "./combat-input";
+import { arenaKeys, slotShortcuts } from "./action-keys";
 import { installPvpTerrain, resetPvpNames as resetNameplates, placePvpName as placeNameplate } from "./pvp-terrain";
 import "./pvp-unified.css";
 import { arenaField } from "./arena-field";
@@ -26,7 +27,7 @@ import { createSanctum, regions, type Region } from "./sanctum";
 import { installLegacy, renderLegacy, resumeLegacy, type LegacyState } from "./legacy";
 import { companionMeshes, type Summon } from "./companions";
 import { sigil, concealedFrom } from "./special-spells";
-import { updateEncounter } from "./battle-ui";
+import { updateEncounter, type Wave } from "./battle-ui";
 import { installBotPicker } from "./bot-picker";
 import { installRejoin } from "./rejoin";
 import { Soundtrack, type Sample } from "./soundtrack";
@@ -60,7 +61,7 @@ type ClassData = { id: string; name: string; description: string; resourceType: 
 type Ability = { pveLevel?: number; id: string; name: string; classId: string; slot: number; targetType: string; cooldown: number; resourceCost?: { type: string; amount: number }; castTime?: number; range?: number; requiredForm?: string; description?: string; effects?: Array<{ type: string; amount?: number; percent?: number; school?: string; scaling?: { stat: string; coefficient: number }; duration?: number; tickInterval?: number; slowPercent?: number; angle?: number; radius?: number; multiplier?: number; add?: number; stat?: string; center?: string; behindDistance?: number; stopDistance?: number; stunDuration?: number; form?: string; statMultipliers?: Record<string, number>; statAdds?: Record<string, number> }> };
 type CombatEvent = Partial<Danger> & { y?:number; firstBlood?:boolean; streak?:number; killerClass?:string; id: number; type: string; sourceId?: string; targetId?: string; abilityId?: string; castTime?: number; duration?: number; amount?: number; mana?: number; school?: string; status?: string; critical?: boolean; x?: number; z?: number; radius?: number };
 type MatchStats = { name: string; classId: string | null; spectator: boolean; level: number; damageDealt: number; healingDone: number; damageTaken: number; kills: number; deaths: number; biggestHit: number };
-type Snapshot = { mode?: string; arenaRadius?: number; enemyVision?: {range: number; halfAngle: number}; legacy?: LegacyState; type: string; you: string; reconnectToken?: string; matchState: string; countdown: number | null; players: Record<string, PlayerState>; enemies: Record<string, EnemyState>; mapObjects: MapObject[]; mapRevision?: number; groundEffects?: GroundEffect[]; wave: { hint?:string; canSkip?:boolean; readyCount?:number; voteCount?:number; name?: string; boss?: boolean; zone?: Region; hazard?: string; number: number; state: string; aliveEnemies: number; nextWaveIn?: number }; abilities: Record<string, Ability>; classes: Record<string, ClassData>; upgrades: Upgrade[]; events: CombatEvent[]; matchStats: Record<string, MatchStats> };
+type Snapshot = { mode?: string; arenaRadius?: number; enemyVision?: {range: number; halfAngle: number}; legacy?: LegacyState; type: string; you: string; reconnectToken?: string; matchState: string; countdown: number | null; players: Record<string, PlayerState>; enemies: Record<string, EnemyState>; mapObjects: MapObject[]; mapRevision?: number; groundEffects?: GroundEffect[]; wave: Wave & { zone?: Region }; abilities: Record<string, Ability>; classes: Record<string, ClassData>; upgrades: Upgrade[]; events: CombatEvent[]; matchStats: Record<string, MatchStats> };
 type IncomingSnapshot = Omit<Snapshot, "mapObjects" | "abilities" | "classes" | "upgrades" | "matchStats"> & { mapObjects?: MapObject[]; abilities?: Record<string, Ability>; classes?: Record<string, ClassData>; upgrades?: Upgrade[]; matchStats?: Record<string, MatchStats>; reconnectToken?: string };
 
 const classInfo: Record<string, { name: string; description: string; stats: string[] }> = {
@@ -103,17 +104,16 @@ const enemyAbilityNames: Record<string, string> = {
 const SNAPSHOT_INTERVAL_MS = 1000 / 20;
 
 // Binding, tooltip, keyboard handling and dragged slots must always agree.
-const slotKeys = ["", "1", "2", "3", "4", "q", "e", "r", "f", "g", "c", "v", ...(isPvpMode ? [] : ["x", "t", "b", "h"])];
+const slotKeys = isPvpMode ? arenaKeys : [...arenaKeys, "x", "t", "b", "h"];
 const MAX_ABILITY_SLOTS = slotKeys.length - 1;
 const keySlots: Record<string, number> = {};
 const skillButtons = slotKeys.slice(1).map((key, index) => {
   const slot = index + 1;
-  const keys = [key.toUpperCase()];
-  if (slot > 4) keySlots["Key" + keys[0]] = slot;
+  const keys = slotShortcuts(slot, key);
+  if (slot > 4) keySlots["Key" + key.toUpperCase()] = slot;
   if (slot <= 10) {
     const digit = String(slot % 10);
     keySlots["Digit" + digit] = keySlots["Numpad" + digit] = slot;
-    if (slot > 4) keys.unshift(digit);
   }
   return `<button data-testid="ability-slot-${key}" data-slot="${key}" aria-keyshortcuts="${keys.join(" ")}">
     <kbd class="abilityKey">${keys.join("·")}</kbd><span class="abilityName"></span>
@@ -282,6 +282,7 @@ function useMultisampling() {
   context.getExtension("WEBGL_lose_context")?.loseContext();
   return true;
 }
+window.dispatchEvent(new Event("sunfall:engine"));
 const engine = new Engine(canvas, useMultisampling(), {alpha:true});
 const renderPixelRatio = lowSpecMode ? 1 : Math.min(window.devicePixelRatio || 1, 2);
 let isShowingHero = false;
@@ -542,7 +543,7 @@ const groundAim = installGroundAim(scene, canvas, (slot, id) => {
   const cooldown = me.cooldowns[id] || 0;
   const shortfall = abilityResourceShortfall(me, ability);
   let unavailable = "";
-  if (pvp?.preparation) unavailable = "Wait for the cages to lift";
+  if (pvp?.preparation && (ability.targetType === "hybrid" || id === "warrior_heroic_leap")) unavailable = castFailures.preparation;
   else if (pvp?.players[state.you].stunned && (id !== "mage_blink" || me.iceBlocked)) unavailable = "Stunned";
   else if (me.casting) unavailable = "Already casting";
   else if (cooldown > 0) unavailable = `On cooldown · ${cooldown.toFixed(1)} s`;
@@ -613,13 +614,23 @@ function connect() {
     rejoin.update(incoming);
     const incomingHasStatic = incoming.mapObjects !== undefined;
     state = mergeSnapshot(incoming);
+    if (!previousState) {
+      window.dispatchEvent(new Event("sunfall:connected"));
+      scene.onAfterRenderObservable.addOnce(() => window.dispatchEvent(new Event("sunfall:frame")));
+    }
     const staticWorldSignature = incomingHasStatic ? worldStaticSignature(state) : lastStaticWorldSignature;
     snapshotReceivedAt = received;
     uiDirty = true;
     const matchStarted = previousState?.matchState === "lobby" && state.matchState === "running";
     const preparationEnded = isPvpMode && (previousState?.wave.nextWaveIn || 0) > 0 && (state.wave.nextWaveIn || 0) <= 0;
     if (isPvpMode && state.matchState === "lobby") pvpGateAnimationStartedAt=null;
-    if (preparationEnded) pvpGateAnimationStartedAt=performance.now();
+    if (preparationEnded) {
+      pvpGateAnimationStartedAt=performance.now();
+      // The server drops movement input during preparation. Resume a held
+      // key or stick immediately without requiring a second press.
+      if (state.matchState === "running" && !state.players[state.you]?.spectator)
+        send({ type: "input", movement: input });
+    }
     staticWorldDirty ||= matchStarted || staticWorldSignature !== lastStaticWorldSignature;
     if (matchStarted || state.matchState !== "running" || stateBeforeDisconnect) unfinishedMotion.clear();
     lastStaticWorldSignature = staticWorldSignature;
@@ -635,6 +646,7 @@ function connect() {
     soundtrack?.announcer?.clear();
     stateBeforeDisconnect = true;
     if (away) return;
+    if (!state) window.dispatchEvent(new CustomEvent("sunfall:disconnected", {detail: event.code}));
     document.querySelector<HTMLElement>("#reconnecting")!.hidden = false;
     if (event.code === 4001) {
       text("reconnecting", "This fighter is active in another tab.");
@@ -1155,7 +1167,7 @@ function movementDirection() {
 }
 let lastInputYaw = 0, lastInputAt = 0;
 const reduceCameraMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-let skyreachArrival = 0;
+let arenaArrival = 0;
 function updateCamera(immediate = false) {
   const portrait = document.body.classList.contains("mobilePortrait");
   const me = state?.players[state.you];
@@ -1165,18 +1177,20 @@ function updateCamera(immediate = false) {
   const floor = playing && !me?.spectator ? me?.position.y ?? 0 : 0;
   const lift = playing && me && !me.dead && me.leapTime !== undefined
     ? leapFrame(leapElapsed(me))?.height : 0;
-  // Reveal the floating island during preparation. Ease back to the fighter
+  // Reveal the arena during preparation. Ease back to the fighter
   // before movement unlocks without turning their controls or changing zoom.
   const approach = playing && isPvpMode && !me?.spectator && !reduceCameraMotion.matches
-    && (state as unknown as PvpState).arena?.id === "skyreach" && (state?.wave.nextWaveIn ?? 0) > 0;
+    && ["skyreach","duskveil"].includes((state as unknown as PvpState).arena?.id ?? "") && (state?.wave.nextWaveIn ?? 0) > 0;
   if (approach) {
     const progress = Math.max(0, Math.min(1, ((state!.wave.nextWaveIn ?? 0) - 1.15) / 3.42));
     const target = progress*progress*(3-2*progress);
-    skyreachArrival = target === 1 ? 1 : lerpValue(skyreachArrival, target, 1-Math.exp(-engine.getDeltaTime()*.011));
-    camera.target.x *= 1-skyreachArrival;
-    camera.target.z *= 1-skyreachArrival;
-  } else skyreachArrival = 0;
-  orbit.update(engine.getDeltaTime(), radius, floor, immediate || !playing, lift, skyreachArrival);
+    arenaArrival = target === 1 ? 1 : lerpValue(arenaArrival, target, 1-Math.exp(-engine.getDeltaTime()*.011));
+    // Keep the caster and their cage visible during a portrait intro.
+    const pan = portrait ? arenaArrival * .27 : arenaArrival;
+    camera.target.x *= 1-pan;
+    camera.target.z *= 1-pan;
+  } else arenaArrival = 0;
+  orbit.update(engine.getDeltaTime(), radius, floor, immediate || !playing, lift, arenaArrival);
   // Refresh projection before the world-space HUD, ground reticle and terrain update.
   camera.getViewMatrix();
   if (playing && !me?.spectator && (orbit.running || input.up || input.down || input.left || input.right)
@@ -1363,16 +1377,7 @@ function renderUi() {
   text("resLabel", `${resourceLabel(me.resourceType)} ${Math.round(me.resource)}/${Math.round(me.maxResource)}`);
   syncEffectGroups(document.querySelector<HTMLElement>("#selfEffects")!, me.activeEffects || [], "self");
   renderStatsPanel(me);
-  const nextWaveIn = state.wave.nextWaveIn;
-  const enemyCount = `${state.wave.aliveEnemies} ${state.wave.aliveEnemies === 1 ? "enemy" : "enemies"}`;
-  if (isPvpMode) {
-    renderPvpRound(state as unknown as PvpState, orbit.yaw);
-  } else if (state.wave.state === "break" && nextWaveIn != null) {
-    text("wave", `Wave ${state.wave.number} cleared` + (state.wave.canSkip ? "" : ` · ${Math.ceil(nextWaveIn)}s`));
-  } else {
-    const danger = state.wave.hazard ? enemyAbilityNames[state.wave.hazard] : "";
-    text("wave", `Wave ${state.wave.number} • ${enemyCount}` + (danger ? " · " + danger : ""));
-  }
+  if (isPvpMode) renderPvpRound(state as unknown as PvpState, orbit.yaw);
   const selectedAllyId = me.allyTargetId || optimisticAllyTargetId;
   syncPartyFrames(Object.values(state.players).filter((p) => !p.spectator && (!isPvpMode || (p as any).team === (me as any).team)), selectedAllyId);
   const pet = isPvpMode && me.targetId && !state.players[me.targetId]
@@ -2646,7 +2651,9 @@ function animateFallen() {
   for(const body of fallen){
     const {node,start,wave,pitch}=body;
     const age=now-start;
-    if(state?.wave.state!=="active" || state.wave.number!==wave)
+    // Retire old bodies between reinforcement packs during a long siege.
+    if(state?.wave.state!=="active" || state.wave.number!==wave ||
+        (state.wave.survivalRemaining != null && age>4000))
       body.sink ??= Math.max(now,start+720) + (node.uniqueId%7)*43;
     const sink=body.sink ? Math.max(0,(now-body.sink)/1200) : 0;
     if(!state || state.matchState==="lobby" || sink>=1){
@@ -2754,7 +2761,8 @@ function renderWorld() {
     const previous = previousState?.players[p.id]?.position;
     const serverDx = previous ? p.position.x - previous.x : 0;
     const serverDz = previous ? p.position.z - previous.z : 0;
-    const inputMoving = !p.dead && p.id === state.you && Math.hypot(inputDx, inputDz) > 0;
+    const inputMoving = !p.dead && p.id === state.you && !(isPvpMode && state.wave.nextWaveIn)
+      && Math.hypot(inputDx, inputDz) > 0;
     const serverMoving = Math.hypot(serverDx, serverDz) > 0.025;
     const moving = !p.dead && (inputMoving || serverMoving);
     let targetFacing = Number(node.metadata?.visualFacing ?? node.rotation.y);

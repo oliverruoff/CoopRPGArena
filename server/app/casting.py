@@ -2,7 +2,11 @@
 
 
 def swing_clock(player, now: float) -> float:
-    return player.casting.get("startAt", now) if player.casting else now
+    if not player.casting:
+        return now
+    # PvP auto-attacks only start counting at the gates, even when a cast
+    # began in preparation. Keep the actual startAt for channel timing.
+    return min(now, player.casting.get("swingFrom", player.casting.get("startAt", now)))
 
 
 def swing_state(player, now: float) -> dict[str, float]:

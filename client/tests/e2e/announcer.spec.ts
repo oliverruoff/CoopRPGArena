@@ -30,6 +30,22 @@ test("announcer reacts only to live transitions and distinguishes an in-combat r
   expect(transitions(enraged, {...boss, enemies:{}})).toEqual(["slain"]);
 });
 
+test("survival calls follow the countdown and skip stale warnings on reconnect", () => {
+  const timed = (survivalRemaining: number) => ({
+    ...fight, wave: {number: 4, state: "active", survivalRemaining},
+  });
+  const clear = {...fight, wave: {number: 4, state: "break"}};
+  expect(transitions(fight, timed(120))).toEqual(["survival"]);
+  expect(transitions(null, timed(50))).toEqual([]);
+  expect(transitions(timed(11), timed(10))).toEqual(["hold"]);
+  expect(transitions(timed(10), timed(10))).toEqual([]);
+  expect(transitions(timed(11), timed(7))).toEqual([]);
+  expect(transitions(timed(1), timed(0))).toEqual(["sealed"]);
+  expect(transitions(timed(0), timed(0))).toEqual([]);
+  expect(transitions(timed(0), clear)).toEqual(["clear"]);
+  expect(transitions(timed(1), clear)).toEqual(["clear"]);
+});
+
 const api = "http://127.0.0.1:8000/debug";
 type AudioTrace = {
   decoded: string[];
@@ -112,6 +128,30 @@ test("real PvE clips decode, play in sequence and respect mute and the PvP bound
   await page.goto("/pvp");
   await expect(page.locator("#gameSettings")).toBeAttached();
   await expect(page.locator("#setting-voice")).toHaveValue("0");
+});
+
+test("the spoken survival intro and mobile timer stay active while the next group approaches", async ({ page, request }) => {
+  const {debug, heard} = await startRun(page, request, "warrior");
+  await page.setViewportSize({width: 320, height: 568});
+  await debug("force_wave_start", {waveNumber: 4});
+  const timer = page.getByTestId("survival-timer");
+  await expect(page.locator("#waveIntro")).toContainText("Hold the line");
+  await expect(timer).toHaveText(/^(2:00|1:5\d)$/);
+  const wave = page.getByTestId("wave-counter");
+  expect(await wave.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await expect.poll(heard).toContain("survival");
+  const state = await (await request.get(api + "/state")).json();
+  for (const enemyId of Object.keys(state.enemies)) await debug("kill_enemy", {enemyId});
+  await expect(wave).toContainText("0 foes");
+  await expect(page.locator("#nextWave")).toBeHidden();
+  await expect(wave).toContainText("2 foes", {timeout: 12500});
+  await expect.poll(() => page.evaluate(() => {
+    const scene = (document.querySelector("#renderCanvas") as any).scene;
+    return scene.transformNodes.filter((node: any) => node.metadata?.fallen).length;
+  })).toBe(0);
+  expect((await heard()).filter(name => name === "survival")).toHaveLength(1);
+  await debug("force_wave_start", {waveNumber: 5});
+  await expect(timer).toHaveCount(0);
 });
 
 test("PvE calls a critical paladin and the recovery once, even through a second health dip", async ({ page, request }) => {

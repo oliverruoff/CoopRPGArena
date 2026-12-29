@@ -3,6 +3,7 @@ import { fortress } from "./pvp-fortress";
 import type { PvpState } from "./pvp-mode";
 import { finishBridge, showBridgeFighters } from "./pvp-bridge";
 import { buildSkyreach } from "./skyreach";
+import { buildDuskveil } from "./duskveil";
 
 // The same surface test as the server. Lower-floor players can aim under
 // the bridge, upper-floor players can drop effects onto the deck.
@@ -135,18 +136,23 @@ export function installPvpTerrain(scene: Scene, firstArenaMesh: number, low: boo
   ocean.material=water;
   let vault: TransformNode | undefined;
   let highlands: ReturnType<typeof buildSkyreach> | undefined;
+  let abbey: ReturnType<typeof buildDuskveil> | undefined;
   return (state: PvpState, reduced = false) => {
     if (state.matchState === "lobby" || !state.arena) return;
     const sea=state.arena.id==="tidevault", sky=state.arena.id==="skyreach";
+    const ruins=state.arena.id==="duskveil", bridge=state.arena.id==="blade_ridge";
     if (sea && !vault)
       vault=buildTidevault(scene,state.arena.radius,state.arena.pillars);
     if (sky && !highlands) highlands=buildSkyreach(scene,state.arena,low);
-    if(gorge.isEnabled()===(sea||sky)) gorge.setEnabled(!sea&&!sky);
+    if (ruins && !abbey) abbey=buildDuskveil(scene,state.arena,low);
+    if(gorge.isEnabled()!==bridge) gorge.setEnabled(bridge);
+    if(abbey && abbey.root.isEnabled()!==ruins) abbey.root.setEnabled(ruins);
     if(vault && vault.isEnabled()!==sea) vault.setEnabled(sea);
     if(highlands && highlands.root.isEnabled()!==sky) highlands.root.setEnabled(sky);
-    if(ocean.isEnabled()===sky) ocean.setEnabled(!sky);
+    if(ocean.isEnabled()!==(sea||bridge)) ocean.setEnabled(sea||bridge);
     const t=(performance.now()/1000)%2000;
     if(sky) { highlands!.update(t,state,reduced); return; }
+    if(ruins) { abbey!.update(t,state,reduced); return; }
     if(!sea) showBridgeFighters(scene,state);
     if(sea && vault && !seaLights)seaLights=fortress(scene,vault,flagstones,true,low);
     (sea?seaLights:gorgeLights)?.(t);

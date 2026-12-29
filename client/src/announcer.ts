@@ -3,7 +3,8 @@ export { healthCalls } from "./commentary";
 
 // Derive calls from transitions, never from the server's replayable event log.
 // A fresh connection into a running match is silent until something changes.
-const events = ["start", "wave", "incoming", "clear", "down", "revived", "boss", "slain", "last", "defeat", "rally"] as const;
+const events = ["start", "wave", "incoming", "clear", "down", "revived", "boss", "slain", "last", "defeat", "rally",
+  "survival", "hold", "sealed"] as const;
 export const calls = [...events, ...extras];
 type EventCall = typeof events[number];
 const classes = ["warrior","mage","hunter","priest","paladin","druid","shaman","rogue","deathknight","warlock"];
@@ -21,9 +22,15 @@ export function transitions(before: Fight | null, after: Fight): EventCall[] {
   if (before.matchState !== "running") return [];
   if (wave.state === "active" && (before.wave.number !== wave.number || before.wave.state === "break")) {
     // At the start of a wave the whole party can automatically respawn.
+    if (wave.survivalRemaining) return ["survival"];
     return [wave.boss ? "boss" : wave.number % 2 ? "incoming" : "wave"];
   }
   const lines: EventCall[] = [];
+  const left = wave.survivalRemaining, previous = before.wave.survivalRemaining;
+  if (left != null && previous != null) {
+    if (left === 0 && previous > 0) lines.push("sealed");
+    else if (left === 10 && previous > 10) lines.push("hold");
+  }
   let down = false, revived = false, standing = 0;
   for (const id in after.players) {
     const player = after.players[id], old = before.players[id];
@@ -55,7 +62,7 @@ export function transitions(before: Fight | null, after: Fight): EventCall[] {
 // Keep callouts intelligible when several heroes fall in the same attack.
 // A new phase replaces stale calls, but never speaks over the current line.
 const priority: Record<EventCall, number> = {
-  defeat: 6, boss: 5, slain: 5, down: 4, revived: 4, last: 3,
+  defeat: 6, boss: 5, slain: 5, survival: 5, hold: 3, sealed: 4, down: 4, revived: 4, last: 3,
   start: 3, wave: 3, incoming: 3, rally: 2, clear: 1,
 };
 type Pending = { name: EventCall; expires: number };
@@ -144,14 +151,14 @@ export class Announcer {
   }
 
   private queueEvents(lines: EventCall[], after: Fight, now: number) {
-    if (lines.some(name => ["defeat","wave","incoming","boss","start"].includes(name))) this.pending.length = 0;
+    if (lines.some(name => ["defeat","wave","incoming","boss","start","survival"].includes(name))) this.pending.length = 0;
     if (lines.includes("revived")) this.pending = this.pending.filter(p => p.name !== "last" && p.name !== "down");
     if (lines.includes("down")) this.pending = this.pending.filter(p => p.name !== "revived");
-    if (after.wave.state === "break") this.pending = this.pending.filter(p => p.name !== "last" && p.name !== "rally");
+    if (after.wave.state === "break") this.pending = this.pending.filter(p => !["last","rally","hold","sealed"].includes(p.name));
     for (const name of lines) {
       if (this.pending.some(p => p.name === name)) continue;
       if (now - (this.recent.get(name) ?? -Infinity) < (name === "last" ? 12000 : 2800)) continue;
-      this.pending.push({ name, expires: now + (priority[name] > 4 ? 4800 : 3400) });
+      this.pending.push({ name, expires: now + (name === "hold" ? 850 : priority[name] > 4 ? 4800 : 3400) });
     }
     this.pending.sort((a, b) => priority[b.name] - priority[a.name]);
     this.pending.length = Math.min(2, this.pending.length);

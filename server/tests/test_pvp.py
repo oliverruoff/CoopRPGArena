@@ -517,6 +517,38 @@ def test_skyreach_cover_spawn_and_selection_lock():
         assert abs(hypot(a.x, a.z) - arena["radius"]) < 1e-6
 
 
+def test_duskveil_cover_and_clear_lanes_in_both_modes():
+    from math import hypot
+
+    teams = PvPGame()
+    blue, red = configured_player(teams, "blue"), configured_player(teams, "red")
+    message(teams, blue, "select_arena", arena="duskveil")
+    blue.ready = red.ready = True
+    teams._start_match_locked()
+    assert blue.x == -18 and red.x == 18
+    assert not teams._has_los_locked(blue, red)
+    ffa, fighters = free_for_all(6, "duskveil")
+    for game, players in ((teams, [blue, red]), (ffa, fighters)):
+        a, b = players[:2]
+        arena = game._snapshot_locked(a.id)["arena"]
+        assert arena["id"] == "duskveil" and len(arena["pillars"]) == 5
+        assert arena["pillars"][0]["radius"] == 3.1
+        for cover in arena["pillars"]:
+            x, z, radius = cover["x"], cover["z"], cover["radius"]
+            assert all(hypot(p.x - x, p.z - z) > radius + 1 for p in players)
+        for cover in arena["pillars"]:
+            x, z, radius = cover["x"], cover["z"], cover["radius"]
+            a.x, b.x, a.z, b.z = x - 4, x + 4, z + radius - .01, z + radius - .01
+            assert game._snapshot_locked(a.id)["players"][b.id]["occluded"]
+            a.z = b.z = z + radius + .01
+            assert game._has_los_locked(a, b)
+            a.x, a.z = x, z
+            game._resolve_arena_position_locked(a, .05)
+            assert radius < hypot(a.x - x, a.z - z) < radius + .2
+        a.x, b.x, a.z, b.z = -18, 18, 4, 4
+        assert game._has_los_locked(a, b)
+
+
 def test_random_arena_draws_again_on_rematch_and_scopes_pool_to_mode():
     from unittest.mock import patch
 
@@ -533,10 +565,10 @@ def test_random_arena_draws_again_on_rematch_and_scopes_pool_to_mode():
         message(game, b, "rematch")
         game._start_match_locked()
         assert game.selected_arena == "blade_ridge" and a.x == -26
-        assert choose.call_count == 2 and choose.call_args.args[0] == ("blade_ridge", "skyreach")
+        assert choose.call_count == 2 and choose.call_args.args[0] == ("blade_ridge", "skyreach", "duskveil")
     with patch("app.pvp_game.random.choice", return_value="skyreach") as choose:
         ffa, _ = free_for_all(3, "random")
-        choose.assert_called_once_with(("tidevault", "skyreach"))
+        choose.assert_called_once_with(("tidevault", "skyreach", "duskveil"))
         assert ffa.selected_arena == "skyreach"
 
 
@@ -661,6 +693,7 @@ def test_stuns_stop_casts_and_last_the_full_duration():
 
 def test_cones_and_chains_use_angle_and_range():
     game, (a, b, c) = free_for_all()
+    game.gates_open_at = 0
     a.x, a.z, a.facing = 0, 0, 0
     b.x, b.z = 0, 2
     c.x, c.z = 0, -2
@@ -697,6 +730,7 @@ def test_warrior_sparring_priorities_respect_equipped_slots():
         game = PvPGame()
         human = configured_player(game, "blue", "mage")
         bot = game._add_bot_locked("red", "warrior", "Training Bot", True)
+        game._choose_arena_locked("blade_ridge")
         human.ready = True
         game._start_match_locked()
         game.gates_open_at = 0

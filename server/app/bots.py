@@ -11,6 +11,8 @@ HEALING = {
     "shaman": ("healing_wave", "riptide", "healing_stream_totem"),
 }
 RANGED = {"mage", "priest", "warlock", "hunter", "shaman", "druid"}
+PVP_RANGE = {"mage": 18, "priest": 16, "warlock": 14, "shaman": 15}
+PVP_PREPARATION = {"warlock": "warlock_summon_imp", "deathknight": "deathknight_blood_presence"}
 # Order doubles as a co-op learning plan. The first spell of each class is free.
 ATTACKS = {
     "warrior": ("thunder_clap", "whirlwind", "charge", "concussive_slam", "execute", "strike"),
@@ -84,9 +86,12 @@ def patient(game, bot, pvp, now):
     if not any(key in bot.ability_slots and now >= bot.cooldowns.get(key, 0)
                and bot.resource >= tactics.ability_cost(bot, game.abilities[key]) for key in spells):
         return None
+    # Save mana and global cooldowns for attacks instead of healing every
+    # scratch in duels. A paladin in particular needs to reach melee first.
+    threshold = (.45 if bot.class_id == "paladin" else .80) if pvp else .94
     friends = [p for p in game.players.values() if not p.spectator and not p.dead
                and p.disconnected_at is None and (not pvp or p.team == bot.team)
-               and fraction(p) < .94 and not tactics.protected(p, now)]
+               and fraction(p) < threshold and not tactics.protected(p, now)]
     # Spread heals when another healer has already committed a cast.
     pending = {p.casting["targetId"] for p in game.players.values() if p.casting
                and (not pvp or p.team == bot.team) and game.abilities[p.casting["abilityId"]]["targetType"] == "ally"}
@@ -94,13 +99,15 @@ def patient(game, bot, pvp, now):
                default=None)
 
 
-def actions(bot, enemy, distance, hurt):
+def actions(bot, enemy, distance, hurt, pvp=False):
     hero = bot.class_id
+    if pvp and hero == "paladin" and fraction(bot) < .45 and not bot.shield:
+        yield "divine_shield"
     if hurt:
         spells = HEALING[hero]
         if hero == "priest" and fraction(hurt) < .35 and not hurt.shield:
             yield "barrier"
-        if hero == "priest" and fraction(hurt) > .76:
+        if hero == "priest" and fraction(hurt) > (.60 if pvp else .76):
             yield "renew"
         yield from spells
         return
@@ -120,11 +127,15 @@ def actions(bot, enemy, distance, hurt):
             yield "whirlwind"
         yield "strike"
         return
-    if hero == "paladin" and fraction(bot) < .35:
+    if not pvp and hero == "paladin" and fraction(bot) < .35:
         yield "divine_shield"
     if hero == "mage":
         if distance < 4:
             yield "frost_nova"
+        if pvp:
+            if distance > 5 and not enemy.slow_percent:
+                yield "frostbolt"
+            yield "fireball"
         yield from ("mirror_image", "meteor", "frostbolt" if not getattr(enemy, "slow_percent", 0) else "fireball", "fireball")
         return
     if hero == "priest":
@@ -137,6 +148,8 @@ def actions(bot, enemy, distance, hurt):
         yield from ("explosive_shot", "arrow_barrage", "multishot", "quick_shot", "power_shot")
         return
     if hero == "warlock" and bot.bond.pet:
+        if pvp and distance < 6:
+            yield "fear"
         yield from ATTACKS[hero][1:]
         return
     if hero == "deathknight":
@@ -153,7 +166,8 @@ def actions(bot, enemy, distance, hurt):
         yield "spirit_wolves"
         if distance < 4:
             yield "thunderstorm"
-        yield "searing_totem"
+        if not pvp or distance <= 6:
+            yield "searing_totem"
     if hero == "rogue" and distance > 6:
         yield "sprint"
     yield from ATTACKS[hero]
@@ -166,6 +180,14 @@ def drive(game, bot, now, pvp):
     if pvp:
         if now < max(bot.stun_until, bot.fear_until, game.gates_open_at or 0):
             steer(bot, 0, 0)
+            if game.gates_open_at and now < game.gates_open_at and not bot.casting:
+                spell = PVP_PREPARATION.get(bot.class_id)
+                # Let the partner draw initial focus before breaking stealth.
+                if (bot.class_id == "rogue" and game.gates_open_at - now < .6 and not bot.stealth_until
+                        and any(p is not bot and p.team == bot.team and not p.spectator for p in game.players.values())):
+                    spell = "rogue_vanish"
+                if spell in bot.ability_slots and not (bot.bond.presence or bot.bond.pet):
+                    game._cast_locked(bot, bot.ability_slots[spell], None)
             return
     else:
         upgrade(game, bot)
@@ -191,7 +213,10 @@ def drive(game, bot, now, pvp):
 
     def score(foe):
         priority = 3 if foe.id == bot.target_id else 0
-        if not pvp:
+        if pvp and foe.shield > 10000:
+            # Switch focus away from Ice Block / Divine Shield in team fights.
+            priority -= 30
+        elif not pvp:
             priority += 5 * foe.alerted + 6 * (foe.type in ("bellwing", "oracle"))
         return game._distance(bot, foe) + 5 * fraction(foe) - priority + (0 if sight(foe) else 6)
 
@@ -205,6 +230,10 @@ def drive(game, bot, now, pvp):
     distance = game._distance(bot, goal)
     visible = sight(goal)
     reach = 11 if hurt else 9 if bot.class_id in RANGED else 1.65
+    if pvp and not hurt:
+        reach = PVP_RANGE.get(bot.class_id, reach)
+    if pvp and hurt and bot.class_id == "shaman":
+        reach = 4
     if distance > reach or not visible:
         if pvp:
             game._route_bot_locked(bot, goal, visible)
@@ -212,7 +241,7 @@ def drive(game, bot, now, pvp):
             steer(bot, *game._approach_direction(bot, goal.x, goal.z))
     if not visible or now < bot.global_cooldown_until:
         return
-    for name in actions(bot, enemy, distance, hurt):
+    for name in actions(bot, enemy, distance, hurt, pvp):
         key = bot.class_id + "_" + name
         slot = bot.ability_slots.get(key)
         if not slot or now < bot.cooldowns.get(key, 0):
@@ -221,6 +250,8 @@ def drive(game, bot, now, pvp):
         if bot.resource < tactics.ability_cost(bot, ability):
             continue
         if ability["targetType"] != "self" and distance > ability["range"]:
+            continue
+        if pvp and name == "healing_stream_totem" and distance > ability["effects"][0]["radius"]:
             continue
         if ability["targetType"] == "self" and not hurt and distance > 5 and name in (
                 "divine_storm", "consecration", "holy_nova", "starfall"):

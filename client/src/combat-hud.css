@@ -235,6 +235,89 @@
   font-variant-numeric: tabular-nums;
   color: #f4dda9;
 }
+/* The survival clock takes the place of the wave label, leaving targeting free. */
+#hud :is(#wave, #waveIntro).survival { --sand: #ffd58a; }
+#hud :is(#wave, #waveIntro).survival.sealed { --sand: #83f1cc; }
+#hud #wave.survival.urgent { --sand: #ff9979; }
+#hud #wave.survival {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-rows: 1fr 1fr;
+  column-gap: 6px;
+  align-items: center;
+  text-align: left;
+  color: var(--sand);
+  padding: 3px 11px 5px;
+  height: 38px;
+  overflow: hidden;
+  white-space: nowrap;
+  line-height: 1;
+  background: linear-gradient(115deg, #39252af7, #111b2bf5 66%);
+  border-color: color-mix(in srgb, var(--sand) 55%, transparent);
+}
+#wave.survival :is(svg,time) { grid-row: 1 / -1; }
+#wave.survival svg { width: 18px; }
+#wave.survival time { font-size: 19px; font-weight: 750; padding-right: 4px; }
+#wave.survival strong { color: #fff5e0; }
+#wave.survival small { font-size: 11px; }
+#wave.survival i {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: currentColor;
+  transform-origin: left;
+  transition: transform 1s linear;
+}
+#hud #waveIntro.survival {
+  width: min(94vw, 460px);
+  padding: 11px 0 14px;
+  color: var(--sand);
+  background: linear-gradient(90deg, transparent, #160f1ee8 20% 80%, transparent);
+  border-block: 1px solid;
+  border-image: linear-gradient(90deg, transparent, var(--sand), transparent) 1;
+  animation: announce 3.8s both;
+}
+#waveIntro.survival svg { vertical-align: middle; width: 16px; margin-right: 8px; }
+#hud #waveIntro.survival small { color: var(--sand); vertical-align: middle; }
+#hud #waveIntro.survival strong { margin: 3px 0; color: #fff8e6; }
+#waveIntro.survival span { font: 600 13px/1.2 system-ui, sans-serif; color: #ebebf4; }
+@media (max-width: 900px), (pointer: coarse) and (max-width: 1100px) {
+  #hud #wave.survival { height: 35px; padding: 3px 6px 5px; column-gap: 4px; }
+  #wave.survival svg { width: 13px; }
+  #wave.survival time { font-size: 15px; padding-right: 0; }
+  #wave.survival small { font-size: 10px; }
+  #hud #waveIntro.survival { padding: 6px 0 8px; }
+  #waveIntro.survival span { font-size: 11px; }
+}
+@media (max-width: 365px), (orientation: landscape) and (max-width: 610px) {
+  #hud #wave.survival { grid-template-columns: auto minmax(0, 1fr); font-size: 9px; }
+  #wave.survival svg { display: none; }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  #hud #waveIntro.survival {
+    top: calc(var(--hud-top) + 52px);
+    left: clamp(50%, calc(var(--hud-left) + var(--unit-width) + 147px), calc(100vw - var(--hud-right) - 155px));
+    width: 310px;
+    padding: 3px 0 5px;
+  }
+  #hud #waveIntro.survival strong { display: inline; margin-left: 9px; font-size: 16px; }
+  #waveIntro.survival span { display: block; margin-top: 2px; }
+}
+@media (orientation: portrait) and (max-width: 760px) {
+  #hud:has(#party .partyFrame:nth-child(3)) #waveIntro.survival {
+    top: calc(var(--hud-top) + 104px);
+    left: auto;
+    right: var(--hud-right);
+    width: calc(100vw - var(--unit-width) - var(--hud-left) - var(--hud-right) - 7px);
+    transform: none;
+    background: linear-gradient(115deg, #261824e8, #111b2bf0);
+    border-radius: 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #hud #waveIntro.survival { animation: none; }
+  #wave.survival i { transition: none; }
+}
 #hud .settingsButton {
   top: var(--hud-top);
   right: var(--hud-right);
@@ -675,6 +758,8 @@ body:not(.pvpUnified) #hud #target.idle { display: none !important; }
   }
   #hud #cast { width: min(220px, 60vw); bottom: calc(100% + 9px); }
   #hud #action:has(.dragSource) button[data-ability-id=""] { display: none; }
+  /* Match the left-to-right lobby order even when only some slots are used. */
+  .pvpUnified #hud #action { flex-direction: row; justify-content: flex-end; }
 }
 @media (pointer: coarse) and (orientation: landscape) and (max-width: 1100px) {
   #hud { --skill-size: clamp(40px, (100vw - 325px) / 11, 51px); --skill-gap: 4px; }

@@ -102,6 +102,7 @@ async def test_ground_cast_reports_the_reason_only_to_the_caster_then_can_be_cor
     game, actor, other = participants(kind)
     if mode:
         game.mode = mode
+        game.selected_arena = "tidevault" if mode == "ffa" else "blade_ridge"
     else:
         game.map_objects = [{"type": "tree", "x": 1, "z": 0, "radius": .4, "blocksSight": True}]
         assert (await game.snapshot(actor.id))["arenaRadius"] == game.constants["arenaRadius"]

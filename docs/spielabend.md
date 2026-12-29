@@ -77,6 +77,8 @@ Als Druide seht ihr auf der Aktionsleiste die Fähigkeiten eurer aktuellen Gesta
 
 ## Die späteren Wellen
 
+In Welle 4, 14, 24 und dann alle zehn Wellen kündigt der Sprecher **Hold the line** an. Haltet zwei Minuten durch. Alle zehn Sekunden können neue Gegner erscheinen, auch wenn gerade keiner mehr lebt. Sobald die Anzeige 0:00 erreicht, besiegt ihr den Rest der Gruppe. Die nächste Welle ist ein Bosskampf.
+
 Jede fünfte Welle ist ein Bosskampf. Die Zahl der verbundenen Mitspieler zu Wellenbeginn bestimmt die Größe und das Leben der Gegnergruppen. Bosse haben zu zweit doppelt so viel Leben wie allein, zu dritt dreimal so viel und so weiter. Achtet besonders auf die Warnflächen der Karte und die Spezialangriffe der Bosse. Ein Treffer kann die Hälfte eures maximalen Lebens kosten.
 
 | Welle | Boss | So weicht ihr aus |
@@ -102,7 +104,9 @@ Nach insgesamt 1, 5 und 15 geschafften Wellen bekommt ihr je einen Talentpunkt. 
 ## PvP und schnelle Hilfe
 
 - Unter **Random arena** könnt ihr euch vor dem Bereitmachen auf eine Karte einigen. Sonst zieht der Server vor jeder Runde eine zufällige Karte. **Skyreach Highlands** bietet in beiden Modi vier Säulen als Deckung. Bei **Teams** bis 3 gegen 3 gibt es außerdem die Brücke von Blade Gorge, bei **Free-for-all** für zwei bis sechs Spieler die Insel Tidevault.
-- **Quick build** verteilt alle zehn Punkte. In **+ Bots** wählt ihr unter **Allies** eure Mitstreiter und unter **Opponents** die Gegner aus allen zehn Klassen. Im Einzelkampf sind alle anderen Gegner. Sobald der Ring schrumpft, haltet euch innerhalb der Markierung. Für eine Revanche stimmen alle mit **Rematch** ab.
+- In **Duskveil Abbey** könnt ihr in beiden Modi hinter der Gruft und den vier Feuersäulen Deckung suchen.
+- Verteilt zehn Punkte auf bis zu sechs Zauber und eure Attribute oder nutzt **Quick build**. Zieht die Zauber in der Lobby auf die gewünschten Plätze oder tippt zum Tauschen zwei Plätze an. Im Käfig habt ihr fünf Sekunden für Schutzzauber, Fallen und Beschwörungen. Erst danach könnt ihr euch bewegen und Gegner treffen.
+- In **+ Bots** wählt ihr unter **Allies** eure Mitstreiter und unter **Opponents** die Gegner aus allen zehn Klassen. Im Einzelkampf sind alle anderen Gegner. Für eine Revanche stimmen alle mit **Rematch** ab.
 - **Gegner sichtbar, Zauber blockiert?** Die Kamera kann über Hindernisse hinwegsehen. Für Angriffe zählt die Sichtlinie eurer Figur. Rampen und Säulen bleiben undurchsichtig.
 - **Es ruckelt?** Im Zahnrad-Menü die automatische Auflösung aktivieren. Für einfachere Grafik hängt `?q=low` an die Spieladresse. Musik und Effekte haben getrennte Regler.
 - **Neuer Host?** Die [Installationsanleitung](../DEVELOPMENT.md#host-a-game-night) beschreibt die Voraussetzungen und die Ersteinrichtung.

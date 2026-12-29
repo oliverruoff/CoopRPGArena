@@ -1,0 +1,65 @@
+import { expect, test } from "@playwright/test";
+
+test.beforeEach(async ({ request }) => {
+  await request.post("http://127.0.0.1:8000/debug/pvp/action", {data: {action: "reset_match"}});
+});
+
+test("six lobby spells, drag from the list, swap by key and keep bindings in combat", async ({page}) => {
+  await page.goto("/pvp?q=low");
+  await page.getByTestId("pvp-add-bot").click();
+  await page.getByTestId("add-warrior").click();
+  await page.getByTestId("bots-done").click();
+  await page.getByTestId("pvp-class-mage").click();
+  const spell = (id: string) => page.getByTestId("pvp-spell-mage_" + id);
+  const slot = (key: string) => page.getByTestId("pvp-slot-" + key);
+  for (const id of ["fireball", "frostbolt", "frost_nova", "meteor", "arcane_blast", "blink"]) {
+    await spell(id).click();
+    await expect(spell(id)).toHaveAttribute("aria-pressed", "true");
+  }
+  await expect(page.locator("#pvpSpellCount")).toHaveText("6/6");
+  await expect(spell("polymorph")).toBeDisabled();
+  await expect(page.getByTestId("pvp-ready")).toBeDisabled();
+  await expect(page.locator("#pvpHint")).toContainText("Choose attributes");
+  await spell("fireball").dragTo(slot("v"));
+  await expect(slot("v")).toHaveAttribute("data-pvp-spell", "mage_fireball");
+  await slot("v").press("Enter");
+  await slot("3").press("Space");
+  await expect(slot("3")).toHaveAttribute("data-pvp-spell", "mage_fireball");
+  await expect(slot("v")).toHaveAttribute("data-pvp-spell", "mage_frost_nova");
+  await page.getByRole("button", {name: "Attributes"}).click();
+  for (let points = 7; points <= 10; points++) {
+    await page.getByTestId("pvp-stat-max_health").click();
+    await expect(page.locator("#pvpPointsUsed")).toHaveText(String(points));
+  }
+  await page.getByTestId("pvp-ready").click();
+  await expect(page.locator("#hud")).toBeVisible({timeout: 15000});
+  await expect(page.getByTestId("ability-slot-3")).toHaveAttribute("data-ability-id", "mage_fireball");
+  await expect(page.getByTestId("ability-slot-v")).toHaveAttribute("data-ability-id", "mage_frost_nova");
+});
+
+test.describe("touch loadout", () => {
+  test.use({isMobile: true, hasTouch: true, viewport: {width: 320, height: 568}});
+  test("all slots stay reachable while scrolling and tap-to-swap works in both orientations", async ({page}) => {
+    await page.goto("/pvp?q=low");
+    await page.getByTestId("pvp-class-mage").tap();
+    await page.getByTestId("pvp-quick-build").tap();
+    const first = page.getByTestId("pvp-slot-1");
+    const last = page.getByTestId("pvp-slot-v");
+    await expect(first).toHaveAttribute("data-pvp-spell", /mage_/);
+    const spell = await first.getAttribute("data-pvp-spell");
+    for (const [width, height] of [[320,568], [568,320]]) {
+      await page.setViewportSize({width,height});
+      await page.getByTestId("pvp-spell-mage_polymorph").scrollIntoViewIfNeeded();
+      await expect.poll(() => page.locator("#pvpSlots button").evaluateAll(buttons =>
+        buttons.filter(b => {
+          const r = b.getBoundingClientRect();
+          return r.width >= 39 && r.height >= 40 && b.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
+        }).length)).toBe(11);
+      const [from, to] = width === 320 ? [first, last] : [last, first];
+      await from.tap();
+      await to.tap();
+      await expect(to).toHaveAttribute("data-pvp-spell", spell!);
+    }
+    await expect(page.locator("#pvpPointsUsed")).toHaveText("10");
+  });
+});

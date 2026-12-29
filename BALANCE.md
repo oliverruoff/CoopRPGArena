@@ -1,5 +1,19 @@
 # Coop RPG Arena balance
 
+## PvP tuning
+
+[PvP overrides](server/app/game_data/pvp_balance.json) apply to the server's arena copies of class stats and spells, including the values sent to clients. Co-op progression stays separate. A ten-point build can include up to six spells. The opening five seconds allow preparation, with movement and damage locked. A warrior gets 25 temporary rage for this window. Spending it costs a normal cooldown and any leftover reserve expires when the gates lift.
+
+Run the following from `server/` to compare all 45 class pairings across the three team maps with the standard Quick builds. Each pairing plays from both sides with the same supporting classes on both teams. The simulation uses the normal server tick and bot decisions. A draw at 90 seconds scores half a win for each side.
+
+```sh
+python simulate_pvp.py --rounds 6 --size 1
+python simulate_pvp.py --rounds 3 --size 2
+python simulate_pvp.py --rounds 3 --size 3
+```
+
+These are repeatable bot tests for damage, healing, pathfinding and cooldown changes. They do not predict player win rates with custom builds, manual preparation or coordinated focus fire.
+
 ## Current endless PvE rules
 
 The server reads the roster, attack shapes and encounter schedule from [the game data](server/app/game_data/). Numbers in the original MVP notes below describe an earlier design.
@@ -7,7 +21,8 @@ The server reads the roster, attack shapes and encounter schedule from [the game
 - The first 50 waves use [fixed encounters](server/app/game_data/waves.json). There are 18 regular enemies and seven bosses. Each fifth wave has a boss. A Bellwing accompanies the first boss, then appears in waves 8, 13 and every fifth wave thereafter. Its interruptible four-second Mending Chime restores up to 65 HP to a wounded ally within range and sight. The ten-second cooldown starts with the cast. After wave 50 the schedule loops through waves 16–50, retaining the actual wave number. Each new ascent changes the marching order, fills smaller veteran packs to 12 with specialists and gives each boss a signature attack from a different boss. All six guest techniques are used before they repeat.
 - The map layout, roster, elite slots and patrol routes are independent of loot and critical-hit rolls. At a given party size, wave 17 always starts with the same Briar Guard formation. Spawns have fixed alternate positions if players or survivors occupy their normal spots on the rim.
 - Each additional participant increases regular pack size by roughly 25% up to 20 living enemies and adds 40% of the solo health allocation. Boss health scales linearly with party size. Companions count toward these increases. Spectators and disconnected players do not count at wave start. The XP divisor stops increasing at six participants.
-- A wave has no time limit. Its final kill awards exactly one clear and starts a 20-second break. Survivors recover 15% health. The break doubles resource regeneration and ends early on a unanimous vote. Fallen players return at 60% health as the next wave begins.
+- **Hold the line** starts on wave 4 and repeats every ten waves. The normal opening pack is followed by 2–5 reinforcements every ten seconds from 0:10 to 1:50. Groups never exceed 20 living enemies and missed spawns do not accumulate. Reinforcements exclude healers and award at most half the opening pack's XP in total. With no connected fighters the countdown pauses during the reconnect window.
+- A wave has no kill deadline. After the two-minute survival timer, or at any point in an ordinary wave, clearing the field awards exactly one clear and starts a 20-second break. Survivors recover 15% health. The break doubles resource regeneration and ends early on a unanimous vote. Fallen players return at 60% health as the next wave begins.
 - Starting with wave 6, each regular formation shares a health budget measured in physical damage before armor. The budget grows smoothly with wave number and party size. One multiplier adjusts the whole pack, preserving the relative durability of each role and elite. For three players, waves 21 and 22 require approximately 9,701 and 9,984 raw physical damage, a 2.9% increase. These figures exclude healing and overkill.
 - After wave 11, health grows logarithmically, with a gradual additional increase from wave 23 through 70 and a linear continuation of that increase thereafter. Damage approaches 2.878 times base before elite and ability bonuses. Movement speed and basic attack interval adjustments are capped at +22% and −18%. From wave 8 onward, each fifth regular enemy in a formation is empowered with 30% more health and 25% more damage.
 - Arena surges and boss specials can take up to 50% of max HP per hit. Other hits cap at 40%. All enemy hits, arena surges and curse ticks together cost at most 56% of max HP in a rolling 750 ms window. These limits apply after armor and resistance and before shield absorption. Sustained damage remains lethal.

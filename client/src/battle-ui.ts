@@ -1,5 +1,23 @@
 import type { Danger } from "./danger";
 
+export type Wave = {
+  number: number;
+  state: string;
+  aliveEnemies: number;
+  boss?: boolean;
+  name?: string;
+  hint?: string;
+  hazard?: string;
+  canSkip?: boolean;
+  nextWaveIn?: number | null;
+  voteCount?: number;
+  readyCount?: number;
+  survivalRemaining?: number;
+  survivalDuration?: number;
+  reinforcementInterval?: number;
+  reinforcementsIn?: number | null;
+};
+
 type Encounter = {
   matchState: string;
   you: string;
@@ -7,17 +25,7 @@ type Encounter = {
     string,
     { name: string; hp: number; maxHealth: number; dead: boolean; spectator?: boolean; nextWaveReady?: boolean }
   >;
-  wave: {
-    number: number;
-    state: string;
-    boss?: boolean;
-    name?: string;
-    hint?: string;
-    canSkip?: boolean;
-    nextWaveIn?: number;
-    voteCount?: number;
-    readyCount?: number;
-  };
+  wave: Wave;
   enemies: Record<
     string,
     { name: string; hp: number; maxHealth: number; boss: boolean; phase?: number; targetId?: string;
@@ -25,7 +33,48 @@ type Encounter = {
   >;
 };
 let lastWave = 0;
+let sealed = false;
 let bannerTimeout = 0;
+
+const hourglass = `<svg aria-hidden="true" viewBox="0 0 24 28" fill="none" stroke="currentColor"
+  stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M3 2h18M3 26h18M6 3v3q0 5 6 8-6 3-6 8v3m12 0v-3q0-5-6-8 6-3 6-8V3"/>
+  <path d="M9 8h6l-3 3zm0 14 3-3 3 3z" fill="currentColor"/></svg>`;
+
+function updateCounter(wave: Wave, danger: string) {
+  const host = document.getElementById("wave")!;
+  const { aliveEnemies: count, survivalRemaining: left, reinforcementsIn: next } = wave;
+  const label = "Wave " + wave.number;
+  if (left == null) {
+    if (host.classList.contains("survival")) host.classList.remove("survival", "urgent", "sealed");
+    const text = wave.state === "break" && wave.nextWaveIn != null
+      ? label + " cleared" + (wave.canSkip ? "" : ` · ${Math.ceil(wave.nextWaveIn)}s`)
+      : label + ` • ${count} ${count === 1 ? "enemy" : "enemies"}` + (danger ? " · " + danger : "");
+    if (host.textContent !== text) host.textContent = text;
+    return;
+  }
+  if (!host.classList.contains("survival")) {
+    host.classList.add("survival");
+    host.innerHTML = hourglass + `<time role="timer" aria-label="Survival time left" data-testid="survival-timer"></time>
+      <strong></strong><small></small><i></i>`;
+  }
+  host.classList.toggle("urgent", left > 0 && left <= 10);
+  host.classList.toggle("sealed", left === 0);
+  const clock = host.querySelector("time")!;
+  const time = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
+  if (clock.textContent !== time) {
+    clock.textContent = time;
+    host.querySelector("i")!.style.transform = `scaleX(${left / (wave.survivalDuration || 1)})`;
+  }
+  const subtitle = host.querySelector("small")!;
+  const message = left === 0 ? "Gates sealed" : next == null ? "Last group"
+    : next === 0 ? "Incoming" : `Next in ${next}s`;
+  if (subtitle.textContent !== message) subtitle.textContent = message;
+  const title = host.querySelector("strong")!;
+  const detail = `${label} · ${count} ${count === 1 ? "foe" : "foes"}`;
+  if (title.textContent !== detail) title.textContent = detail;
+}
+
 export function updateEncounter(state: Encounter, names: Record<string, string>, warnings: Danger[], region: string) {
   const me = state.players[state.you];
   const wave = state.wave;
@@ -34,6 +83,7 @@ export function updateEncounter(state: Encounter, names: Record<string, string>,
   const bossFrame = document.querySelector<HTMLElement>("#bossFrame")!;
   const intro = document.querySelector<HTMLElement>("#waveIntro")!;
   const boss = Object.values(state.enemies).find((e) => e.boss);
+  updateCounter(wave, wave.hazard ? names[wave.hazard] : "");
   const skip = document.querySelector<HTMLButtonElement>("#nextWave")!;
   skip.hidden = !running || !wave.canSkip || !!me?.spectator;
   if (!skip.hidden) {
@@ -79,17 +129,34 @@ export function updateEncounter(state: Encounter, names: Record<string, string>,
       (aggro ? "On " + aggro + " · " : "") + Math.ceil((100 * boss.hp) / boss.maxHealth) + "%";
     bossFrame.querySelector("i")!.style.transform = "scaleX(" + boss.hp / boss.maxHealth + ")";
   }
-  if (!running) {
+  if (!running || wave.state !== "active") {
     lastWave = 0;
+    sealed = false;
     intro.hidden = true;
     return;
   }
-  if (!wave.number || lastWave === wave.number) return;
+  const closing = wave.survivalRemaining === 0;
+  if (!wave.number || (lastWave === wave.number && !(closing && !sealed))) return;
   lastWave = wave.number;
+  sealed = closing;
+  const survival = wave.survivalRemaining != null;
   intro.hidden = false;
+  intro.classList.toggle("survival", survival);
+  intro.classList.toggle("sealed", closing);
+  intro.setAttribute("role", "status");
   intro.innerHTML = "<small></small><strong></strong>";
-  intro.querySelector("small")!.textContent = region + "  /  Wave " + wave.number;
-  intro.querySelector("strong")!.textContent = boss?.name || wave.name || "Stand together";
+  intro.querySelector("small")!.textContent = (survival ? "Survival" : region) + "  /  Wave " + wave.number;
+  intro.querySelector("strong")!.textContent = survival ? (closing ? "Gates sealed" : "Hold the line")
+    : boss?.name || wave.name || "Stand together";
+  if (survival) {
+    intro.insertAdjacentHTML("afterbegin", hourglass);
+    const help = document.createElement("span");
+    help.textContent = closing ? "Defeat the remaining foes" : wave.reinforcementsIn == null
+      ? "No more reinforcements" : `Reinforcements every ${wave.reinforcementInterval}s`;
+    intro.append(help);
+  }
+  // Restart the fade if another announcement was still on screen.
+  for (const animation of intro.getAnimations()) animation.currentTime = 0;
   window.clearTimeout(bannerTimeout);
-  bannerTimeout = window.setTimeout(() => (intro.hidden = true), 2250);
+  bannerTimeout = window.setTimeout(() => (intro.hidden = true), survival ? 3800 : 2250);
 }

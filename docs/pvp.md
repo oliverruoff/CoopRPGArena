@@ -6,8 +6,11 @@ Open `/pvp` on the same server as your friends. Everyone shares one PvP lobby. C
 
 1. Choose **Teams** or **Free-for-all**. Tap **Random arena** to see the maps available for that mode. With the default random selection the server draws a map at the start of each round, including rematches. Select a map to keep it for every rematch. Both mode and map lock as soon as a human is ready. Changing modes clears teams and bots while retaining human talent builds.
 2. Join Blue or Red, or select **Enter arena** for free-for-all. Up to three human players can join each team. Free-for-all supports up to six human players. Bots occupy separate slots. Unassigned visitors watch the match.
-3. Pick one of ten classes. **Quick build** equips six spells and four attributes for that class. You can also spend ten points manually in any combination. Click an equipped spell to remove it or use the minus button beside an attribute to refund one point. Percentage boosts use the base value, so two health upgrades add 16% in total.
-4. Ready up. Once all participants are ready and there are at least two opposing sides, the three-second countdown starts. The arena opens after a further five seconds of preparation.
+3. Pick one of ten classes. Spend all ten points on up to six spells and put the rest into attributes. **Quick build** equips six spells and spends four points on attributes. Click an equipped spell to remove it or use the minus button beside an attribute to refund one point. Percentage boosts use the base value, so two health upgrades add 16% in total.
+4. Drag a selected spell icon to a slot in the lobby. Tap two slots in sequence to swap them. The arena and rematches use the same assignments.
+5. Ready up. Once all participants are ready and there are at least two opposing sides, the three-second countdown starts. You then have five seconds to cast buffs, summon pets or place traps in your cage. Costs and cooldowns apply. Warriors can spend 25 temporary rage before the gates open.
+
+Movement, jumps, displacement and hostile channels unlock when the gates open. A direct attack can start winding up in the cage if it finishes at or after the opening. No one takes damage during preparation.
 
 Select **+ Bots** and switch between **Allies** and **Opponents**. Each click adds a fighter of that class, including duplicates. Remove individuals with **×** or remove all bots with **Clear bots**. In free-for-all each bot fights alone. Large groups increase rendering and server load.
 
@@ -17,6 +20,7 @@ Bots use the same ten-point kits, resources, cooldowns and line-of-sight rules a
 
 Move with WASD, jump with Space and press Tab to cycle opponents. Shift + Tab selects allies. Select a character directly by clicking or tapping. The action bar uses 1–4, Q, E, R, F, G, C and V. Drag abilities between slots to change the order. The minimap shows your position in gold, allies in blue and visible opponents in red. A white ring identifies your target.
 
+- **Duskveil Abbey** supports both modes. A raised crypt blocks the direct path between teams. Use the four burning pillars as cover while flanking the crypt or breaking a spell's line of sight.
 - **Skyreach Highlands** supports both modes. Four pillars form a square around the sun emblem on this floating island. The path between the gates gives ranged fighters a clear shot. To evade a spell, keep a pillar between you and the caster.
 - **Blade Gorge** is a team arena with four ramps, an elevated bridge and two support pillars. Take the ramps from the lower ends. Use the pillars and deck to interrupt line of sight. A living priest can resurrect fallen teammates unless they conceded.
 - **Tidevault** is a circular free-for-all island with six obelisks. Use the obelisks to interrupt a rival's cast or turn the corner to avoid ranged attacks.

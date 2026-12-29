@@ -27,7 +27,8 @@ export const failures: Record<string, string> = {
   moving: "Stand still to cast",
   stunned: "Stunned",
   form: "Wrong form",
-  preparation: "Wait for the cages to lift",
+  preparation: "Movement unlocks when the gates rise",
+  early_attack: "Attacks must land after the gates rise",
 };
 
 function outside(point: Point, surface: AimSurface) {

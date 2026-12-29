@@ -9,21 +9,29 @@
     <style>
       html, body { margin: 0; background: #091622 }
       #arrival { position: fixed; inset: 0; z-index: 9999; display: grid; place-content: center;
-        text-align: center; padding: 18px; background: radial-gradient(ellipse at 50% 40%,#1b3852,#05101e 68%);
-        color: #fee1a9; font: 28px Georgia, serif }
-      #arrival img { width: 76px; margin: 0 auto 15px }
-      #arrival span { color: #b7cfdc; font: 600 12px system-ui; margin-top: 12px; letter-spacing: .08em }
+        text-align: center; padding: 18px; background: radial-gradient(ellipse,#091722bd,#05101ef5 85%),
+          #091622 url('/art/citadel.jpg') center / cover;
+        color: #fee1a9; font: clamp(26px,6vw,42px) Georgia, serif; text-shadow: 0 2px 6px #000 }
+      #arrival img { width: clamp(52px,14vh,98px); margin: 0 auto 16px; border-radius: 24%; box-shadow: 0 5px 36px #07111f }
+      #arrival .track { width: min(390px,80vw); margin: 26px auto 0; padding: 3px; border: 1px solid #bc9254;
+        border-radius: 8px; background: #04111b; box-shadow: 0 3px 15px #041019 }
+      #arrival .track i { display: block; height: 7px; border-radius: 5px; background: linear-gradient(90deg,#218c8a,#71f8d3,#ffe4a0);
+        transform: scaleX(var(--loaded,0)); transform-origin: left; box-shadow: 0 0 12px #80f5dd91 }
+      #arrival .stage { display: flex; justify-content: space-between; gap: 12px; align-items: center;
+        color: #d7e9ef; font: 600 13px system-ui; margin-top: 10px; text-align: left }
+      #arrival b { color: #ffe2a1; font-variant-numeric: tabular-nums }
+      #arrival button { justify-self: center; margin-top: 18px; font-size: 15px }
+      @media (prefers-reduced-motion:no-preference) { #arrival .track i { transition: transform .18s ease-out } }
     </style>
   </head>
   <body>
-    <div id="arrival" role="status"><img src="/favicon.svg" alt="" />Sunfall Citadel<span>Loading the arena…</span></div>
+    <div id="arrival">
+      <img src="/favicon.svg" alt="" />Sunfall Citadel
+      <div class="track" role="progressbar" aria-label="Loading Sunfall Citadel" aria-valuenow="0"><i></i></div>
+      <div class="stage"><span role="status">Loading the arena…</span><b>0%</b></div>
+      <button hidden type="button">Retry</button>
+    </div>
     <div id="app"></div>
-    <script type="module">
-      const splash = document.querySelector("#arrival");
-      import("/src/main.ts").then(() => splash.remove()).catch(error => {
-        console.error(error);
-        splash.querySelector("span").textContent = "Couldn’t load the game. Check your connection, enable WebGL and reload.";
-      });
-    </script>
+    <script type="module" src="/src/arrival.ts"></script>
   </body>
 </html>

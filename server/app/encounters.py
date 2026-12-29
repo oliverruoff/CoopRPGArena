@@ -1,11 +1,37 @@
 """PvE wave selection and the exact world-space shapes used for both warning and hit."""
 
 import math
+from dataclasses import dataclass
 from typing import Any
 
 
 MAX_ENEMIES = 20
 INTRO_WAVES = 15
+SURVIVAL_SECONDS = 120
+REINFORCEMENT_INTERVAL = 10
+
+
+@dataclass
+class Survival:
+    """Reinforcements use a fixed clock, independent of kills and server frame rate."""
+
+    start: float
+    pool: list[str]
+    batch_size: int
+    health_scale: float
+    damage_scale: float
+    xp: int
+    slot: int
+    batch: int = 0
+
+    def remaining(self, now: float) -> int:
+        return max(0, math.ceil(self.start + SURVIVAL_SECONDS - now))
+
+    def next_in(self, now: float) -> int | None:
+        due = (self.batch + 1) * REINFORCEMENT_INTERVAL
+        if due >= SURVIVAL_SECONDS or not self.remaining(now):
+            return None
+        return max(0, math.ceil(self.start + due - now))
 
 
 def wave_plan(waves: list[dict], number: int) -> dict:
