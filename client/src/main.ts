@@ -46,6 +46,8 @@ import { updateBond } from "./dark-heroes";
 import { updateSight } from "./sight";
 import { prepareHero } from "./preparation";
 import "./preparation.css";
+import "./ability-values.css";
+import { abilityCastTime, abilityCooldown, abilityCost, abilityMetrics, abilityValues, formAbilityStats, hotbarStrip, updateHotbarValues } from "./ability-values";
 import { createDamageMeter } from "./damage-meter";
 import { mountPartyHud } from "./combat-hud";
 
@@ -58,7 +60,7 @@ type EnemyState = { feared?:boolean; stunRemaining?: number; elite?: boolean; ph
 type MapObject = { id: string; type: string; x: number; z: number; radius?: number; width?: number; depth?: number; blocksSight?: boolean; variant?: number; rotation?: number };
 type GroundEffect = Danger & { id: string; type: string; sourceId?: string; abilityId?: string; x: number; z: number; radius: number; remaining?: number; totemType?: string };
 type Upgrade = { rank?: number; maxRank?: number; id: string; name: string; choiceType?: string; abilityId?: string; description?: string; stat?: string; mode?: string; value?: number };
-type ClassData = { id: string; name: string; description: string; resourceType: string; startingResource: number; baseStats: Record<string, number>; statGrowth: Record<string, number>; startingAbilities: string[]; damageMultipliers?: { auto: number; ability: number } };
+type ClassData = { id: string; name: string; description: string; resourceType: string; startingResource: number; baseStats: Record<string, number>; statGrowth: Record<string, number>; startingAbilities: string[]; arenaDamageMultiplier?: number; damageMultipliers?: { auto: number; ability: number } };
 type Ability = { pveLevel?: number; formSkill?: boolean; id: string; name: string; classId: string; slot: number; targetType: string; cooldown: number; resourceCost?: { type: string; amount: number }; castTime?: number; range?: number; requiredForm?: string; description?: string; effects?: Array<{ type: string; amount?: number; percent?: number; school?: string; scaling?: { stat: string; coefficient: number }; duration?: number; tickInterval?: number; slowPercent?: number; angle?: number; radius?: number; multiplier?: number; add?: number; stat?: string; center?: string; behindDistance?: number; stopDistance?: number; stunDuration?: number; form?: string; statMultipliers?: Record<string, number>; statAdds?: Record<string, number> }> };
 type CombatEvent = Partial<Danger> & { y?:number; firstBlood?:boolean; streak?:number; killerClass?:string; id: number; type: string; sourceId?: string; targetId?: string; abilityId?: string; castTime?: number; duration?: number; amount?: number; mana?: number; school?: string; status?: string; critical?: boolean; x?: number; z?: number; radius?: number };
 type MatchStats = { name: string; classId: string | null; spectator: boolean; level: number; damageDealt: number; healingDone: number; damageTaken: number; kills: number; deaths: number; biggestHit: number };
@@ -118,6 +120,7 @@ const skillButtons = slotKeys.slice(1).map((key, index) => {
   }
   return `<button data-testid="ability-slot-${key}" data-slot="${key}" aria-keyshortcuts="${keys.join(" ")}">
     <kbd class="abilityKey">${keys.join("·")}</kbd><span class="abilityName"></span>
+    ${hotbarStrip}
     <span class="cooldownOverlay"></span><span class="cooldownText"></span></button>`;
 }).join("");
 const root = document.querySelector<HTMLDivElement>("#app")!;
@@ -484,6 +487,8 @@ const autoSwingHands = new Map<string, "left" | "right">();
 const spinVisuals = new Map<string, number>();
 let lastEventId = 0;
 let lastUpgradeSignature = "";
+let lastHotbarSignature = "";
+let lastSpellBookSignature = "";
 let deferUpgrade=false;
 document.querySelector("#learnLater")!.addEventListener("click",()=>{
   deferUpgrade=!deferUpgrade;
@@ -1070,7 +1075,7 @@ function stopMovement() {
   if(state?.matchState==="running") send({type:"input",movement:input});
 }
 window.addEventListener("blur",stopMovement);
-installSettings(()=>{
+const settingsDialog = installSettings(()=>{
   lighting.apply();
   soundtrack?.mix(settings.music,settings.effects,settings.voice,settings.master);
   if (!settings.adaptive) adaptResolution(false);
@@ -1218,11 +1223,32 @@ window.visualViewport?.addEventListener("scroll", syncPvpViewport);
 window.addEventListener("pageshow", syncPvpViewport);
 resizeGame();
 
+// Touch casts immediately. Offer the same current details on mobile without
+// intercepting taps or delaying spells for a long-press gesture.
+const spellBook = settingsDialog.querySelector<HTMLDetailsElement>(".spellBook")!;
+const learnedAbilities = settingsDialog.querySelector<HTMLElement>("#learnedAbilities")!;
+function updateSpellBook(me?: PlayerState) {
+  spellBook.hidden = !me?.abilities.length || me.spectator || state?.matchState !== "running";
+  if (spellBook.hidden || !spellBook.open || !me || !state) return;
+  const abilities = state.abilities;
+  const signature = JSON.stringify([me.classId, me.stats, me.form, me.iceBlocked, me.abilities, me.abilitySlots]);
+  if (signature === lastSpellBookSignature) return;
+  lastSpellBookSignature = signature;
+  const content = me.abilities.filter(id => abilitySlot(me, id)).map(id => {
+    const ability = abilities[id];
+    const cancel = returnsToDruid(me, ability) || releasesIceBlock(me, id);
+    const title = cancel ? (me.iceBlocked ? "Cancel Ice Block" : "Druid Form") : ability.name;
+    return `<article><b>${title}</b>${previewMetrics(ability, cancel)}${cancel ? "" : `<p>${abilityDescription(id)}</p>`}</article>`;
+  }).join("");
+  learnedAbilities.innerHTML = content;
+}
+
 function renderUi() {
   if (!state) return;
   const mobilePortrait = syncResponsiveMode();
   const touchControls = mobilePortrait || window.matchMedia("(pointer: coarse) and (max-width: 1100px)").matches;
   const me = state.players[state.you];
+  if (settingsDialog.open) updateSpellBook(me);
   const you = state.you;
   const isSpectator = me?.spectator === true;
   if (!isPvpMode) updateDamage(state.players, touchControls, state.matchState === "running");
@@ -1383,6 +1409,9 @@ function renderUi() {
   }
   if (!groundAim.slot) showTarget(targetFrame, target, !!target && target.id === selectedAllyId, visibleOpponent);
   syncEffectGroups(document.querySelector<HTMLElement>("#targetEffects")!, groundAim.slot ? [] : target?.activeEffects || [], "target");
+  const hotbarSignature = JSON.stringify([me.classId, me.stats, me.form, me.iceBlocked, me.abilities, me.abilitySlots]);
+  const refreshValues = hotbarSignature !== lastHotbarSignature;
+  lastHotbarSignature = hotbarSignature;
   for (let slot = 1; slot <= MAX_ABILITY_SLOTS; slot++) {
     const abilityId = me.abilities.find((id) => abilitySlot(me, id) === slot);
     const {button: btn, name, cooldown: cooldownLabel, overlay} = hotbar[slot - 1];
@@ -1403,6 +1432,11 @@ function renderUi() {
     if (execute) btn.setAttribute("aria-disabled", String(!executeReady));
     else if (btn.hasAttribute("aria-disabled")) btn.removeAttribute("aria-disabled");
     const revert = !!ability && returnsToDruid(me, ability);
+    if (refreshValues) {
+      const values = ability ? abilityValues(ability, formAbilityStats(ability, me.stats, state.abilities, me.form),
+        state.classes[ability.classId], releaseIce || revert) : undefined;
+      updateHotbarValues(btn, values);
+    }
     const iconId = revert ? "druid_return" : abilityId || "";
     if (btn.dataset.icon !== iconId) {
       btn.style.setProperty("--sigil", sigil(iconId));
@@ -1440,7 +1474,7 @@ function renderUi() {
     cooldownLabel.toggleAttribute("data-clock", clock);
     setLabel(cooldownLabel, shownCooldown > 0 ? remainingTime(shownCooldown) : "");
     if (ability && shownCooldown > 0) {
-      const duration = cooldown > globalCooldown ? effectiveAbilityCooldown(ability, me.stats) : 1 - (me.stats.cooldownReduction || 0);
+      const duration = cooldown > globalCooldown ? abilityCooldown(ability, me.stats) : 1 - (me.stats.cooldownReduction || 0);
       sweep(overlay, shownCooldown, duration);
     }
   }
@@ -1451,7 +1485,9 @@ function renderUi() {
     else hideAbilityTooltip();
   }
   const panel = document.querySelector<HTMLElement>("#levelPanel")!;
-  const upgradeSignature = `${me.level}-${me.pendingUpgradeCount || 0}-` + me.pendingUpgrades.map((u) => u.id).join(",");
+  const upgradeSignature = me.pendingUpgrades.length
+    ? JSON.stringify([me.level, me.pendingUpgradeCount, me.pendingUpgrades.map(u => u.id), me.stats, me.form])
+    : "";
   if (upgradeSignature !== lastUpgradeSignature) {
     // Don't cover the player with a full-width menu mid-fight.
     if (me.pendingUpgrades.length && !panel.querySelector("[data-upgrade]")) deferUpgrade = true;
@@ -1460,7 +1496,7 @@ function renderUi() {
       const spells = me.pendingUpgrades.filter((u) => u.choiceType === "spell");
       const locked = Object.values(state!.abilities)
         .filter(a => a.classId === me.classId && a.pveLevel && me.level < a.pveLevel)
-        .map(a => `<div class="lockedSkill"><i class="spellMini" style="background:${sigil(a.id)} center/cover"></i>${a.name} · Lv. ${a.pveLevel}</div>`).join("");
+        .map(a => `<div class="lockedSkill"><i class="spellMini" style="background:${sigil(a.id)} center/cover"></i>${a.name} · Lv. ${a.pveLevel}${previewMetrics(a)}</div>`).join("");
       return `<h2>Level ${me.level} · Choose Upgrade</h2><p>${(me.pendingUpgradeCount || 0) > 1 ? me.pendingUpgradeCount+" choices left" : "Improve a stat or learn an ability."}</p>` +
         `<div class="upgradeColumns">` +
         `<div class="upgradeCol"><div class="upgradeColTitle">Stats</div>${stats.map((u) => renderLevelChoice(u)).join("")}</div>` +
@@ -1644,11 +1680,20 @@ function formatStatImprovement(stat: string, current: number, base: number) {
   return `(${pct >= 0 ? "+" : ""}${pct}%)`;
 }
 
+function previewMetrics(ability: Ability, cancel = false) {
+  if (!state) return "";
+  const me = state.players[state.you];
+  const hero = state.classes[ability.classId];
+  const active = me?.classId === ability.classId;
+  const stats = formAbilityStats(ability, active ? me.stats : hero.baseStats, state.abilities, active ? me.form : null);
+  return abilityMetrics(ability, stats, hero, cancel);
+}
+
 function renderLevelChoice(choice: Upgrade) {
   if (choice.choiceType === "spell" && choice.abilityId && state?.abilities[choice.abilityId]) {
     const ability = state.abilities[choice.abilityId];
     const art = sigil(choice.abilityId);
-    return `<button class="spellChoice" data-upgrade="${choice.id}"><b>${art ? `<i class="spellMini" style="background:${art} center/cover"></i>` : ""}${choice.name}</b><span>${ability.description || choice.description || abilityDescription(choice.abilityId)}</span></button>`;
+    return `<button class="spellChoice" data-upgrade="${choice.id}"><b>${art ? `<i class="spellMini" style="background:${art} center/cover"></i>` : ""}${choice.name}</b>${previewMetrics(ability)}<span class="spellDescription">${ability.description || choice.description || abilityDescription(choice.abilityId)}</span></button>`;
   }
   const rank = choice.maxRank ? `<small>${choice.rank}/${choice.maxRank}</small>` : "";
   return `<button data-upgrade="${choice.id}">${rank}${choice.name}</button>`;
@@ -2244,14 +2289,21 @@ function processEvents(events: CombatEvent[]) {
   }
 }
 
-type AbilityEffect = NonNullable<Ability["effects"]>[number];
-
-function abilityEffectAmount(ability: Ability, effect: AbilityEffect, stats?: Record<string, number>) {
-  const { scaling } = effect;
-  const bonus = scaling ? (stats?.[scaling.stat] ?? 0) * scaling.coefficient : 0;
-  const damage = ["damage", "dot", "aura_damage", "ground_aoe", "trap", "backstep", "channel_damage", "charge"].includes(effect.type);
-  const factor = damage ? state?.classes[ability.classId]?.damageMultipliers?.ability ?? 1 : 1;
-  return Math.round(((effect.amount ?? 0) + bonus) * factor * 10) / 10;
+function abilityEffectDetails(ability: Ability) {
+  const effects = ability.effects ?? [];
+  const radius = effects.find(e => e.radius)?.radius;
+  const school = effects.find(e => e.school)?.school;
+  const notes = effects.map(e => {
+    if (e.stunDuration) return `Stun ${e.stunDuration}s`;
+    switch (e.type) {
+      case "stun": return `${ability.id === "mage_frost_nova" ? "Freeze" : "Stun"} ${e.duration}s`;
+      case "slow": case "cone_slow": return `Slow ${Math.round((e.slowPercent ?? 0) * 100)}% for ${e.duration}s`;
+      case "auto_haste": return `Auto speed ×${e.multiplier} for ${e.duration}s`;
+      case "stat_buff": return `${statLabel(e.stat || "stat")} +${Math.round(((e.multiplier ?? 1) - 1) * 100)}% for ${e.duration}s`;
+      case "stealth": return `Stealth ${e.duration}s`;
+    }
+  });
+  return [school, radius && `${radius}m radius`, ...notes].filter(Boolean).join(" · ");
 }
 
 function showAbilityTooltip(button: HTMLButtonElement) {
@@ -2264,44 +2316,23 @@ function showAbilityTooltip(button: HTMLButtonElement) {
   const ability = state.abilities[abilityId];
   const tooltip = document.querySelector<HTMLElement>("#abilityTooltip")!;
   const revert = returnsToDruid(me, ability);
-  const cost = currentAbilityCost(me, ability);
-  const cooldown = effectiveAbilityCooldown(ability, me.stats);
-  const effectText = (ability.effects || []).map((effect) => {
-    const total = abilityEffectAmount(ability, effect, me.stats);
-    if (effect.type === "damage") return `Damage: ${total} ${effect.school || ""}${effect.radius ? ` in ${effect.radius}m` : ""}`;
-    if (effect.type === "ground_aoe") return `Area damage: ${total} every ${effect.tickInterval}s for ${effect.duration}s`;
-    if (effect.type === "aura_damage") return `Aura damage: ${total} every ${effect.tickInterval || 0}s for ${effect.duration || 0}s`;
-    if (effect.type === "dot") return `DoT: ${total} ${effect.school || ""} over ${effect.duration || 0}s${effect.radius ? ` in ${effect.radius}m` : ""}`;
-    if (effect.type === "channel_damage") return `Channel: ${total} ${effect.school || ""} every ${effect.tickInterval || 0}s while casting`;
-    if (effect.type === "heal") return `Heal: ${total}${effect.radius ? ` in ${effect.radius}m` : ""}`;
-    if (effect.type === "heal_percent") return `Heal: ${(effect.percent || 0) * 100}% of max health`;
-    if (effect.type === "heal_percent") return `Heal: ${Math.round((effect.percent || 1) * 100)}% max HP`;
-    if (effect.type === "hot") return `Heal over time: ${total}/tick for ${effect.duration || 0}s`;
-    if (effect.type === "shield") return total > 10000 ? "Damage immunity" : `Absorbs ${total} damage for ${effect.duration}s`;
-    if (effect.type === "execute_damage" && abilityId === "warrior_execute") return "Requires a target below 35% health";
-    if (effect.type === "stun") return `Freeze/Stun: ${effect.duration || 0}s${effect.radius ? ` in ${effect.radius}m` : ""}`;
-    if (effect.type === "resource") return `Restore: ${total} resource`;
-    if (effect.type === "auto_haste") return `Auto-shot speed x${(effect as any).multiplier || 1} for ${effect.duration || 0}s`;
-    if (effect.type === "stat_buff") return `${statLabel(effect.stat || "stat")} x${effect.multiplier || 1} for ${effect.duration || 0}s`;
-    if (effect.type === "immobilize") return `Immobilized for ${effect.duration || 0}s`;
-    if (effect.type === "trap") return `Trap: ${total} damage, triggers in ${effect.radius || 0}m`;
-    if (effect.type === "backstep") return `Backstep: ${total} ${effect.school || "physical"} damage behind the target`;
-    if (effect.type === "charge") return `Charge: ${total} ${effect.school || "physical"} damage${effect.stunDuration ? `, stun ${effect.stunDuration}s` : ""}`;
-    if (effect.type === "revive") return `Revive: ${total} health`;
-    if (effect.type === "stealth") return `Vanish: undetectable for ${effect.duration || 0}s`;
-    if (effect.type === "shapeshift") return revert ? "" : `Shapeshift: ${effect.form}`;
-    if (effect.type === "slow") return `Slow: ${Math.round((effect.slowPercent || 0) * 100)}% for ${effect.duration || 0}s`;
-    return effect.type === "tactical" ? "" : effect.type;
-  }).filter(Boolean).join(" • ");
+  const release = releasesIceBlock(me, abilityId);
+  const cancel = revert || release;
+  const cooldown = abilityCooldown(ability, me.stats);
+  const effectText = cancel ? "" : abilityEffectDetails(ability);
+  const metrics = previewMetrics(ability, cancel);
   const resourceShortfall = abilityResourceShortfall(me, ability);
   const resourceWarning = resourceShortfall > 0
     ? `<div class="resourceWarning">Unavailable: <b>${formatResourceAmount(resourceShortfall)} more ${resourceLabel(ability.resourceCost?.type || me.resourceType)} required</b></div>`
     : "";
-  const description = revert ? "Return to druid form and regain your humanoid abilities." : abilityDescription(abilityId);
+  const description = release ? "Use again after the global cooldown to leave the ice. This costs no mana and keeps the original cooldown."
+    : revert ? "Return to druid form and regain your humanoid abilities." : abilityDescription(abilityId);
   const shortcut = `<kbd>${button.getAttribute("aria-keyshortcuts")?.split(" ").join(" / ")}</kbd>`;
-  tooltip.innerHTML = releasesIceBlock(me, abilityId)
-    ? `<h3>Cancel Ice Block ${shortcut}</h3><p>Use again after the global cooldown to leave the ice. This costs no mana and keeps the original cooldown.</p>`
-    : `<h3>${revert ? "Druid Form" : ability.name} ${shortcut}</h3><p>${description}</p><div>Cost: <b>${cost} ${resourceLabel(ability.resourceCost?.type || "resource")}</b></div><div>Cooldown: <b>${formatAbilityCooldown(cooldown)}</b> • Cast: <b>${ability.castTime || 0}s</b> • Range: <b>${ability.range || "-"}</b></div>${resourceWarning}${effectText ? `<div>${effectText}</div>` : ""}`;
+  const title = release ? "Cancel Ice Block" : revert ? "Druid Form" : ability.name;
+  const castTime = abilityCastTime(ability, me.stats);
+  const timing = release ? "" : `<div class="abilityTiming">Cooldown: <b>${formatAbilityCooldown(cooldown)}</b> · ${castTime ? castTime + "s cast" : "Instant"}${ability.range ? " · " + ability.range + "m" : ""}</div>`;
+  const content = `<h3>${title} ${shortcut}</h3>${metrics}<p>${description}</p>${timing}${resourceWarning}${effectText ? `<div class="abilityTraits">${effectText}</div>` : ""}`;
+  if (tooltip.innerHTML !== content) tooltip.innerHTML = content;
   const rect = button.getBoundingClientRect();
   tooltip.style.display = "block";
   const pad = tooltip.offsetWidth / 2 + 8;
@@ -2371,10 +2402,7 @@ function abilityIndicatorRadius(ability: Ability) {
 
 function currentAbilityCost(player: PlayerState, ability: Ability) {
   if (returnsToDruid(player, ability) || releasesIceBlock(player, ability.id)) return 0;
-  const cost = ability.resourceCost;
-  if (!cost) return 0;
-  const multiplier = player.stats.resourceCostMultiplier || 1;
-  return Math.round(cost.amount * multiplier * 10) / 10;
+  return abilityCost(ability, player.stats);
 }
 
 function abilityResourceShortfall(player: PlayerState, ability: Ability) {
@@ -2385,9 +2413,6 @@ function formatResourceAmount(amount: number) {
   return Number.isInteger(amount) ? `${amount}` : amount.toFixed(1);
 }
 
-function effectiveAbilityCooldown(ability: Ability, stats?: Record<string, number>) {
-  return Math.max(0, (ability.cooldown || 0) * (1 - (stats?.cooldownReduction || 0)));
-}
 
 function formatAbilityCooldown(seconds: number) {
   const rounded = Math.round((seconds + 1e-9) * 10) / 10;
@@ -2482,7 +2507,9 @@ function renderClassPreviewInfo(classId: string) {
     .sort((a, b) => a.slot - b.slot);
   const presentation = classPresentation[classId];
   const abilitiesHtml = abilities.length
-    ? `<div class="classAbilities"><div class="detailSectionTitle"><h3>Signature abilities</h3><span>${abilities.length} total</span></div>${abilities.slice(0, 3).map((a) => renderClassAbility(a)).join("")}${abilities.length > 3 ? `<details><summary>View all ${abilities.length} abilities</summary>${abilities.slice(3).map((a) => renderClassAbility(a)).join("")}</details>` : ""}</div>`
+    ? `<div class="classAbilities"><div class="detailSectionTitle"><h3>Abilities</h3><span>${abilities.length} total</span></div>
+        <p>Damage per target before defenses and critical hits.</p>
+        ${abilities.map(renderClassAbility).join("")}</div>`
     : "";
   const profileLabels = ["Toughness", "Damage", "Support", "Mobility"];
   const profile = presentation.profile.map((value, index) => `<div class="powerRow"><span>${profileLabels[index]}</span><i><b style="width:${value}%"></b></i><strong>${powerLabel(value)}</strong></div>`).join("");
@@ -2543,41 +2570,16 @@ function renderClassStatRows(classId: string) {
 function renderClassAbility(ability: Ability) {
   const me = state?.players[state.you];
   const key = ability.formSkill ? "Auto" : slotKeys[me?.abilitySlots?.[ability.id] ?? ability.slot] || String(ability.slot);
-  const cost = ability.resourceCost ? `${ability.resourceCost.amount} ${resourceLabel(ability.resourceCost.type)}` : "None";
-  const effects = (ability.effects || []).map(effect => formatAbilityEffectSummary(ability, effect)).filter(Boolean).join(" • ");
-  const school = ability.effects?.find((effect) => effect.school)?.school || ability.targetType;
+  const stats = me?.classId === ability.classId ? me.stats : state?.classes[ability.classId]?.baseStats ?? {};
+  const castTime = abilityCastTime(ability, stats);
+  const effects = abilityEffectDetails(ability);
   return `<div class="classAbility"><span class="abilitySigil" data-ability-id="${ability.id}" style="--sigil:${sigil(ability.id)}"></span><div class="abilityCopy">
     <div class="classAbilityHeader"><b>${ability.name}</b><span class="classAbilityKey">${key.toUpperCase()}</span></div>
-    <div class="classAbilityTags">${ability.pveLevel ? `<span>Lv. ${ability.pveLevel}</span>` : ""}<span>${ability.targetType}</span><span>${ability.range || "-"}m</span><span>${formatAbilityCooldown(effectiveAbilityCooldown(ability, me?.stats))} CD</span><span>${ability.castTime || 0}s cast</span><span>${cost}</span></div>
+    ${previewMetrics(ability)}
+    <div class="classAbilityTags">${ability.pveLevel ? `<span>Lv. ${ability.pveLevel}</span>` : ""}<span>${ability.targetType}</span>${ability.range ? `<span>${ability.range}m</span>` : ""}<span>${formatAbilityCooldown(abilityCooldown(ability, stats))} CD</span><span>${castTime ? castTime + "s cast" : "Instant"}</span></div>
     <p>${ability.description || abilityDescription(ability.id)}</p>
-    ${effects ? `<div class="classAbilityEffects"><b>${school}</b> · ${effects}</div>` : ""}</div>
+    ${effects ? `<div class="classAbilityEffects">${effects}</div>` : ""}</div>
   </div>`;
-}
-
-function formatAbilityEffectSummary(ability: Ability, effect: AbilityEffect) {
-  const amount = abilityEffectAmount(ability, effect);
-  if (effect.type === "damage") return `${amount} ${effect.school || ""} damage${effect.radius ? ` in ${effect.radius}m` : ""}`;
-  if (effect.type === "ground_aoe") return `${amount} area damage every ${effect.tickInterval}s for ${effect.duration}s`;
-  if (effect.type === "dot") return `${amount} ${effect.school || ""} DoT over ${effect.duration || 0}s`;
-  if (effect.type === "channel_damage") return `${effect.amount || 0} ${effect.school || ""} every ${effect.tickInterval || 0}s while casting`;
-  if (effect.type === "heal") return `${effect.amount || 0} heal${effect.radius ? ` in ${effect.radius}m` : ""}`;
-  if (effect.type === "heal_percent") return `${(effect.percent || 0) * 100}% max-health heal`;
-  if (effect.type === "heal_percent") return `${Math.round((effect.percent || 1) * 100)}% max HP heal`;
-  if (effect.type === "hot") return `${effect.amount || 0} HoT over ${effect.duration || 0}s`;
-  if (effect.type === "shield") return amount > 10000 ? "Damage immunity" : `Absorbs ${amount} base damage for ${effect.duration}s`;
-  if (effect.type === "stun") return `stun ${effect.duration || 0}s${effect.radius ? ` in ${effect.radius}m` : ""}`;
-  if (effect.type === "slow") return `slow ${Math.round((effect.slowPercent || 0) * 100)}% for ${effect.duration || 0}s`;
-  if (effect.type === "aura_damage") return `aura ${amount} damage for ${effect.duration || 0}s`;
-  if (effect.type === "auto_haste") return `auto attack haste x${effect.multiplier || 1} for ${effect.duration || 0}s`;
-  if (effect.type === "stat_buff") return `${effect.stat || "stat"} x${effect.multiplier || 1} for ${effect.duration || 0}s`;
-  if (effect.type === "immobilize") return `immobile for ${effect.duration || 0}s`;
-  if (effect.type === "trap") return `trap ${effect.radius || 0}m for ${effect.duration || 0}s`;
-  if (effect.type === "backstep") return `${amount} backstep damage`;
-  if (effect.type === "charge") return `${effect.amount || 0} charge damage${effect.stunDuration ? ` + ${effect.stunDuration}s stun` : ""}`;
-  if (effect.type === "revive") return `revive for ${effect.amount || 0} health`;
-  if (effect.type === "stealth") return `vanish ${effect.duration || 0}s`;
-  if (effect.type === "shapeshift") return effect.form ? `shift into ${effect.form}` : "return to humanoid form";
-  return "";
 }
 
 function updateLobbyPreviewPlacement() {

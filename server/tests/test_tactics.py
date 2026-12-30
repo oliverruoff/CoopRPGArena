@@ -86,8 +86,10 @@ def test_learn_and_cast(fight, hero, index):
         tactics.tick_channel(game, caster, caster.casting["endAt"], pvp)
         assert not caster.casting
     if key in tactics.SUMMON:
-        pets = game._snapshot_locked(caster.id)["players"][caster.id]["summons"]
-        assert len(pets) == (10 if key == tactics.ARMY else tactics.SUMMON[key][1])
+        snapshot = game._snapshot_locked(caster.id)
+        pets = snapshot["players"][caster.id]["summons"]
+        attack = snapshot["abilities"][key].get("summonAttack")
+        assert len(pets) == (attack["count"] if attack else 1)
         assert all(p["abilityId"] == key for p in pets)
     elif key == tactics.WILD:
         assert caster.x == pytest.approx(2)

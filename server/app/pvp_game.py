@@ -199,6 +199,8 @@ class PvPGame:
         # its own unmodified data, including level growth and healing.
         balance = load_json("pvp_balance.json")
         self.damage_multiplier = balance["damageMultiplier"]
+        for hero in self.classes.values():
+            hero["arenaDamageMultiplier"] = self.damage_multiplier
         for hero, factors in balance["classDamage"].items():
             self.classes[hero]["damageMultipliers"] = factors
         for spell in balance["excludedAbilities"]:

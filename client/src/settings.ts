@@ -34,6 +34,11 @@ export function installSettings(apply: () => void, opened: () => void) {
   const controls = { master: "Master volume", music: "Battle music", effects: "Sound effects", voice: "Arena announcer", scale: "Render resolution" };
   dialog.innerHTML = `<form method="dialog"><button aria-label="Close settings">×</button></form>
     <h2>Game settings</h2>
+    <details class="spellBook" hidden>
+      <summary>Ability details</summary>
+      <p>Orange shows damage per target before defenses and critical hits. Blue shows resource cost. The action bar rounds both values. A plus separates the hit from damage per tick. ↻ means damage per tick only.</p>
+      <div id="learnedAbilities"></div>
+    </details>
     ${(Object.keys(controls) as (keyof typeof controls)[])
       .map(
         (id) => `<label>${controls[id]}<output>${settings[id]}%</output>
@@ -76,4 +81,5 @@ export function installSettings(apply: () => void, opened: () => void) {
     }
     apply();
   });
+  return dialog;
 }

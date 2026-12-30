@@ -60,6 +60,10 @@ Ein gelber Kegel zeigt, wohin ein Gegner auf Patrouille schaut. Hinter Bäumen k
 
 Im Koop lernt ihr diese Fähigkeiten beim Stufenaufstieg. Im PvP könnt ihr sie vor der Runde einzeln auswählen.
 
+Bei der Auswahl und auf der Aktionsleiste seht ihr den Schaden (**DMG**) in Orange und die Ressourcenkosten in Blau. Beide Werte berücksichtigen eure aktuellen Attribute. Im PvP ist der Schadensfaktor von 0,64 bereits eingerechnet. Die Abwehr des Ziels und kritische Treffer können den tatsächlichen Schaden verändern.
+
+Die Leiste rundet auf ganze Zahlen. Bei `34+6` trifft der Zauber für 34 Schaden und verursacht danach 6 Schaden pro Tick. `6↻` bedeutet 6 Schaden pro Tick ohne direkten Treffer. Für die genauen Werte und den Bonus durch eure Attribute fahrt mit der Maus über das Symbol oder öffnet im Kampf **Game settings → Ability details**.
+
 | Klasse | Erste Fähigkeit | Zweite Fähigkeit |
 | --- | --- | --- |
 | Warrior | **Spell Reflection** wirft den nächsten direkten Zauber zurück. | **Intervene** bringt euch zu einem Verbündeten und fängt den nächsten direkten Treffer ab. |

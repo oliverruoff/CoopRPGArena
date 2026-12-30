@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app import tactics
+from app import dark_classes, tactics
 from app.game import Game
 from app.pvp_game import PvPGame
 
@@ -102,3 +102,44 @@ def test_pvp_attacks_on_summons_use_same_damage_factors(key, factor):
     pet = SimpleNamespace(hp=100, id="enemy:pet:1", x=1, z=0)
     tactics.hit_pet(game, actor.id, pet, 100 * game.damage_multiplier, key)
     assert pet.hp == pytest.approx(100 - 64 * factor)
+
+
+@pytest.mark.parametrize("hero,key,raw,interval,count,school", [
+    ("hunter", "hunter_call_wolf", 3 + .17 * 40, 1.6, 1, "physical"),
+    ("mage", "mage_mirror_image", (32 + .72 * 25) * .12, 1.6, 2, "arcane"),
+    ("shaman", "shaman_spirit_wolves", 3 + .13 * 25, 1.5, 2, "physical"),
+    ("deathknight", tactics.ARMY, 1.1 + .045 * 40, 1.8, 10, "physical"),
+    ("warlock", tactics.SUCCUBUS, 2.5 + .09 * 25, 1.9, 1, "physical"),
+    ("warlock", "warlock_summon_imp", 5 + .18 * 25, 2, 1, "fire"),
+    ("warlock", "warlock_summon_warden", (5 + .18 * 25) * .6, 2, 1, "shadow"),
+])
+def test_summon_preview_matches_each_hit(fight, hero, key, raw, interval, count, school):
+    game, actor, target = fight
+    actor.stats["spellPower"] = 25
+    snapshot = game._snapshot_locked(actor.id)
+    ability = snapshot["abilities"][key]
+    attack = ability["summonAttack"]
+    scaling = attack["scaling"]
+    assert attack["amount"] + scaling["coefficient"] * actor.stats[scaling["stat"]] == pytest.approx(raw)
+    assert (attack["interval"], attack["count"], attack["school"]) == (interval, count, school)
+    assert len(ability["effects"]) == 1 and "amount" not in ability["effects"][0]
+
+    pvp = isinstance(game, PvPGame)
+    now = time.monotonic()
+    if not pvp:
+        game.wave["state"] = "active"
+    if key in tactics.SUMMON:
+        tactics.summon(game, actor, key, now, pvp)
+        pet = actor.battle.summons[0]
+        pet.x, pet.z = target.x, target.z
+        tactics.tick_summons(game, actor, pet.attack_at, 0, pvp)
+        assert pet.attack_at == pytest.approx(now + .55 + interval, rel=0, abs=.001)
+    else:
+        dark_classes.apply(game, actor, [], key, ability["effects"][0], 0, now, pvp)
+        dark_classes.tick_demon(game, actor, actor.bond.attack_at, pvp)
+        assert actor.bond.attack_at == pytest.approx(now + .45 + interval, rel=0, abs=.001)
+    hits = [e for e in game.events if e["type"] == "damage" and e["abilityId"] == key]
+    assert hits and all(e["school"] == school for e in hits)
+    hero_data = snapshot["classes"][hero]
+    factor = hero_data.get("damageMultipliers", {}).get("ability", 1) * hero_data.get("arenaDamageMultiplier", 1)
+    assert 1000 - target.hp == pytest.approx(raw * factor * len(hits))

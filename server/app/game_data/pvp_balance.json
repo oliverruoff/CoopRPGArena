@@ -22,7 +22,7 @@
     "hunter_explosive_shot": {"damage": {"amount": 18, "radius": 2.6}, "dot": {"radius": 2.6}},
     "hunter_arrow_barrage": {"ground_aoe": {"amount": 6}},
     "mage_frostbolt": {"damage": {"amount": 29}},
-    "mage_frost_nova": {"damage": {"amount": 22}},
+    "mage_frost_nova": {"damage": {"amount": 20}},
     "mage_polymorph": {"tactical": {"duration": 6}},
     "rogue_blind": {"tactical": {"duration": 2.8}},
     "druid_cyclone": {"tactical": {"duration": 2.5}},

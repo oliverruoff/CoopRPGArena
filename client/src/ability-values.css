@@ -1,0 +1,108 @@
+/* The same ordering and colours on spell cards, the action bar and its tooltip. */
+:root {
+  --spell-damage: #ffad63;
+  --spell-cost: #80caff;
+  --spell-support: #85e7bf;
+}
+:is(#app, #gameSettings) .abilityMetrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin: 2px 0;
+  text-align: left;
+  font: 700 12px/1.3 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-shadow: none;
+}
+:is(#app, #gameSettings) .abilityMetrics > span {
+  display: inline-block;
+  margin: 0;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+:is(#app, #gameSettings) .abilityMetrics > :is(.metricDamage,.metricCost,.metricSupport) {
+  padding: 2px 6px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px #ffffff12;
+  background: #05131ed9;
+}
+:is(#app, #gameSettings) .abilityMetrics .metricDamage, #app .hotbarValues .metricDamage { color: var(--spell-damage); }
+:is(#app, #gameSettings) .abilityMetrics .metricCost, #app .hotbarValues .metricCost { color: var(--spell-cost); }
+:is(#app, #gameSettings) .abilityMetrics .metricSupport { color: var(--spell-support); }
+:is(#app, #gameSettings) .abilityMetrics .metricDetails {
+  flex: 1 0 100%;
+  color: #c1d0df;
+  font: 500 11px/1.35 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+:is(#app, #gameSettings) .abilityMetrics .costLabel { display: none; }
+#app #abilityTooltip .costLabel { display: inline; }
+#app #abilityTooltip .abilityMetrics { margin: 7px 0; font-size: 13px; }
+#app #abilityTooltip .metricDetails { font-size: 12px; }
+#hud #abilityTooltip { width: min(320px, calc(100vw - 20px)); }
+#hud #abilityTooltip .abilityTiming, #hud #abilityTooltip .abilityTraits { font-size: 12px; line-height: 1.4; }
+#hud #abilityTooltip .abilityTraits { color: #a4c4d2; }
+#app #classPreviewInfo .abilityMetrics { margin: 5px 0; }
+#classPreviewInfo .classAbilityHeader b { font-size: 13px; }
+#classPreviewInfo .classAbilityTags span { font-size: 10px; }
+#app #levelPanel .abilityMetrics { margin-top: 5px; }
+#app #levelPanel .spellDescription { display: block; color: #d3deec; }
+#app #levelPanel .lockedSkill .abilityMetrics { font-size: 11px; }
+@media (orientation: landscape) and (max-height: 480px) {
+  #hud #levelPanel {
+    inset: calc(var(--hud-top) + 86px) var(--hud-right) auto auto;
+    width: min(390px, 72vw);
+    max-height: calc(100dvh - var(--hud-top) - var(--hud-bottom) - 154px);
+    padding: 8px;
+  }
+  #hud #levelPanel .upgradeColumns { display: grid; grid-template-columns: 2fr 3fr; gap: 6px; }
+  #hud #levelPanel h2 { font-size: 15px; }
+  #hud #levelPanel button { padding: 6px; }
+}
+
+/* Leave space for the label, cooldown sweep and shortcut on small screens. */
+#app .hotbarValues {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inset: auto 0 0;
+  height: 14px;
+  border-top: 1px solid #ffffff24;
+  border-radius: 0 0 7px 7px;
+  background: #040e18f5;
+  font: 700 clamp(9px, calc(var(--skill-size) * .19), 11px)/1 Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-shadow: none;
+  pointer-events: none;
+}
+#app .hotbarValues .metricCost {
+  border-left: 1px solid #cde2f557;
+  padding-left: 3px;
+  margin-left: 3px;
+}
+#app .hotbarValues[hidden] { display: none; }
+#hud #action .abilityName { bottom: 17px; }
+#hud #action button[data-ability-id]:not([data-ability-id=""])::before {
+  box-shadow: inset 0 -29px 14px #020818cf, inset 0 1px 1px #fff3;
+}
+#hud #action button.onCooldown .cooldownText { padding-top: 29%; }
+@media (max-width: 860px), (pointer: coarse) {
+  #app .hotbarValues { height: 12px; }
+  #app .hotbarValues .metricCost { margin-left: 2px; padding-left: 2px; }
+  #hud #action .abilityName { bottom: 14px; }
+  #hud #action button[data-ability-id]:not([data-ability-id=""])::before {
+    box-shadow: inset 0 -23px 10px #020818cf, inset 0 1px 1px #fff3;
+  }
+}
+/* Dim the icon only so the price and damage stay legible on cooldown. */
+#hud #action button:is(.onCooldown,.insufficientResource,.executeLocked) { filter: none; }
+#hud #action button.onCooldown::before { filter: grayscale(.85); }
+#hud #action button.globalCooldown::before { filter: saturate(.75); }
+#hud #action button.insufficientResource::before { filter: saturate(.4); }
+#hud #action button.executeLocked::before { filter: grayscale(.95) brightness(.64); }
+#gameSettings .spellBook { margin-bottom: 12px; }
+#gameSettings .spellBook summary { color: var(--brass); cursor: pointer; font-weight: 700; padding-block: 6px; }
+#gameSettings .spellBook article { padding: 8px 0; border-top: 1px solid var(--edge); font-size: 13px; }
+#gameSettings .spellBook article p { margin: 4px 0 0; }

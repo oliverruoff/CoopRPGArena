@@ -10,6 +10,10 @@ Open `/pvp` on the same server as your friends. Everyone shares one PvP lobby. C
 4. Drag a selected spell icon to a slot in the lobby. Tap two slots in sequence to swap them. The arena and rematches use the same assignments. Open **My builds**, enter a name and choose **Save** to keep your spells, attributes and hotkeys. Return to the same class in the same browser at the same address and tap a saved build to load it. Save under the same name to update it.
 5. Ready up. Once all participants are ready and there are at least two opposing sides, the three-second countdown starts. You then have five seconds to cast buffs, summon pets or place traps in your cage. Costs and cooldowns apply. Warriors can spend 25 temporary rage before the gates open.
 
+Spell cards and the action bar show damage (**DMG**) in orange and resource costs in blue. Both reflect your current stats. Damage includes class modifiers and the 0.64 arena multiplier before target defenses and critical hits.
+
+The action bar rounds to whole numbers. For example, `34+6` means 34 on impact plus 6 per tick, while `6↻` means 6 per tick with no initial hit. Hover a skill or open **Game settings → Ability details** during a match to see the breakdown.
+
 Movement, jumps, displacement and hostile channels unlock when the gates open. A direct attack can start winding up in the cage if it finishes at or after the opening. No one takes damage during preparation.
 
 Before attribute upgrades, mages start with 210 mana, warlocks with 180, paladins with 175, priests and shamans with 170 and druids with 165. Once the global cooldown ends, tap Ice Block again or press its hotkey to leave the ice early. Cancelling costs no mana and leaves the original spell cooldown running. Paladins cannot equip Lay on Hands in the arena.

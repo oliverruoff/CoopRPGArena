@@ -115,6 +115,11 @@ def formation(player, imp):
             player.z - back * math.cos(a) - side * math.sin(a))
 
 
+def summon_damage(player, attack):
+    scaling = attack["scaling"]
+    return attack["amount"] + player.stats[scaling["stat"]] * scaling["coefficient"]
+
+
 def tick_demon(game, player, now, pvp, dt=.05):
     bond = player.bond
     pet = bond.demon
@@ -180,14 +185,14 @@ def tick_demon(game, player, now, pvp, dt=.05):
         pet.facing = math.atan2(target.x - pet.x, target.z - pet.z)
     if now < bond.attack_at:
         return
-    bond.attack_at = now + 2
     ability = "warlock_summon_" + bond.pet
-    school = "fire" if imp else "shadow"
-    amount = (5 + .18 * player.stats["spellPower"]) * (1 if imp else .6)
+    attack = game.abilities[ability]["summonAttack"]
+    bond.attack_at = now + attack["interval"]
+    amount = summon_damage(player, attack)
     if pvp:
-        game._damage_locked(player, target, amount, school, ability)
+        game._damage_locked(player, target, amount, attack["school"], ability)
     else:
-        game._damage_enemy_locked(player, target, amount, school, .7, ability)
+        game._damage_enemy_locked(player, target, amount, attack["school"], .7, ability)
 
 
 def displace(game, victim, angle, distance, pvp):

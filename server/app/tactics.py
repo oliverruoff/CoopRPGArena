@@ -454,20 +454,22 @@ class Summon:
                     position=dict(x=round(self.x, 2), y=round(self.y, 2), z=round(self.z, 2)))
 
 
-# kind, number, health as a fraction of owner's max HP, duration
+# kind, health as a fraction of owner's max HP, duration
 SUMMON = {
-    "mage_mirror_image": ("image", 2, .17, 7),
-    "hunter_call_wolf": ("wolf", 1, .52, math.inf),
-    "shaman_grounding_totem": ("grounding", 1, .14, 6),
-    "shaman_spirit_wolves": ("spirit", 2, .29, 9),
-    SUCCUBUS: ("succubus", 1, .40, math.inf),
-    ARMY: ("ghoul", 1, .115, 10),
-    CIRCLE: ("circle", 1, 1, math.inf),
+    "mage_mirror_image": ("image", .17, 7),
+    "hunter_call_wolf": ("wolf", .52, math.inf),
+    "shaman_grounding_totem": ("grounding", .14, 6),
+    "shaman_spirit_wolves": ("spirit", .29, 9),
+    SUCCUBUS: ("succubus", .40, math.inf),
+    ARMY: ("ghoul", .115, 10),
+    CIRCLE: ("circle", 1, math.inf),
 }
 
 
 def summon(game, player, key, now, pvp, index=0):
-    kind, count, fraction, duration = SUMMON[key]
+    kind, fraction, duration = SUMMON[key]
+    # Army raises one ghoul per channel pulse. The preview describes a full cast.
+    count = 1 if key == ARMY else game.abilities[key].get("summonAttack", {}).get("count", 1)
     battle = player.battle
     if key != ARMY:
         battle.summons[:] = [s for s in battle.summons if s.kind != kind]
@@ -640,27 +642,17 @@ def tick_summons(game, player, now, dt, pvp):
             continue
         pet.facing = math.atan2(target.x - pet.x, target.z - pet.z)
         pet_event(game, player, pet, target, "summon_attack")
-        power = player.stats["attackPower"]
-        magic = player.stats["spellPower"]
-        if pet.kind == "wolf":
-            raw, interval = 3 + power * .17, 1.6
-            if now >= pet.special_at:
-                pet.special_at = now + 8
-                slow(game, player, target, pet.ability, .30, 1.5, now, pvp)
-        elif pet.kind == "spirit":
-            raw, interval = 3 + magic * .13, 1.5
-            if now >= pet.special_at:
-                pet.special_at = math.inf
-                if pet.slot == 0:
-                    slow(game, player, target, pet.ability, .35, 1.2, now, pvp)
-        elif pet.kind == "image":
-            raw, interval = (32 + magic * .72) * .12, 1.6
-        elif pet.kind == "ghoul":
-            raw, interval = 1.1 + power * .045, 1.8
-        else:
-            raw, interval = 2.5 + magic * .09, 1.9
-        pet.attack_at = now + interval
-        dealt = hit(game, player, target, raw, "arcane" if pet.kind == "image" else "physical", pet.ability, pvp, pet)
+        attack = game.abilities[pet.ability]["summonAttack"]
+        raw = dark.summon_damage(player, attack)
+        if pet.kind == "wolf" and now >= pet.special_at:
+            pet.special_at = now + 8
+            slow(game, player, target, pet.ability, .30, 1.5, now, pvp)
+        elif pet.kind == "spirit" and now >= pet.special_at:
+            pet.special_at = math.inf
+            if pet.slot == 0:
+                slow(game, player, target, pet.ability, .35, 1.2, now, pvp)
+        pet.attack_at = now + attack["interval"]
+        dealt = hit(game, player, target, raw, attack["school"], pet.ability, pvp, pet)
         if pet.kind == "spirit" and not protected(player, now):
             dark.restore(game, player, dealt * .30, pet.ability, pvp)
 

@@ -39,6 +39,9 @@ def test_pvp_overrides_reach_combat_and_tooltips_without_changing_coop():
     snapshot = arena._snapshot_locked()
     balance = load_json("pvp_balance.json")
     classes = load_json("classes.json")
+    for hero in classes:
+        assert snapshot["classes"][hero]["arenaDamageMultiplier"] == arena.damage_multiplier
+        assert "arenaDamageMultiplier" not in coop.classes[hero]
     for hero, changes in balance["baseStats"].items():
         assert snapshot["classes"][hero]["baseStats"] == classes[hero]["baseStats"] | changes
         for stat in changes:
@@ -52,6 +55,14 @@ def test_pvp_overrides_reach_combat_and_tooltips_without_changing_coop():
             assert tuned == original | fields
     assert arena.abilities["warrior_shield_wall"] != coop.abilities["warrior_shield_wall"]
     assert arena.classes["mage"]["baseStats"] != coop.classes["mage"]["baseStats"]
+
+
+def test_frost_nova_keeps_scaling_radius_and_freeze_with_lower_base_damage():
+    for game, damage in ((Game(), 16), (PvPGame(), 20)):
+        hit, freeze = game._snapshot_locked()["abilities"]["mage_frost_nova"]["effects"]
+        assert hit["amount"] == damage
+        assert hit["scaling"] == {"stat": "spellPower", "coefficient": .35}
+        assert hit["radius"] == freeze["radius"] == 6 and freeze["duration"] == 3
 
 
 def test_shaman_moves_into_healing_totem_range_before_spending_mana():

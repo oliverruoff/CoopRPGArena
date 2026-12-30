@@ -1,4 +1,5 @@
 import { arenaKeys, slotShortcuts } from "./action-keys";
+import { abilityValues, formAbilityStats, hotbarStrip, updateHotbarValues } from "./ability-values";
 import { installSavedBuilds } from "./pvp-builds";
 import { sigil } from "./spell-icons";
 import type { PvpState } from "./pvp-mode";
@@ -18,13 +19,15 @@ export function installLoadout(lobby: HTMLElement, send: (message: Record<string
     const slot = index + 1;
     button.dataset.testid = "pvp-slot-" + key;
     button.dataset.pvpSlot = String(slot);
-    button.innerHTML = `<kbd>${slotShortcuts(slot, key).join("·")}</kbd>`;
+    button.innerHTML = `<kbd>${slotShortcuts(slot, key).join("·")}</kbd>
+      ${hotbarStrip}`;
     bar.append(button);
     return button;
   });
   let gesture: Gesture | undefined;
   let selected = "";
   let spells: PvpState["abilities"] = {};
+  let previewKey = "";
   let suppressClick: HTMLButtonElement | undefined;
 
   function select(spell = "") {
@@ -115,15 +118,21 @@ export function installLoadout(lobby: HTMLElement, send: (message: Record<string
     }
     if (panel.hidden) panel.hidden = false;
     spells = state.abilities;
+    const hero = state.classes[me.classId];
+    const key = JSON.stringify([me.classId, me.abilitySlots, me.stats, hero.damageMultipliers, hero.arenaDamageMultiplier]);
+    if (previewKey === key) return;
+    previewKey = key;
     const slots = Object.entries(me.abilitySlots);
     if (selected && !me.abilitySlots[selected]) cancel();
     buttons.forEach((b, i) => {
       const id = slots.find(([, slot]) => slot === i + 1)?.[0];
+      const ability = spells[id ?? ""];
+      updateHotbarValues(b, ability && abilityValues(ability, formAbilityStats(ability, me.stats, spells), hero));
       if (b.dataset.pvpSpell === id && b.title) return;
       if (id) b.dataset.pvpSpell = id;
       else delete b.dataset.pvpSpell;
       b.style.backgroundImage = id ? sigil(id) : "";
-      b.title = `${b.textContent} · ${id ? spells[id].name : "Empty"}`;
+      b.title = `${b.querySelector("kbd")!.textContent} · ${id ? spells[id].name : "Empty"}`;
       b.setAttribute("aria-label", b.title);
       b.setAttribute("aria-pressed", String(id === selected));
       b.disabled = !selected && !id;

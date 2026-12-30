@@ -2,6 +2,7 @@ import { concealedFrom, sigil, type Visibility } from "./special-spells";
 import { installLoadout } from "./pvp-loadout";
 import { availableAttribute } from "./pvp-builds";
 import { arenaKeys } from "./action-keys";
+import { abilityCastTime, abilityCooldown, abilityMetrics, formAbilityStats } from "./ability-values";
 export const isPvpMode = location.pathname.startsWith("/pvp");
 
 type Send = (message: Record<string, unknown>) => void;
@@ -17,7 +18,8 @@ type Fighter = Visibility & {
 };
 type Attribute = { name: string; stat: string; mode: string; value: number };
 type Spell = {
-  formSkill?: boolean;
+  formSkill?: boolean; requiredForm?: string;
+  effects?: { type: string; form?: string }[];
   id: string; classId: string; name: string; description: string;
   range: number; cooldown: number; castTime: number; resourceCost: { amount: number; type: string };
 };
@@ -25,7 +27,10 @@ export type PvpState = {
   arenaChoice: keyof typeof arenaNames;
   arena?: { id: Exclude<keyof typeof arenaNames, "random">; radius:number; boundary?: {x:number; z:number}[]; pillars:{x:number; z:number; radius:number}[] };
   players: Record<string,Fighter>; you: string; mode: "teams" | "ffa";
-  classes: Record<string, { id: string; name: string; baseStats: Stats }>;
+  classes: Record<string, {
+    id: string; name: string; baseStats: Stats; resourceType: string;
+    damageMultipliers?: { auto: number; ability: number }; arenaDamageMultiplier?: number;
+  }>;
   abilities: Record<string, Spell>; attributes: Record<string,Attribute>;
   matchState: string; winner: string | null; countdown: number | null;
   preparation: number; maxTeamSize: number; buildPoints: number; maxSpells: number;
@@ -275,10 +280,33 @@ function renderStats(state: PvpState, me: Fighter) {
     <p>${me.build.length}/${state.buildPoints} talents assigned</p>${rows}`);
 }
 
+function spellChoices(state: PvpState, me: Fighter) {
+  const spells = Object.values(state.abilities).filter(a => a.classId === me.classId);
+  const preview = (a: Spell) => {
+    const stats = formAbilityStats(a, me.stats, state.abilities);
+    const cast = abilityCastTime(a, stats);
+    const cooldown = Math.round((abilityCooldown(a, stats) + 1e-9) * 10) / 10;
+    return {
+      metrics: abilityMetrics(a, stats, state.classes[me.classId]),
+      details: [a.range ? `${a.range} m` : "Self", `${cooldown}s cooldown`, cast ? `${cast}s cast` : "Instant"].join(" · ")
+    };
+  };
+  return spells.filter(a => !a.formSkill).map(a => {
+    const form = a.effects?.find(e => e.type === "shapeshift")?.form;
+    const skill = form && spells.find(s => s.formSkill && s.requiredForm === form);
+    return {
+      id: "spell:" + a.id, test: "pvp-spell-" + a.id, name: a.name, info: a.description,
+      ...preview(a), included: skill ? {name: skill.name, ...preview(skill)} : null
+    };
+  });
+}
+
 function renderChoices(state: PvpState, me: Fighter) {
   const tab = el("lobby").dataset.pvpTab;
   const choices = el("pvpChoices");
-  const key = JSON.stringify([tab, me.classId, me.build, me.abilitySlots, state.maxSpells, state.buildPoints]);
+  const hero = state.classes[me.classId];
+  const key = JSON.stringify([tab, me.classId, me.build, me.abilitySlots, me.stats, hero?.damageMultipliers,
+    hero?.arenaDamageMultiplier, state.maxSpells, state.buildPoints]);
   if (choices.dataset.key === key) return;
   choices.dataset.key = key;
   const capped = me.abilities.length >= state.maxSpells;
@@ -292,15 +320,14 @@ function renderChoices(state: PvpState, me: Fighter) {
     markup("pvpChoices", `<p class="pvpEmpty">Choose a class to unlock Quick build and custom talents.<br>Pick up to ${state.maxSpells} spells and spend the remaining points on attributes.</p>`);
     return;
   }
-  const spells = Object.values(state.abilities).filter(a => a.classId === me.classId && !a.formSkill).map(a => ({
-    id: "spell:" + a.id, test:"pvp-spell-" + a.id, name:a.name, info:a.description,
-    details:[a.range ? `${a.range} m` : "Self", `${a.cooldown}s cooldown`, a.castTime ? `${a.castTime}s cast` : "Instant", `${a.resourceCost?.amount || 0} ${a.resourceCost?.type || ""}`].join(" · ")
-  }));
-  const stats = Object.entries(state.attributes)
+  const entries = tab === "spells" ? spellChoices(state, me) : Object.entries(state.attributes)
     .filter(([id]) => availableAttribute(state, me.classId, id))
-    .map(([id, a]) => ({ id:"stat:"+id, test:"pvp-stat-"+id, name:a.name, info:statDescription(a), details:`Current · ${number(a.stat, me.stats[a.stat])}` }));
+    .map(([id, a]) => ({
+      id: "stat:" + id, test: "pvp-stat-" + id, name: a.name, info: statDescription(a),
+      details: `Current · ${number(a.stat, me.stats[a.stat])}`, metrics: "", included: null
+    }));
   const focus = choices.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.testid : undefined;
-  markup("pvpChoices", (tab === "stats" ? stats : spells).map(entry => {
+  markup("pvpChoices", entries.map(entry => {
     const count = me.build.filter(item => item === entry.id).length;
     const spell = tab === "spells" ? entry.id.slice(6) : "";
     const slot = spell && me.abilitySlots[spell];
@@ -309,7 +336,14 @@ function renderChoices(state: PvpState, me: Fighter) {
     return `<div class="pvpChoice${count ? " selected" : ""}">
       <button data-choice="${entry.id}" data-testid="${entry.test}" ${full ? "disabled" : ""}
         ${slot ? `data-pvp-spell="${spell}"` : ""} ${spell ? `aria-pressed="${!!slot}"` : ""}>
-        <span><b>${art ? `<i class="spellMini" style="background:${art} center/cover"></i>` : ""}${escapeHtml(entry.name)}</b><small>${escapeHtml(entry.info)}</small><em>${escapeHtml(entry.details)}</em></span>
+        <b>${art ? `<i class="spellMini" style="background:${art} center/cover"></i>` : ""}${escapeHtml(entry.name)}</b>
+        ${entry.metrics}
+        <small>${escapeHtml(entry.info)}</small>
+        <em>${escapeHtml(entry.details)}</em>
+        ${entry.included ? `<span class="pvpFormSkill">
+          <span><b>${escapeHtml(entry.included.name)}</b><em>${escapeHtml(entry.included.details)}</em></span>
+          ${entry.included.metrics}
+        </span>` : ""}
         <strong>${slot ? `✓ <kbd>${arenaKeys[slot].toUpperCase()}</kbd>` : count || "+"}</strong>
       </button>
       ${tab === "stats" && count ? `<button data-refund="${entry.id}" aria-label="Refund ${entry.name}">−</button>` : ""}
