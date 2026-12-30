@@ -23,7 +23,7 @@
 #raidSelect a {
   display:flex; flex-direction:column; justify-content:flex-end; padding:18px; min-height:clamp(170px,41vh,298px);
   text-decoration:none; text-shadow:0 1px 5px #090915; border:1px solid #bbaaa266;
-  border-radius:9px; color:#f4dfc8; background:linear-gradient(transparent 35%,#170b11ef 92%),url(/art/embervault.png) center / cover;
+  border-radius:9px; color:#f4dfc8; background:linear-gradient(transparent 35%,#170b11ef 92%),url(/art/embervault.png) 82% center / cover;
 }
 #raidSelect a+ a {color:#dcf4ff; background:linear-gradient(transparent 32%,#0a0f1df5 92%),url(/art/hollow-spire-city.webp) center / cover}
 #raidSelect a[aria-current] {border-color:#f8cb70; box-shadow:inset 0 0 0 2px #f8cb7055}

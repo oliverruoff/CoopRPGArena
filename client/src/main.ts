@@ -18,10 +18,13 @@ import { arenaField } from "./arena-field";
 import { strikeRGB, dangerField, insideZone, localWarning, type Danger } from "./danger";
 import { sculptEnemy } from "./foes";
 import { isRaidMode, installRaid, type RaidState, type RaidChapter } from "./raid-mode";
-import { inSpire, raidTitle } from "./raid-campaign";
+import { inSpire, inNaxx, raidTitle } from "./raid-campaign";
 import { sculptSpireEnemy } from "./spire-foes";
+import { createNaxxTerrain } from "./naxx-terrain";
+import { sculptNaxxEnemy } from "./naxx-foes";
 import "./spire.css";
-import { sculptRaidEnemy } from "./raid-foes";
+import "./naxx.css";
+import { moltenSize, sculptRaidEnemy } from "./raid-foes";
 import { createRaidTerrain } from "./raid-terrain";
 import { createRaidLinks } from "./raid-links";
 import { raidArrival } from "./raid-arrival";
@@ -53,7 +56,8 @@ import "./combat-hud.css";
 import "./target-hud.css";
 import { showTarget, showEnemyResource, resourceLabel, sweep, remainingTime, numberKind, portraitNumbers } from "./target-hud";
 import { slamFrame, leapFrame, jumpFrame, jumpStart } from "./jump";
-import { makeFooting, paintFooting } from "./footing";
+import { makeFooting, paintFooting, pickFooting } from "./footing";
+import { fearSkull, finishFearFrame } from "./fear";
 import { updateBond } from "./dark-heroes";
 import { updateSight } from "./sight";
 import { prepareHero } from "./preparation";
@@ -69,7 +73,7 @@ type CastState = { name?: string; hint?: string; abilityId: string; targetId: st
 type AutoAttackState = { remaining: number; interval: number; progress: number };
 type ActiveEffect = { id: string; abilityId: string; sourceId: string; kind: "buff" | "debuff"; duration: number | null; remaining: number | null; permanent: boolean; stacks: number };
 type PlayerState = { executeReady?: boolean; isBot?: boolean; randomClass?: boolean; botRole?: string; team?: string | null; summons?: Summon[]; occluded?: boolean; leapTime?:number; petPosition?:Vec; petFacing?:number; presence?:string; pet?:string; feared?:boolean; stunRemaining?: number; damageDealt?: number; waveDamage?: number; charging?: boolean; nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; xpToNextLevel?: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
-type EnemyState = { feared?:boolean; stunRemaining?: number; elite?: boolean; phase?: number; targetId?: string; id: string; type: string; name: string; hp: number; maxHealth: number; position: Vec; boss: boolean; alerted?: boolean; facing?: number; activeEffects?: ActiveEffect[]; casting?: CastState | null };
+type EnemyState = { hitRadius?: number; modelSize?: number; feared?:boolean; stunRemaining?: number; elite?: boolean; phase?: number; targetId?: string; id: string; type: string; name: string; hp: number; maxHealth: number; position: Vec; boss: boolean; alerted?: boolean; facing?: number; activeEffects?: ActiveEffect[]; casting?: CastState | null };
 type MapObject = { id: string; type: string; x: number; z: number; radius?: number; width?: number; depth?: number; blocksSight?: boolean; variant?: number; rotation?: number };
 type GroundEffect = Danger & { id: string; type: string; sourceId?: string; abilityId?: string; x: number; z: number; radius: number; remaining?: number; totemType?: string };
 type Upgrade = { rank?: number; maxRank?: number; id: string; name: string; choiceType?: string; abilityId?: string; description?: string; stat?: string; mode?: string; value?: number };
@@ -107,8 +111,9 @@ const classPresentation: Record<string, { role: string; fantasy: string; glyph: 
 const enemyAbilityNames: Record<string, string> = {
   spire_restore: "Soul Wick", spire_fuse: "Short Fuse", spire_jaws: "Venom Maw",
   spire_pollen: "Moon Dust", spire_decay: "Last Bloom", spire_blight: "Blight",
-  raid_ash_breath: "Ash Breath",
-  raid_flashover: "Flashover", raid_glass_stitch: "Glass Stitch", raid_cinders: "Fume Bloom", raid_shrapnel: "Loose Bolts",
+  mc_frenzy: "Frenzy", mc_rekindle: "Rekindle", mc_split: "Split", mc_banish: "Banish",
+  mc_reflection: "Magic Reflection", mc_reflected: "Reflected Spell", mc_pyro_burn: "Pyroblast",
+  mc_mana_burn: "Mana Burn", mc_magma_bond: "Magma Bond", mc_inspire: "Inspire", mc_dampen: "Dampen Magic",
   enemy_swing: "Cleave", enemy_volley: "Piercing Shot", enemy_bolt: "Spellbolt",
   enemy_charge: "Charge", enemy_pierce: "Impale", enemy_ice_ring: "Ice Ring",
   enemy_quake: "Earthshatter", enemy_mend: "Dark Mend", enemy_chime: "Mending Chime", enemy_bombs: "Powder Keg",
@@ -147,7 +152,7 @@ root.innerHTML = `
   <canvas id="renderCanvas" data-testid="arena"></canvas>
   <section id="lobby" data-testid="lobby">
     <header class="lobbyHeader">
-      <div class="lobbyBrand"><span class="brandRune"><img src="/favicon.svg" alt="" /></span><div><h1>${isRaidMode ? raidTitle : "Coop RPG Arena"}</h1><p>${inSpire ? "Fifteen-boss raid" : isRaidMode ? "Ten-chamber raid" : "Sunfall Citadel"}</p></div></div>
+      <div class="lobbyBrand"><span class="brandRune"><img src="/favicon.svg" alt="" /></span><div><h1>${isRaidMode ? raidTitle : "Coop RPG Arena"}</h1><p>${inNaxx ? "Four quarters and the Frostwyrm Lair" : inSpire ? "Fifteen-boss raid" : isRaidMode ? "Ten-chamber raid" : "Sunfall Citadel"}</p></div></div>
       <nav class="modeNav" aria-label="Game mode">
         <a href="/" ${!isRaidMode ? 'aria-current="page"' : ""}><span class="modeLong">Endless </span>waves</a>
         <a href="/raid" title="Molten Core" data-testid="raid-mode" ${isRaidMode ? 'aria-current="page"' : ""}>${isRaidMode ? `<span>${raidTitle}&nbsp;·&nbsp;</span>Raid ▾` : "Raid"}</a>
@@ -603,7 +608,7 @@ const groundAim = installGroundAim(scene, canvas, (slot, id) => {
 }, (abilitySlot, groundPosition) => send({ type: "cast_ability", abilitySlot, groundPosition }));
 
 const orbit = installOrbit(camera, canvas, () => state?.matchState === "running", () => !!groundAim.slot, pickTarget,
-  () => send({ type: "input", movement: input }));
+  () => send({ type: "input", movement: input }), isRaidMode && !inSpire ? .80 : undefined);
 
 function isLocalhostOnlyUrl(url: string): boolean {
   try {
@@ -621,7 +626,7 @@ const rejoin = installRejoin(isPvpMode, () => {
 function getWsUrl(): string {
   let base = configuredWsUrl && !isLocalhostOnlyUrl(configuredWsUrl) ? configuredWsUrl : defaultWsUrl;
   if (isRaidMode) base = base.replace(/\/ws(?=\?|$)/, "/ws/raid");
-  if (inSpire) base += (base.includes("?") ? "&" : "?") + "raid=spire";
+  if (inSpire || inNaxx) base += (base.includes("?") ? "&" : "?") + (inNaxx ? "raid=naxx" : "raid=spire");
   const token = rejoin.token();
   if (isPvpMode) return pvpWsUrl(base, token);
   if (!token) return base;
@@ -690,7 +695,7 @@ function connect() {
     if (matchStarted || state.matchState !== "running" || stateBeforeDisconnect) unfinishedMotion.clear();
     if (state.raid && previousState?.raid?.room !== state.raid.room) {
       unfinishedMotion.clear();
-      orbit.reset(true);
+      if (inSpire || !previousState?.raid) orbit.reset(true);
     }
     lastStaticWorldSignature = staticWorldSignature;
     if (!previousState || stateBeforeDisconnect || state.matchState === "lobby") {
@@ -1161,7 +1166,8 @@ function pickTarget(x: number, y: number) {
   }
   const pick = scene.pick(x, y, mesh => (mesh.metadata?.summonId ? hostile.has(mesh.metadata.summonId)
     : !!mesh.metadata?.entityId) && mesh.isEnabled() && mesh.isPickable && mesh.isVisible);
-  const id = pick?.pickedMesh?.metadata?.summonId ?? pick?.pickedMesh?.metadata?.entityId;
+  const id = pick?.pickedMesh?.metadata?.summonId ?? pick?.pickedMesh?.metadata?.entityId
+    ?? (isRaidMode && !inSpire ? pickFooting(scene, x, y, meshes.values()) : undefined);
   if (!id) return clearTarget();
   if (state?.players[id]) {
     targetPartyPlayer(id);
@@ -1211,6 +1217,7 @@ engine.runRenderLoop(() => {
   updateCastBar();
   updateAutoAttackBar();
   updateOverheadUi();
+  finishFearFrame();
   scene.render();
 });
 document.querySelector("#classPreviewInfo")!.innerHTML = `<h2>Choose a class</h2><p>Select a class to preview it and enable Ready.</p>`;
@@ -1229,34 +1236,17 @@ function updateCamera(immediate = false) {
   const playing = state?.matchState === "running";
   // Keep the fighter centered at the same zoom before and after the gates lift.
   const close = isPvpMode && playing && !me?.spectator;
-  // Keep the entire wind-up visible above a melee fighter, including the
-  // wings of the last two bosses. Normal rooms retain the close co-op view.
-  const encounter = playing && state?.raid?.stage === "boss" ? state.raid : null;
+  // Keep the player's chosen orbit unchanged from the first pull to the boss.
+  const spireBoss = inSpire && playing && state?.raid?.stage === "boss" ? state.raid : null;
   const radius = close ? (portrait ? 54 : 42)
-    : encounter ? (encounter.room >= 9 ? 59 : 48) + (portrait ? 10 : 0)
+    : spireBoss ? (spireBoss.room >= 9 ? 59 : 48) + (portrait ? 10 : 0)
     : portrait ? PORTRAIT_CAMERA_RADIUS : DESKTOP_CAMERA_RADIUS;
   const floor = playing && !me?.spectator ? me?.position.y ?? 0 : 0;
   const lift = playing && me && !me.dead && me.leapTime !== undefined
     ? leapFrame(leapElapsed(me))?.height : 0;
   orbit.update(engine.getDeltaTime(), radius, floor, immediate || !playing, lift);
-  // Give an approaching boss headroom below its nameplate. Keep the hero
-  // as the orbit pivot and leave the player's chosen zoom and pitch intact.
-  if (isRaidMode) {
-    let ahead = 0, framing = portrait ? .09 : .124;
-    if (encounter && me && !me.spectator && !me.dead) {
-      const boss = Object.values(state!.enemies).find(enemy => enemy.boss);
-      if (boss) {
-        // The lower centre is reserved for the personal dodge timer in combat.
-        if (boss.alerted || boss.targetId || boss.casting) framing = .043;
-        const dx = boss.position.x - me.position.x, dz = boss.position.z - me.position.z;
-        ahead = -dx * Math.cos(camera.alpha) - dz * Math.sin(camera.alpha);
-      }
-    }
-    const coverage = Math.min(1, Math.max(0, (ahead - 2) / 9));
-    const offset = -camera.radius * coverage * framing;
-    const ease = immediate || !playing ? 1 : 1 - Math.exp(-engine.getDeltaTime() * .004);
-    camera.targetScreenOffset.y += (offset - camera.targetScreenOffset.y) * ease;
-  }
+  // The same forward framing on every pull. Boss spawns never change zoom or aim.
+  if (isRaidMode && !inSpire) camera.targetScreenOffset.y = playing ? -camera.radius * .112 : 0;
   // Refresh projection before the world-space HUD, ground reticle and terrain update.
   camera.getViewMatrix();
   if (playing && !me?.spectator && (orbit.running || input.up || input.down || input.left || input.right)
@@ -1609,6 +1599,7 @@ function renderUi() {
 }
 
 function mergeSnapshot(incoming: IncomingSnapshot): Snapshot {
+  if ("raidSpells" in incoming) Object.assign(enemyAbilityNames, incoming.raidSpells);
   return {
     ...incoming,
     raidGuide: incoming.raidGuide ?? state?.raidGuide,
@@ -1846,7 +1837,7 @@ function syncEffectGroups(container: HTMLElement, effects: ActiveEffect[], conte
 
 function renderEffectIcon(effect: ActiveEffect) {
   const ability = state?.abilities[effect.abilityId];
-  const name = effect.abilityId === "raid_rune_heat" ? "Rune Heat" : ability?.name || effect.abilityId.replaceAll("_", " ");
+  const name = ability?.name || enemyAbilityNames[effect.abilityId] || effect.abilityId.replaceAll("_", " ");
   const timer = effect.permanent ? "∞" : remainingTime(effect.remaining || 0);
   const icon = effectIcon(effect.abilityId);
   const art = sigil(effect.abilityId);
@@ -2436,9 +2427,8 @@ function hideAbilityTooltip() {
 function showEffectTooltip(icon: HTMLElement) {
   if (!state) return;
   const abilityId = icon.dataset.abilityId || "";
-  const ability = abilityId === "raid_rune_heat"
-    ? {name: "Rune Heat", description: "Each stack increases damage from Torvok's next melee hit by 20%. Swap tanks or step away to let it expire."}
-    : state.abilities[abilityId];
+  const ability = state.abilities[abilityId] ?? (isRaidMode && enemyAbilityNames[abilityId]
+    ? {name: enemyAbilityNames[abilityId], description: raidUI?.description(abilityId)} : undefined);
   const kind = icon.dataset.kind === "debuff" ? "Debuff" : "Buff";
   const source = state.players[icon.dataset.sourceId || ""]?.name || state.enemies[icon.dataset.sourceId || ""]?.name || "Unknown source";
   const permanent = icon.dataset.permanent === "true";
@@ -2464,7 +2454,7 @@ function updateHoverRangeIndicator() {
     hoverRangeRing = null;
     return;
   }
-  const radius = abilityIndicatorRadius(ability);
+  const radius = abilityIndicatorRadius(ability, me);
   if (radius <= 0) {
     hoverRangeRing?.dispose(false,true);
     hoverRangeRing = null;
@@ -2482,8 +2472,15 @@ function updateHoverRangeIndicator() {
   hoverRangeRing.position.set(me.position.x, 0.08, me.position.z);
 }
 
-function abilityIndicatorRadius(ability: Ability) {
-  if ((ability.range || 0) > 0) return ability.range || 0;
+function abilityIndicatorRadius(ability: Ability, me: PlayerState) {
+  if (ability.range && ability.range > 0) {
+    // The server measures targeted attacks to the nearest point of the
+    // selected enemy. Ground placement and area sizes still use base reach.
+    const hostile = ability.targetType === "enemy" ||
+      (ability.id === "druid_wild_charge" && me.form && me.form !== "none");
+    const target = isRaidMode && !inSpire && hostile && me.targetId ? state?.enemies[me.targetId] : null;
+    return ability.range + (target?.hitRadius ?? 0);
+  }
   return Math.max(0, ...(ability.effects || []).map((effect) => effect.radius || 0));
 }
 
@@ -2752,13 +2749,14 @@ function updateAutoAttackBar() {
 
 let groundSnapshot:Snapshot|null = null;
 const fallen = new Set<{node:TransformNode; start:number; pitch:number; wave:number; sink?:number; settled?:boolean}>();
-function retireEnemy(node:TransformNode) {
+function retireEnemy(node:TransformNode, submerge = false) {
   updateSelectionRing(node, "none");
-  node.metadata.fallen = true;
+  node.metadata.fallen = !submerge;
+  node.metadata.submerging = submerge;
   node.metadata.sight?.mesh.dispose(false,true);
   node.metadata.footingMesh?.dispose(false,true);
   delete node.metadata.entityId;
-  node.name += "-fallen";
+  node.name += submerge ? "-submerging" : "-fallen";
   for (const mesh of node.getChildMeshes()) {
     mesh.isPickable=false;
     mesh.renderOutline=false;
@@ -2772,9 +2770,20 @@ function animateFallen() {
   for(const body of fallen){
     const {node,start,wave,pitch}=body;
     const age=now-start;
-    // Retire old bodies between reinforcement packs during a long siege.
+    if (node.metadata.submerging) {
+      // The server already transferred combat to the Sons. Sink the unpickable
+      // model upright and release it even if the group skips or retries this phase.
+      const progress = Math.min(1, age / 840);
+      node.position.y = -2.7 * node.metadata.size * progress * progress * (3 - 2 * progress);
+      if (progress === 1 || state?.raid?.phase !== 2) {
+        node.dispose(false, true);
+        fallen.delete(body);
+      }
+      continue;
+    }
+    // Both sieges and Molten Core can keep summoning reinforcements on the same wave.
     if(state?.wave.state!=="active" || state.wave.number!==wave ||
-        (state.wave.survivalRemaining != null && age>4000))
+        ((state.wave.survivalRemaining != null || (state.raid && !inSpire)) && age>4000))
       body.sink ??= Math.max(now,start+720) + (node.uniqueId%7)*43;
     const sink=body.sink ? Math.max(0,(now-body.sink)/1200) : 0;
     if(!state || state.matchState==="lobby" || sink>=1){
@@ -2819,12 +2828,12 @@ function renderWorld() {
     } else {
       const open = state.raid.stage === "gate" && !seal?.locked;
       if (state.raid.links?.length) raidLinks ??= createRaidLinks(scene);
-      raidLinks?.update(state.raid.links ?? [], state.raid.bossId === "solkar");
+      raidLinks?.update(state.raid.links ?? [], !inSpire && !inNaxx);
       const phase = state.raid.stage === "boss"
-        ? Object.values(state.enemies).find(e => e.boss)?.phase ?? 1 : 0;
+        ? Object.values(state.enemies).find(e => e.boss)?.phase ?? state.raid.phase ?? 1 : 0;
       const key = [state.raid.room, state.mapRevision, open, phase].join("/");
       if (key !== raidTerrainKey) {
-        raidTerrain ??= createRaidTerrain(scene, lowSpecMode, inSpire);
+        raidTerrain ??= inNaxx ? createNaxxTerrain(scene, lowSpecMode) : createRaidTerrain(scene, lowSpecMode, inSpire);
         raidTerrain.update(state.raid.room, open, state.mapObjects, phase);
         raidTerrainKey = key;
       }
@@ -2848,7 +2857,8 @@ function renderWorld() {
     return;
   }
   for (const [id, node] of meshes) if (!state.players[id] && !state.enemies[id]) {
-    if (!isPvpMode && node.metadata?.size && defeatedEnemies.has(id)) retireEnemy(node);
+    if (node.metadata?.lavaLord && state.raid?.phase === 2) retireEnemy(node, true);
+    else if (!isPvpMode && node.metadata?.size && defeatedEnemies.has(id)) retireEnemy(node);
     else node.dispose(false,true);
     meshes.delete(id); autoSwings.delete(id); autoSwingHands.delete(id); spinVisuals.delete(id); removeEnemyBar(id);
   }
@@ -2946,7 +2956,7 @@ function renderWorld() {
   }
   const enemies = Object.values(state.enemies);
   const players = state.players;
-  if (raidUI) {
+  if (inSpire && raidUI) {
     const hero = players[state.you];
     raidUI.navigate(!hero || hero.spectator || hero.dead ? undefined : hero.position, enemies, orbit.yaw);
   }
@@ -3495,6 +3505,7 @@ function meTargetKind(id: string): "enemy" | "ally" | "none" {
 
 function updateSelectionRing(node: TransformNode, kind: "self" | "enemy" | "ally" | "none") {
   paintFooting(node,kind);
+  if (node.metadata.hitRadius) return;
   let arrow = node.metadata?.targetArrow as TransformNode | undefined;
   if (arrow?.isDisposed()) arrow = undefined;
   if (kind !== "enemy" && kind !== "ally") {
@@ -3749,14 +3760,22 @@ function markEntityMeshes(root: TransformNode, entityId: string) {
 function createEnemy(e: EnemyState) {
   const root = new TransformNode(e.id, scene);
   const size = isRaidMode
-    ? e.boss ? (e.type === "solkar" || e.type === "spire_stag") ? 3.6 : e.type === "brimwing" ? 2.9 : 2.4 : e.elite ? 1.4 : 1.15
+    ? !inSpire ? e.modelSize ?? moltenSize(e.type, !!e.boss, !!e.elite)
+      : e.boss ? (e.type === "spire_stag" ? 3.6 : 2.4) : e.elite ? 1.4 : 1.15
     : e.boss ? 2.4 : (e.elite ? 1.18 : 1) * (["brute","warden"].includes(e.type) ? 1.42 : ["runner","goblin"].includes(e.type) ? .98 : 1.15);
   root.metadata = { entityId: e.id, size };
   if (isRaidMode) {
-    (inSpire ? sculptSpireEnemy : sculptRaidEnemy)(root, e.type, size, !!e.elite);
+    if (inSpire) sculptSpireEnemy(root, e.type, size, !!e.elite);
+    else {
+      const body = (inNaxx ? sculptNaxxEnemy : sculptRaidEnemy)(root, e.type, size, !!e.elite);
+      // The sculpts are normalized to one unit of height. A
+      // hound's silhouette is much lower than a caster's at the same size.
+      root.metadata.modelHeight = body.scaling.y + body.position.y;
+    }
     if (e.boss && !matchMedia("(prefers-reduced-motion: reduce)").matches) raidArrival(root, e.type, size, lowSpecMode);
   } else sculptEnemy(root, e.type, size, !!e.elite);
-  makeFooting(root, size * .86);
+  const hitRadius = isRaidMode && !inSpire ? e.hitRadius : undefined;
+  makeFooting(root, hitRadius ?? size * .86, hitRadius != null);
   meshes.set(e.id, root);
   markEntityMeshes(root, e.id);
   rememberCoverMeshes(root);
@@ -3837,7 +3856,9 @@ function updateOverheadUi() {
     // Reserve from the bottom edge like enemy health bars. This keeps the
     // label clear even when a turn lines up two fighters under the bridge.
     screen.y -= player.form ? 10 : 2;
-    placeNameplate(screen, 26);
+    const afraid = player.feared && !player.dead && player.hp > 0;
+    placeNameplate(screen, afraid ? 72 : 26);
+    if (afraid) fearSkull(player.id, screen, 23);
     element.style.transform = `translate3d(${screen.x}px, ${screen.y}px, 0) translate(-50%, -100%)`;
     element.style.display = screen.visible ? "block" : "none";
   }
@@ -3847,20 +3868,25 @@ function updateOverheadUi() {
   for (const enemy of Object.values(state.enemies)) {
     const targeted = state.players[state.you]?.targetId === enemy.id;
     const damaged = enemy.hp < enemy.maxHealth;
-    if (!damaged && !targeted && !enemy.casting && !enemy.stunRemaining && !frostNovaRemaining(enemy) && !silenceRemaining(enemy)) {
+    if (!damaged && !targeted && !enemy.casting && !enemy.feared && !enemy.stunRemaining && !frostNovaRemaining(enemy) && !silenceRemaining(enemy)) {
       removeEnemyBar(enemy.id);
       continue;
     }
     const node = meshes.get(enemy.id);
     if (!node) continue;
-    updateActorHealthBar(enemy, node, targeted, node.metadata.size * (enemy.boss ? 1.94 : 1.7));
+    const height = node.metadata.modelHeight ? node.metadata.modelHeight + .42
+      : node.metadata.size * (enemy.boss ? 1.94 : 1.7);
+    updateActorHealthBar(enemy, node, targeted, height);
   }
 }
 
 function updateActorHealthBar(actor: EnemyState | PlayerState, node: TransformNode, targeted: boolean, height: number, owner?: PlayerState) {
     const element = enemyBars.get(actor.id) || createEnemyBar(actor, !!owner);
     const screen = projectToScreen(node.position.add(new Vector3(0, magic.nameHeight(actor,node,height), 0)));
-    placeNameplate(screen, (actor.casting ? 43 : 32) + (owner ? 7 : 0));
+    const gap = (actor.casting ? 43 : 32) + (owner ? 7 : 0);
+    const afraid = actor.feared && actor.hp > 0;
+    placeNameplate(screen, gap + (afraid ? 46 : 0));
+    if (afraid) fearSkull(actor.id, screen, gap);
     if (screen.visible) element.style.transform = `translate3d(${screen.x}px, ${screen.y}px, 0) translate(-50%, -100%)`;
     element.style.display = screen.visible ? "block" : "none";
     const currentPercent = Math.max(0, actor.hp / actor.maxHealth) * 100;
@@ -3893,7 +3919,7 @@ function updateActorHealthBar(actor: EnemyState | PlayerState, node: TransformNo
       : actor.activeEffects?.some(e=>e.abilityId==="rogue_blind") ? "BLINDED" : actor.feared ? "FEARED" : "STUNNED";
     const displayName = stun > 0 ? `${control} ${stun.toFixed(1)}s`
       : silence > 0 ? `SILENCED ${silence.toFixed(1)}s`
-      : frozen > 0 ? `FROZEN ${frozen.toFixed(1)}s` : targeted ? `▼ TARGET: ${actor.name}` : actor.name;
+      : frozen > 0 ? `FROZEN ${frozen.toFixed(1)}s` : targeted && !node.metadata.hitRadius ? `▼ TARGET: ${actor.name}` : actor.name;
     if (label.textContent !== displayName) label.textContent = displayName;
     const casting = "casting" in actor ? actor.casting || null : null;
     element.classList.toggle("castingOnly", Boolean(!owner && casting && !targeted && currentPercent >= 100 && frozen <= 0 && stun <= 0));

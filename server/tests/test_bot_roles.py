@@ -47,7 +47,7 @@ def start(game, human):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("kind,room,key", [(RaidGame, 10, "boss_cyan_heart"), (SpireGame, 15, "boss_spire_moon")])
+@pytest.mark.parametrize("kind,room,key", [(RaidGame, 10, "boss_magma_blast"), (SpireGame, 15, "boss_spire_moon")])
 @pytest.mark.parametrize("hero,skill", [("warrior", "charge"), ("druid", "wild_charge"), ("rogue", "shadowstep")])
 async def test_melee_bots_wait_to_dash_until_a_lethal_warning_clears(kind, room, key, hero, skill, clock):
     game, human = lobby(kind)
@@ -55,7 +55,8 @@ async def test_melee_bots_wait_to_dash_until_a_lethal_warning_clears(kind, room,
     start(game, human)
     await game.debug_action("raid_room", dict(room=room, stage="boss"))
     boss, = game.enemies.values()
-    boss.phase, boss.x, boss.z = 3, 0, 1
+    # Keep the near rim of either boss at the same dash distance.
+    boss.phase, boss.x, boss.z = 3, 0, 1 + boss.hit_radius
     human.z = 0
     bot.x, bot.z = 0, -6.5
     ability = hero + "_" + skill
@@ -68,8 +69,8 @@ async def test_melee_bots_wait_to_dash_until_a_lethal_warning_clears(kind, room,
     bots.drive(game, bot, clock[0], False)
     assert not bot.charge and ability not in bot.cooldowns
     if kind is RaidGame:
-        # The heart erupts first. The returning ring still covers the new target.
-        boss.z = -12
+        # Magma Blast erupts first. The returning ring still covers the new target.
+        boss.z = -12 - boss.hit_radius
         clock[0] += .3
         game._resolve_warnings_locked(clock[0])
         assert len(game.ground_effects) == 1
@@ -182,7 +183,7 @@ async def test_pve_tank_peels_for_its_healer_and_damage_finishes_the_other_targe
             game._give_xp_locked(bot, 100)
         bots.upgrade(game, bot)
         assert expected in bot.abilities
-    guard = "slag_guard" if kind is RaidGame else "brute"
+    guard = "mc_11659" if kind is RaidGame else "brute"
     threat = game.spawn_enemy_locked(guard, dict(x=2, z=0))
     threat.alerted, threat.target_id, threat.threat[healer.id] = True, healer.id, 1000
     wounded = game.spawn_enemy_locked(guard, dict(x=-1, z=0))
@@ -206,7 +207,7 @@ async def test_druid_bot_uses_temporary_form_slots(kind, role, form, attack, clo
     druid = await recruit(game, human, "druid", role, "enemy")
     start(game, human)
     arena = kind is PvPGame
-    foe = human if arena else game.spawn_enemy_locked("slag_guard", dict(x=1, z=0))
+    foe = human if arena else game.spawn_enemy_locked("mc_11658", dict(x=1, z=0))
     foe.x = 1
     bots.drive(game, druid, clock[0], arena)
     assert druid.shapeshift_form == form

@@ -18,7 +18,8 @@ class Charge:
         if distance == 0:
             return
         actor.facing = math.atan2(dx, dz)
-        step = min(effect["speed"] * dt, self.remaining, max(0, distance - effect["stopDistance"]))
+        stop = effect["stopDistance"] + getattr(target, "hit_radius", 0)
+        step = min(effect["speed"] * dt, self.remaining, max(0, distance - stop))
         actor.x += dx * step / distance
         actor.z += dz * step / distance
         self.remaining -= step
@@ -55,8 +56,9 @@ class HeroicLeap:
         radius = effect["radius"]
         game._emit_locked(dict(type="ground_impact", sourceId=actor.id, abilityId=skill["id"],
                                x=actor.x, y=getattr(actor, "y", 0), z=actor.z, radius=radius))
+        target_distance = game._distance if pvp else game._target_distance
         for victim in list((game.players if pvp else game.enemies).values()):
-            if victim.hp <= 0 or game._distance(actor, victim) > radius:
+            if victim.hp <= 0 or target_distance(actor, victim) > radius:
                 continue
             if pvp:
                 if game._is_enemy_locked(actor, victim) and game._has_los_locked(actor, victim):

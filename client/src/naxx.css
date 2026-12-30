@@ -1,0 +1,75 @@
+#raidSelect { width:min(1020px,95vw) }
+#raidSelect>div { grid-template-columns:repeat(3,minmax(0,1fr)) }
+#raidSelect a[data-testid="select-naxx"] {
+  color:#d5fff2;
+  background:linear-gradient(transparent 36%,#041922ec 93%),url(/art/naxxramas.png) 68% 50% / cover;
+}
+body.raidMode.naxxMode[data-mode="lobby"]:not(.pvpUnified) #app {
+  background:linear-gradient(#02141930,transparent 42%,#041521db),url(/art/naxxramas.png) center 38% / cover,#041022;
+}
+body.raidMode.naxxMode[data-mode="lobby"]:not(.pvpUnified)::after {
+  background:linear-gradient(90deg,#03192191,transparent 32%,transparent 65%,#0a1e3091)
+}
+.naxxMode.raidMode .lobbyHeader,.naxxMode.raidMode #lobby .glassPanel {
+  background:linear-gradient(150deg,#102531ee,#080d1ef2); border-color:#83d2d7a1;
+}
+.naxxMode.raidMode #lobby .lobbyBrand h1,.naxxMode.raidMode #lobby .lobbyBrand p,
+.naxxMode.raidMode #lobby [data-testid=raid-mode],.naxxMode #raidGuide small { color:#baffee }
+.naxxMode.raidMode #lobby #legacyButton {
+  background:linear-gradient(#174552,#142138); border-color:#77bbbb; color:#dafeff
+}
+.naxxMode .raidSparks i {background:#9df7ff; box-shadow:0 0 7px 2px #4ccaff; animation-direction:reverse}
+.naxxMode #raidGuide {
+  color:#e7faff; background:radial-gradient(ellipse at 30% 35%,#24496077,transparent 60%),#090e1b;
+  border-color:#69bad2; scrollbar-color:#598495 #0b1b2b;
+}
+.naxxMode #raidGuide header {
+  background:linear-gradient(90deg,#0e1323eb,#06163055,#0b1528f0),url(/art/naxxramas.png) 50% 25%/cover;
+  border-color:#54b9ff66;
+}
+.naxxMode #raidGuide nav { grid-template-columns:repeat(15,minmax(0,1fr)); gap:6px; padding:17px 20px 30px }
+.naxxMode #raidGuide nav::before {background:#4a85a8}
+.naxxMode #raidGuide nav button,.naxxMode #raidGuide figure {border-color:#5786a6; background:#0f2239}
+.naxxMode #raidGuide nav button[aria-pressed=true] {border-color:#a6fff1; box-shadow:0 0 14px #61ffefaa}
+.naxxMode #raidGuide nav b {border-color:#6097ac;background:#0d1d36;color:#cbf5ff}
+.naxxMode #raidGuide nav button[aria-pressed=true] b {background:#a6fff1;color:#002034}
+.naxxMode #raidGuide .raidGuards button {background:#162439; border-color:#5581ac77; color:#c1e3ff}
+.naxxMode #raidGuide .raidGuards button[aria-expanded=true] {background:#20495e; border-color:#a7f8e9; color:white}
+.naxxMode #raidGuide :is(dt,.raidPhase,.raidFormation b,#raidGuardInfo h4) { color:#abeedd }
+.naxxMode #raidGuide :is(dd,footer,.raidFormation) { color:#c2d5ec }
+.naxxMode #raidGuide :is(#raidMapToggle,header button) { color:#bef4ff; border-color:#5390a5; background:#0a1f2eef }
+.naxxMode #raidMap { background:#091728; box-shadow:none; aspect-ratio:auto }
+.naxxMap { position:relative; aspect-ratio:3/2; background-size:100% 100%; border-radius:8px }
+#raidMap .naxxTabs { display:flex; flex-wrap:wrap; gap:5px; justify-content:center; padding:8px 2px }
+#raidMap .naxxTabs button {
+  position:static; width:auto; aspect-ratio:auto; border-radius:5px; transform:none;
+  padding:6px 8px; background:#162b41; font:600 12px system-ui; color:#d0f0ff; border:1px solid #68a6b588; box-shadow:none
+}
+#raidMap .naxxMap button { background:#0d3043; color:#dae9ff; border-color:#64ebda; translate:none }
+#raidMap .naxxMap button.cleared { background:#168268 }
+#raidMap :is(.naxxTabs,.naxxMap) button:is([aria-pressed=true],:hover,:focus-visible) {
+  color:#0a1f2e; background:#aef7ed; box-shadow:0 0 10px #63ebd9aa;
+}
+@media (max-width:730px) {
+  .naxxMode #raidGuide nav {grid-template-columns:repeat(5,1fr); gap:13px 10px; padding:10px 12px 23px}
+  .naxxMode #raidGuide nav button {max-width:43px; margin:auto}
+  .naxxMode #raidGuide nav::before {display:none}
+  .naxxMode #raidGuide nav b {font-size:10px; padding:0 4px; bottom:-7px}
+  .naxxMode #raidGuide #raidMap { overflow:auto }
+  .naxxMode #raidMap .naxxMap { min-width:440px }
+  .naxxMode #raidMap .naxxTabs { position:sticky; left:0 }
+  #raidSelect>div { gap:7px; padding:0 10px }
+  #raidSelect a { padding:9px }
+  #raidSelect b { font-size:clamp(17px,3.8vw,26px) }
+  #raidSelect small { font-size:10px; letter-spacing:0 }
+}
+@media (max-width:600px) {
+  .raidMode.naxxMode #lobby .heroKicker::before {content:"Naxxramas   ·   "}
+}
+@media(max-width:560px) and (orientation:portrait){
+  #raidSelect>div {grid-template-columns:1fr}
+  #raidSelect a {min-height:clamp(100px,21dvh,181px); padding:9px 13px}
+  #raidSelect b {font-size:23px}
+  #raidSelect header {margin-block:10px}
+  #raidSelect p {margin-block:9px}
+}

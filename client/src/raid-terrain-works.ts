@@ -1,9 +1,9 @@
 import { Scenery, type Point } from "./scenery";
-import { randomStream, vaults, type RaidObstacle } from "./raid-terrain-floor";
+import { magmaPaths, randomStream, vaults, type RaidObstacle } from "./raid-terrain-floor";
 
 const { sin, cos, PI } = Math, tau = 2*PI;
 const iron = 0x3e3542, coal = 0x211e2c, flame = 0xff7623;
-const metal = 1, lit = 2, glass = 3, flow = 4, lock = 5, pulse = 6;
+const metal = 1, lit = 2, glass = 3, flow = 4, lock = 5, cloth = 8;
 const radial = (a: number, r: number, y: number): Point => [cos(a)*r,y,sin(a)*r];
 const move = ([x,y,z]: Point, dx: number, dy: number, dz: number): Point => [x+dx,y+dy,z+dz];
 const shade = (color:number, scale:number) => (Math.min(255,(color>>16)*scale)<<16) |
@@ -130,7 +130,7 @@ export function forgeVault(room: number, low: boolean, objects: RaidObstacle[]) 
     glow(0xff731d,move(wick,0,r,0),Math.min(3.2,r*5.31));
   }
 
-  // Twin broken tusks frame the boulders in the Cinder Den.
+  // Twin broken tusks frame the boulders in Magmadar's cavern.
   function tusks(s:Scenery,o:Point,r:number,h:number,angle:number){
     for(const side of [-1,1]){
       const a=angle+side*1.24;
@@ -159,68 +159,72 @@ export function forgeVault(room: number, low: boolean, objects: RaidObstacle[]) 
     for (const y of [.23,.78]) s.beam(brass,at(-.59,y),at(.59,y),r*.12,r*.88,metal);
   }
 
-  function pier(s: Scenery,p:Point,r:number,h:number,furnace=false){
-    const n=low?8:12;
-    const band=(y:number,a:number,b:number,height:number,color:number,style:number)=>
-      column(s,color,move(p,0,y,0),r*a,height,r*b,style,n);
-    band(0,1,.98,.18,stone,0);
-    band(.18,1,.81,.21,brass,metal);
-    band(.39,.84,.83,h-.71,stone,0);
-    band(.45,.87,.87,.08,iron,metal);
-    band(h-.61,.91,1,.18,brass,metal);
-    band(h-.43,.99,.99,.12,coal,metal);
-    band(h-.31,.96,.96,.073,furnace?flame:jewel,lit);
-    band(h-.237,1,.89,.24,brass,metal);
-    band(h,.82,.62,.22,iron,metal);
+  // A pair of forked standards marks the flamewakers' route. The silks share
+  // a folded surface with their embroidered fire glyph so it turns with them.
+  function standard(s:Scenery,o:Point,w:number,h:number,yaw:number) {
+    const at=(u:number,v:number,t=0)=>move(o,w*(u*cos(yaw)-t*sin(yaw)),h*v,w*(u*sin(yaw)+t*cos(yaw)));
+    const ironwood=0x291822, red=room===3 ? 0x68224a : 0x951b0c;
+    s.beam(ironwood,at(0,0),at(0,1.04),w*.12,w*.13,metal);
+    s.beam(ironwood,at(-1.06,1),at(1.06,1),w*.13,w*.16,metal);
+    for(const side of [-1,1]){
+      s.beam(brass,at(side*.78,1),at(side*.92,1),w*.16,w*.19,metal);
+      tooth(s,iron,at(side*.94,.98),w*.12,.43*w,-side*.09*w,0,metal);
+    }
+    tooth(s,brass,at(0,1),w*.18,.68*w,.06*w,0,metal);
+    const fold=(u:number,v:number,t=0)=>at(u,v,.16+.061*sin(u*6+v*1.72)+.11*(1-v)+t);
+    const n=low?8:16;
     for(let i=0;i<n;i++){
-      const a=tau*i/n;
-      const foot=move(p,cos(a)*r*.83,.52,sin(a)*r*.83);
-      const top=move(foot,0,h-1.11,0);
-      if(furnace){
-        s.beam(flame,foot,top,r*.191,.098,lit);
-        s.beam(0xffcb64,move(foot,0,.03,0),move(foot,0,h*.25,0),r*.084,.11,lit);
-      }else if(i%2===0) {
-        s.beam(iron,foot,top,r*.19,r*.18,metal);
-        const mid=move(p,cos(a)*r*.94,h*.6,sin(a)*r*.94);
-        s.beam(jewel,move(mid,0,-h*.13,0),move(mid,0,h*.13,0),.067,.067,lit);
+      const a=i*1.58/n-.79,b=a+1.58/n;
+      const hem=(u:number)=>.37-.14*Math.abs(u)+.045*sin(u*13+.2);
+      const left=fold(a,hem(a)),right=fold(b,hem(b));
+      const dye=shade(red,.73+.27*cos(a*7));
+      s.face(dye,[fold(a,.993),fold(b,.993),right,left],cloth);
+      s.face(dye,[left,right,fold((a+b)*.5,Math.min(hem(a),hem(b))-.05-.12*rand())],cloth);
+      s.face(0xc15a1a,[fold(a,.94,.012),fold(b,.94,.012),fold(b,.91,.012),fold(a,.91,.012)],cloth);
+    }
+    for(const sign of [-1,1]) {
+      const strip=(a:number,b:number,c:number,d:number,width:number)=>{
+        s.face(0x2d0b10,[fold(sign*a,b,.039),fold(sign*c,d,.039),
+          fold(sign*(c+width),d,.039),fold(sign*(a+width),b,.039)],cloth);
+      };
+      strip(0,.84,.21,.6,.128);
+      strip(.21,.6,0,.42,.128);
+      strip(.43,.57,.53,.78,.107);
+      strip(.43,.57,.1,.39,.107);
+    }
+    shard(s,light,at(0,.54,.27),w*.082,h*.15,0,0);
+  }
+
+  function vent(s: Scenery,o:Point,r:number,h:number) {
+    const count=low ? 7 : 10;
+    column(s,stone,o,r,h*.61,r*.53,0,count);
+    column(s,flame,move(o,0,h*.61,0),r*.48,h*.032,r*.48,lit,count);
+    for(let i=0;i<count;i++){
+      const a=i*tau/count;
+      const foot=move(o,r*.68*cos(a),0,r*.68*sin(a));
+      const height=h*(.73+.27*rand());
+      tooth(s,i%2 ? stone : coal,foot,r*.31,height,-r*.21*cos(a),-r*.21*sin(a));
+      const spit=move(o,r*.31*cos(a),h*.63,r*.31*sin(a));
+      if(i%2) tooth(s,light,spit,.104*r,h*(.05+rand()*.16),.12*r,.1*r,lit);
+      ember(spit);
+    }
+    glow(0xff5110,move(o,0,h*.73,0),r*1.32);
+  }
+
+  function facets(s: Scenery,o:Point,r:number,h:number) {
+    rock(s,stone,o,r*.85,h*.58,room*11);
+    for(let j=0;j<7;j++){
+      const a=j*tau/7;
+      const foot=move(o,r*.52*cos(a),0,r*.52*sin(a));
+      const height=h*(.61+rand()*.46);
+      const width=r*(.26+rand()*.19);
+      const top=move(foot,0,height,0);
+      column(s,shade(stone,.71+rand()*.4),foot,width,height,width*.76,0,6);
+      if(j%2===0) {
+        column(s,flame,top,width*.76,h*.023,width*.76,lit,6);
+        column(s,stone,move(top,0,h*.023,0),width*.77,h*.13,width*.71,0,6);
       }
     }
-    if(furnace){
-      band(h+.217,.59,.56,.14,flame,lit);
-      glow(0xff6a16,move(p,0,h+.46,0),Math.min(2.,r*1.3));
-      for(let i=0;i<(low ? 3 : 8);i++) ember(move(p,(rand()-.5)*r,h-.23,(rand()-.5)*r));
-    }else{
-      band(h+.213,.49,.38,.09,brass,metal);
-      band(h+.301,.27,.25,.04,jewel,glass);
-    }
-  }
-
-  function gear(s:Scenery,o:Point,r:number,yaw:number,teeth:number,tag=metal){
-    hoop(s,brass,o,r*.81,r*.21,yaw,0,tag,teeth*2);
-    hoop(s,iron,o,r*.59,r*.097,yaw,0,metal,teeth);
-    for(let i=0;i<teeth;i++){
-      const a=tau*i/teeth;
-      s.beam(brass,circle(o,r*.87,a,yaw),circle(o,r*1.064,a,yaw),r*.165,r*.21,tag);
-      if(i%2===0) s.beam(iron,o,circle(o,r*.77,a,yaw),r*.17,r*.16,metal);
-    }
-    const axle=(d:number)=>move(o,-sin(yaw)*d,0,cos(yaw)*d);
-    s.beam(brass,axle(-r*.219),axle(r*.219),r*.38,r*.38,metal);
-    s.beam(jewel,axle(-r*.224),axle(r*.224),r*.18,r*.18,glass);
-  }
-
-  function bell(o:Point,r:number) {
-    const layer=(height:number,a:number,b:number,len:number,c:number,tag=metal)=>
-      column(outer,c,move(o,0,height*r,0),a*r,len*r,b*r,tag,low?10:16);
-    layer(0,1,.95,.12,brass);
-    layer(.12,.95,.92,.05,light,lit);
-    layer(.17,.92,.62,.41,brass);
-    layer(.58,.62,.52,.71,brass);
-    layer(1.29,.52,.28,.21,brass);
-    for(const y of [.5,.65,1.15]) layer(y,.73-y*.145,.73-y*.145,.052,iron);
-    layer(1.5,.24,.22,.21,brass);
-    layer(-.52,.087,.07,.53,iron);
-    layer(-.59,.18,.18,.22,jewel,lit);
-    glow(flame,move(o,0,-.17*r,0),r*.91);
   }
 
   function chain(s:Scenery,from:Point,to:Point,dip:number,r:number) {
@@ -242,13 +246,13 @@ export function forgeVault(room: number, low: boolean, objects: RaidObstacle[]) 
   const cliffs=low ? 43 : 69;
   for(let i=0;i<cliffs;i++){
     const a=tau*(i+rand()*.45)/cliffs;
-    const h=21+rand()*12+4*sin(a*6);
+    const h=(room===10 ? 32 : 21)+rand()*12+4*sin(a*6);
     const r=far+4*sin(a*5+room)+rand()*3;
     const hue=shade(stone,.43+rand()*.71);
     rock(cliff,hue,radial(a,r,-3.6),5.4+rand()*2.9,h,i*7,rand()*4-2);
     // A projecting shelf with a dark underside and hanging columns of lava rock.
     const ledge=radial(a,Math.max(33,r-3.85),12+rand()*3.3+4*sin(a*3));
-    rock(cliff,shade(hue,.71),ledge,5.6+rand()*2.6,11+rand()*9,177+i,-3*cos(a));
+    rock(cliff,shade(hue,.71),ledge,5.6+rand()*2.6,(room===10 ? 21 : 11)+rand()*9,177+i,-3*cos(a));
     for(let k=0;k<(low?2:4);k++){
       const radius=.56+rand()*1.64;
       const p=move(ledge,-cos(a)*3.54+(rand()-.5)*5,1.42,-sin(a)*3.54+(rand()-.5)*5);
@@ -263,30 +267,42 @@ export function forgeVault(room: number, low: boolean, objects: RaidObstacle[]) 
 
   // A river of molten stone cuts through the ribs of the cave. Streams of
   // different widths pour over broken shelves into its brighter inner bends.
-  const falls=room===10 ? 13 : room===3 ? 9 : 7;
+  const falls=room===10 ? 14 : room===3 ? 9 : 7;
+  const [east,west]=[[1.23,1.96],[.82,2.1],[.64,1.87],[1.18,2.52],[.93,2.04],
+    [1.22,2.43],[.75,1.96],[.92,2.36],[1.24,1.9],[0,0]][room-1];
   for(let i=0;i<falls;i++){
-    const a=i===1 ? 1.23 : i===2 ? 1.96 : (i+.28+rand()*.27)*tau/falls;
-    const h=5+rand()*9, r=room===10 ? 46 : 34.66;
+    // Let the falls frame the boss, with a dark silhouette at the north end.
+    const a=room===10 ? PI/2+(i+.5+.076*sin(i*7))*tau/falls :
+      i===1 ? east : i===2 ? west : (i+.28+rand()*.27)*tau/falls;
+    const tall=room===10 && i%3===1;
+    const h=room===10 ? (tall ? 17 : 7)+rand()*8 : 5+rand()*9;
+    const r=room===10 ? (tall ? 47 : 36) : 34.66;
     const w=room===10 ? 1.7+rand()*2.61 : .98+rand()*1.45;
     const at=(d:number,y:number,offset=0)=>move(radial(a,r+offset,y),-d*sin(a),0,d*cos(a));
-    rock(cliff,stone,at(0,-3.54,2.41),w+1.53,h+3.68,i+193);
+    rock(cliff,stone,at(0,-3.54,w+2.03),w+1.53,h+4.18,i+193);
     for(const sign of [-1,1]) {
       const o=at(sign*(w+1.26),-3.54,.4);
       rock(cliff,stone,o,1.77,h+4.4+rand()*3,i*2+sign+20);
       tooth(cliff,stone,at(sign*(w+.93),-2.94,-1.34),.92,4.7+rand()*5,-cos(a)*.95,-sin(a)*.95);
     }
-    const streams=low?4:7;
+    const streams=low?4:7, lean=sin(a*9)*w*.31;
     for(let j=0;j<streams;j++){
-      const left=w*(2*j/streams-1), right=left+2.03*w/streams;
-      const offset=rand()*.12;
+      const left=w*(2*j/streams-1), right=left+2.06*w/streams;
+      const offset=rand()*.27;
       const path=(d:number)=>[at(d,h+.12,2),at(d,h+.09,0),at(d,h-.3,-.48),
-        at(d,h-1.1,-.82),at(d*.86,h*.31,-1.23-offset),at(d*1.12,-2.36,-1.74-offset)];
+        at(d,h-1.1,-.82),at(d*.91+lean*.34,h*.72,-1.03-offset),
+        at(d*.79+lean,h*.35,-1.52-offset),at(d*1.13+lean,-2.36,-2.2-offset)];
       const l=path(left),b=path(right);
       for(let k=1;k<l.length;k++) outer.face(flame,[l[k-1],b[k-1],b[k],l[k]],flow);
-      if(!low || j%2===0) glow(0xff5d10,at(left,-1.58,-1.74),1.8);
-      ember(at(left,-1.83,-1.94));
+      if(!low || j%2===0) glow(0xff5d10,at(left+lean,-1.58,-2.33),2.18);
+      ember(at(left+lean,-1.83,-2.61));
     }
-    glow(0xff6810,at(0,h,-.62),2.29+w);
+    glow(0xed5105,at(0,h-.6,-.62),Math.min(4.95,2.29+w));
+    if(!low) for(let j=1;j<=4;j++){
+      const d=(j%2?-1:1)*w*.82+lean*.53;
+      glow(0x9b2903,at(d,h*j*.184,-1.92),2.54);
+      ember(at(d,h*j*.153,-2.36));
+    }
   }
 
   // The actual walkable limit stays circular. A broken lip backed by massive
@@ -316,6 +332,7 @@ export function forgeVault(room: number, low: boolean, objects: RaidObstacle[]) 
   // The same old crossing leads from one cave mouth to the next. Hanging
   // chains and iron stitches remain where the walkway meets the stone.
   for (const sign of [-1,1]) {
+    if(room===10 && sign===1) continue;
     const z=sign*28;
     for(const side of [-1,1]) {
       for(let j=0;j<5;j++){
@@ -343,7 +360,7 @@ export function forgeVault(room: number, low: boolean, objects: RaidObstacle[]) 
       tooth(outer,stone,p,.29+rand()*.47,-.81-rand()*1.87,.28,0);
     }
   }
-  for(const a of [.28,2.91,4.06,5.57]){
+  if([1,7,8,9].includes(room)) for(const a of [.28,2.91,4.06,5.57]){
     chain(outer,radial(a-.22,35,10.15),radial(a+.22,35,12.76),4.37,.43);
   }
 
@@ -371,88 +388,94 @@ export function forgeVault(room: number, low: boolean, objects: RaidObstacle[]) 
     const o:Point=[x,-.011,z], h=(1.61+radius*1.1)*(.92+rand()*.16);
     const at=(a:number,r:number,y:number)=>move(o,cos(a)*r*radius,y,sin(a)*r*radius);
     const cap=move(o,0,h,0);
-    if(type==="furnace") {
-      pier(hall,o,radius,h,true);
-      for(let i=0;i<(low?8:12);i++){
-        const a=tau*i/(low?8:12);
-        hall.beam(iron,at(a,.15,h+.39),at(a,.68,h+.33),.13,.14,metal);
-      }
-      column(hall,iron,cap,radius*.19,.45,radius*.15,metal);
-      column(hall,flame,move(cap,0,.447,0),radius*.107,.06,radius*.095,lit);
-    }else if(room===2){
-      rock(hall,stone,o,radius*.9,h*.76,index+525);
-      tusks(hall,o,radius,h,-PI/2+rand()*.54);
-      for(let i=0;i<5;i++){
-        const a=tau*i/5;
-        tooth(hall,coal,at(a,.42,.27),radius*.27,h*(.45+.53*rand()),.27*cos(a),.31*sin(a));
-      }
-      glow(0xff5b0d,at(-1.5,.57,.53),radius*.82);
-    }else if(room===5) {
-      rock(hall,stone,o,radius*.96,h*.82,index+81);
-      for(let i=0;i<7;i++){
-        const a=i*tau/7;
-        tooth(hall,stone,at(a,.54,.22),radius*.37,h*(.52+rand()*.38),.39*cos(a),.32*sin(a));
-      }
-      // Reserve the moving tornado silhouette in the playable area for the
-      // boss mechanic. The vents themselves emit only coals and sparks.
-      for(let j=0;j<7;j++){
-        const vent=at(tau*j/7,.32,h*.65);
-        tooth(hall,flame,vent,.2,.39+rand()*.47,.11,.08,lit);
-        ember(vent);
-      }
-      glow(0xff5110,move(o,0,h*.84,0),radius*1.41);
-    }else if(room===8) {
-      rock(hall,stone,o,radius*.94,h*.37,index+26);
-      runestone(hall,o,radius,h*1.24,x*.047);
-      glow(shade(jewel,.57),at(-PI/2,.67,h*.64),radius*.73);
-    }else if(type==="column") {
-      // The old mechanism has been partly swallowed by the rock.
-      rock(hall,stone,o,radius*.85,h*.96,index+45);
-      column(hall,iron,move(o,0,h*.74,0),radius*.78,.26,radius*.76,metal);
-      column(hall,brass,move(o,0,h*.78,0),radius*.79,.083,radius*.79,metal);
-      if(room===1 || room===6) {
-        const wheel=low ? hall : wheels.axle(cap,-10);
-        column(hall,iron,move(cap,0,-.54,0),radius*.41,.56,radius*.44,metal);
-        column(wheel,iron,cap,radius*.64,.12,radius*.61,metal,12);
-        for(let i=0;i<10;i++){
-          const a=tau*i/10;
-          wheel.beam(brass,at(a,.5,h+.07),at(a,.77,h+.07),radius*.187,.16,metal);
-          if(!low) wheel.beam(brass,at(a,.29,h+.13),at(a,.56,h+.13),.08,.06,metal);
+    const yaw=PI+x*.021;
+    const standardOnRock=(height:number)=>{
+      rock(hall,stone,o,radius*.92,h*.54,index+51);
+      standard(hall,move(o,0,h*.32,0),radius*.86,h*height,yaw);
+    };
+    switch(room){
+      case 1:
+        if(type==="column") standardOnRock(.85);
+        else {
+          rock(hall,stone,o,radius*.9,h*.75,index+525);
+          tusks(hall,o,radius,h*.91,-PI/2+rand()*.54);
+          if(z<0) standard(hall,move(o,0,h*.49,0),radius*.66,h*.72,yaw);
         }
-        column(hall,brass,cap,radius*.32,.23,radius*.31,metal);
-        column(hall,jewel,move(cap,0,.23,0),radius*.27,.06,radius*.23,lit);
-        chain(hall,at(-1.54,.76,h*.83),at(-1.26,.77,.31),.19,.114);
-      }else if(room===3){
-        column(hall,iron,move(cap,0,-.36,0),radius*.24,.7,radius*.19,metal);
-        column(hall,jewel,move(cap,0,.34,0),radius*.21,.48,.06,glass);
-        hoop(hall,brass,move(cap,0,.54,0),radius*.44,.114,0,.12,metal,12);
-      }else if(room===7) {
-        const lantern=move(cap,0,.32,0);
-        hoop(hall,brass,lantern,radius*.46,.098,0,0,metal,12);
-        shard(hall,jewel,move(lantern,0,-radius*.38,0),radius*.19,radius*.78,0,0);
-        glow(0xec2c37,lantern,1.21);
-      }else if(room===10){
-        shard(hall,jewel,move(cap,0,-.4,-.17),radius*.31,1.58,0,0);
-        glow(shade(jewel,.57),move(cap,0,.51,0),1.12);
-      }else {
-        tooth(hall,shade(stone,.83),move(cap,0,-.89,0),radius*.61,1.81,-.22,.13);
-      }
-    }else if(type==="crystal") {
-      rock(hall,stone,o,radius,radius*.74,index+765);
-      crystals(hall,move(o,0,.21,0),radius,h*1.09,low?5:9);
-    }else{
-      rock(hall,stone,o,radius*.89,h*.94,index+45);
-      tooth(hall,shade(stone,.81),move(o,0,h*.59,0),radius*.38,h*.61,.37,.09);
+        break;
+      case 2:
+        rock(hall,stone,o,radius*.9,h*.63,index+525);
+        tusks(hall,o,radius,h*1.14,-PI/2+rand()*.54);
+        for(let i=0;i<5;i++){
+          const a=tau*i/5;
+          tooth(hall,coal,at(a,.42,.27),radius*.27,h*(.45+.53*rand()),.27*cos(a),.31*sin(a));
+        }
+        glow(0xff5b0d,at(-1.5,.57,.53),radius*.82);
+        break;
+      case 3:
+        if((z<0 && z>-10) || z>10) standardOnRock(.81);
+        else {
+          rock(hall,stone,o,radius*.94,h*.37,index+26);
+          runestone(hall,o,radius,h*1.09,x*.047);
+          glow(shade(jewel,.57),at(-PI/2,.67,h*.64),radius*.83);
+        }
+        break;
+      case 4:
+        facets(hall,o,radius,h*.83);
+        break;
+      case 5:
+        vent(hall,o,radius,h);
+        break;
+      case 6:
+        rock(hall,stone,o,radius*.94,h*.46,index+765);
+        crystals(hall,move(o,0,h*.35,0),radius,h*.76,low?5:9);
+        break;
+      case 7:
+        standardOnRock(.89);
+        for(const side of [-1,1]){
+          const spear=move(o,radius*.68*side,0,.33);
+          const tip=move(spear,0,h*.89,-.42);
+          hall.beam(iron,spear,tip,.123,.123,metal);
+          shard(hall,light,tip,.15,.61,0,-.08);
+        }
+        break;
+      case 8:
+        rock(hall,stone,o,radius*.92,h,index+81);
+        for(const y of [.57,.78]) {
+          column(hall,iron,move(o,0,h*y,0),radius*.78,.24,radius*.81,metal);
+          column(hall,flame,move(o,0,h*y+.08,0),radius*.82,.05,radius*.82,lit);
+        }
+        chain(hall,at(-1.9,.76,h*.83),at(-.92,.76,.31),.44,.155);
+        break;
+      case 9:
+        if(type==="column") standardOnRock(.96);
+        else {
+          rock(hall,stone,o,radius*.83,h*.79,index+30);
+          runestone(hall,o,radius,h*.89,x*.047);
+        }
+        break;
+      case 10:
+        if(type==="furnace") vent(hall,o,radius,h);
+        else {
+          rock(hall,stone,o,radius*.84,h*.62,index+45);
+          for(let j=0;j<5;j++){
+            const a=tau*j/5;
+            const size=h*(.41+rand()*.57);
+            tooth(hall,j%2 ? coal : stone,at(a,.54,.04),radius*.33,size,.45*cos(a),.44*sin(a));
+          }
+          tooth(hall,stone,move(cap,0,-h*.61,0),radius*.47,h*.93,x*.051,.09);
+          glow(0xff3606,at(-1.54,.69,h*.32),radius*.84);
+        }
+        break;
     }
-    for(let i=0;i<7;i++){
-      const a=i*tau/7;
+    for(let i=0;i<(low ? 4 : 7);i++){
+      const a=i*2.399;
       const p=at(a,.69,0);
-      const size=type==="furnace"?.4:h*(.14+rand()*.52);
+      const size=h*(.11+rand()*.32);
       const rise=room===7 ? h*.27 : size;
       rock(hall,shade(stone,.62+rand()*.55),p,radius*.31,rise,i+index*6);
       if(room===7) candle(hall,move(p,0,rise*.84,0),radius*.081,radius*(.27+rand()*.33));
-      else if(type!=="furnace" && i%3===0) {
-        tooth(hall,stone,p,radius*.31,size*1.54,.21*cos(a),.21*sin(a));
+      else if(i%3===0) {
+        tooth(hall,stone,p,radius*.29,size*1.57,.21*cos(a),.21*sin(a));
         ember(move(p,0,.13,0));
       }
     }
@@ -460,26 +483,28 @@ export function forgeVault(room: number, low: boolean, objects: RaidObstacle[]) 
 
   // The actual arch stands past the collision boundary. It frames the dark
   // passage to the next cave even before the travel spell has been lit.
-  const arch=(a:number,r:number,d=0):Point=>[r*cos(a),2.02+1.16*r*sin(a),29.73+d];
-  for(let i=0;i<14;i++){
-    const a=PI*i/14,b=PI*(i+1)/14;
-    outer.beam(shade(stone,.71+rand()*.45),arch(a,3.98),arch(b,3.98),1.32,1.58);
-    outer.beam(iron,arch(a,3.91,-.77),arch(b,3.91,-.77),.31,.26,metal);
-    outer.beam(brass,arch(a,3.72,-.83),arch(b,3.72,-.83),.09,.14,metal);
-    if(i%2===0) {
-      const hook=arch((a+b)*.5,3.91,-.93);
-      outer.beam(brass,hook,move(hook,0,-.52,0),.18,.21,metal);
-      tooth(outer,shade(stone,1.35),move(hook,0,-.41,0),.23,-.27-rand()*.55,0,.17);
+  if(room!==10){
+    const arch=(a:number,r:number,d=0):Point=>[r*cos(a),2.02+1.16*r*sin(a),29.73+d];
+    for(let i=0;i<14;i++){
+      const a=PI*i/14,b=PI*(i+1)/14;
+      outer.beam(shade(stone,.71+rand()*.45),arch(a,3.98),arch(b,3.98),1.32,1.58);
+      outer.beam(iron,arch(a,3.91,-.77),arch(b,3.91,-.77),.31,.26,metal);
+      outer.beam(brass,arch(a,3.72,-.83),arch(b,3.72,-.83),.09,.14,metal);
+      if(i%2===0) {
+        const hook=arch((a+b)*.5,3.91,-.93);
+        outer.beam(brass,hook,move(hook,0,-.52,0),.18,.21,metal);
+        tooth(outer,shade(stone,1.35),move(hook,0,-.41,0),.23,-.27-rand()*.55,0,.17);
+      }
     }
+    for(const sign of [-1,1]){
+      const p:Point=[sign*3.85,-1.7,29.61];
+      column(outer,stone,p,.78,4.21,.69);
+      column(outer,iron,move(p,0,3.62,0),.83,.21,.78,metal);
+      column(outer,brass,move(p,0,3.84,0),.79,.11,.73,metal);
+      chain(outer,[sign*3.79,4.61,28.77],[sign*1.65,5.98,28.61],1.27,.18);
+    }
+    shard(outer,brass,[0,5.61,28.91],.61,1.87,0,0);
   }
-  for(const sign of [-1,1]){
-    const p:Point=[sign*3.85,-1.7,29.61];
-    column(outer,stone,p,.78,4.21,.69);
-    column(outer,iron,move(p,0,3.62,0),.83,.21,.78,metal);
-    column(outer,brass,move(p,0,3.84,0),.79,.11,.73,metal);
-    chain(outer,[sign*3.79,4.61,28.77],[sign*1.65,5.98,28.61],1.27,.18);
-  }
-  shard(outer,brass,[0,5.61,28.91],.61,1.87,0,0);
 
   // Only the travel spell itself occupies the playable threshold.
   const center:Point=[0,2.91,22.58];
@@ -511,196 +536,90 @@ export function forgeVault(room: number, low: boolean, objects: RaidObstacle[]) 
   glow(0x25ffcf,[0,3,22.18],9.23);
   glow(0x48ffd4,[0,.25,22],7.45);
 
-  function spire(p:Point,h:number,r:number,broken=false){
-    column(outer,stone,p,r*1.24,h,r);
-    for(let k=0;k<4;k++){
-      const a=k*PI*.5+PI*.25;
-      const foot=move(p,cos(a)*r,0,sin(a)*r);
-      outer.beam(iron,foot,move(foot,0,h,0),r*.29,r*.23,metal);
-      outer.beam(jewel,move(foot,0,h*.37,0),move(foot,0,h*.82,0),r*.32,r*.24,lit);
-    }
-    for(const y of [.26,.89,1]) column(outer,brass,move(p,0,h*y,0),1.31*r,.32,1.23*r,metal);
-    if(!broken) column(outer,stone,move(p,0,h+.32,0),r*1.19,h*.53,0);
-    else for(let j=0;j<6;j++){
-      const a=j*tau/6;
-      rock(outer,stone,move(p,r*.72*cos(a),h,r*.72*sin(a)),.52*r,h*(.05+rand()*.42),j*345);
-    }
-  }
-
-  function hammer(o:Point,sign:number){
-    const end=move(o,sign*5.2,9.5,0);
-    outer.beam(iron,o,end,.69,.66,metal);
-    const point=(d:number)=>move(end,d*.87,-d*.48*sign,0);
-    outer.beam(iron,point(-2.2),point(2.2),1.7,2.16,metal);
-    for(const u of [-1,1]){
-      outer.beam(brass,point(u*1.6),point(u*2.1),1.83,2.29,metal);
-      outer.beam(jewel,point(u*1.17),point(u*1.28),1.74,2.21,lit);
-    }
-  }
-
-  function spindle(o: Point,r:number) {
-    const rim=moving(o,-10);
-    for(let i=0;i<3;i++) {
-      const a=i*2.01;
-      hoop(rim,brass,o,r,.18,a,.27+i*.32,metal,low?16:32);
-      const b=circle(o,r,a+.22,a,.27+i*.32);
-      crystals(rim,b,r*.17,r*.27,3);
-    }
-    const tip=move(o,0,-r*.36,0);
-    shard(outer,jewel,tip,r*.22,r*.77,0,0);
-    glow(jewel,o,Math.min(4.5,r*.71));
-  }
-
-  // A few great relics punctuate the cavern walls. Leave long, uninterrupted
-  // stretches of lava and basalt between them, especially in the final lake.
-  const stations=room===10?5:3;
+  // Large silhouettes outside the walkable circle frame each pull. No iron
+  // structures survive in the last chamber, only hot, freshly broken basalt.
+  const stations=room===10?8:4;
   for(let i=0;i<stations;i++){
-    const a=PI/2+.43+i*tau/stations+rand()*.16;
-
+    const a=PI/2+.63+i*tau/stations+rand()*.11;
     const face=a+PI/2;
-    const o=radial(a,room===10 ? 37 : 34.8,-2.52);
-    const high=i===0;
-    const near=move(o,0,high?13.9:7+rand()*3,0);
+    const o=radial(a,room===10 ? 38 : 34.8,-2.52);
+    const high=i===0||i===stations-1;
+    const height=high ? 12.8 : 8.9+rand()*2.6;
     switch(room){
-      case 1: {
-        spire(o,high ? 12 : 9.1,1.8,true);
-        gear(moving(near,face),near,high ? 5.2 : 3.2,face,low?10:14);
-        if(i%2===0) {
-          const second=move(near,cos(face)*4.2,3.9,sin(face)*4.2);
-          outer.beam(iron,near,second,.61,.8,metal);
-          gear(moving(second,face+PI),second,1.87,face,10);
+      case 1: case 7: case 9: {
+        rock(outer,shade(stone,.89),o,3.8,height*.7,213+i);
+        const point=move(o,0,height*.43,0);
+        standard(outer,point,room===9 ? 4.2 : 3.2,height*.85,face);
+        if(room===7 || room===9) for(const side of [-1,1]){
+          const foot=move(o,side*3.1*cos(face),0,side*3.1*sin(face));
+          vent(outer,foot,1.81,height*.85);
         }
-        chain(outer,move(o,0,11,0),radial(a+.47,34.8,8.48),4.4,.51);
         break;
       }
       case 2: {
-        rock(outer,shade(stone,.76),o,3.8,high ? 12.5 : 8.7,213+i);
-        tusks(outer,o,4.42,high ? 16.7 : 12.1,a+PI);
+        rock(outer,shade(stone,.76),o,3.8,height,213+i);
+        tusks(outer,o,4.42,height*1.34,a+PI);
         for(let j=0;j<6;j++){
-          const point=move(o,cos(face)*(j-2.5)*.81,0,sin(face)*(j-2.5)*.81);
-          tooth(outer,0xc89059,move(point,-cos(a)*3.62,0,-sin(a)*3.62),.44,6+j*.61,cos(a)*1.71,sin(a)*1.71);
+          const p=move(o,cos(face)*(j-2.5)*.81,0,sin(face)*(j-2.5)*.81);
+          tooth(outer,0xc89059,move(p,-cos(a)*3.62,0,-sin(a)*3.62),.44,6+j*.61,cos(a)*1.71,sin(a)*1.71);
         }
         break;
       }
-
-      case 3: {
-        for(const sign of [-1,1]){
-          const pipe=move(o,sign*cos(face)*3.54,0,sign*sin(face)*3.54);
-          pier(outer,pipe,1.2,13.2);
-          outer.beam(brass,move(pipe,0,12.76,0),move(o,0,12.76,0),1.4,1.4,metal);
-        }
-        const wheel=move(o,-cos(a)*1.6,7.36,-sin(a)*1.6);
-        const paddles=moving(wheel,face);
-        hoop(paddles,brass,wheel,3.05,.37,face);
-        for(let k=0;k<10;k++){
-          const b=tau*k/10;
-          const end=circle(wheel,3.82,b,face);
-          paddles.beam(iron,wheel,end,.24,.24,metal);
-          paddles.beam(brass,move(end,-cos(a)*1.3,0,-sin(a)*1.3),move(end,cos(a)*1.3,0,sin(a)*1.3),.82,.33,metal);
-        }
+      case 3:
+        runestone(outer,o,5.23,height,face+PI);
+        crystals(outer,move(o,0,height*.79,0),2.9,4.8,5);
         break;
-      }
       case 4: {
-        outer.beam(iron,move(near,-cos(face)*4,4.6,-sin(face)*4),move(near,cos(face)*4,4.6,sin(face)*4),.84,.89,metal);
-        for(const sign of [-1,1]){
-          const b=move(o,sign*cos(face)*3.59,0,sign*sin(face)*3.59);
-          pier(outer,b,1.08,near[1]+7.2,true);
+        facets(outer,o,4.16,height*.96);
+        const centre=move(o,0,height*1.18,0);
+        const floating=moving(centre,-10);
+        for(let j=0;j<7;j++){
+          const b=j*tau/7;
+          const p=move(centre,3.61*cos(b),sin(3*b)*1.2,3.61*sin(b));
+          rock(floating,stone,p,.73+rand()*.84,1+rand()*1.7,j);
         }
-        bell(move(near,0,-2.14,0),high?3.7:2.86);
         break;
       }
-      case 5: {
+      case 5:
         whirlwind(o,high ? 5.32 : 4.3,high ? 21 : 15);
         for(let j=0;j<7;j++){
           const b=j*tau/7;
           tooth(outer,stone,move(o,cos(b)*3.27,0,sin(b)*3.27),1.25,4+rand()*7,cos(b)*1.12,sin(b)*1.12);
         }
         break;
-      }
-
-      case 6: {
-        spire(o,10.1,1.88,true);
-        if(i%2===0){
-          hammer(move(o,-2.6,4.5,-2.4),1);
-          hammer(move(o,2.6,4.5,-1.49),-1);
-        } else {
-          const point=move(o,-cos(a)*5.5,13,-sin(a)*5.5);
-          outer.beam(iron,o,point,.6,.62,metal);
-          outer.beam(brass,move(o,0,12.45,0),point,.72,.72,metal);
-          outer.beam(iron,point,move(point,0,-5,0),.17,.17,metal);
-          gear(outer,move(point,0,-5.7,0),1.18,face,8);
+      case 6:
+        rock(outer,stone,o,3.9,height*.55,i);
+        crystals(outer,move(o,0,height*.4,0),5.2,height,low ? 6 : 12);
+        break;
+      case 8:
+        facets(outer,o,4.2,height);
+        chain(outer,move(o,0,height,0),radial(a+.56,35.9,height*.91),5.62,.68);
+        break;
+      case 10:
+        for(let j=-2;j<=2;j++){
+          const point=move(o,cos(face)*2.34*j,0,sin(face)*2.34*j);
+          tooth(outer,j%2 ? stone : coal,point,1.4+rand()*1.4,height*(1.55-.47*Math.abs(j)),j*1.66,1.21);
         }
         break;
-      }
-      case 7: {
-        const rose=move(near,-cos(a)*1.43,1.52,-sin(a)*1.43);
-        rock(outer,stone,o,3.21,near[1]+4,i+789);
-        const center=move(rose,-cos(a)*1.41,0,-sin(a)*1.41);
-        hoop(outer,brass,center,3.46,.28,face);
-        for(let j=0;j<8;j++){
-          const b=tau*j/8;
-          const point=(d:number,r:number)=>circle(center,r,b+d,face);
-          outer.face(j%2?jewel:flame,[center,point(-.24,2.36),point(0,3.17),point(.24,2.36)],glass);
-          outer.beam(brass,center,point(PI/8,3.46),.107,.11,metal);
-        }
-        for(let j=-4;j<=4;j++){
-          const p=move(o,cos(face)*j*.76-cos(a)*3.36,.1,sin(face)*j*.76-sin(a)*3.36);
-          rock(outer,stone,p,.97,5,j+319);
-          candle(outer,move(p,0,4.3,0),.34,1.46+rand()*1.14);
-        }
-        glow(flame,center,2.43);
-        break;
-      }
-
-      case 8: {
-        runestone(outer,o,4.61,12.41,face);
-        if(high) spindle(move(near,0,1.67,0),4.61);
-        break;
-      }
-
-      case 9: {
-        spire(o,7.1+rand()*13,2.27,true);
-        for (let j=0;j<3;j++){
-          const b=move(o,cos(face)*(j-1)*3,0,sin(face)*(j-1)*3);
-          rock(outer,stone,b,1.81,4+rand()*6,j+i*32,(j-1)*2.21);
-        }
-        if(i%2===0) chain(outer,move(o,0,12,0),radial(a+.55,34.8,5),4,.42);
-        break;
-      }
-      case 10: {
-        const h=high ? 25 : i%2===0 ? 18 : 10;
-        rock(outer,stone,o,3.45,h*.55,481+i);
-        const point=(d:number,y:number,back:number)=>move(o,cos(face)*d+cos(a)*back,y,sin(face)*d+sin(a)*back);
-        for(const sign of [-1,1]){
-          const foot=point(sign*3.91,h*.28,0);
-          outer.beam(brass,foot,point(0,h,1.31),1.04,1.08,metal);
-          outer.beam(iron,point(sign*4.64,h*.18,.67),point(0,h+.64,1.9),1.18,1.6,metal);
-        }
-        shard(outer,jewel,point(0,h*.32,.32),1.28,h*.61,0,0);
-        glow(jewel,point(0,h*.69,0),2.64);
-        if(high) {
-          const sun=point(0,14.2,-4.89);
-          hoop(outer,brass,sun,5.4,.51,face,0,metal,36);
-          hoop(outer,jewel,sun,4.89,.116,face,0,lit,36);
-          for(let k=0;k<18;k++){
-            const t=tau*k/18;
-            outer.beam(brass,circle(sun,5.33,t,face),circle(sun,k%2 ? 6.3 : 7.45,t,face),.31,.41,metal);
-          }
-          glow(jewel,sun,4.84);
-        }
-        break;
-      }
     }
     glow(flame,move(o,-cos(a)*1.56,2,-sin(a)*1.56),3.91);
+  }
+  if(room===10){
+    for(let i=0;i<(low?36:89);i++){
+      const a=tau*rand(),r=1.14+rand()*.96;
+      sparks.billboard(i%3 ? light : flame,[cos(a)*r,-.04,5+sin(a)*r],-1.08-rand()*.13);
+    }
+    glow(0xff5308,[0,.1,5],3.72);
   }
   for(let i=0;i<(low?104:297);i++){
     const a=rand()*tau, r=rand()>.21 ? 23+rand()*11 : 4+rand()*19;
     ember(radial(a,r,r>28 ? -1.65:0),i%4?0xff923a:jewel);
   }
   // Sparse cinders rising directly out of the cracks in the approach.
+  const paths=magmaPaths(room);
   for(let i=0;i<(low?22:47);i++){
-    const z=rand()*50-25, side=i%2 ? 1 : -1;
-    const x=side*(6.7+1.42*cos(z*.31-room*.42))-1.23*sin(z*.49+room*.42)-.98*sin(z*.21);
+    const path=paths[i%paths.length];
+    const [x,z]=path[Math.floor(rand()*path.length)];
     ember([x,-.11,z],i%3 ? 0xf48832 : 0xffc763);
   }
 

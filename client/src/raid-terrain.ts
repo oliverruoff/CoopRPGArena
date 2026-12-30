@@ -25,7 +25,7 @@ export function createRaidTerrain(scene: Scene, lowSpec: boolean, spire = false)
       attributes,
       defines: name === "wheels" ? ["#define ROTATE"] : [],
       uniforms: ["worldViewProjection", "viewProjection", "eye", "focus", "accent", "lightTint",
-        "haze", "time", "gate", "gateView", "room", "outer", "phaseLight"],
+        "haze", "time", "gate", "gateView", "room", "outer", "phaseLight", "eruption"],
       samplers: name === "floor" ? ["grain", "masonry"] : ["grain"],
       needAlphaBlending: blend,
     });
@@ -52,6 +52,7 @@ export function createRaidTerrain(scene: Scene, lowSpec: boolean, spire = false)
   let gate: Mesh | undefined;
   let layout = "", elapsed = 0, open = false, disposed = false;
   let phaseLight = 0, targetLight = 0;
+  let eruption = 0;
 
   function build(room: number, objects: RaidObstacle[]) {
     root?.dispose();
@@ -99,6 +100,9 @@ export function createRaidTerrain(scene: Scene, lowSpec: boolean, spire = false)
     if (!root || !camera) return;
     const dt = Math.min(scene.getEngine().getDeltaTime() * .001, .1);
     elapsed += dt;
+    eruption = Math.max(0, eruption - dt * .71);
+    embers.setFloat("eruption", eruption);
+    floor.setFloat("eruption", eruption);
     phaseLight += (targetLight - phaseLight) * (1 - Math.exp(-dt * 2.8));
     const focus = camera.getTarget?.() ?? Vector3.ZeroReadOnly;
     // Hide the threshold on the near side of the player. Keep floor guidance
@@ -120,12 +124,14 @@ export function createRaidTerrain(scene: Scene, lowSpec: boolean, spire = false)
       if (disposed) return;
       const key = JSON.stringify([room, objects.map(o => [o.id, o.x, o.z, o.radius, o.type])]);
       if (key !== layout) {
-        phaseLight = 0;
+        phaseLight = targetLight = eruption = 0;
         build(room, objects);
         layout = key;
       }
       open = exitOpen;
-      targetLight = phase === 3 ? 1 : phase === 2 ? .6 : phase === 1 ? .21 : 0;
+      const light = phase === 3 ? 1 : phase === 2 ? .6 : phase === 1 ? .21 : 0;
+      if (!spire && room === 10 && light !== targetLight) eruption = phase === 1 || phase === 3 ? 1 : 0;
+      targetLight = light;
       portal?.setEnabled(open);
     },
     dispose() {

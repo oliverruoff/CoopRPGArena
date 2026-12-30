@@ -150,6 +150,8 @@ class Enemy:
     wander_z: float = 0
     special_attack_at: float = 0
     casting: dict[str, Any] | None = None
+    hit_radius: float = 0.
+    model_size: float = 0.
 
 
 class Game:
@@ -860,6 +862,10 @@ class Game:
         participants = [p for p in self.players.values() if self._is_present_locked(p) and not p.is_bot]
         return sum(p.next_wave_ready for p in participants), len(participants)
 
+    def _control_movement_locked(self, player: Player, now: float, dt: float) -> bool:
+        """Return True when an encounter controls movement and actions this tick."""
+        return False
+
     def _tick_players_locked(self, now: float, dt: float) -> None:
         for player in self.players.values():
             if not self._is_present_locked(player) or player.dead:
@@ -882,6 +888,8 @@ class Game:
             if self.wave["state"] == "break":
                 regen *= 2
             player.resource = min(player.stats.get("maxResource", 100), player.resource + regen)
+            if self._control_movement_locked(player, now, dt):
+                continue
             if isinstance(player.charge, HeroicLeap):
                 if player.charge.advance(player, dt):
                     player.charge.land(self, player, False)
@@ -898,6 +906,9 @@ class Game:
             if dx or dz:
                 player.facing = math.atan2(dx, dz)
             speed = player.stats.get("moveSpeed", 5)
+            for effect in player.active_effects:
+                if "speedFactor" in effect and now < effect["endAt"]:
+                    speed *= effect["speedFactor"]
             if tactics.moving_away(self, player, dx, dz, now, False):
                 speed *= 1.10
             player.x += dx * speed * dt
@@ -913,17 +924,17 @@ class Game:
             if (not player.suppress_auto_target and not player.target_id and not player.ally_target_id and not self._is_stealthed_locked(player, now)
                     and player.stats.get("autoAttackRange", 2) <= 2.4):
                 reachable = (e for e in self.enemies.values()
-                             if self._distance(player, e) <= player.stats.get("autoAttackRange", 2)
+                             if self._target_distance(player, e) <= player.stats.get("autoAttackRange", 2)
                              and (not self._line_of_sight_blocked_locked(player.x, player.z, e.x, e.z)
                                   if e.alerted else self._enemy_can_see_locked(e, player, now)))
-                nearest = min(reachable, key=lambda e: self._distance(player, e), default=None)
+                nearest = min(reachable, key=lambda e: self._target_distance(player, e), default=None)
                 if nearest:
                     player.target_id = nearest.id
             if (now >= player.auto_attack_at and player.target_id in self.enemies
                     and not player.casting):
                 enemy = self.enemies[player.target_id]
                 auto_range = player.stats.get("autoAttackRange", 2.0)
-                if not tactics.no_auto(player, enemy, now) and self._distance(player, enemy) <= auto_range and not self._line_of_sight_blocked_locked(player.x, player.z, enemy.x, enemy.z):
+                if not tactics.no_auto(player, enemy, now) and self._target_distance(player, enemy) <= auto_range and not self._line_of_sight_blocked_locked(player.x, player.z, enemy.x, enemy.z):
                     self._break_stealth_locked(player)
                     dx = enemy.x - player.x
                     dz = enemy.z - player.z
@@ -1211,7 +1222,7 @@ class Game:
         if isinstance(target, Enemy):
             return
         if (not target.suppress_auto_target and target.target_id is None and target.ally_target_id is None
-                and self._distance(enemy, target) <= target.stats.get("autoAttackRange", 2)):
+                and self._target_distance(target, enemy) <= target.stats.get("autoAttackRange", 2)):
             target.target_id = enemy.id
         # Alternate axes after each pair of boss attacks. Overlapping shapes share one hit.
         rotation = (enemy.rotation_index // 2 + enemy.phase - 1) * math.pi / 4
@@ -1680,9 +1691,9 @@ class Game:
             if not target or target.hp <= 0:
                 target = min(
                     (enemy for enemy in self.enemies.values()
-                     if enemy.hp > 0 and self._distance(player, enemy) <= ability["range"]
+                     if enemy.hp > 0 and self._target_distance(player, enemy) <= ability["range"]
                      and not self._line_of_sight_blocked_locked(player.x, player.z, enemy.x, enemy.z)),
-                    key=lambda enemy: self._distance(player, enemy), default=None,
+                    key=lambda enemy: self._target_distance(player, enemy), default=None,
                 )
                 if target:
                     player.suppress_auto_target = False
@@ -1699,7 +1710,7 @@ class Game:
         if not target or (ability["targetType"] == "ally" and target.dead
                           and ability_id in {tactics.FREEDOM, tactics.KINGS, "paladin_blessing_of_might"}):
             return self._reject_cast_locked(player, ability_id, "target")
-        if self._distance(player, target) > ability.get("range", 0):
+        if self._target_distance(player, target) > ability.get("range", 0):
             return self._reject_cast_locked(player, ability_id, "range")
         if target is not player and self._line_of_sight_blocked_locked(player.x, player.z, target.x, target.z):
             return self._reject_cast_locked(player, ability_id, "sight")
@@ -1751,7 +1762,7 @@ class Game:
         if not target or (ability["targetType"] == "ally" and target.dead
                           and ability_id in {tactics.FREEDOM, tactics.KINGS, "paladin_blessing_of_might"}):
             return self._reject_cast_locked(player, ability_id, "target")
-        if self._distance(player, target) > ability.get("range", 0):
+        if self._target_distance(player, target) > ability.get("range", 0):
             return self._reject_cast_locked(player, ability_id, "range")
         if target is not player and self._line_of_sight_blocked_locked(player.x, player.z, target.x, target.z):
             return self._reject_cast_locked(player, ability_id, "sight")
@@ -1832,7 +1843,7 @@ class Game:
                 for target in ally_targets:
                     if target.dead:
                         continue
-                    healed = min(amount, target.stats["maxHealth"] - target.hp)
+                    healed = self._heal_amount_locked(target, amount)
                     target.hp += healed
                     player.healing_done += healed
                     self._healing_threat_locked(player, healed)
@@ -1841,7 +1852,7 @@ class Game:
                 for target in ally_targets:
                     if target.dead:
                         continue
-                    healed = min(target.stats["maxHealth"] * effect.get("percent", 0), target.stats["maxHealth"] - target.hp)
+                    healed = self._heal_amount_locked(target, target.stats["maxHealth"] * effect.get("percent", 0))
                     target.hp += healed
                     player.healing_done += healed
                     self._healing_threat_locked(player, healed)
@@ -2053,11 +2064,23 @@ class Game:
         for enemy in self.enemies.values():
             dx, dz = enemy.x - player.x, enemy.z - player.z
             distance = math.hypot(dx, dz)
-            if not distance or distance > radius or self._line_of_sight_blocked_locked(player.x, player.z, enemy.x, enemy.z):
+            if distance > radius + enemy.hit_radius or self._line_of_sight_blocked_locked(player.x, player.z, enemy.x, enemy.z):
+                continue
+            if not distance:
+                if enemy.hit_radius:
+                    targets.append(enemy)
                 continue
             dot = max(-1.0, min(1.0, (dx * forward_x + dz * forward_z) / distance))
-            if math.acos(dot) <= half_angle:
+            gap = math.acos(dot) - half_angle
+            if gap <= 0:
                 targets.append(enemy)
+            elif enemy.hit_radius:
+                # Project onto the nearer finite side of the cone. This also
+                # handles grazes of a corner, without extending the cone tip.
+                along = distance * math.cos(gap)
+                nearest = max(0., min(radius, along))
+                if math.hypot(along - nearest, distance * math.sin(gap)) <= enemy.hit_radius:
+                    targets.append(enemy)
         return targets
 
     def _backstep_locked(self, player: Player, enemy: Enemy, effect: dict[str, Any]) -> None:
@@ -2066,7 +2089,7 @@ class Game:
             enemy.turn_after = time.monotonic() + 0.45
         forward_x = math.sin(enemy.facing)
         forward_z = math.cos(enemy.facing)
-        distance = effect.get("behindDistance", 1.35)
+        distance = effect.get("behindDistance", 1.35) + enemy.hit_radius
         player.x = enemy.x - forward_x * distance
         player.z = enemy.z - forward_z * distance
         self._push_out_of_map_objects_locked(player)
@@ -2091,7 +2114,7 @@ class Game:
         charge.advance(player, enemy, effect, dt)
         self._push_out_of_map_objects_locked(player)
         self._clamp_actor_to_arena_locked(player)
-        if self._distance(player, enemy) > effect["stopDistance"] + .01:
+        if self._target_distance(player, enemy) > effect["stopDistance"] + .01:
             if charge.remaining <= 0:
                 player.charge = None
             return
@@ -2168,7 +2191,7 @@ class Game:
                 if not source or source.dead:
                     continue
                 for enemy in list(self.enemies.values()):
-                    if math.hypot(enemy.x - effect["x"], enemy.z - effect["z"]) > effect["radius"]:
+                    if self._edge_distance(effect["x"], effect["z"], enemy) > effect["radius"]:
                         continue
                     self._damage_enemy_locked(source, enemy, effect.get("damage", 0), effect.get("school", "physical"), 0.8, effect.get("abilityId", "hunter_snare_trap"))
                     self._stun_enemy_locked(source, enemy, effect.get("abilityId", "trap"),
@@ -2184,7 +2207,7 @@ class Game:
                 source = self.players.get(effect.get("sourceId", ""))
                 if source and not source.dead:
                     for enemy in list(self.enemies.values()):
-                        if math.hypot(enemy.x - effect["x"], enemy.z - effect["z"]) > effect["radius"]:
+                        if self._edge_distance(effect["x"], effect["z"], enemy) > effect["radius"]:
                             continue
                         self._damage_enemy_locked(source, enemy, effect["damage"], effect.get("school", "frost"), 1.0, effect.get("abilityId"))
                         if enemy.id in self.enemies:
@@ -2249,7 +2272,7 @@ class Game:
             candidates = [a for a in self.players.values() if self._is_present_locked(a) and not a.dead and math.hypot(a.x - effect["x"], a.z - effect["z"]) <= radius]
             if candidates:
                 target = min(candidates, key=lambda a: a.hp / max(1, a.stats.get("maxHealth", 1)))
-                healed = min(amount, target.stats.get("maxHealth", target.hp) - target.hp)
+                healed = self._heal_amount_locked(target, amount)
                 if healed > 0:
                     target.hp = min(target.stats.get("maxHealth", target.hp), target.hp + healed)
                     source.healing_done += healed
@@ -2260,15 +2283,17 @@ class Game:
             scaling = effect.get("damageScaling", {}) or {}
             amount = dmg_base + source.stats.get(scaling.get("stat", ""), 0) * scaling.get("coefficient", 0)
             # Pick the closest enemy in range.
-            enemies_in_range = [e for e in self.enemies.values() if math.hypot(e.x - effect["x"], e.z - effect["z"]) <= radius and not self._line_of_sight_blocked_locked(effect["x"], effect["z"], e.x, e.z)]
+            enemies_in_range = [e for e in self.enemies.values()
+                                if self._edge_distance(effect["x"], effect["z"], e) <= radius
+                                and not self._line_of_sight_blocked_locked(effect["x"], effect["z"], e.x, e.z)]
             if enemies_in_range:
-                target = min(enemies_in_range, key=lambda e: math.hypot(e.x - effect["x"], e.z - effect["z"]))
+                target = min(enemies_in_range, key=lambda e: self._edge_distance(effect["x"], effect["z"], e))
                 self._damage_enemy_locked(source, target, amount, effect.get("school", "fire"), 1.0, effect.get("abilityId", "shaman_searing_totem"))
         elif totem_type == "earthbind":
             slow_pct = effect.get("slowPercent", 0.4)
             slow_dur = effect.get("slowDuration", 1.5)
             for enemy in list(self.enemies.values()):
-                if math.hypot(enemy.x - effect["x"], enemy.z - effect["z"]) > radius:
+                if self._edge_distance(effect["x"], effect["z"], enemy) > radius:
                     continue
                 if self._line_of_sight_blocked_locked(effect["x"], effect["z"], enemy.x, enemy.z):
                     continue
@@ -2308,7 +2333,7 @@ class Game:
             for enemy in self.enemies.values():
                 if enemy.id in visited:
                     continue
-                d = math.hypot(enemy.x - current.x, enemy.z - current.z)
+                d = self._target_distance(current, enemy)
                 if d <= best_dist:
                     best_dist = d
                     next_hop = enemy
@@ -2322,7 +2347,8 @@ class Game:
         center = player if effect.get("center") == "caster" else target
         if radius is None:
             return [target] if isinstance(target, Enemy) else []
-        return [enemy for enemy in self.enemies.values() if self._distance(center, enemy) <= radius and not self._line_of_sight_blocked_locked(center.x, center.z, enemy.x, enemy.z)]
+        return [enemy for enemy in self.enemies.values() if self._target_distance(center, enemy) <= radius
+                and not self._line_of_sight_blocked_locked(center.x, center.z, enemy.x, enemy.z)]
 
     def _effect_ally_targets_locked(self, player: Player, target: Any, effect: dict[str, Any]) -> list[Player]:
         radius = effect.get("radius")
@@ -2384,7 +2410,7 @@ class Game:
                 continue
             if now >= hot["nextTick"] and not player.dead:
                 source = self.players.get(hot["sourceId"])
-                healed = min(hot["amount"], player.stats["maxHealth"] - player.hp)
+                healed = self._heal_amount_locked(player, hot["amount"])
                 player.hp += healed
                 if source:
                     source.healing_done += healed
@@ -2414,7 +2440,7 @@ class Game:
         if not ability:
             return
         target = self.enemies.get(casting.get("targetId") or "")
-        if not target or self._distance(player, target) > ability.get("range", 0) or self._line_of_sight_blocked_locked(player.x, player.z, target.x, target.z):
+        if not target or self._target_distance(player, target) > ability.get("range", 0) or self._line_of_sight_blocked_locked(player.x, player.z, target.x, target.z):
             return
         for effect in ability.get("effects", []):
             if effect.get("type") != "channel_damage":
@@ -2431,7 +2457,7 @@ class Game:
                 continue
             if now >= aura["nextTick"]:
                 for enemy in list(self.enemies.values()):
-                    if self._distance(player, enemy) <= aura["radius"] and not self._line_of_sight_blocked_locked(player.x, player.z, enemy.x, enemy.z):
+                    if self._target_distance(player, enemy) <= aura["radius"] and not self._line_of_sight_blocked_locked(player.x, player.z, enemy.x, enemy.z):
                         self._damage_enemy_locked(player, enemy, aura["amount"], aura["school"], aura["threatMultiplier"], aura["abilityId"])
                 aura["nextTick"] = now + aura["tickInterval"]
 
@@ -2469,6 +2495,9 @@ class Game:
     @staticmethod
     def _is_ice_blocked_locked(player: Player, now: float) -> bool:
         return any(buff.get("abilityId") == tactics.ICE_BLOCK and now < buff.get("endAt", 0) for buff in player.stat_buffs)
+
+    def _heal_amount_locked(self, player: Player, amount: float) -> float:
+        return min(amount, player.stats.get("maxHealth", player.hp) - player.hp)
 
     def _healing_threat_locked(self, healer: Player, healed: float) -> None:
         if healed <= 0:
@@ -2723,7 +2752,7 @@ class Game:
             player.target_id = None
         else:
             living = [e for e in self.enemies.values() if e.hp > 0]
-            ids = [e.id for e in sorted(living, key=lambda e: self._distance(player, e))]
+            ids = [e.id for e in sorted(living, key=lambda e: self._target_distance(player, e))]
             player.target_id = self._next_id(ids, player.target_id) if ids else None
             player.ally_target_id = None
 
@@ -2738,6 +2767,16 @@ class Game:
     @staticmethod
     def _distance(a: Any, b: Any) -> float:
         return math.hypot(a.x - b.x, a.z - b.z)
+
+    @staticmethod
+    def _edge_distance(x: float, z: float, target: Any) -> float:
+        """Range to a target's selection circle. Other actors remain point targets."""
+        distance = math.hypot(x - target.x, z - target.z)
+        radius = getattr(target, "hit_radius", 0.)
+        return max(0., distance - radius) if radius else distance
+
+    def _target_distance(self, source: Any, target: Any) -> float:
+        return self._edge_distance(source.x, source.z, target)
 
     def _clamp_actor_to_arena_locked(self, actor: Any) -> None:
         arena = self.constants["arenaRadius"] - 1
@@ -2919,6 +2958,7 @@ class Game:
             "id": e.id, "type": e.type, "name": e.name, "hp": round(e.hp, 1), "maxHealth": round(e.max_health, 1),
             "targetId": e.target_id, "position": {"x": round(e.x, 2), "z": round(e.z, 2)}, "threat": e.threat,
             "boss": e.boss, "phase": e.phase, "elite": e.elite,
+            **({"hitRadius": e.hit_radius, "modelSize": e.model_size} if e.hit_radius else {}),
             "alerted": e.alerted,
             "facing": round(e.facing, 4),
             "slowed": now < e.slow_until,

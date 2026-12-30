@@ -353,7 +353,7 @@ export function battleMagic(scene: Scene, actors: Map<string, TransformNode>, lo
     const node = new TransformNode(actor.name + "-" + id, scene);
     const p = actor.position;
     const body = actor.metadata.rig;
-    const height = actor.metadata.size * 1.585 || (actor.metadata.classId === "rogue" ? 1.53 : 2.08);
+    const height = actor.metadata.modelHeight ?? (actor.metadata.size * 1.585 || (actor.metadata.classId === "rogue" ? 1.53 : 2.08));
     let release = () => {};
     let update: Aura["update"] = () => {};
     switch (id) {

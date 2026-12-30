@@ -2,8 +2,7 @@ import { Constants, Mesh, ShaderMaterial, Vector3, VertexData, type Scene } from
 
 export type RaidLink = { fromX: number; fromZ: number; toX: number; toZ: number };
 
-// Use the same geometry for both wards. The vertex shader curves a thin
-// camera-facing strip over the floor and the pulse flows *towards* the boss.
+// The pulse travels from the actor granting the buff to its recipient.
 const vertexSource = `
 precision highp float;
 attribute vec3 position;
@@ -50,7 +49,7 @@ export function createRaidLinks(scene: Scene) {
   }
   edges.positions=vertices;
   edges.indices=indices;
-  const amber = new Vector3(1,.27,.03), cyan = new Vector3(.07,.69,1);
+  const amber = new Vector3(1,.27,.03);
   const pool: Array<{ mesh: Mesh; material: ShaderMaterial; source: Vector3; sink: Vector3 }> = [];
   function make(index: number) {
     const mesh = new Mesh("raid-ward-"+index, scene);
@@ -70,16 +69,23 @@ export function createRaidLinks(scene: Scene) {
     return ward;
   }
   return {
-    update(links: RaidLink[], drones: boolean) {
+    update(links: RaidLink[], empowerGuards: boolean) {
       for (let i=links.length; i<pool.length; i++) pool[i].mesh.setEnabled(false);
       for (const [i,link] of links.entries()) {
         const {mesh, material, source, sink}=pool[i] || make(i);
         mesh.setEnabled(true);
         material.setVector3("eye",scene.activeCamera!.globalPosition);
         material.setFloat("time",performance.now()*.001);
-        material.setVector3("source",source.set(link.fromX,drones ? 1.16 : 3.2,link.fromZ));
-        material.setVector3("sink",sink.set(link.toX,drones ? 3.45 : 2.45,link.toZ));
-        material.setVector3("tint",drones ? cyan : amber);
+        if (empowerGuards) {
+          source.set(link.toX, 2.75, link.toZ);
+          sink.set(link.fromX, 1.3, link.fromZ);
+        } else {
+          source.set(link.fromX, 3.2, link.fromZ);
+          sink.set(link.toX, 2.45, link.toZ);
+        }
+        material.setVector3("source", source);
+        material.setVector3("sink", sink);
+        material.setVector3("tint", amber);
       }
     },
     dispose() { for (const {mesh} of pool) mesh.dispose(false,true); pool.length=0; },

@@ -1,12 +1,12 @@
 """Hollow Spire. This raid has a separate party, checkpoint, and socket."""
 import time
 
-from .raid import RaidGame
+from .raid import RaidExpedition
 from .spire_attacks import ATTACKS, pattern
 from .spire_data import BLADE, COG, GUARDS, GUARD_ATTACKS, HINTS, LAMP, MOTH, POD, ROOMS, SpireSigils
 
 
-class SpireGame(RaidGame):
+class SpireGame(RaidExpedition):
     title = "Hollow Spire"
     zone = "spire"
     rooms = ROOMS

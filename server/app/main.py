@@ -13,6 +13,7 @@ from .inputs import combat_events
 from .pvp_game import PvPGame, pvp_game
 from .raid import RaidGame
 from .spire import SpireGame
+from .naxx import NaxxGame
 
 
 SIMULATION_INTERVAL = 0.05
@@ -184,6 +185,10 @@ raid_game = RaidGame()
 raiding = Connections(raid_game)
 spire_game = SpireGame()
 spire = Connections(spire_game)
+naxx_game = NaxxGame()
+naxx = Connections(naxx_game)
+raid_worlds = {"spire": spire_game, "naxx": naxx_game}
+raid_parties = {"spire": spire, "naxx": naxx}
 
 
 async def game_loop() -> None:
@@ -193,10 +198,12 @@ async def game_loop() -> None:
         await pvp_game.tick()
         await raid_game.tick()
         await spire_game.tick()
+        await naxx_game.tick()
         cooperative.notify()
         competitive.notify()
         raiding.notify()
         spire.notify()
+        naxx.notify()
         # Skip missed deadlines instead of simulating a burst of ticks after a slow frame.
         deadline = max(deadline + SIMULATION_INTERVAL, time.monotonic())
         await asyncio.sleep(max(0, deadline - time.monotonic()))
@@ -210,7 +217,7 @@ async def lifespan(app: FastAPI):
     finally:
         task.cancel()
         await asyncio.gather(task, cooperative.shutdown(), competitive.shutdown(), raiding.shutdown(),
-                             spire.shutdown(), return_exceptions=True)
+                             spire.shutdown(), naxx.shutdown(), return_exceptions=True)
 
 
 app = FastAPI(lifespan=lifespan)
@@ -259,14 +266,14 @@ async def debug_pvp_action(body: dict):
 async def debug_raid_state(raid: str = ""):
     if not test_mode():
         raise HTTPException(status_code=404)
-    return await (spire_game if raid == "spire" else raid_game).snapshot()
+    return await raid_worlds.get(raid, raid_game).snapshot()
 
 
 @app.post("/debug/raid/action")
 async def debug_raid_action(body: dict, raid: str = ""):
     if not test_mode():
         raise HTTPException(status_code=404)
-    world = spire_game if raid == "spire" else raid_game
+    world = raid_worlds.get(raid, raid_game)
     return await world.debug_action(body.get("action", ""), body.get("payload", {}))
 
 
@@ -282,4 +289,4 @@ async def pvp_websocket_endpoint(ws: WebSocket):
 
 @app.websocket("/ws/raid")
 async def raid_websocket_endpoint(ws: WebSocket):
-    await (spire if ws.query_params.get("raid") == "spire" else raiding).serve(ws)
+    await raid_parties.get(ws.query_params.get("raid", ""), raiding).serve(ws)

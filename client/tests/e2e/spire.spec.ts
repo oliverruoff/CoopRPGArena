@@ -117,7 +117,7 @@ test("parallel raid groups, reconnection and independent checkpoints", async ({p
   await expect(second.locator("#bossFrame")).toContainText("Iska");
   await expect(second.getByTestId("ability-slot-1")).toBeVisible();
   expect(Object.keys((await state(request)).players)).toEqual(roster);
-  await expect(page.locator("#raidStatus")).toContainText("Clear pack 1 of 2");
+  await expect(page.locator("#raidStatus")).toContainText("Clear pack 1 of 3");
   const core = await (await request.get(api + "/state")).json();
   expect(core.raid.room).toBe(1);
   expect(Object.keys(core.players)).toHaveLength(1);

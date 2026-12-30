@@ -126,7 +126,7 @@ export function dangerField(scene: Scene, id: string, zone: Danger, burst = fals
     .setColor3("burstColor", Color3.FromInts(...strikeRGB(zone.school)))
     .setFloat("impact", burst ? 1 : 0)
     .setFloat("lethal", zone.lethal ? 1 : 0)
-    .setFloat("cold", zone.abilityId === "boss_cyan_heart" ? 2 : zone.school === "frost" || zone.school === "arcane" ? 1 : 0);
+    .setFloat("cold", zone.school === "frost" || zone.school === "arcane" ? 1 : 0);
   root.position.set(zone.x, 0, zone.z);
   const start = performance.now() / 1000;
   let last = 0;

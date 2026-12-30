@@ -54,7 +54,7 @@ def test_companions_occupy_separate_ranks_before_pull_and_wait_at_gate(mode, clo
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("mode,attack", [(RaidGame, "boss_cyan_heart"), (SpireGame, "boss_spire_moon")])
+@pytest.mark.parametrize("mode,attack", [(RaidGame, "boss_magma_blast"), (SpireGame, "boss_spire_moon")])
 async def test_last_human_rejoins_with_original_warning_time_and_attack_cadence(mode, attack, clock):
     game, hero = party(mode)
     await game.debug_action("raid_room", dict(room=len(game.rooms), stage="boss"))
@@ -102,9 +102,9 @@ async def test_only_the_empty_interval_pauses_both_parts_of_sun_divide(clock):
 @pytest.mark.asyncio
 async def test_rejoin_preserves_the_front_of_a_travelling_wave(clock):
     game, hero = party(RaidGame)
-    await game.debug_action("raid_room", dict(room=3, stage="boss"))
-    boss, = game.enemies.values()
-    game._start_enemy_cast_locked(boss, hero, "boss_sluice_jet", clock[0])
+    await game.debug_action("raid_room", dict(room=7, stage="boss"))
+    boss = game._boss()
+    game._start_enemy_cast_locked(boss, hero, "boss_flamespear", clock[0])
     warning, = game.ground_effects
     clock[0] = warning["impactAt"] + .3
     game._resolve_warnings_locked(clock[0])

@@ -7,10 +7,10 @@ import time
 import pytest
 
 from app import bots, tactics
-from app.encounters import in_danger
 from app.game import Game
 from app.raid import RaidGame
-from app.raid_data import CHAMBERS, DRONE, GUARD, HOUND, SEER, WISP
+from app.raid_data import CHAMBERS, RAGNAROS
+from app.molten_guards import COMPANIONS, GUARDS, SON, FIRELORD, SPAWN, IMP
 
 
 @pytest.fixture
@@ -43,13 +43,18 @@ async def test_lobby_guide_is_static_and_profile_keys_never_access_coop():
     assert snapshot["raid"]["room"] == 1 and not snapshot["raid"]["cleared"]
     guide = snapshot["raidGuide"]
     assert len(guide) == len({row["id"] for row in guide}) == 10
-    assert [i for i, row in enumerate(guide, 1) if row["seal"]] == [2, 5, 8]
+    assert [i for i, row in enumerate(guide, 1) if row["seal"]] == list(range(2, 9))
     assert [(i, a["windup"]) for i, row in enumerate(guide, 1)
-            for a in row["attacks"] if a["lethal"]] == [(4, 4), (8, 4), (10, 4)]
-    assert len({attack["id"] for row in guide for attack in row["attacks"]}) == 21
+            for a in row["attacks"] if a["lethal"]] == [(10, 4)]
+    assert {attack["id"] for row in guide for attack in row["attacks"]} == set(raid.boss_attacks)
+    assert {g["id"] for row in guide for g in row["guards"]} == set(GUARDS)
+    assert len(raid.bosses) == 10 and len(raid.enemies_data) == 21
     for room, row in zip(CHAMBERS, guide):
         assert row["name"] == room.name and row["boss"] == room.boss_name
-        assert [unit["id"] for unit in row["guards"]] == list(dict.fromkeys(u for pack in room.packs for u in pack))
+        guards = [u for pack in room.packs for u in pack] + list(COMPANIONS[room.boss])
+        if FIRELORD in guards:
+            guards.append(SPAWN)
+        assert [unit["id"] for unit in row["guards"]] == list(dict.fromkeys(guards))
         assert all(unit["hint"] for unit in row["guards"])
         assert all(attack["name"] and attack["hint"] for attack in row["attacks"])
     incremental = raid._snapshot_locked(hero.id, include_static=False)
@@ -81,9 +86,17 @@ async def test_all_chambers_require_every_pack_then_boss_and_finish_once(clock):
             await raid.handle_message(hero.id, {"type": "raid_advance"})
             assert raid.wave["number"] == number
             defeat_pack(raid, hero)
-        boss, = raid.enemies.values()
+        boss = raid._boss()
+        assert tuple(e.type for e in raid.enemies.values() if not e.boss) == (
+            () if room.boss == RAGNAROS else COMPANIONS[room.boss])
         assert raid.stage == "boss" and boss.boss and boss.type == room.boss
         defeat_pack(raid, hero)
+        if room.boss == RAGNAROS:
+            raid._tick_enemies_locked(clock[0], 0)
+            assert tuple(e.type for e in raid.enemies.values()) == (SON,) * 8
+            defeat_pack(raid, hero)
+            assert raid._boss().phase == 3 and raid.match_state == "running"
+            defeat_pack(raid, hero)
         assert not raid.enemies and hero.legacy.run.waves == number
         if number == 10:
             break
@@ -93,7 +106,7 @@ async def test_all_chambers_require_every_pack_then_boss_and_finish_once(clock):
         clock[0] += 300
         await raid.tick()
         assert raid.stage == "gate" and raid.wave["nextWaveAt"] is None
-        if number in (2, 5, 8):
+        if 2 <= number <= 8:
             assert raid.ritual.locked
             await raid.handle_message(hero.id, dict(type="raid_quench", room=number))
             clock[0] += 2.1
@@ -104,7 +117,7 @@ async def test_all_chambers_require_every_pack_then_boss_and_finish_once(clock):
         assert hero.legacy.run.equipped == offer
     assert len(layouts) == 10 and hero.level == 40
     assert raid.match_state == raid.stage == "victory"
-    assert raid._snapshot_locked()["raid"]["seals"] == {"count": 3, "total": 3}
+    assert raid._snapshot_locked()["raid"]["seals"] == {"count": 7, "total": 7}
     assert raid._snapshot_locked(hero.id)["raid"]["cleared"] == 10
     assert raid.match_stats[hero.id]["kills"] == hero.kills
     await raid.handle_message(hero.id, {"type": "raid_advance"})
@@ -173,6 +186,25 @@ async def test_gate_requires_a_new_living_human_entry_and_moves_everyone(clock):
 
 
 @pytest.mark.asyncio
+async def test_damage_carries_through_a_boss_kill_and_the_next_gate(clock):
+    raid, hero = party("warrior", "mage")
+    bot = next(p for p in raid.players.values() if p.is_bot)
+    while raid.stage == "trash":
+        defeat_pack(raid, hero)
+    hero.hp = hero.stats["maxHealth"] - 90
+    bot.hp = bot.stats["maxHealth"] - 50
+    defeat_pack(raid, hero)
+    assert raid.stage == "gate"
+    # Level growth can raise max health, but the missing health must remain.
+    assert hero.stats["maxHealth"] - hero.hp == pytest.approx(90)
+    assert bot.stats["maxHealth"] - bot.hp == pytest.approx(50)
+    hero.hp += 20  # a heal while waiting at the gate
+    before = hero.hp, bot.hp
+    await raid.handle_message(hero.id, {"type": "raid_advance"})
+    assert raid.wave["number"] == 2 and (hero.hp, bot.hp) == before
+
+
+@pytest.mark.asyncio
 async def test_wipe_restarts_current_room_preserving_build_without_repeat_xp(clock):
     raid, hero = party("warrior", "hunter")
     spectator = raid.add_player_locked()
@@ -206,16 +238,13 @@ def test_boss_patterns_have_visible_static_geometry_interrupts_and_two_phases(nu
     raid._enter_locked(number)
     while raid.stage == "trash":
         defeat_pack(raid, hero)
-    boss, = raid.enemies.values()
+    boss = raid._boss()
     hero.x, hero.z = 0, 2
     boss.x, boss.z = 0, 0
     boss.target_id, boss.alerted = hero.id, True
     now = clock[0]
-    for phase in (1, 2, 3) if number == 10 else (1, 2):
-        boss.hp = boss.max_health * (1, .49, .24)[phase - 1]
-        boss.attack_at = boss.special_attack_at = now + 5
-        raid._tick_enemies_locked(now, .05)
-        assert boss.phase == phase
+    for phase in (1, 3) if number == 10 else (1, 2):
+        boss.phase = phase
         for key in raid.chamber.rotation:
             raid._start_enemy_cast_locked(boss, hero, key, now)
             snapshot = raid._snapshot_locked(hero.id)
@@ -231,117 +260,6 @@ def test_boss_patterns_have_visible_static_geometry_interrupts_and_two_phases(nu
             hero.z -= 1
             raid._interrupt_enemy_locked(boss)
             assert not raid.ground_effects
-    if number in (5, 7):
-        assert len(raid.enemies) > 1
-    raid._kill_enemy_locked(boss.id, hero.id)
-    assert not raid.enemies and raid.stage in ("gate", "victory")
-
-
-def test_overlapping_boss_telegraphs_share_one_hit(clock):
-    raid, hero = party("mage")
-    while raid.stage == "trash":
-        defeat_pack(raid, hero)
-    boss, = raid.enemies.values()
-    boss.phase = 2
-    hero.z = 12
-    raid._start_enemy_cast_locked(boss, hero, "boss_iron_jaws", clock[0])
-    assert len(raid.ground_effects) == 4
-    for delay in (1.99, 2, 2.65):
-        raid._resolve_warnings_locked(clock[0] + delay)
-        hits = [e for e in raid.events if e["type"] == "damage" and e["targetId"] == hero.id]
-        assert len(hits) == (0 if delay < 2 else 1)
-
-
-def encounter(number):
-    raid, hero = party("warrior")
-    raid._enter_locked(number)
-    while raid.stage == "trash":
-        defeat_pack(raid, hero)
-    boss, = raid.enemies.values()
-    boss.target_id, boss.alerted = hero.id, True
-    return raid, hero, boss
-
-
-def hit(raid, player, boss):
-    # Clearing a pack rebuilds stats. Suppress crits after those level-ups.
-    player.stats["critChance"] = 0
-    before = boss.hp
-    raid._damage_enemy_locked(player, boss, 100, "physical", 1, "warrior_strike")
-    return before - boss.hp
-
-
-def test_kilnheart_furnace_tether_breaks_and_reconnects_at_five_metres(clock):
-    raid, hero, boss = encounter(4)
-    state = raid._snapshot_locked(hero.id)
-    assert "5 m" in state["raidGuide"][3]["hint"] and "linked" in state["raid"]["hint"]
-    link, = state["raid"]["links"]
-    assert (link["toX"], link["toZ"]) == (boss.x, boss.z)
-    boss.x, boss.z = link["fromX"] - 5, link["fromZ"]
-    normal = raid._mitigate(100, boss.armor)
-    assert hit(raid, hero, boss) == pytest.approx(normal * .65)
-    boss.x -= .01
-    assert raid._snapshot_locked(hero.id, include_static=False)["raid"]["links"] == []
-    assert hit(raid, hero, boss) == pytest.approx(normal)
-    boss.x, boss.z = -7, -8
-    assert hit(raid, hero, boss) == pytest.approx(normal * .65)
-    raid._start_enemy_cast_locked(boss, hero, "boss_bell_toll", clock[0])
-    assert raid._snapshot_locked()["raid"]["hint"] == boss.casting["hint"]
-
-
-def test_azrak_bonus_tracks_his_facing_and_applies_only_to_the_rear(clock):
-    raid, hero, boss = encounter(6)
-    assert "behind" in raid._snapshot_locked()["raid"]["hint"]
-    boss.facing = 0
-    hero.z = boss.z + 2
-    normal = hit(raid, hero, boss)
-    hero.x, hero.z = boss.x + 2, boss.z
-    assert hit(raid, hero, boss) == pytest.approx(normal)
-    boss.facing = -math.pi / 2
-    assert hit(raid, hero, boss) == pytest.approx(normal * 1.3)
-    boss.facing = math.pi / 2
-    assert hit(raid, hero, boss) == pytest.approx(normal)
-
-
-@pytest.mark.parametrize("number", [5, 7, 10])
-@pytest.mark.parametrize("position", [(26.8, 0), (0, -26.9), (8, 12)])
-def test_reinforcements_stay_off_pillars_and_inside_arena(number, position, clock):
-    raid, _, boss = encounter(number)
-    boss.x, boss.z = position
-    raid._push_out_of_map_objects_locked(boss)
-    boss.hp *= .49
-    raid._tick_enemies_locked(clock[0], 0)
-    guards = [e for e in raid.enemies.values() if e != boss]
-    assert len(guards) == {5: 1, 7: 2, 10: 2}[number]
-    for guard in guards:
-        assert math.hypot(guard.x, guard.z) < 27
-        assert all(math.hypot(guard.x - o["x"], guard.z - o["z"]) > o["radius"] + .55 for o in raid.map_objects)
-        assert all(raid._distance(guard, e) >= 2.5 for e in raid.enemies.values() if e != guard)
-
-
-@pytest.mark.parametrize("kill_drones", [False, True])
-def test_solkar_guard_is_flat_until_last_drone_dies_or_core_opens(kill_drones, clock):
-    raid, hero, boss = encounter(10)
-    normal = hit(raid, hero, boss)
-    assert not raid._snapshot_locked()["raid"]["links"]
-    boss.hp = boss.max_health * .49
-    raid._tick_enemies_locked(clock[0], 0)
-    raid._tick_enemies_locked(clock[0], 0)
-    first, second = [e for e in raid.enemies.values() if e.type == DRONE]
-    state = raid._snapshot_locked(hero.id, include_static=False)["raid"]
-    assert "Forge Drones" in state["hint"] and len(state["links"]) == 2
-    assert hit(raid, hero, boss) == pytest.approx(normal / 2)
-    raid._damage_enemy_locked(hero, first, 10000, "physical", 1)
-    assert len(raid._snapshot_locked()["raid"]["links"]) == 1
-    assert hit(raid, hero, boss) == pytest.approx(normal / 2)
-    if kill_drones:
-        raid._damage_enemy_locked(hero, second, 10000, "physical", 1)
-        assert boss.phase == 2
-    else:
-        boss.hp = boss.max_health * .25
-        raid._tick_enemies_locked(clock[0], 0)
-        assert boss.phase == 3 and second.id in raid.enemies
-    assert not raid._snapshot_locked()["raid"]["links"]
-    assert hit(raid, hero, boss) == pytest.approx(raid._mitigate(100, boss.armor))
 
 
 @pytest.mark.asyncio
@@ -368,17 +286,14 @@ async def test_full_expedition_with_real_bot_decisions_without_debug_shortcuts(t
                     continue
                 await raid.handle_message(hero.id, {"type": "raid_advance"})
             if not hero.dead:
-                # Follow the guide and focus the healers or shield drones.
-                if raid.stage == "boss" and raid._phase == 2:
-                    guards = [e for e in raid.enemies.values() if e.type in (DRONE, SEER)]
-                    if guards:
-                        guard = min(guards, key=lambda e: raid._distance(hero, e))
-                        await raid.handle_message(hero.id, dict(type="select_target", targetId=guard.id))
+                action = raid._counter(hero, clock[0])
+                if action:
+                    raid._use_counter_locked(hero, clock[0], action)
                 # Drive the human slot with the same abilities and movement rules.
                 raid._dodge_boss_locked(hero, clock[0])
                 bots.drive(raid, hero, clock[0], False)
             await raid.tick()
-        assert raid.match_state == "victory"
+        assert raid.match_state == "victory", (raid.chamber.name, raid.stage, raid.pack, [e.name for e in raid.enemies.values()])
         assert all(p.legacy.run.waves == 10 for p in raid.players.values())
     finally:
         random.setstate(state)
@@ -389,7 +304,7 @@ def boss_party(number, *heroes):
     raid._enter_locked(number)
     while raid.stage == "trash":
         defeat_pack(raid, hero)
-    boss, = raid.enemies.values()
+    boss = raid._boss()
     boss.x = boss.z = 0
     boss.target_id, boss.alerted = hero.id, True
     for member in raid.players.values():
@@ -397,11 +312,11 @@ def boss_party(number, *heroes):
     return raid, boss, list(raid.players.values())
 
 
-def test_solkar_exposed_heart_has_a_safe_gap_and_delayed_lethal_echo(clock):
+def test_ragnaros_magma_blast_has_a_safe_gap_and_delayed_lethal_echo(clock):
     raid, boss, (target, safe, late) = boss_party(10, "mage", "warrior", "paladin")
     now = clock[0]
     boss.phase = 3
-    raid._start_enemy_cast_locked(boss, target, "boss_cyan_heart", now)
+    raid._start_enemy_cast_locked(boss, target, "boss_magma_blast", now)
     heart, echo = raid._snapshot_locked(target.id)["groundEffects"]
     assert heart["lethal"] and echo["lethal"]
     assert heart["radius"] == 4.5 and echo["innerRadius"] == 8
@@ -415,21 +330,7 @@ def test_solkar_exposed_heart_has_a_safe_gap_and_delayed_lethal_echo(clock):
     assert not raid.ground_effects
 
 
-def test_bot_escapes_overlapping_rings_and_stays_clear_until_impact(clock):
-    raid, boss, (tank, mage) = boss_party(3, "warrior", "mage")
-    start = clock[0]
-    raid._start_enemy_cast_locked(boss, tank, "boss_brass_bend", start)
-    # Both start at the intersection. The bot must cross a deeper part of
-    # one ring to get into the other ring's eye while the tank stands still.
-    for step in range(1, 44):
-        clock[0] = start + step * .05
-        raid._tick_players_locked(clock[0], .05)
-        raid._resolve_warnings_locked(clock[0])
-    assert not raid.ground_effects and tank.damage_taken > 0
-    assert mage.damage_taken == 0
-
-
-@pytest.mark.parametrize("number,key", [(4, "boss_bell_toll"), (8, "boss_orbit"), (10, "boss_cyan_heart")])
+@pytest.mark.parametrize("number,key", [(10, "boss_magma_blast")])
 def test_lethal_openers_give_four_seconds_to_dodge_or_immunize(number, key, clock):
     raid, boss, (tank, runner, mage, paladin) = boss_party(number, "warrior", "rogue", "mage", "paladin")
     now = clock[0]
@@ -461,7 +362,7 @@ def test_lethal_openers_give_four_seconds_to_dodge_or_immunize(number, key, cloc
 def test_thunderstorm_interrupts_a_lethal_cast_but_stuns_do_not(ability, interrupted, clock):
     raid, boss, (hero,) = boss_party(10, ability.split("_")[0])
     hero.z = -2
-    raid._start_enemy_cast_locked(boss, hero, "boss_cyan_heart", clock[0])
+    raid._start_enemy_cast_locked(boss, hero, "boss_magma_blast", clock[0])
     assert raid.ground_effects[0]["lethal"]
     clock[0] += 3
     raid._finish_cast_locked(hero, ability, boss.id)
@@ -476,22 +377,22 @@ def test_thunderstorm_interrupts_a_lethal_cast_but_stuns_do_not(ability, interru
 
 
 def test_high_health_heroes_take_individual_boss_floor_before_armor_and_absorption(clock):
-    raid, boss, (tank, caster) = boss_party(1, "warrior", "mage")
+    raid, boss, (tank, caster) = boss_party(8, "warrior", "mage")
     tank.stats.update(maxHealth=10000, armor=50)
     caster.stats.update(maxHealth=3000, armor=0)
     tank.hp, caster.hp, tank.shield = 10000, 3000, 100
-    raid._start_enemy_cast_locked(boss, tank, "boss_iron_jaws", clock[0])
-    assert len(raid.ground_effects) == 2  # both lanes cross both players
-    raid._resolve_warnings_locked(clock[0] + 2)
+    raid._start_enemy_cast_locked(boss, tank, "boss_earthquake", clock[0])
+    assert len(raid.ground_effects) == 1
+    raid._resolve_warnings_locked(clock[0] + 2.65)
     assert tank.hp == pytest.approx(10000 - (10000 * .48 / 1.5 - 100))
     assert caster.hp == pytest.approx(3000 * .52)
 
 
 def test_guard_boss_basic_and_boss_special_multipliers_are_raid_only(clock):
     raid, boss, (hero,) = boss_party(1, "warrior")
-    guard = raid._spawn_locked(WISP, -3, 0, clock[0])
-    for source, key, factor in [(guard, "enemy_bolt", 1.3), (guard, "raid_cinders", 1.3),
-                                (boss, "enemy_swing", 1.4), (boss, "boss_iron_jaws", 1.55)]:
+    guard = raid._spawn_locked(IMP, -3, 0, clock[0])
+    for source, key, factor in [(guard, "enemy_bolt", 1.3), (guard, "mc_firebolt", 1.3),
+                                (boss, "enemy_swing", 1.4), (boss, "boss_shadow_bolt", 1.55)]:
         raid._start_enemy_cast_locked(source, hero, key, clock[0])
         expected = source.damage * raid.enemy_attacks[key].get("power", 1) * factor
         assert raid.ground_effects[-1]["damage"] == pytest.approx(expected)
@@ -501,30 +402,30 @@ def test_guard_boss_basic_and_boss_special_multipliers_are_raid_only(clock):
     coop._equip_bot_locked(player, "warrior")
     player.hp = player.stats["maxHealth"] = 10000
     player.stats["armor"] = 25
-    effect = dict(abilityId="boss_iron_jaws", damage=50, sourceId="enemy_1", school="physical")
+    effect = dict(abilityId="boss_shadow_bolt", damage=50, sourceId="enemy_1", school="physical")
     assert coop._warning_damage_locked(player, effect, None, 1, clock[0]) == pytest.approx(40)
 
 
-def test_cinderfang_breath_only_hits_in_front_and_frenzy_does_not_stack(clock):
+def test_magmadar_breath_only_hits_in_front_and_frenzy_does_not_stack(clock):
     raid, boss, (tank, ally) = boss_party(2, "warrior", "priest")
     ally.z = 3
     interval, speed = boss.attack_interval, boss.move_speed
     boss.hp *= .49
     for _ in range(2):
         raid._tick_enemies_locked(clock[0], 0)
-    assert boss.attack_interval == pytest.approx(interval * .6)
+    assert boss.attack_interval == pytest.approx(interval * .58)
     assert boss.move_speed == pytest.approx(speed * 1.35)
-    raid._start_enemy_cast_locked(boss, tank, "boss_prism_focus", clock[0])
+    raid._start_enemy_cast_locked(boss, tank, "boss_magma_breath", clock[0])
     raid._resolve_warnings_locked(clock[0] + 2.3)
     assert tank.hp < tank.stats["maxHealth"] and ally.hp == ally.stats["maxHealth"]
     assert sum(e["type"] == "damage" and e["targetId"] == tank.id for e in raid.events) == 1
 
 
 @pytest.mark.parametrize("solo", [True, False])
-def test_flame_tornado_follows_carrier_and_only_hurts_nearby_allies(solo, clock):
+def test_living_bomb_follows_carrier_and_only_hurts_nearby_allies(solo, clock):
     heroes = ("warrior",) if solo else ("warrior", "mage", "hunter")
     raid, boss, party_members = boss_party(5, *heroes)
-    raid._start_enemy_cast_locked(boss, party_members[0], "boss_ash_chorus", clock[0])
+    raid._start_enemy_cast_locked(boss, party_members[0], "boss_living_bomb", clock[0])
     carrier = party_members[0 if solo else 1]
     carrier.x = 7
     if not solo:
@@ -532,103 +433,8 @@ def test_flame_tornado_follows_carrier_and_only_hurts_nearby_allies(solo, clock)
     raid._resolve_warnings_locked(clock[0] + 2)
     mark, = raid._snapshot_locked()["groundEffects"]
     assert mark["markedPlayerId"] == carrier.id and mark["x"] == 7
-    raid._resolve_warnings_locked(clock[0] + 3.2)
+    raid._resolve_warnings_locked(clock[0] + 4)
     assert not raid.ground_effects and carrier.hp == carrier.stats["maxHealth"]
     if not solo:
         assert party_members[0].hp < party_members[0].stats["maxHealth"]
         assert party_members[2].hp == party_members[2].stats["maxHealth"]
-
-
-def test_pyra_summons_two_staggered_interruptible_healers(clock):
-    raid, boss, _ = boss_party(7, "warrior")
-    boss.hp *= .49
-    before = boss.hp
-    now = clock[0]
-    raid._tick_enemies_locked(now, 0)
-    first, second = [e for e in raid.enemies.values() if e.type == SEER]
-    raid._tick_enemies_locked(now + 1, 0)
-    assert first.casting["targetId"] == boss.id and not second.casting
-    raid._interrupt_enemy_locked(first)
-    raid._tick_enemies_locked(now + 5, 0)
-    assert boss.hp == before and second.casting["abilityId"] == "raid_glass_stitch"
-    raid._tick_enemies_locked(now + 8.5, 0)
-    assert boss.hp == before + 58
-
-
-def test_torvok_heat_is_personal_capped_and_lapses_after_seven_seconds(clock):
-    raid, boss, (tank, ally) = boss_party(8, "warrior", "paladin")
-    for hero in (tank, ally):
-        hero.stats.update(maxHealth=5000, armor=0)
-        hero.hp = 5000
-    for i, multiplier in enumerate((1, 1.2, 1.4, 1.6, 1.6)):
-        before = tank.hp
-        raid._start_enemy_cast_locked(boss, tank, "enemy_swing", clock[0])
-        clock[0] += 1
-        raid._resolve_warnings_locked(clock[0])
-        assert before - tank.hp == pytest.approx(boss.damage * 1.4 * multiplier)
-        heat = {e["playerId"]: e for e in raid._snapshot_locked()["raid"]["heat"]}
-        assert heat[tank.id]["stacks"] == min(i + 1, 3) and heat[tank.id]["remaining"] == 7
-        if i < 4:
-            assert heat[ally.id]["stacks"] == 1 and heat[ally.id]["remaining"] == 7 - 2 * i
-        clock[0] += 1
-        ally.x = 5
-    assert set(heat) == {tank.id}
-    clock[0] += 6
-    assert not raid._snapshot_locked()["raid"].get("heat")
-
-
-def test_brimwing_resets_threat_once_and_knocks_back_only_on_landing(clock):
-    raid, boss, (tank, ally) = boss_party(9, "warrior", "mage")
-    boss.threat[tank.id] = 1200
-    ally.z = -13
-    boss.hp *= .49
-    raid._tick_enemies_locked(clock[0], 0)
-    assert boss.target_id == ally.id and not boss.threat
-    raid._damage_enemy_locked(tank, boss, 50, "physical", 1)
-    assert boss.target_id == tank.id
-    raid._start_enemy_cast_locked(boss, tank, "boss_spire_dive", clock[0])
-    tank.x = 1
-    raid._resolve_warnings_locked(clock[0] + 2.2)
-    assert tank.x == pytest.approx(5) and ally.z == -13
-
-
-def test_fallen_wisp_warns_then_blasts_heroes_and_other_guards(clock):
-    raid, hero = party("warrior")
-    raid._enter_locked(2)
-    wisp, guard = raid.enemies.values()
-    assert wisp.type == WISP
-    hero.x, hero.z = wisp.x, wisp.z
-    raid._kill_enemy_locked(wisp.id, hero.id)
-    danger, = raid.ground_effects
-    assert danger["abilityId"] == "raid_flashover" and danger["sourceId"] == "arena"
-    raid._resolve_warnings_locked(clock[0] + 2.35)
-    assert hero.hp < hero.stats["maxHealth"] and guard.hp < guard.max_health
-
-
-@pytest.mark.parametrize("angle", [0, math.pi / 4, math.pi, -math.pi / 2])
-def test_ash_breath_marker_is_one_locked_cone_and_matches_impact(clock, angle):
-    raid, hero = party("warrior")
-    hound = raid._spawn_locked(HOUND, 0, 0, clock[0])
-    hero.x, hero.z = math.cos(angle), math.sin(angle)
-    raid._start_enemy_cast_locked(hound, hero, "raid_ash_breath", clock[0])
-    mark, = raid._snapshot_locked(hero.id)["groundEffects"]
-    assert len(mark["cone"]) == 4
-    for offset, radius, hit in [(0, 5, True), (.61, 4, True), (-.61, 4, True), (.63, 3, False),
-                                (-.63, 3, False), (math.pi, 1, False), (0, 6.1, False)]:
-        assert in_danger(mark, radius * math.cos(angle + offset), radius * math.sin(angle + offset)) is hit
-    hero.x, hero.z = -hero.x, -hero.z
-    raid._resolve_warnings_locked(clock[0] + 1.4)
-    impact = next(e for e in raid.events if e["type"] == "ground_impact")
-    assert impact["cone"] == mark["cone"] and hero.hp == hero.stats["maxHealth"]
-
-
-def test_slag_guard_only_pushes_heroes_caught_in_quake(clock):
-    raid, hero = party("warrior", "priest")
-    healer = next(p for p in raid.players.values() if p.is_bot)
-    guard = raid._spawn_locked(GUARD, 0, 0, clock[0])
-    hero.x, hero.z = 1, 0
-    healer.x, healer.z = 0, 5
-    raid._start_enemy_cast_locked(guard, hero, "enemy_quake", clock[0])
-    raid._resolve_warnings_locked(clock[0] + 1.7)
-    assert hero.x == pytest.approx(5) and hero.hp < hero.stats["maxHealth"]
-    assert healer.z == 5 and healer.hp == healer.stats["maxHealth"]

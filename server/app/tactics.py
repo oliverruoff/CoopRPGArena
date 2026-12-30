@@ -177,8 +177,9 @@ def _execute_ready(game, player, now, pvp):
         target = game.enemies.get(player.target_id)
         if target and protected(target, now):
             return False
+    target_distance = game._distance if pvp else game._target_distance
     return (target is not None and execute_allowed(ability, target)
-            and game._distance(player, target) <= ability["range"] and can_see(game, player, target, pvp))
+            and target_distance(player, target) <= ability["range"] and can_see(game, player, target, pvp))
 
 
 def visible(player, target, now):
@@ -377,7 +378,8 @@ def damaged(game, source, target, amount, ability, now, pvp):
               and a.hp < a.stats["maxHealth"] and game._distance(source, a) <= 12
               and not protected(a, now) and can_see(game, source, a, pvp)]
     for ally in allies:
-        heal = min(ally.stats["maxHealth"] - ally.hp, amount * .20 / len(allies))
+        share = amount * .20 / len(allies)
+        heal = min(ally.stats["maxHealth"] - ally.hp, share) if pvp else game._heal_amount_locked(ally, share)
         ally.hp += heal
         source.healing_done += heal
         if not pvp:
@@ -604,6 +606,7 @@ def tick_summons(game, player, now, dt, pvp):
         return
     pets[:] = [pet for pet in pets if pet.hp > 0 and now < pet.end]
     enemies = game.players if pvp else game.enemies
+    target_distance = game._distance if pvp else game._target_distance
     candidates = [e for e in enemies.values() if e.hp > 0 and (
         game._is_enemy_locked(player, e) and not e.dead and e.disconnected_at is None and visible(player, e, now)
         if pvp else game.wave["state"] == "active" and
@@ -616,8 +619,8 @@ def tick_summons(game, player, now, dt, pvp):
         if pet.slow_until and now >= pet.slow_until:
             pet.slow_until = pet.slow_percent = 0
         reach = 14 if pet.kind == "image" else 2.7 if pet.kind == "succubus" else 1.9
-        valid = [e for e in candidates if e.hp > 0 and game._distance(player, e) < 23
-                 and game._distance(pet, e) < 23 and can_see(game, pet, e, pvp)]
+        valid = [e for e in candidates if e.hp > 0 and target_distance(player, e) < 23
+                 and target_distance(pet, e) < 23 and can_see(game, pet, e, pvp)]
         if pet.kind == "ghoul":
             # Spread the horde among nearby victims; keep each ghoul's target between ticks.
             target = next((e for e in valid if pet.target_id == e.id), None)
@@ -626,21 +629,22 @@ def tick_summons(game, player, now, dt, pvp):
         else:
             target = min(valid, key=lambda e: (
                 not (pet.kind == "wolf" and active(e, MARK, now, player.id)),
-                player.target_id != e.id, game._distance(pet, e)), default=None)
+                player.target_id != e.id, target_distance(pet, e)), default=None)
         pet.target_id = target.id if target else None
         angle = player.facing + (1.9 if pet.slot else -1.9)
         x, z = player.x + 1.65 * math.sin(angle), player.z + 1.65 * math.cos(angle)
         if target:
             # Encircle targets instead of piling all ten units on the same point.
             orbit = pet.slot * 2.4 if pet.kind == "ghoul" else angle
+            radius = 0 if pvp else target.hit_radius
             if pet.kind == "image":
                 gap = math.hypot(x - target.x, z - target.z)
-                factor = min(1, 11 / max(.1, gap))
+                factor = min(1, (11 + radius) / max(.1, gap))
                 x = target.x + (x - target.x) * factor + math.cos(now * 2 + pet.slot) * 1.6
                 z = target.z + (z - target.z) * factor + math.sin(now * 2 + pet.slot)
             else:
-                x = target.x + math.sin(orbit) * 1.2
-                z = target.z + math.cos(orbit) * 1.2
+                x = target.x + math.sin(orbit) * (1.2 + radius)
+                z = target.z + math.cos(orbit) * (1.2 + radius)
         dist = math.hypot(x - pet.x, z - pet.z)
         if dist > .12:
             pet.facing = math.atan2(x - pet.x, z - pet.z)
@@ -652,8 +656,8 @@ def tick_summons(game, player, now, dt, pvp):
             continue
         if pet.kind == "succubus" and now >= pet.special_at:
             victim = min((e for e in valid if not getattr(e, "boss", False) and e.hp > 0
-                          and now >= e.stun_until and game._distance(pet, e) <= 8 and can_see(game, pet, e, pvp)),
-                         key=lambda e: game._distance(pet, e), default=None)
+                          and now >= e.stun_until and target_distance(pet, e) <= 8 and can_see(game, pet, e, pvp)),
+                         key=lambda e: target_distance(pet, e), default=None)
             if victim:
                 pet.special_at = now + 5
                 pet_event(game, player, pet, victim, "summon_fear")
@@ -662,7 +666,7 @@ def tick_summons(game, player, now, dt, pvp):
                     dark.apply(game, victim, [player], SUCCUBUS, dict(type="fear", duration=2), 0, now, pvp)
                 elif not response:
                     dark.apply(game, player, [victim], SUCCUBUS, dict(type="fear", duration=2), 0, now, pvp)
-        if now < pet.attack_at or game._distance(pet, target) > reach or not can_see(game, pet, target, pvp):
+        if now < pet.attack_at or target_distance(pet, target) > reach or not can_see(game, pet, target, pvp):
             continue
         pet.facing = math.atan2(target.x - pet.x, target.z - pet.z)
         pet_event(game, player, pet, target, "summon_attack")
@@ -688,7 +692,8 @@ def tick_channel(game, player, now, pvp):
         return dark.tick_siphon(game, player, now, pvp)
     ability = game.abilities[key]
     target = (game.players if pvp else game.enemies).get(cast["targetId"])
-    if key == FLAY and (not target or target.hp <= 0 or game._distance(player, target) > ability["range"]
+    target_distance = game._distance if pvp else game._target_distance
+    if key == FLAY and (not target or target.hp <= 0 or target_distance(player, target) > ability["range"]
                         or not can_see(game, player, target, pvp) or protected(target, now)
                         or (pvp and (not visible(player, target, now) or target.disconnected_at is not None))):
         stop_cast(player, now)
@@ -733,17 +738,22 @@ def dash(game, player, ability, ground, now, pvp, cost):
         if (not target or target.dead or target.spectator or target.disconnected_at is not None
                 or (pvp and player.team != target.team)):
             return game._reject_cast_locked(player, key, "target")
-    if game._distance(player, target) > ability["range"] + .05:
+    # Only shapeshifted Wild Charge has a hostile target. Ally and ground
+    # dashes still check the exact destination point.
+    target_distance = game._target_distance if form and not pvp else game._distance
+    if target_distance(player, target) > ability["range"] + .05:
         return game._reject_cast_locked(player, key, "range")
     if not can_see(game, player, target, pvp):
         return game._reject_cast_locked(player, key, "sight")
     old_x, old_z = player.x, player.z
     x, z = target.x, target.z
+    radius = target.hit_radius if form and not pvp else 0
     if form == "cat":
-        x, z = x - math.sin(target.facing) * 1.2, z - math.cos(target.facing) * 1.2
+        x, z = x - math.sin(target.facing) * (1.2 + radius), z - math.cos(target.facing) * (1.2 + radius)
     angle = math.atan2(x - old_x, z - old_z)
     distance = math.hypot(x - old_x, z - old_z)
-    dark.displace(game, player, angle, max(0, distance - (.9 if target.id and form != "cat" else 0)), pvp)
+    stop = .9 + radius if target.id and form != "cat" else 0
+    dark.displace(game, player, angle, max(0, distance - stop), pvp)
     player.facing = math.atan2(target.x-player.x, target.z-player.z) if target.id else angle
     player.resource -= cost
     cdr = 1 - player.stats["cooldownReduction"]

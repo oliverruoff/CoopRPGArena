@@ -1,10 +1,13 @@
 import { spireNames, spireWings, wingOf } from "./raid-campaign";
 import { Color3, Constants, Mesh, ShaderMaterial, type TransformNode, VertexBuffer } from "@babylonjs/core";
 import { randomStream, vaults } from "./raid-terrain-floor";
+import { chamber } from "./naxx-terrain-floor";
+
+const naxxBosses = [15956,15953,15952,15954,15936,16011,16061,16060,16062,16028,15931,15932,15928,15989,15990];
 
 const bosses = [
-  "rivetmaw", "velka", "tidecoil", "kilnheart", "vesper",
-  "azrak", "mycelia", "the_orrery", "brimwing", "solkar",
+  "mc_12118", "mc_11982", "mc_12259", "mc_12057", "mc_12056",
+  "mc_12264", "mc_12098", "mc_11988", "mc_12018", "mc_11502",
 ];
 const tau = Math.PI * 2;
 const tint = (hex: number) => Color3.FromInts(hex >> 16, (hex >> 8) & 255, hex & 255).toLinearSpace();
@@ -47,13 +50,14 @@ void main() { gl_FragColor = light; }`;
 /** A single, depth-tested additive draw. Keep the floor open for hazard marks. */
 export function raidArrival(root: TransformNode, kind: string, size: number, lowSpec: boolean): void {
   const spire = kind.startsWith("spire_");
-  const room = (spire ? spireNames : bosses).indexOf(kind);
+  const naxx = kind.startsWith("nx_");
+  const room = naxx ? naxxBosses.indexOf(Number(kind.slice(3))) : (spire ? spireNames : bosses).indexOf(kind);
   if (room < 0) return;
-  const scene = root.getScene(), final = kind === "solkar" || kind === "spire_stag";
+  const scene = root.getScene(), final = kind === "mc_11502" || kind === "spire_stag" || kind === "nx_15990";
   const random = randomStream(719 + room);
-  const palette = spire ? spireWings[wingOf(room + 1)] : vaults[room];
+  const palette = spire ? spireWings[wingOf(room + 1)] : naxx ? chamber(room + 1) : vaults[room];
   const jewel = tint(palette.jewel), flame = tint(palette.light), white = Color3.White();
-  const broad = ["rivetmaw", "velka", "azrak", "vesper", "the_orrery", "brimwing"].includes(kind);
+  const broad = ["mc_11982", "mc_12057", "mc_12056", "mc_11988"].includes(kind);
   const radius = final ? 1.43 : broad ? 1.48 : 1.21;
 
   const positions: number[] = [], colors: number[] = [], motions: number[] = [], indices: number[] = [];
@@ -129,8 +133,7 @@ export function raidArrival(root: TransformNode, kind: string, size: number, low
     }
   }
 
-  // The Sunken Crown answers Solkar's core. First a wreath of blue fire
-  // and then a second, counter-rotating set of golden rays above his horns.
+  // Two wreaths of fire rotate in opposite directions as the final boss rises.
   if (final) for (let layer = 0; layer < 2; layer++) {
     const n = layer ? 12 : 24, y = layer ? 2.49 : 2.38;
     const motion: Motion = [.15 + layer * .08, .73, layer ? -1.32 : 1.76, 1.57];

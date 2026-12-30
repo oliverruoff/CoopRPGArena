@@ -80,8 +80,8 @@ def unsafe_dash(game, bot, target):
     for zone in game.ground_effects:
         if not zone.get("lethal"):
             continue
-        # Charge, Backstep and Wild Charge land up to 1.45 m from the target.
-        if danger_clearance(zone, target.x, target.z) <= 1.5:
+        # Charge, Backstep and Wild Charge land up to 1.45 m beyond the target's edge.
+        if danger_clearance(zone, target.x, target.z) <= 1.5 + getattr(target, "hit_radius", 0):
             return True
         # A safe destination across a beam is still unsafe to charge through.
         dx, dz = target.x - bot.x, target.z - bot.z
@@ -482,6 +482,7 @@ def drive(game, bot, now, pvp):
     def sight(target):
         return tactics.can_see(game, bot, target, pvp)
 
+    target_distance = game._distance if pvp else game._target_distance
     if pvp:
         foes = [p for p in game.players.values() if game._is_enemy_locked(bot, p)
                 and not p.dead and tactics.visible(bot, p, now) and not tactics.protected(p, now)]
@@ -495,7 +496,9 @@ def drive(game, bot, now, pvp):
             priority -= 30
         elif not pvp:
             priority += 5 * foe.alerted + 6 * (foe.type in ("bellwing", "oracle"))
-        return game._distance(bot, foe) + 5 * fraction(foe) - priority + (0 if sight(foe) else 6)
+            if hasattr(game, "raid_priority"):
+                priority += game.raid_priority(bot, foe, now)
+        return target_distance(bot, foe) + 5 * fraction(foe) - priority + (0 if sight(foe) else 6)
 
     enemy = min(foes, key=score, default=None)
     bot.target_id = enemy.id if enemy else None
@@ -508,7 +511,7 @@ def drive(game, bot, now, pvp):
     goal = hurt or enemy
     if goal is None:
         return
-    distance = game._distance(bot, goal)
+    distance = game._distance(bot, goal) if hurt else target_distance(bot, goal)
     visible = sight(goal)
     reach = 11 if hurt else 9 if bot.class_id in RANGED else 1.65
     if pvp and not hurt:
@@ -538,8 +541,9 @@ def drive(game, bot, now, pvp):
             steer(bot, *game._approach_direction(bot, goal.x, goal.z))
     elif (not pvp and not hurt and bot.bot_role == "damage" and reach < 2 and enemy.target_id
           and enemy.target_id != bot.id):
-        # Melee specialists go behind a distracted enemy (including Azrak).
-        x, z = enemy.x - 1.3 * math.sin(enemy.facing), enemy.z - 1.3 * math.cos(enemy.facing)
+        # Melee specialists go behind a distracted enemy.
+        behind = 1.3 + enemy.hit_radius
+        x, z = enemy.x - behind * math.sin(enemy.facing), enemy.z - behind * math.cos(enemy.facing)
         if math.hypot(x - bot.x, z - bot.z) > .5:
             steer(bot, *game._approach_direction(bot, x, z))
     if not visible or now < bot.global_cooldown_until:
@@ -559,7 +563,9 @@ def drive(game, bot, now, pvp):
             continue
         if bot.resource < tactics.ability_cost(bot, ability):
             continue
-        if ability["targetType"] != "self" and distance > ability["range"]:
+        # Ground attacks still need the exact point the bot will submit in range.
+        cast_distance = game._distance(bot, goal) if ability["targetType"] == "ground" else distance
+        if ability["targetType"] != "self" and cast_distance > ability["range"]:
             continue
         if not pvp and game.ground_effects and tactics.requires_movement(bot, ability) and unsafe_dash(game, bot, goal):
             continue

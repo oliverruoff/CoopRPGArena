@@ -61,10 +61,10 @@ vec3 magma(vec2 q,float speed){
   float split=1.-smoothstep(.012,.13,b.b);
   float cracks=1.-smoothstep(.006,.042,c.b);
   float crust=1.-smoothstep(.3,.55,heat+split*.17);
-  float fire=clamp(heat*.98+split*.2+cracks*.1,0.,1.);
-  vec3 colour=mix(vec3(.26,.021,.022),vec3(.99,.158,.013),smoothstep(.24,.56,fire));
-  colour=mix(colour,vec3(1.,.61,.045),smoothstep(.55,.79,fire));
-  colour+=vec3(.28,.39,.39)*smoothstep(.67,.97,fire);
+  float fire=clamp(heat*1.04+split*.21+cracks*.1,0.,1.);
+  vec3 colour=mix(vec3(.31,.02,.014),vec3(1.16,.172,.003),smoothstep(.29,.55,fire));
+  colour=mix(colour,vec3(1.32,.68,.019),smoothstep(.5,.76,fire));
+  colour+=vec3(.24,.39,.36)*smoothstep(.65,.94,fire);
   return mix(colour,vec3(.15,.037,.053)*(.68+b.r),crust);
 }
 `;
@@ -81,18 +81,20 @@ void main(){
 
 export const floorFragment = `${common}${flowing}
 uniform sampler2D masonry;
+uniform float eruption;
 void main(){
   vec2 q=p.xz;
   float r=length(q);
   vec4 coarse=texture2D(grain,q*.122);
   vec4 grit=texture2D(grain,q*.395);
-  vec2 broken=q+(coarse.rg-.5)*.211+(grit.rg-.5)*.081;
+  vec2 broken=q+(coarse.rg-.5)*.48+(grit.rg-.5)*.16;
   vec4 stone=texture2D(masonry,broken/56.+.5);
   float height=.64*coarse.r+.36*grit.r;
   float fissure=(1.-smoothstep(.006,.043,coarse.b))*smoothstep(.38,.6,grit.r);
   float grainy=(grit.a-.5)*.161+(coarse.a-.5)*.115;
   float shale=streak(vec2(q.x*.082,(q.y+q.x*.46+coarse.g*.68)*.48));
-  vec3 rock=stone.rgb*(.49+height*.81+grainy-fissure*.31+shale*.24);
+  float ash=smoothstep(.32,.68,streak(q*.026+broken*.012));
+  vec3 rock=stone.rgb*(.34+height*.89+grainy-fissure*.33+shale*.27+.26*ash);
   // A low-angle specular lobe follows the camera across the dark stone.
   vec3 viewDir=normalize(eye-p);
   vec3 n=normalize(vec3(grit.g-.5,2.4,coarse.r-.5));
@@ -111,9 +113,21 @@ void main(){
     col=mix(mix(vein*ember,lava,.61),rock,stone.a);
     col+=vec3(.47,.27,.055)*(1.-stone.a)*phaseLight*ember;
   }
-  // In the exposed core the cyan light bleeds into the rim of the caldera.
-  float aurora=smoothstep(.61,.97,phaseLight);
-  col+=accent*aurora*smoothstep(13.,25.,r)*(.08+.21*height)*ember;
+  if(room>9.5){
+    // Ragnaros rises out of a pool. A single pressure wave runs across the
+    // lava on each emergence. The surface cools when the Sons take over.
+    float vent=length(q-vec2(0.,5.));
+    if(vent<8.){
+      float submerged=1.-smoothstep(.0,.32,abs(phaseLight-.6));
+      float pool=2.24+.32*phaseLight+eruption*.62-submerged*.57;
+      float bank=vent+(coarse.r-.5)*1.01+(grit.r-.5)*.57;
+      float wake=exp(-2.2*abs(vent-7.5*(1.-eruption)))*eruption;
+      vec3 liquid=magma(q*.82,3.8)*(1.26-.68*submerged)+vec3(.85,.44,.09)*wake;
+      col=mix(col,liquid,1.-smoothstep(pool-.53,pool,bank));
+      col+=vec3(.91,.18,.012)*(.66*exp(-abs(bank-pool))+.57*wake);
+    }
+    col+=accent*phaseLight*smoothstep(13.,25.,r)*(.08+.21*height)*ember;
+  }
   // An unbroken procession of turquoise arrows points to the unlocked door.
   vec2 towards=q-vec2(0.,22.);
   float center=length(towards);
@@ -124,15 +138,15 @@ void main(){
   vec3 exitTint=vec3(.19,1.,.83);
   float rune=1.-smoothstep(.041,.14,abs(center-2.42));
   col+=gate*exitTint*(track*chevron*.64 + pulse*(rune*.89+.35*exp(-center*.47)));
-  col+=vec3(.3,.054,.003)*(1.-gate)*exp(-center*.68);
+  if(room<9.5) col+=vec3(.3,.054,.003)*(1.-gate)*exp(-center*.68);
   gl_FragColor=vec4(atmosphere(col),1.);
 }`;
 
 export const lavaFragment = `${common}${flowing}
 void main() {
-  vec3 fire=magma(p.xz,1.)*(1.+phaseLight*.33);
+  vec3 fire=magma(p.xz,1.)*(1.12+phaseLight*.33);
   float fog=smoothstep(32.,80.,length(p.xz));
-  gl_FragColor=vec4(atmosphere(mix(fire, haze*1.09, fog*.92)),1.);
+  gl_FragColor=vec4(atmosphere(mix(fire, haze*1.09, fog*.62)),1.);
 }`;
 
 export const forgeVertex=`
@@ -232,22 +246,24 @@ export const forgeFragment=`${stoneHeader}
     col+=phaseLight*accent*(.14+.27*edge+.08*sin(time*2.7+.8*p.y));
   }else if(tag<4.5){
     // Falling sheets shear into long, fine incandescent ribbons.
-    vec2 uv=vec2((p.x+p.z*.76)*.18,p.y*.019+time*.114);
+    float along=dot(p.xz,vec2(-n.z,n.x))/max(.001,length(n.xz));
+    vec2 uv=vec2(along*.19+p.y*.014,p.y*.026+time*.185);
     vec4 a=texture2D(grain,uv);
     vec4 b=texture2D(grain,uv*vec2(2.61,1.44)+a.g*.086);
     float f=.48*a.g+.44*b.r+.15*textureA.r;
-    col=mix(vec3(.68,.079,.012),vec3(1.35,.49,.032),smoothstep(.25,.65,f));
-    col+=vec3(.34,.55,.31)*smoothstep(.53,.8,f);
+    col=mix(vec3(.76,.044,.008),vec3(1.53,.54,.016),smoothstep(.26,.65,f));
+    col+=vec3(.38,.66,.29)*smoothstep(.47,.8,f);
     col+=vec3(.37,.21,.023)*(1.-smoothstep(-1.6,.17,p.y));
   }else if(tag<5.5){
     col=mix(vec3(1.02,.16,.025),vec3(.28,1.5,1.24),gate)*hot;
-  }else if(tag<6.5){
-    col*=.72+.24*sin(time*1.73+length(p));
-    col+=edge*.32*lightTint;
-  }else{
+  }else if(tag<7.5){
     float fire=streak(vec2(q.x*.23,q.y*.16-time*.43)+textureA.r*.11);
     col=mix(vec3(.92,.084,.013),vec3(1.56,1.04,.36),smoothstep(.31,.77,fire));
+  }else{
+    col*=.61+.62*variation+.19*textureB.a+.28*max(0.,dot(n,normalize(vec3(.6,.32,-.7))));
+    col+=lightTint*(.053*edge+.031*textureA.r*hot);
   }
+  col+=vec3(.38,.14,.012)*outside*(1.-smoothstep(-2.,3.,p.y))*hot;
   gl_FragColor=vec4(atmosphere(col),1.);
 }`;
 
@@ -279,7 +295,7 @@ precision highp float;
 attribute vec3 position, normal;
 attribute vec4 color;
 uniform mat4 viewProjection;
-uniform float time, gate, gateView;
+uniform float time, gate, gateView, eruption, phaseLight;
 uniform vec3 eye, focus;
 varying vec2 uv;
 varying vec3 tint;
@@ -296,7 +312,18 @@ void main(){
   float t=fract(time*(.095+k*.14)+k*27.3);
   float h=radius;
   float visible=1.;
-  if(drift){
+  if(color.a < -1.){
+    // Individual spatters of magma follow ballistic arcs out of the pool.
+    float phase=fract(time*(.82+.53*k)+k*17.);
+    float lift=sin(eruption*3.14159);
+    float strength=min(1.,phaseLight*4.)+.83*lift;
+    vec2 outward=normalize(p.xz-vec2(0.,5.));
+    p.xz+=outward*phase*(.42+.41*k+lift);
+    p.y+=4.*phase*(1.-phase)*(.24+.62*k+lift*3.1)*strength;
+    radius-=1.;
+    h=radius*(1.+abs(phase-.5)*4.);
+    visible=sin(phase*3.14159)*strength;
+  }else if(drift){
     p.y+=t*(3.+k*3.);
     p.x+=sin(time*1.24+k*74.+t*7.)*.48+t*.62;
     p.z+=cos(time*1.07+k*88.+t*4.)*.52;

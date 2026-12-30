@@ -1,8 +1,9 @@
 export const isRaidMode = /^\/raid\/?$/.test(globalThis.location?.pathname ?? "");
 export const inSpire = isRaidMode && new URLSearchParams(location.search).get("raid") === "spire";
-export const raidTitle = inSpire ? "Hollow Spire" : "Molten Core";
-export const raidBackdrop = inSpire ? "hollow-spire-city.webp" : "embervault.png";
-export const raidFaces = inSpire ? "hollow-spire.webp" : "embervault-faces.png";
+export const inNaxx = isRaidMode && new URLSearchParams(location.search).get("raid") === "naxx";
+export const raidTitle = inSpire ? "Hollow Spire" : inNaxx ? "Naxxramas" : "Molten Core";
+export const raidBackdrop = inSpire ? "hollow-spire-city.webp" : inNaxx ? "naxxramas.png" : "embervault.png";
+export const raidFaces = inSpire ? "hollow-spire.webp" : inNaxx ? "naxx-faces/15956.webp" : "molten-faces/12118.webp";
 export const spireNames = [
   "mantis", "ram", "mothqueen", "thistle", "mask", "oak", "fist", "eagle", "snail", "eclipse",
   "knight", "specter", "crown", "owl", "stag", "sickle", "moth", "pod", "cog", "blade", "lamp",

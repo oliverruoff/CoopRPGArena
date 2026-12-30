@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     from .game import Player
 
 # Traversal is linear. Entering a chamber proves every earlier seal was quenched.
-SEALS = {2: "Fang", 5: "Ash", 8: "Star"}
+SEALS = {2: "Fang", 3: "Rain", 4: "Stone", 5: "Ash", 6: "Arcane", 7: "Flame", 8: "Magma"}
 QUENCH_SECONDS = 2.0
 ALTAR_Z = 17.
 

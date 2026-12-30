@@ -9,39 +9,34 @@ from . import bots, tactics
 from .encounters import in_danger
 from .game import Enemy, Game, Player
 from .raid_attacks import BOSS_ATTACKS, pattern
-from .raid_data import CHAMBERS, DRONE, GUARD, GUARDS, GUARD_ATTACKS, GUARD_HINTS, HOUND, SEER, WISP, Chamber
+from .raid_data import CHAMBERS, Chamber
+from .molten_guards import GUARDS, GUARD_ATTACKS, GUARD_HINTS, HEALER, MoltenGuards
+from .molten_encounters import MoltenEncounters
 from .raid_seals import SealRitual
 
 
 GATE_Z = 22
 GATE_RADIUS = 2.4
 ENTRY_Z = -20
-RUNE_HEAT = "raid_rune_heat"
 GUARD_DAMAGE = 1.30
 BOSS_BASIC_DAMAGE = 1.40
 BOSS_SPECIAL_DAMAGE = 1.55
 BOSS_SPECIAL_MIN_HEALTH = .48
 
 
-class RaidGame(Game):
+class RaidExpedition(Game):
+    """Party, checkpoints, guide, warnings and rewards shared with Hollow Spire."""
     manual_pulls = True
-    rooms = CHAMBERS
-    title = "Molten Core"
-    zone = "embervault"
+    heal_between_rooms = True
     ritual_type = SealRitual
-    guards = GUARDS
-    guard_attacks = GUARD_ATTACKS
-    guard_hints = GUARD_HINTS
-    boss_attacks = BOSS_ATTACKS
-    attack_pattern = staticmethod(pattern)
-    healer = SEER
-    shield_breakers = (SEER, DRONE)
-    guarded_bosses = ("solkar", "mycelia")
-    multi_target = ("boss_sun_vents",)
-    push_attacks = ("boss_spire_dive",)
-    quake_guard = GUARD
-    marks = ("boss_ash_chorus",)
-    ending = "The caldera is quiet. All ten chambers are clear."
+    guarded_bosses = ()
+    push_attacks = ()
+    quake_guard = None
+    marks = ()
+    multi_target = ()
+    linked_pull = False
+    extra_guards = True
+    boss_z = 14
 
     def __init__(self) -> None:
         super().__init__()
@@ -138,11 +133,11 @@ class RaidGame(Game):
             player.x = ((slot + 1) // 2) * (1 if slot % 2 else -1) * 1.65
             player.z = ENTRY_Z - (i // 7 % 3) * 1.45
             player.facing = 0
-            self._restore_locked(player, now)
+            self._restore_locked(player, now, refill=first or retry or self.heal_between_rooms)
             player.wave_damage = 0
         self._spawn_pack_locked(1, now)
 
-    def _restore_locked(self, player: Player, now: float) -> None:
+    def _restore_locked(self, player: Player, now: float, *, refill: bool) -> None:
         """Reset combat, retaining learned skills, assigned keys, upgrades and relics."""
         self._tick_stat_buffs_locked(player, math.inf)
         self._clear_shapeshift_locked(player)
@@ -162,14 +157,23 @@ class RaidGame(Game):
         player.battle = tactics.Battle(summons=pets, serial=player.battle.serial)
         for pet in pets:
             pet.x, pet.z = player.x, player.z
-            pet.hp, pet.target_id = pet.max_health, None
+            pet.target_id = None
+            if refill:
+                pet.hp = pet.max_health
         if demon := player.bond.demon:
             demon.x, demon.z = player.x, player.z
         player.input = {}
         player.direction = player.on_rock = player.charge = player.casting = None
         player.target_id = player.ally_target_id = None
-        player.suppress_auto_target = player.dead = False
-        player.hp = player.stats["maxHealth"]
+        player.suppress_auto_target = False
+        if refill:
+            player.hp = player.stats["maxHealth"]
+        elif player.dead:
+            # A disconnected casualty can miss the boss-clear resurrection.
+            player.hp = .45 * player.stats["maxHealth"]
+        else:
+            player.hp = min(player.hp, player.stats["maxHealth"])
+        player.dead = False
         player.resource = (self.constants["pveOpeningRage"] if player.class_id == "warrior"
                            else player.stats["maxResource"])
         player.auto_attack_at = now + player.stats["autoAttackInterval"]
@@ -180,7 +184,7 @@ class RaidGame(Game):
         roster = list(room.packs[pack - 1])
         size = sum(self._is_present_locked(p) for p in self.players.values())
         extras = [unit for unit in roster if unit != self.healer]
-        for i in range(min(3, size // 2)):
+        for i in range(min(3, size // 2) if self.extra_guards else 0):
             roster.append(extras[i % len(extras)])
         # Pulls progress from the entry aisle to the far dais. A staggered front
         # leaves firing lanes through the columns and keeps healers in the rear.
@@ -200,16 +204,16 @@ class RaidGame(Game):
         enemy.patrol_at = math.inf
         return enemy
 
-    def _spawn_boss_locked(self, now: float) -> None:
+    def _spawn_boss_locked(self, now: float) -> Enemy:
         self.stage = "boss"
         self.pack = len(self.chamber.packs)
         self.wave.update(boss=True, hint=self.chamber.hint)
-        self._spawn_locked(self.chamber.boss, 0, 14, now)
+        return self._spawn_locked(self.chamber.boss, 0, self.boss_z, now)
 
     def _reinforcement_position_locked(self, boss: Enemy, angle: float) -> tuple[float, float]:
         # A boss can be pulled right up to a pillar or the outer rim. Search in
         # both directions, reserving room for each guard as it arrives.
-        for radius in (4.5, 6, 8):
+        for radius in (max(4.5, boss.hit_radius + 1.7), 6, 8):
             for step in range(24):
                 turn = ((step + 1) // 2) * (-1 if step % 2 else 1)
                 a = angle + turn * math.tau / 24
@@ -224,29 +228,7 @@ class RaidGame(Game):
                     return x, z
         return self._spawn_position_locked(len(self.enemies))
 
-    def _reinforce_locked(self, boss: Enemy, now: float) -> None:
-        units = {"vesper": (HOUND,), "mycelia": (SEER, SEER), "solkar": (DRONE, DRONE)}.get(boss.type, ())
-        for i, unit in enumerate(units):
-            angle = boss.facing + i * math.tau / len(units) + math.pi / 2
-            x, z = self._reinforcement_position_locked(boss, angle)
-            guard = self._spawn_locked(unit, x, z, now)
-            guard.target_id, guard.alerted = boss.target_id, True
-            if unit == DRONE:
-                # Leave a casting window for solo players between the two volleys.
-                guard.attack_interval = 4.5
-                guard.attack_at = now + 2.5 + 2 * i
-                guard.special_attack_at = now + 6 + 2 * i
-            elif unit == SEER:
-                # Stagger the channels so a solo player can stop both by focusing one at a time.
-                guard.special_attack_at = now + 1 + 4 * i
-                guard.attack_at = guard.special_attack_at + 4
-
     def _protection_sources(self, boss: Enemy) -> list[tuple[float, float]]:
-        if boss.type == "kilnheart":
-            return [(o["x"], o["z"]) for o in self.map_objects if o["type"] == "furnace"
-                    and math.hypot(boss.x - o["x"], boss.z - o["z"]) <= 5]
-        if boss.type == "solkar" and boss.phase == 2:
-            return [(e.x, e.z) for e in self.enemies.values() if e.type == DRONE and e.hp > 0]
         return []
 
     def _damage_enemy_locked(self, player: Player, enemy: Enemy, raw: float, school: str,
@@ -254,21 +236,21 @@ class RaidGame(Game):
         # Plague ticks already derive from the mitigated swing. Apply positional
         # bonuses once, before the usual armor, critical strike and threat rules.
         if enemy.boss and ability_id != "deathknight_plague_presence":
-            if enemy.type == "azrak" or (enemy.type == "spire_snail" and enemy.phase == 2):
+            if enemy.type == "spire_snail" and enemy.phase == 2:
                 dx, dz = player.x - enemy.x, player.z - enemy.z
                 forward = dx * math.sin(enemy.facing) + dz * math.cos(enemy.facing)
                 if forward < -.5 * math.hypot(dx, dz):  # rear 120-degree arc
                     raw *= 1.3
-            elif self._protection_sources(enemy):
-                raw *= .65 if enemy.type == "kilnheart" else .5
+            elif enemy.type in self.guarded_bosses and self._protection_sources(enemy):
+                raw *= .5
         super()._damage_enemy_locked(player, enemy, raw, school, threat_multiplier, ability_id)
+
+    def _dismiss_guards(self, boss: Enemy) -> bool:
+        return True
 
     def _kill_enemy_locked(self, enemy_id: str, killer_id: str | None = None) -> None:
         boss = self.enemies.get(enemy_id)
-        if boss and boss.type == WISP and len(self.enemies) > 1:
-            # A fallen Wisp becomes a hazard. Root other guards on the spot to catch them too.
-            self._warn_locked("arena", "raid_flashover", [dict(x=boss.x, z=boss.z)], boss.damage, time.monotonic())
-        if boss and boss.boss:
+        if boss and boss.boss and self._dismiss_guards(boss):
             # Summoned attendants vanish with their boss and grant no additional kills.
             for eid in list(self.enemies):
                 if eid != enemy_id:
@@ -277,8 +259,6 @@ class RaidGame(Game):
             for player in self.players.values():
                 if player.target_id not in self.enemies:
                     player.target_id = None
-                if boss.type == "the_orrery":
-                    player.active_effects[:] = [e for e in player.active_effects if e["abilityId"] != RUNE_HEAT]
         super()._kill_enemy_locked(enemy_id, killer_id)
 
     def _clear_wave_locked(self, now: float) -> None:
@@ -297,7 +277,8 @@ class RaidGame(Game):
                 p.dead = False
                 p.hp = .45 * p.stats["maxHealth"]
             maximum = p.stats["maxHealth"]
-            p.hp = min(maximum, p.hp + maximum * (.35 if self.stage == "trash" else 1))
+            if self.stage == "trash" or self.heal_between_rooms:
+                p.hp = min(maximum, p.hp + maximum * (.35 if self.stage == "trash" else 1))
             p.resource = min(p.stats["maxResource"], p.resource + .4 * p.stats["maxResource"])
         if self.stage == "trash":
             self._rewarded_packs = max(self.pack, self._rewarded_packs)
@@ -420,31 +401,28 @@ class RaidGame(Game):
 
     def _tick_enemies_locked(self, now: float, dt: float) -> None:
         super()._tick_enemies_locked(now, dt)
-        if self.stage == "trash":
+        if self.stage == "trash" or (self.stage == "boss" and self.linked_pull):
             # A pack fights as a unit, including companions outside vision range.
             target = next((e.target_id for e in self.enemies.values() if e.alerted and e.target_id), None)
             if target:
                 for enemy in self.enemies.values():
                     if not enemy.alerted:
                         enemy.target_id, enemy.alerted = target, True
-        elif self.stage == "boss":
+        if self.stage == "boss":
             boss = next((e for e in self.enemies.values() if e.boss), None)
             if not boss:
                 return
-            if boss.type in ("solkar", "spire_stag") and boss.phase == 2 and boss.hp <= boss.max_health * .25:
+            if boss.type == "spire_stag" and boss.phase == 2 and boss.hp <= boss.max_health * .25:
                 boss.phase = 3
                 boss.last_special = self.chamber.rotation[-1]
                 boss.special_attack_at = min(boss.special_attack_at, now + 1)
             if self._phase != boss.phase:
                 self._phase = boss.phase
                 self.wave["hint"] = self.chamber.phase_hint
-                if boss.type == "rivetmaw" or boss.phase == 3:
+                if boss.type == "spire_stag" and boss.phase == 3:
                     boss.armor = boss.resistance = 0
                 if boss.phase == 2:
-                    if boss.type == "velka":
-                        boss.attack_interval *= .6
-                        boss.move_speed *= 1.35
-                    elif boss.type in ("brimwing", "spire_eagle"):
+                    if boss.type == "spire_eagle":
                         boss.threat.clear()
                         # The wyvern switches to a distant visible hero. A fresh
                         # hit or heal can take threat immediately after the swap.
@@ -461,7 +439,7 @@ class RaidGame(Game):
 
     def _start_enemy_cast_locked(self, enemy, target, ability_id, now):
         if ability_id in self.marks:
-            # Give the tank a chance to keep Vesper stationary while an ally runs out.
+            # Prefer a non-tank for marks when another hero is visible.
             allies = self._visible_allies_locked(enemy, now)
             if allies:
                 target = allies[(enemy.rotation_index // 2) % len(allies)]
@@ -475,15 +453,19 @@ class RaidGame(Game):
         allies = self._visible_allies_locked(source, now) if ability_id in self.multi_target else []
         shapes = self.attack_pattern(ability_id, source, shapes[0], allies, self.map_objects)
         super()._warn_locked(source_id, ability_id, shapes, damage * BOSS_SPECIAL_DAMAGE, now)
+        pulse_hits = {}
         for effect in self.ground_effects[-len(shapes):]:
             if self.boss_attacks[ability_id].get("lethal"):
                 effect["lethal"] = True
             if delay := effect.pop("_delay", 0):
+                if ability_id in ("boss_inferno", "boss_lava_bomb", "boss_rain_of_fire"):
+                    # Overlapping pools hit once per pulse, even at their intersection.
+                    effect["_hit"] = pulse_hits.setdefault(delay, set())
                 for field in ("duration", "impactAt", "expiresAt"):
                     effect[field] += delay
 
     def _resolve_warnings_locked(self, now: float) -> None:
-        # Only the tornado tracks movement. Its carrier and their companions
+        # A moving mark tracks its carrier. The carrier and their companions
         # are safe at the eye, so a lone player never takes unavoidable damage.
         for effect in self.ground_effects:
             if "markedPlayerId" not in effect:
@@ -510,18 +492,11 @@ class RaidGame(Game):
             return taken
         if ability in self.boss_attacks:
             # Do not let a tank's health floor leak into the same cast's hit on a cloth wearer.
-            floor = BOSS_SPECIAL_MIN_HEALTH * player.stats["maxHealth"]
+            floor = self.boss_attacks[ability].get("floor", BOSS_SPECIAL_MIN_HEALTH) * player.stats["maxHealth"]
             effect = dict(effect, damage=max(effect["damage"], floor))
-        heat = source and source.type == "the_orrery" and ability == "enemy_swing"
-        if heat:
-            stacks = (tactics.active(player, RUNE_HEAT, now) or {}).get("stacks", 0)
-            scale *= 1 + .2 * stacks
         taken = super()._warning_damage_locked(player, effect, source, scale, now)
         if taken > 0 and player.hp > 0:
-            if heat:
-                self._upsert_active_effect_locked(player, source.id, RUNE_HEAT, "debuff", 7, now)
-                player.active_effects[-1]["stacks"] = min(3, stacks + 1)
-            elif ability in self.push_attacks or (source and source.type == self.quake_guard and ability == "enemy_quake"):
+            if ability in self.push_attacks or (source and source.type == self.quake_guard and ability == "enemy_quake"):
                 self._knock_back_locked(player, effect, source)
         return taken
 
@@ -538,17 +513,7 @@ class RaidGame(Game):
             self._clamp_actor_to_arena_locked(player)
 
     def _pack_hint(self) -> str:
-        roster = self.chamber.packs[self.pack - 1]
-        if SEER in roster or WISP in roster:
-            return " ".join(filter(None, (
-                "Interrupt Glass Stitch or kill the Seer first." if SEER in roster else "",
-                "Fallen Wisps explode. Trap guards in the blast." if WISP in roster else "",
-            )))
-        if HOUND in roster:
-            return "Dodge the charge. Turn the hound away from the party before it breathes fire."
-        if GUARD in roster:
-            return self.guard_hints[GUARD]
-        return "Choose a target to lead your party. Step out of marked areas."
+        return self.guard_hints[self.chamber.packs[self.pack - 1][0]]
 
     def _broadcast_locked(self) -> dict[str, Any]:
         snapshot = super()._broadcast_locked()
@@ -557,7 +522,6 @@ class RaidGame(Game):
         stage = self.stage if self.wave["number"] else "trash"
         pack = self.pack if self.wave["number"] else 1
         links = []
-        heat = []
         if stage == "trash":
             objective = f"Clear pack {pack} of {len(room.packs)}"
             hint = self._pack_hint() if self.wave["number"] else f"Prepare your party for {room.name}."
@@ -568,23 +532,6 @@ class RaidGame(Game):
             if boss:
                 links = [dict(fromX=round(x, 2), fromZ=round(z, 2), toX=round(boss.x, 2), toZ=round(boss.z, 2))
                          for x, z in self._protection_sources(boss)]
-                if boss.type == "kilnheart" and links:
-                    hint = "Furnace linked! Pull Kilnheart more than 5 m away."
-                elif boss.type == "mycelia" and boss.phase == 2:
-                    if not any(e.type == SEER for e in self.enemies.values()):
-                        hint = "Healers down. Focus Sister Pyra and dodge the flames."
-                elif boss.type == "the_orrery":
-                    heat = [dict(playerId=pid, stacks=e["stacks"], remaining=e["remaining"])
-                            for pid, p in snapshot["players"].items() if not p["dead"] and not p["spectator"]
-                            for e in p["activeEffects"] if e["abilityId"] == RUNE_HEAT]
-                    if heat:
-                        stacks = max(e["stacks"] for e in heat)
-                        hint = f"Rune Heat ×{stacks}! Swap tanks or avoid melee for 7 s."
-                elif boss.type == "solkar" and boss.phase == 2:
-                    hint = ("Destroy the Forge Drones to break Solkar's 50% guard." if links
-                            else "Guard broken. Focus Solkar and avoid the vents.")
-                elif boss.type == "solkar" and boss.phase == 3:
-                    hint = "Core exposed! Dodge the heart, then its outer ring."
                 if boss.casting:
                     hint = boss.casting.get("hint", hint)
         elif stage == "gate":
@@ -600,8 +547,6 @@ class RaidGame(Game):
         if stage == "gate" and self.ritual.locked:
             raid.update(objective=f"Quench the {self.ritual_type.names[number]} seal",
                         hint="Use Quench or stand in the glowing pool. Hold still for 2 seconds.")
-        if heat:
-            raid["heat"] = heat
         if stage == "gate":
             raid["reward"] = "+1 level · Choose a relic"
         elif stage == "victory":
@@ -655,3 +600,23 @@ class RaidGame(Game):
             for eid in list(self.enemies):
                 self._kill_enemy_locked(eid)
             return {"ok": True}
+
+
+
+class RaidGame(MoltenEncounters, MoltenGuards, RaidExpedition):
+    title = "Molten Core"
+    heal_between_rooms = False
+    zone = "embervault"
+    rooms = CHAMBERS
+    guards = GUARDS
+    guard_hints = GUARD_HINTS
+    guard_attacks = GUARD_ATTACKS
+    healer = HEALER
+    boss_attacks = BOSS_ATTACKS
+    attack_pattern = staticmethod(pattern)
+    multi_target = ("boss_hand", "boss_rain_of_fire")
+    marks = ("boss_living_bomb", "boss_blink", "boss_teleport", "boss_pyroblast")
+    push_attacks = ("boss_wrath", "boss_hand", "boss_living_bomb")
+    extra_guards = False
+    linked_pull = True
+    ending = "Ragnaros has fallen. The fires of the Core subside."

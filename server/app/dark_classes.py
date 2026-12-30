@@ -66,7 +66,8 @@ def tick_siphon(game, player, now, pvp):
     cast = player.casting
     ability = game.abilities[cast["abilityId"]]
     target = (game.players if pvp else game.enemies).get(cast["targetId"])
-    if (not target or target.hp <= 0 or game._distance(player, target) > ability["range"]
+    target_distance = game._distance if pvp else game._target_distance
+    if (not target or target.hp <= 0 or target_distance(player, target) > ability["range"]
             or (pvp and (target.dead or target.disconnected_at is not None or not game._is_enemy_locked(player, target)
                          or now < target.stealth_until or not game._has_los_locked(player, target)))
             or (not pvp and game._line_of_sight_blocked_locked(player.x, player.z, target.x, target.z))):
@@ -85,7 +86,7 @@ def tick_siphon(game, player, now, pvp):
 
 
 def restore(game, player, amount, ability, pvp):
-    healed = min(player.stats["maxHealth"] - player.hp, amount)
+    healed = min(player.stats["maxHealth"] - player.hp, amount) if pvp else game._heal_amount_locked(player, amount)
     if healed <= 0:
         return
     player.hp += healed
@@ -128,6 +129,7 @@ def tick_demon(game, player, now, pvp, dt=.05):
     imp = bond.pet == "imp"
     reach = 15 if imp else 5
     enemies = game.players if pvp else game.enemies
+    target_distance = game._distance if pvp else game._target_distance
 
     def hostile(t):
         return t.hp > 0 and (not pvp or (
@@ -147,15 +149,16 @@ def tick_demon(game, player, now, pvp, dt=.05):
     if active and not target and now >= bond.attack_at:
         # In a raid, wait for a pull before assisting without an explicit target.
         target = min((t for t in enemies.values() if hostile(t) and (pvp or not game.manual_pulls or t.alerted)
-                      and game._distance(pet, t) <= reach and visible(t)),
-                     key=lambda t: game._distance(pet, t), default=None)
+                      and target_distance(pet, t) <= reach and visible(t)),
+                     key=lambda t: target_distance(pet, t), default=None)
 
     gap = game._distance(pet, player)
     x, z = formation(player, imp)
-    if target and visible(target) and game._distance(player, target) <= reach + 9:
+    if target and visible(target) and target_distance(player, target) <= reach + 9:
         # Keep formation until the firing line would fall outside attack range.
         dx, dz = x - target.x, z - target.z
-        factor = min(1, (reach - .65) / max(.01, math.hypot(dx, dz)))
+        radius = 0 if pvp else target.hit_radius
+        factor = min(1, (reach + radius - .65) / max(.01, math.hypot(dx, dz)))
         x, z = target.x + dx * factor, target.z + dz * factor
     # Keep a clear silhouette even when the target is just inside the leash.
     spacing = .8 if imp else 1.65
@@ -166,7 +169,7 @@ def tick_demon(game, player, now, pvp, dt=.05):
     distance = math.hypot(dx, dz)
     # Rest within a loose formation. Let the owner take the first few steps,
     # then accelerate and brake independently instead of matching input.
-    if distance > (.13 if pet.moving else .88) or (target and game._distance(pet, target) > reach):
+    if distance > (.13 if pet.moving else .88) or (target and target_distance(pet, target) > reach):
         pet.moving = True
         pet.facing = math.atan2(dx, dz)
         top = 6.7 if imp else 5.9
@@ -180,7 +183,7 @@ def tick_demon(game, player, now, pvp, dt=.05):
         pet.facing = player.facing
     if pvp:
         game._resolve_arena_position_locked(pet, dt, pet.x, pet.z)
-    if not target or game._distance(pet, target) > reach or not visible(target):
+    if not target or target_distance(pet, target) > reach or not visible(target):
         return
     if distance < .25 or now >= bond.attack_at:
         pet.facing = math.atan2(target.x - pet.x, target.z - pet.z)
@@ -248,7 +251,8 @@ def apply(game, source, enemies, ability, effect, amount, now, pvp):
                     target.fear_until, target.fear_angle = now+duration, angle
                 else:
                     target.fear_until = 0
-                    distance = math.hypot(target.x-source.x, target.z-source.z)
+                    distance = (math.hypot(target.x-source.x, target.z-source.z) if pvp
+                                else game._target_distance(source, target))
                     game._emit_locked(dict(type="grip", sourceId=source.id, targetId=target.id,
                                            x=target.x, z=target.z, abilityId=ability))
                     displace(game, target, angle, min(0, 1.45-distance), pvp)

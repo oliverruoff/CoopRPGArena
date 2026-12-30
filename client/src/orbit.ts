@@ -15,6 +15,7 @@ export function installOrbit(
   aiming: () => boolean,
   select: (x: number, y: number) => void,
   runChanged: () => void,
+  homeZoom = closestZoom,
 ) {
   const home = camera.alpha;
   const pitch = camera.beta;
@@ -37,7 +38,7 @@ export function installOrbit(
     if (locked()) document.exitPointerLock();
   }
   let wasPlaying = false;
-  let heading = home, tilt = pitch, zoom = closestZoom;
+  let heading = home, tilt = pitch, zoom = homeZoom;
   let radius = camera.radius, impact = 0, impactStart = 0, impactDuration = 1;
   let terrainY = camera.target.y;
   const cancel = () => {
@@ -56,7 +57,7 @@ export function installOrbit(
     // Take the short path home even after several full revolutions.
     heading = camera.alpha - wrap(camera.alpha - home);
     tilt = pitch;
-    zoom = closestZoom;
+    zoom = homeZoom;
     if (immediate) {
       camera.alpha = heading = home;
       camera.beta = pitch;
@@ -161,7 +162,7 @@ export function installOrbit(
     update(deltaMs: number, baseRadius: number, floor: number, immediate = false, leapHeight = 0) {
       const dt = clamp(deltaMs, 0, 64) / 1000;
       const active = playing();
-      // Start each round at the closest distance on its very first frame.
+      // Start each round at the selected mode's home distance on the first frame.
       if (active && !wasPlaying) {
         reset(true);
         immediate = true;
@@ -185,7 +186,7 @@ export function installOrbit(
       camera.target.y = terrainY + leapHeight * (.39 + .16 * closeUp);
       camera.radius += leapHeight * .49 * closeUp;
       const yaw = wrap(camera.alpha - home);
-      const hide = !active || (Math.abs(yaw) < .005 && Math.abs(camera.beta - pitch) < .005 && Math.abs(zoom - closestZoom) < .005);
+      const hide = !active || (Math.abs(yaw) < .005 && Math.abs(camera.beta - pitch) < .005 && Math.abs(zoom - homeZoom) < .005);
       if (compass.hidden !== hide) compass.hidden = hide;
       if (!hide) needle.style.transform = "rotate(" + yaw + "rad)";
     },

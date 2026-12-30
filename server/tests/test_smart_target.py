@@ -45,6 +45,8 @@ def test_dont_switch_a_living_target_or_pull_outside_spell_range():
 
 def test_pvp_does_not_target_invisible_opponents_or_teammates():
     game = PvPGame()
+    # The fixed lane at z=11 needs clear sight. A pillar blocks it on Moonwake.
+    game._choose_arena_locked("skyreach")
     party = []
     for team in ("blue", "blue", "red", "red"):
         player = game.add_player_locked()

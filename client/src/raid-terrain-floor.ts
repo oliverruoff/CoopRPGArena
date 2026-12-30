@@ -5,18 +5,19 @@ export type Vault = {
   stone: number; slab: number; metal: number; jewel: number; light: number; haze: number;
 };
 
-// Each area has its own rock, paving, metalwork, two enamel colours and atmosphere.
+// The hound caves share red ochre beds. In the central galleries, shards of
+// sulphur and glass give way to the fresh flows of the winding spiral.
 export const vaults: Vault[] = [
-  {stone: 0x443335, slab: 0x493f42, metal: 0xc38751, jewel: 0xff9a34, light: 0xffdf83, haze: 0x722721},
-  {stone: 0x4e312a, slab: 0x50403a, metal: 0xd1a66b, jewel: 0xff6214, light: 0xffcc66, haze: 0x89251b},
-  {stone: 0x383335, slab: 0x444040, metal: 0xd19243, jewel: 0x45bba5, light: 0xffc241, haze: 0x662a21},
-  {stone: 0x452a29, slab: 0x54413c, metal: 0xc36d37, jewel: 0xff5620, light: 0xffd065, haze: 0x922b17},
-  {stone: 0x482729, slab: 0x4a383a, metal: 0xd4814d, jewel: 0xff5414, light: 0xffcd48, haze: 0x922110},
-  {stone: 0x332d35, slab: 0x444049, metal: 0xb6a28d, jewel: 0xffaf21, light: 0xffed93, haze: 0x78371e},
-  {stone: 0x3e2833, slab: 0x4a353d, metal: 0xeeaf56, jewel: 0xff3246, light: 0xffe6a3, haze: 0x681b2b},
-  {stone: 0x302a39, slab: 0x3d3b47, metal: 0xdfab67, jewel: 0x69bbff, light: 0xffaf78, haze: 0x532c3b},
-  {stone: 0x483a39, slab: 0x514342, metal: 0xb09d80, jewel: 0xff6244, light: 0xffb874, haze: 0x742f26},
-  {stone: 0x2d2330, slab: 0x403640, metal: 0xeb9d44, jewel: 0x6eeaff, light: 0xffb52b, haze: 0xa42b18},
+  {stone: 0x382526, slab: 0x483336, metal: 0xc37d40, jewel: 0xff6d21, light: 0xffcd60, haze: 0x932811},
+  {stone: 0x422321, slab: 0x58372d, metal: 0xc18452, jewel: 0xff4b12, light: 0xffcd76, haze: 0x9b2914},
+  {stone: 0x341e2c, slab: 0x473244, metal: 0xb87944, jewel: 0xfc5686, light: 0xffa653, haze: 0x75212c},
+  {stone: 0x312c26, slab: 0x433e37, metal: 0xb36d32, jewel: 0xa9d865, light: 0xffc25a, haze: 0x7d3619},
+  {stone: 0x412620, slab: 0x51362b, metal: 0xd4814d, jewel: 0xff7312, light: 0xffdb45, haze: 0xab350f},
+  {stone: 0x302735, slab: 0x3e3742, metal: 0xba8151, jewel: 0xb278ff, light: 0xffba70, haze: 0x81321a},
+  {stone: 0x3a2123, slab: 0x453132, metal: 0xeeaf56, jewel: 0xff4623, light: 0xffe691, haze: 0x831b14},
+  {stone: 0x322426, slab: 0x473431, metal: 0xb96c42, jewel: 0xff5010, light: 0xffad31, haze: 0x932813},
+  {stone: 0x35222a, slab: 0x4a3131, metal: 0xd28741, jewel: 0xff6922, light: 0xffcb70, haze: 0x80201c},
+  {stone: 0x2a181f, slab: 0x3a2830, metal: 0xeb9d44, jewel: 0xff4408, light: 0xffc535, haze: 0xb82d08},
 ];
 
 export function randomStream(seed: number) {
@@ -32,9 +33,47 @@ const tau = PI * 2;
 // Ash beds and polygonal fractures are baked once. The alpha channel records
 // the heat in the fissures, which the lava shader brings to life every frame.
 type XZ = [number, number];
+
+// The same paths feed the baked crust, its broken edges and the drifting sparks.
+// The spiral is centred on the Firelord's fixed spawn, five metres north.
+export function magmaPaths(room: number) {
+  const paths: XZ[][]=[];
+  const turns = (fn:(t:number)=>XZ) =>
+    paths.push(Array.from({length:97},(_,i)=>fn(i/96)));
+  if(room===10){
+    turns(t=>{
+      const a=tau*(1.64*t-.14), r=6.9+15.3*t+.57*sin(7*a)+.28*sin(17*a);
+      return [cos(a)*r,5+sin(a)*r];
+    });
+  }else if(room===4){
+    for(let i=0;i<5;i++){
+      const a=tau*(.29+i/5);
+      turns(t=>{
+        const r=7.6+t*22,b=a-.53*t+.085*sin(t*8);
+        return [r*cos(b),r*sin(b)];
+      });
+    }
+  }else{
+    for(const side of [-1,1]){
+      turns(t=>{
+        const z=56*t-28;
+        const bend=1.39*sin(z*.49+room)+1.2*sin(z*.21);
+        switch(room){
+          case 1: case 2: return [side*(9.6+3.1*cos(z*.24)) + bend, z];
+          case 3: return [side*(12+4.5*sin(z*.12))+bend,z];
+          case 5: case 6: return [side*(16-t*10)+bend,z];
+          case 7: case 8: return [z,side*(15+6*sin(z*.15+room))+bend];
+          default: return [side*(8+.61*bend+Math.abs(z)*.24),z];
+        }
+      });
+    }
+  }
+  return paths;
+}
+
 function basaltCells(room: number, paint: (center: XZ, polygon: XZ[]) => void) {
   const rand = randomStream(773040+room);
-  const step = room===9 ? 2.45 : room===2 ? 2.64 : 2.95;
+  const step = room===9 ? 2.45 : room===4 ? 3.75 : 3.08;
   const cols = 30, rows = 36;
   const seeds: XZ[] = Array.from({length:cols*rows}, (_,i) => [
     (i%cols-cols/2+.92*rand())*step, (Math.floor(i/cols)-rows/2+.92*rand())*step*.84,
@@ -78,6 +117,7 @@ export function paveVault(scene: Scene, low: boolean, room: number, objects: Rai
   const skin=vaults[room-1], rand=randomStream(39301+room);
   const soot="#18151a", deep="#0d0a11";
   const metal=rgb(skin.metal,.51), glint=rgb(skin.metal,.79);
+  const faults=magmaPaths(room);
   function line(color:string,width:number,...v:number[]) {
     c.beginPath(); c.moveTo(v[0],v[1]);
     for(let i=2;i<v.length;i+=2)c.lineTo(v[i],v[i+1]);
@@ -97,20 +137,19 @@ export function paveVault(scene: Scene, low: boolean, room: number, objects: Rai
   function heat(x:number,z:number) {
     // Rivers run from the entrance through the cavern. Cooler stepping stones
     // down the middle keep the main line of sight free of strong highlights.
-    const a=room*.42;
-    const bank=Math.abs(x+1.23*sin(z*.49+a)+.98*sin(z*.21));
-    const rift=Math.abs(bank-6.7-1.42*cos(z*.31-a));
-    return Math.max(.0,1.08-rift*.54, .74-Math.abs(bank-16+.17*z)*.29,
-      (Math.hypot(x,z)-20)*.117);
+    let d=64;
+    for(const path of faults) for(const [u,v] of path) d=Math.min(d,(x-u)**2+(z-v)**2);
+    const bank=Math.sqrt(d);
+    return Math.max(0,1.18-bank*.43, (Math.hypot(x,z)-20)*.134);
   }
   c.fillStyle=deep;
   c.fillRect(-28,-28,56,56);
   const seams:{a:XZ;b:XZ;heat:number}[]=[];
   basaltCells(room,([x,z],poly)=>{
-    const tint=.78+.38*rand();
+    const tint=.76+.46*rand();
     const shrink=([u,v]:XZ,ratio:number):XZ=>[x+(u-x)*ratio,z+(v-z)*ratio];
-    const rim=poly.map(p=>shrink(p,.962+rand()*.028));
-    const inner=rim.map(p=>shrink(p,.81+.18*rand()));
+    const rim=poly.map(p=>shrink(p,.946+rand()*.045));
+    const inner=rim.map(p=>shrink(p,.64+.35*rand()));
     fill(rgb(skin.slab,tint),...inner);
     for(let i=0;i<poly.length;i++) {
       const j=(i+1)%poly.length;
@@ -119,7 +158,7 @@ export function paveVault(scene: Scene, low: boolean, room: number, objects: Rai
       const light=(v-s)*.4+(r-u)*.55;
       const edge=light>0 ? 1.07+.24*rand() : .44+.32*rand();
       fill(rgb(skin.slab,tint*edge),rim[i],rim[j],inner[j],inner[i]);
-      line(light>0 ? "#a99a7455" : "#16142099",.035,...inner[i],...inner[j]);
+      line(light>0 ? "#f8b67942" : "#16142099",.043,...inner[i],...inner[j]);
       if(h>.06 && s>v) seams.push({a:poly[i],b:poly[j],heat:h});
     }
     if(rand()<.65){
@@ -129,74 +168,81 @@ export function paveVault(scene: Scene, low: boolean, room: number, objects: Rai
     }
   });
 
-  // Old iron track sections and stones form intermittent approaches. Large
-  // portions have collapsed back into the natural rock between chambers.
+  // A scalloped dust bed softens the slabs underfoot. In the first two
+  // caves, claw furrows break the trail from the threshold to the lair.
+  for(let i=0;i<120;i++) {
+    const z=rand()*56-28, x=sin(z*.254)+rand()*8-4;
+    shade(x,z,1.76+rand()*2.9,i%3 ? "#97432823" : "#1d121435");
+  }
+  if(room<=2) for(let i=0;i<(room===1 ? 4 : 12);i++){
+    c.save();
+    c.translate((i%2 ? -1 : 1)*(1.7+rand()*5.9),rand()*42-21);
+    c.rotate(rand()*1.34-.72);
+    shade(0,0,1.77,"#1e0f15ae");
+    for(let claw=-1;claw<=1;claw++){
+      const x=claw*.28,tip=rand()*.91+1;
+      fill("#100a12bb",[x-.14,-.94],[x+.09,-.45],[x+.06,.74],[x-.16,tip],[x-.11,.47]);
+      line("#ce815368",.036,x-.155,-.94,x-.11,.47,x-.17,tip);
+    }
+    c.restore();
+  }
+
+  // Worn runes in the summoning galleries. The darker engravings are static
+  // and do not compete with the coloured, animated ground warnings.
+  function sigil(x:number,z:number,r:number) {
+    c.save(); c.translate(x,z); c.scale(r,r);
+    c.globalAlpha=.68;
+    function cut(...v:number[]) {line("#130f18c0",.116,...v);line(metal,.048,...v);}
+    if(room===7) {
+      for(const s of [-1,1]){
+        cut(0,-.96,s*.34,.02,s*.69,.21,s*.93,.81,s*.57,.39,s*.23,.31,0,-.96);
+        cut(0,.11,s*.15,.54,0,.98);
+      }
+    }else if(room===1 || room===9) {
+      cut(-.49,-.19,0,.99,.49,-.19,0,-.87,-.49,-.19);
+      cut(-.21,-.08,0,.42,.21,-.08,0,-.42,-.21,-.08);
+      for(const s of [-1,1]) {
+        cut(s*.78,.41,s*.61,-.39,s*.18,-.89);
+        cut(s*.52,.31,s*.78,.74,s*.81,.49);
+      }
+    }else{
+      const n=room===3 ? 3 : 6;
+      for(let i=0;i<n;i++){
+        cut(.13,.01,.51,-.22,.95,.03,.38,.28,.18,.52);
+        cut(.74,.37,.31,.52,.21,.76);
+        c.rotate(tau/n);
+      }
+    }
+    c.restore();
+  }
+  if([1,3,6,7,9].includes(room)){
+    sigil(0,-16,1.55);
+    if(room!==9) sigil(0,0,2.88);
+    else {
+      for(const side of [-1,1]) for(let i=0;i<8;i++) sigil(side*5.3,-17+5*i,.93);
+      // The charred centre marks Executus' Teleport destination. The server
+      // telegraph alone highlights the 4.5 m danger radius during a cast.
+      shade(0,0,5.5,"#190e15df");
+      c.save();
+      for(let i=0;i<18;i++){
+        c.rotate(tau/18);
+        const r=2.28+rand()*.28;
+        fill("#100814b8",[r,-.39],[r,.41],[3.1,.54],[3.1,-.54]);
+        line(metal,.066,r+.02,-.41,r+.02,.41);
+        line(glint,.039,3.01,-.36,3.01,.36);
+        if(i%3===0) line(metal,.094,r,.01,r+.3,.17,r+.48,0,r+.3,-.17,r,.01);
+      }
+      c.restore();
+      sigil(0,0,1.81);
+      shade(0,0,2.13,"#ee430895");
+    }
+  }
+
   function rivet(x:number,z:number) {
     shade(x,z,.2,"#02000bd0");
     fill(metal,[x-.09,z+.04],[x,z+.1],[x+.09,z+.03],[x+.05,z-.08],[x-.06,z-.08]);
     line(glint,.032,x-.08,z+.04,x,z+.09,x+.07,z+.036);
   }
-  for(const direction of [-1,1]) {
-    c.save(); if(direction===1)c.rotate(PI);
-    for(const side of [-1,1]) {
-      for(let j=0;j<12;j++){
-        const z=-28+j*1.52;
-        if((room===2||room===5||room===9) && j>3)continue;
-        if(j>2 && rand()<.39)continue;
-        const x=side*2.7;
-        c.save(); c.translate(x,z); c.rotate((rand()-.5)*.12);
-        line(deep,.34,0,0,0,1.47);
-        line(metal,.204,0,0,0,1.47);
-        line(glint,.049,side*.075,0,side*.075,1.47);
-        if(j%2===0) {
-          line(soot,.217,0,.39,side*.42,.39,side*.69,.69);
-          line(metal,.081,0,.39,side*.42,.39,side*.69,.69);
-        }
-        rivet(0,.15);
-        c.restore();
-      }
-      if(room===6) {
-        for(let i=0;i<20;i++) line(soot,.24,side*.4,-10-i*.91,side*1.95,-10-i*.91);
-        line(deep,.31,side*1.28,-10,side*1.28,-28);
-        line(metal,.21,side*1.28,-10,side*1.28,-28);
-        line(glint,.055,side*1.23,-10,side*1.23,-28);
-      }
-    }
-    c.restore();
-  }
-
-  // Weathered insignia are cut directly into the path with room to fight
-  // between them. They share the colours of the buried fittings.
-  function cut(...v:number[]) {line("#130f18c0",.146,...v);line(metal,.059,...v);}
-  function sigil(x:number,z:number,r:number) {
-    c.save();
-    c.translate(x,z); c.scale(r,r);
-    c.globalAlpha=.72;
-    const count=[10,3,6,6,7,8,6,4,5,9][room-1];
-    if(room===2){
-      for(const u of [-.54,0,.54]) cut(u-.21,-.57,u-.052,-.38,u+.13,.59,u+.03,.09,u-.21,-.57);
-    }else if(room===7) {
-      cut(-.69,.06,0,.96,.69,.06,0,-.96,-.69,.06);
-      cut(-.21,-.08,0,.49,.21,-.08,0,-.42,-.21,-.08);
-      cut(-.86,-.41,0,-.91,.86,-.41);
-    }else for(let i=0;i<count;i++){
-      if(room===1 || room===6) {
-        const a=PI/count;
-        cut(.71*cos(a),-.71*sin(a),.71,-.13,.91,-.12,.91,.12,.71,.13,.71*cos(a),.71*sin(a));
-        if(i%2===0)cut(.53,0,.23,0);
-      }else if(room===3||room===5){
-        cut(.12,.15,.4,.32,.71,.27,.87,.08,.56,.14,.4,.32);
-      }else if(room===8) {
-        cut(.17,.17,.43,.42,.71,.14,.71,-.14,.42,-.14,.42,.13,.56,.13);
-      }else {
-        cut(.21,0,.5,-.137,i%2?.66:.97,0,.5,.137,.21,0);
-      }
-      c.rotate(tau/count);
-    }
-    c.restore();
-  }
-  sigil(0,-16,1.55);
-  sigil(0,0,room===10?3.5:2.86);
 
   // The emissive seams branch along existing slab edges and taper off into
   // hairline cracks. They remain flush with the ground at all times.
@@ -204,7 +250,7 @@ export function paveVault(scene: Scene, low: boolean, room: number, objects: Rai
     const len=Math.hypot(x-u,z-v);
     if(len<.38 || rand()<.12)continue;
     const path=[x,z];
-    const width=(.031+.31*h*h)*(.44+rand()*.74)*(room===10?1.32:1);
+    const width=(.031+.25*h*h)*(.44+rand()*.74);
     for(let i=1;i<6;i++) {
       const t=i/6, shift=(rand()-.5)*width;
       path.push(x+t*(u-x)+shift,z+t*(v-z)-shift);
@@ -227,6 +273,22 @@ export function paveVault(scene: Scene, low: boolean, room: number, objects: Rai
     }
   }
   c.restore();
+  // During the last descent, the narrow veins open up into an entire
+  // meandering channel. The broken banks stay inside the flat walkable plane.
+  if(room===10){
+    const path=faults[0];
+    for(let i=1;i<path.length;i++){
+      const [x,z]=path[i], [u,v]=path[i-1];
+      const width=.53+rand()*.47+i*.014;
+      shade(x,z,width+1.6,"#fa380822");
+      c.save();
+      c.globalCompositeOperation="destination-out";
+      c.globalAlpha=.35;
+      line(deep,width,u,v,x,z);
+      line(deep,width*.46,x,z,u,v);
+      c.restore();
+    }
+  }
 
   // Broken chain links, ribs and splinters lie in the ash, never as geometry
   // standing between players and the telegraphs above the floor.
@@ -266,20 +328,20 @@ export function paveVault(scene: Scene, low: boolean, room: number, objects: Rai
     line(ivory,.107,.43,.68,.85,-.06);
     c.restore();
   }
-  for(let i=0;i<(room===2?16:6);i++){
+  for(let i=0;i<(room<=2?17:room===10?0:4);i++){
     const a=rand()*tau, r=8+rand()*15;
     if(Math.abs(r*cos(a))<4)continue;
     ribs(r*cos(a),r*sin(a),rand()*tau);
   }
-  for(const side of [-1,1]){
+  if(room===1 || room===8 || room===9) for(const side of [-1,1]){
     chain(side*4.32,-22.6+rand()*1.7,side*(rand()*.52-.06),side===1?10:7);
     chain(side*3.93,12.85+rand()*1.3,-side*.29,8);
-    if (room===2 || side===1) ribs(side*4.6,-14,side*.47);
+    if (side===1) ribs(side*4.6,-14,side*.47);
   }
   for(let i=0;i<objects.length;i++){
     const {x,z,radius=1.2}=objects[i];
     const a=.74+i*2.4;
-    chain(x+.6*cos(a),z+.6*sin(a),a,(room===1 ? 12 : 7));
+    if(room===8 || room===9) chain(x+.6*cos(a),z+.6*sin(a),a,11);
     shade(x+radius*.42,z+radius*.52,radius*2.34,"#070311fb");
     shade(x,z,radius*1.52,"#0c0611fe");
   }

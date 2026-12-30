@@ -1,0 +1,12 @@
+.fearSkull {
+  position:absolute; top:0; left:0; z-index:3; width:clamp(34px,4.6vmin,44px);
+  pointer-events:none; filter:drop-shadow(0 1px 2px #190526) drop-shadow(0 0 5px #bf51ff);
+}
+.fearSkull svg { display:block; overflow:visible; animation:fearSway 860ms ease-in-out infinite alternate; }
+.fearJaw { animation:fearChatter 510ms ease-in-out infinite; }
+@keyframes fearChatter { 0%,100% { transform:translateY(-1px) } 48%,64% { transform:translateY(8px) } }
+@keyframes fearSway { from { transform:translateY(-3px) rotate(-6deg) } to { transform:rotate(6deg) } }
+@media (prefers-reduced-motion: reduce) {
+  .fearSkull svg { animation:none; }
+  .fearJaw { animation-duration:1s; }
+}

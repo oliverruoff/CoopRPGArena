@@ -4,15 +4,45 @@ Die Bilder sind Aufnahmen aus dem lokalen Spiel in Chrome. Für die Bossaufnahme
 
 ## Molten Core
 
-Im verlinkten [Walkthrough um 1:08](https://www.youtube.com/watch?v=1F3DNajxIC0&t=68s) nimmt der riesige Hund fast das ganze Bild ein. Beim eigenen Boss Cinderfang bleiben die Flammenmähne, der Blickwinkel des Gegners und die vier Gruppenmitglieder gleichzeitig sichtbar. Der Krieger steht vorn rechts, der Magier links und der Priester hinter der Gruppe. Der gelbe Kegel zeigt vor dem Kampf die Sichtweite.
+Über **Raid** könnt ihr zwischen Molten Core, Naxxramas und Hollow Spire wechseln.
 
-![Cinderfang und die Aufstellung der Gruppe](spielbilder/raid-core-party-2.jpg)
+![Raidauswahl mit dem neuen Hintergrund für Molten Core](spielbilder/raid-core-select.jpg)
 
-[Ab 5:10 im Video](https://www.youtube.com/watch?v=1F3DNajxIC0&t=310s) grenzen dunkle Steinwege an helle Lava. Im lokalen Finale bleibt die Mitte der Plattform dunkler, damit man die roten Warnflächen sieht. Solkars leuchtender Kern hebt sich farblich vom Rand der Kammer ab. Beim Annähern schiebt die Kamera die Gruppe etwas nach unten. Beim Kämpfen rückt die Spielfigur wieder in die Mitte, damit der Countdown sie freilässt.
+Im **Raid guide** öffnet **Map** die Karte mit den zehn Bossen. Ein Klick auf eine Zahl zeigt die Gegnergruppen, die Begleiter des Bosses und die wichtigsten Fähigkeiten.
 
-![Solkar vor dem Lavasee](spielbilder/raid-core-party-10.jpg)
+![Karte der zehn Begegnungen in Molten Core](spielbilder/raid-core-map.jpg)
 
-Die [Classic-Recherche zu Molten Core](wow-classic-vergleich.md) beschreibt die zehn Originalbegegnungen. Der [lokale Raidguide](embervault.md) erklärt die Kämpfe mit den eigenen Figuren.
+Die 3D-Vorschau in der Lobby lässt sich drehen. Wer wissen will, was nach Ragnaros’ Abtauchen passiert, wählt unter seinen Fähigkeiten **Son of Flame** aus.
+
+![Ragnaros mit Hammer und Flammeneffekten im Raidguide](spielbilder/raid-core-guide.jpg)
+
+Magmadar holt zum Feueratem aus. Hier stehen alle vier im Kegel. Der Krieger kann für den nächsten Angriff die Köpfe zur Seite drehen, während die übrigen drei hinter Magmadar laufen.
+
+![Magmadars Lava Breath trifft die gesamte Aufstellung](spielbilder/raid-core-party-2.jpg)
+
+In der Mitte der Lavasspirale hebt Ragnaros den Hammer. Der rot gestreifte Kreis markiert den Einschlag von **Magma Blast**. Der Timer zeigt, wie lange ihr noch zum Ausweichen habt.
+
+![Ragnaros und die Warnung vor Magma Blast](spielbilder/raid-core-party-10.jpg)
+
+Der rote Ring direkt unter dem Boss markiert seine Trefferfläche. Der Krieger steht vor der Kante und kann von dort zuschlagen. Für die Übersicht ist die Kamera hier von Hand weiter herausgedreht.
+
+![Ragnaros und der Krieger an der Kante des roten Rings](spielbilder/raid-core-hitbox.jpg)
+
+Bei halbem Leben versinkt Ragnaros in der Lava. Erst nach dem letzten der acht Söhne steigt er in der Mitte der Spirale wieder auf. Für die Aufnahme dieser Phase hat der Testserver den Jäger auf Stufe 60 gesetzt und die Söhne entfernt. In einem regulären Durchlauf erreicht ihr mit dem Sieg über Ragnaros Stufe 40.
+
+![Ragnaros steigt nach der Zwischenphase wieder aus der Lava](spielbilder/raid-core-ragnaros.jpg)
+
+Der [lokale Raidguide](embervault.md) erklärt die Taktiken und die [Classic-Recherche](wow-classic-vergleich.md) beschreibt die Vorbilder.
+
+## Naxxramas
+
+Im [Raidguide von Naxxramas](naxxramas.md) wechselt ihr zwischen der Übersicht der Nekropole und den fünf Detailkarten. Für Sapphiron und Kel’Thuzad öffnet ihr **Frostwyrm Lair**.
+
+![Naxxramas mit den vier Vierteln und ihren Begegnungen](spielbilder/naxx-atlas.jpg)
+
+Im letzten Raum schützt die Gruppe die Mitte vor anrückenden Gegnern. Achtet darauf, wer den nächsten Frostblitz unterbricht.
+
+![Kel’Thuzad im letzten Raum](spielbilder/naxx-kelthuzad.jpg)
 
 ## Hollow Spire
 
