@@ -8,6 +8,7 @@ Die vier Viertel folgen in fester Reihenfolge aufeinander. Auf der Karte verteil
 
 ## Vor dem nächsten Kampf
 
+- Lebenspunkte und Schaden neuer Gegner steigen mit der Durchschnittsstufe eurer Gruppe. Wiederkehrende Verstärkungen wie die Kryptawachen gewinnen weniger Leben pro Stufe. Nutzt die Zeit zwischen den Schwärmen für Angriffe auf den Boss.
 - Die rote Linie zeigt die Trefferfläche. Ihr könnt den Boden im Ring anklicken und am Rand kämpfen. Mausrad oder zwei Finger ändern den Zoom. Er bleibt beim Erscheinen eines Bosses erhalten.
 - Der Tod eines Bosses und der Übergang ins nächste Viertel heilen eure Gruppe nicht automatisch voll. Nutzt die Zeit am Tor für Heilung und Relikte. Nach einem Wipe beginnt die Kammer mit vollem Leben.
 - Achtet auf die situationsabhängige Aktion im Kampf. Sie ermöglicht zum Beispiel **Dispel**, **Widow’s Embrace** oder **Shield Wall**. Ein klappernder Totenkopf zeigt Furcht an.

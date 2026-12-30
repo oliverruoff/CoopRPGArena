@@ -11,6 +11,14 @@
   "pveHealthPerAlly": {"regular": 0.40, "boss": 1.0},
   "pveArenaDamageMultiplier": 2.4,
   "pveEliteDamageMultiplier": 1.25,
+  "raidScaling": {
+    "startLevel": 4,
+    "soloLevelFactor": 0.25,
+    "damage": 1.80,
+    "regular": {"health": 2.50, "healthPerLevel": 0.06, "damagePerLevel": 0.10},
+    "recurring": {"health": 1.25, "healthPerLevel": 0.02, "damagePerLevel": 0.10},
+    "boss": {"health": 1.25, "healthPerLevel": 0.02, "damagePerLevel": 0.05}
+  },
   "pveClassDamage": {
     "hunter": {"auto": 0.999, "ability": 0.975},
     "rogue": {"auto": 0.925, "ability": 0.975}

@@ -31,6 +31,20 @@ python simulate_pvp.py --rounds 3 --size 3
 
 These are repeatable bot tests for damage, healing, pathfinding and cooldown changes. They do not predict player win rates with custom builds, manual preparation or coordinated focus fire.
 
+## Raid difficulty
+
+Molten Core, Naxxramas and Hollow Spire start at level 4. Each enemy uses the party's mean level when it spawns. Bots count, spectators and disconnected characters do not. Clearing a new pack grants a level before the next spawn. A retry uses the levels the party kept, with no extra penalty for the wipe.
+
+The server applies [raidScaling](server/app/game_data/constants.json) after room, party size and elite bonuses. Each level above 4 adds the listed percentage of the level 4 value. The bonuses add linearly. A solo hero faces the same opening multipliers and a quarter of the per-level increases.
+
+| Enemy | Health at level 4 | Health per level | Damage at level 4 | Damage per level |
+|---|---:|---:|---:|---:|
+| Regular enemies and most adds | ×2.50 | +6% | ×1.80 | +10% |
+| Recurring Naxxramas adds | ×1.25 | +2% | ×1.80 | +10% |
+| Bosses | ×1.25 | +2% | ×1.80 | +5% |
+
+For two level 4 heroes, each opening Molten Giant has 380 HP and swings for 32.76 damage before armor. At level 14 the same Giant in the same room would have 608 HP and swing for 65.52. Repeated summons such as Anub’Rekhan’s Crypt Guards gain less health so the group can attack the boss between swarms. Scripted health percentages, fixed hazards, lethal attacks and burst limits keep their own rules.
+
 ## Current endless PvE rules
 
 The server reads the roster, attack shapes and encounter schedule from [the game data](server/app/game_data/). Numbers in the original MVP notes below describe an earlier design.

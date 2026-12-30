@@ -8,7 +8,9 @@ In der Lobby zeigt **Raid guide → Map** alle zehn Begegnungen. Wählt einen Ka
 
 ## Auf dem Weg zum Boss
 
-Die zehn Kammern fassen die Wege auf der Karte zu 26 Kämpfen gegen Gegnergruppen zusammen. Jede Gruppe kämpft gemeinsam. Erst wenn die letzte Gruppe fällt, erscheint der Boss mit seinen Begleitern. Die Lebenspunkte skalieren mit der Gruppengröße.
+Die zehn Kammern fassen die Wege auf der Karte zu 26 Kämpfen gegen Gegnergruppen zusammen. Jede Gruppe kämpft gemeinsam. Erst wenn die letzte Gruppe fällt, erscheint der Boss mit seinen Begleitern.
+
+Mit jeder Stufe eurer Gruppe bekommen neu erscheinende Gegner mehr Lebenspunkte und verursachen mehr Schaden. Es zählt die Durchschnittsstufe aller anwesenden Helden einschließlich der Bots. Größere Gruppen erhöhen zusätzlich die Lebenspunkte der Gegner. Wer allein spielt, bekommt einen flacheren Anstieg pro Stufe.
 
 Der rote Zielring markiert die Trefferfläche von Bossen und anderen Gegnern. Auch ein Klick auf den Boden innerhalb des Rings wählt den Gegner an. Die Reichweite eurer Angriffe zählt ab der Ringkante. Bei Flächenzaubern reicht eine Überschneidung. Ihr könnt weiterhin durch den Kreis laufen. Beim Bosswechsel bleibt eure Kameraeinstellung erhalten.
 

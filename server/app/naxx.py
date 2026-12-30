@@ -35,6 +35,9 @@ class NaxxGame(NaxxEffects, RaidExpedition):
     extra_guards = False
     linked_pull = True
     passive_guards = PASSIVE
+    # These can return indefinitely. Leave time to damage the boss between
+    # swarms, broods, web wraps, warriors, spores, slimes and zombie waves.
+    recurring_adds = team(16573, 16698, 17055, 16486, 16984, 16286, 16290, 16360)
     guards = GUARDS
     guard_hints = HINTS
     guard_attacks = GUARD_ATTACKS

@@ -2,7 +2,7 @@
 
 Öffne [Hollow Spire](http://127.0.0.1:8088/raid?raid=spire) oder tippe in der Raid-Lobby auf **Raid ▾**. Jede Kampagne hat eine eigene Gruppe. Wähle den Raid, bevor du mit **+ Bots** Mitspieler ergänzt. Dein Team hat Platz für bis zu sechs Helden.
 
-Alle starten auf Stufe 4. Vergib deine ersten drei Fertigkeitspunkte vor dem ersten Angriff. Jede zum ersten Mal besiegte Gegnergruppe und jeder besiegte Boss gewähren einen Stufenaufstieg. Nach einem Boss kannst du ein Relikt wählen. Ein Wipe wirft die Gruppe an den Anfang des aktuellen Raums zurück. Die Gruppe behält ihre bisherigen Belohnungen.
+Alle starten auf Stufe 4. Vergib deine ersten drei Fertigkeitspunkte vor dem ersten Angriff. Jede zum ersten Mal besiegte Gegnergruppe und jeder besiegte Boss gewähren einen Stufenaufstieg. Mit der Durchschnittsstufe deiner Gruppe steigen auch die Lebenspunkte und der Schaden neu erscheinender Gegner. Nach einem Boss kannst du ein Relikt wählen. Ein Wipe wirft die Gruppe an den Anfang des aktuellen Raums zurück. Die Gruppe behält ihre bisherigen Belohnungen.
 
 Die vier Siegel öffnen sich nach den Räumen **3, 6, 10 und 13**. Ein lebender Spieler muss dafür zwei Sekunden stillstehen. Sobald das Tor offen ist, führt ein Spieler die ganze Gruppe durch das Portal oder drückt auf den nächsten Raumnamen. Bots lösen den Wechsel nie selbst aus.
 

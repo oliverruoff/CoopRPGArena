@@ -19,8 +19,6 @@ from .raid_seals import SealRitual
 GATE_Z = 22
 GATE_RADIUS = 2.4
 ENTRY_Z = -20
-RAID_ENEMY_DAMAGE = 1.10
-RAID_GUARD_HEALTH = 1.12
 GUARD_DAMAGE = 1.30
 BOSS_BASIC_DAMAGE = 1.40
 BOSS_SPECIAL_DAMAGE = 1.55
@@ -41,6 +39,7 @@ class RaidExpedition(Game):
     multi_target = ()
     linked_pull = False
     passive_guards = ()
+    recurring_adds = ()
     extra_guards = True
     boss_z = 14
 
@@ -75,12 +74,24 @@ class RaidExpedition(Game):
         return self.rooms[max(1, self.wave["number"]) - 1]
 
     def spawn_enemy_locked(self, typ, position=None, *, slot=None) -> Enemy:
-        # Apply once per spawn after wave, party and elite scaling. Fixed
-        # hazards and percent-health mechanics keep their scripted values.
+        # Snapshot the same roster as party-size scaling. A level earned after
+        # a pull affects the next spawn, never an enemy already in combat.
         enemy = super().spawn_enemy_locked(typ, position, slot=slot)
-        enemy.damage *= RAID_ENEMY_DAMAGE
-        if not enemy.boss:
-            enemy.hp = enemy.max_health = round(enemy.max_health * RAID_GUARD_HEALTH, 1)
+        tuning = self.constants["raidScaling"]
+        if enemy.boss:
+            stats = tuning["boss"]
+        elif typ in self.recurring_adds:
+            stats = tuning["recurring"]
+        else:
+            stats = tuning["regular"]
+        levels = [p.level for p in self.players.values() if self._is_present_locked(p)]
+        gained = max(0, sum(levels) / max(1, len(levels)) - tuning["startLevel"])
+        if len(levels) == 1:
+            # A lone hero must handle every add and has no dedicated healer.
+            gained *= tuning["soloLevelFactor"]
+        health = stats["health"] * (1 + gained * stats["healthPerLevel"])
+        enemy.hp = enemy.max_health = round(enemy.max_health * health, 1)
+        enemy.damage *= tuning["damage"] * (1 + gained * stats["damagePerLevel"])
         return enemy
 
     def _generate_map_locked(self) -> None:
@@ -118,9 +129,11 @@ class RaidExpedition(Game):
     def _start_wave_locked(self, number: int) -> None:
         # Game starts the match with a built map and fresh level-one characters.
         if number == 1:
+            start_level = self.constants["raidScaling"]["startLevel"]
+            opening_xp = sum(self._level_xp(level) for level in range(1, start_level))
             for player in self.players.values():
                 if self._is_present_locked(player):
-                    self._give_xp_locked(player, sum(self.constants["levelXp"][:3]))
+                    self._give_xp_locked(player, opening_xp)
         self._enter_locked(number)
 
     def _enter_locked(self, number: int, *, retry: bool = False) -> None:
