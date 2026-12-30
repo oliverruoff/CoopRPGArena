@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { skipRaidIntro } from "./raid-intro";
 
 const api = process.env.ARENA_TEST_API ?? "http://127.0.0.1:8000";
 const worlds = [
@@ -77,6 +78,7 @@ for (const world of worlds) {
       await page.getByTestId("class-warrior").click();
       await page.locator("#quickBlessings").click();
       await page.getByTestId("ready-button").click();
+      if (world.page.startsWith("/raid")) await skipRaidIntro(page);
     }
     const skull = page.getByTestId("fear-skull");
     await expect(skull).toBeVisible({timeout: 20000});

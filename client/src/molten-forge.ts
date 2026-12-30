@@ -164,6 +164,20 @@ void main(){
     + vec3(.47,.17,.025)*max(0.,-n.y) + vec3(.11,.18,.26)*max(0.,n.x);
   light = mix(color.rgb * shade + .19*spec + rim*vec3(.14,.125,.18),
       color.rgb*1.12+vec3(.048,.019,0.),color.a);
+  #ifdef CINEMATIC
+  // Grazing light picks out the facets in the close shots. In the crypts
+  // the blue window light replaces the reflected glow of the lava.
+  #ifdef CRYPT
+  vec3 bounce = vec3(.19,.62,1.);
+  #else
+  vec3 bounce = vec3(1.,.34,.08);
+  #endif
+  float edge = max(0., dot(n,normalize(vec3(.76,.49,.53))));
+  vec3 natural = vec3(.31,.28,.35) + vec3(.63,.62,.56)*key;
+  natural += bounce*(.36*max(0.,-n.y)+.27*edge);
+  light = mix(color.rgb*natural + .24*spec + rim*(.19+.57*edge)*bounce,
+              color.rgb*(.81+.24*key)+.09*bounce, color.a);
+  #endif
   gl_Position = viewProjection * p;
 }`;
 const fragmentSource = `
@@ -188,6 +202,8 @@ export function forgeBody(mesh:Mesh,kind:string,sculpt:(f:Forge,kind:string)=>vo
   mesh.hasVertexAlpha=false;
   const shader=new ShaderMaterial(mesh.name,scene,{vertexSource,fragmentSource},{
     attributes:["position","normal","color"], uniforms:["world","view","viewProjection"],
+    defines: mesh.parent?.metadata?.cinematic
+      ? ["#define CINEMATIC", ...(kind.startsWith("nx_") ? ["#define CRYPT"] : [])] : [],
   });
   shader.backFaceCulling=false;
   mesh.material=shader;

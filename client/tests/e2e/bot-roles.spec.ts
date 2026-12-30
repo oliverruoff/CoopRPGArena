@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { skipRaidIntro } from "./raid-intro";
 
 type Mode = "coop" | "raid" | "pvp";
 type Bot = { id: string; classId: string; isBot: boolean; randomClass?: boolean; botRole: string; team?: string };
@@ -75,7 +76,7 @@ test.describe("touch role selection", () => {
     await page.getByTestId("class-mage").tap();
     await page.locator("#quickBlessings").tap();
     await page.getByTestId("ready-button").tap();
-    await expect(page.locator("#raidStatus")).toBeVisible({timeout: 16_000});
+    await skipRaidIntro(page, true);
     const party = await bots();
     const healer = party.find(p => p.randomClass)!;
     expect(healers).toContain(healer.classId);

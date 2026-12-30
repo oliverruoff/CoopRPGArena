@@ -1,3 +1,5 @@
+import { isRaidMode } from "./raid-campaign";
+
 const key = "sunfall-settings";
 export const mobileGraphics = matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0 && innerWidth <= 1100;
 const defaults = {
@@ -45,7 +47,7 @@ try {
 export function installSettings(apply: () => void, opened: () => void, syncProfile: () => void) {
   const dialog = document.createElement("dialog");
   dialog.id = "gameSettings";
-  const controls = { master: "Master volume", music: "Battle music", effects: "Sound effects", voice: "Arena announcer", scale: "Render resolution" };
+  const controls = { master: "Master volume", music: isRaidMode ? "Raid music" : "Battle music", effects: "Sound effects", voice: isRaidMode ? "Raid narrator" : "Arena announcer", scale: "Render resolution" };
   dialog.innerHTML = `<form method="dialog"><button aria-label="Close settings">×</button></form>
     <h2>Game settings</h2>
     <details class="spellBook" hidden>

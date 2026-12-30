@@ -1,23 +1,90 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { skipRaidIntro } from "./raid-intro";
 
-const api = "http://127.0.0.1:8000/debug/raid";
+const backend = process.env.ARENA_TEST_API ?? "http://127.0.0.1:8000";
+const api = backend + "/debug/raid";
 async function debug(request: APIRequestContext, action: string, payload = {}) {
   const response = await request.post(api + "/action", { data: { action, payload } });
   expect(response.ok()).toBe(true);
 }
 const state = async (request: APIRequestContext) => (await request.get(api + "/state")).json();
 
-async function enter(page: Page, hero = "paladin") {
+async function ready(page: Page, hero = "paladin") {
   await page.getByTestId("class-" + hero).click();
   for (let left = 2; left >= 0; left--) {
     await page.getByTestId("lobby-upgrade-max_health").click();
     await expect(page.getByTestId("lobby-upgrade-points")).toHaveText(String(left));
   }
   await page.getByTestId("ready-button").click();
-  await expect(page.locator("#raidStatus")).toBeVisible({timeout: 15000});
+}
+
+async function enter(page: Page, hero = "paladin") {
+  await ready(page, hero);
+  await skipRaidIntro(page);
 }
 
 test.beforeEach(async ({request}) => debug(request, "reset_match"));
+
+test("Escape skips only the local prologue while the other player watches through the title", async ({page, context, request}) => {
+  test.setTimeout(130_000);
+  const viewer = await context.newPage();
+  const errors: string[] = [];
+  for (const client of [page, viewer]) client.on("pageerror", error => errors.push(error.message));
+  // Observe the narration, score and effects, excluding looping game music.
+  await context.addInitScript(() => {
+    const tracks = new Set<AudioBufferSourceNode>();
+    Object.assign(window, {raidTracks: tracks});
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function(...args) {
+      if (!this.loop && this.buffer && this.buffer.duration > 57) {
+        tracks.add(this);
+        this.addEventListener("ended", () => tracks.delete(this), {once: true});
+      }
+      return start.apply(this, args);
+    };
+  });
+  const tracks = (client: Page) => client.evaluate(() => (window as any).raidTracks.size);
+  await Promise.all([page.goto("/raid?q=low"), viewer.goto("/raid?q=low")]);
+  await expect(page.getByTestId("lobby-player")).toHaveCount(2, {timeout: 20_000});
+  await Promise.all([ready(page), ready(viewer, "priest")]);
+  const film = viewer.locator("#raid-cinematic");
+  await expect(film).toBeVisible({timeout: 20_000});
+  const started = Date.now();
+  await expect.poll(() => Promise.all([tracks(page), tracks(viewer)]), {timeout: 12_000}).toEqual([3, 3]);
+  await skipRaidIntro(page);
+  await expect.poll(() => Promise.all([tracks(page), tracks(viewer)])).toEqual([0, 3]);
+  await expect(film).toBeVisible();
+  await expect(viewer.locator("#raidStatus")).toBeHidden();
+
+  // Both press the same key. Only the player who skipped may move.
+  const {players} = await state(request);
+  const runner = Object.keys(players).find(id => players[id].classId === "paladin")!;
+  const watcher = Object.keys(players).find(id => players[id].classId === "priest")!;
+  await viewer.keyboard.down("d");
+  await page.keyboard.down("d");
+  await expect.poll(async () => (await state(request)).players[runner].position.x)
+    .toBeGreaterThan(players[runner].position.x);
+  await page.keyboard.up("d");
+  await viewer.keyboard.up("d");
+  expect((await state(request)).players[watcher].position).toEqual(players[watcher].position);
+  await expect(film.locator(".cinema-line")).toHaveText(/\w+/, {timeout: 10_000});
+  await expect(film).toHaveAttribute("data-shot", /^[1-9]\d*$/, {timeout: 18_000});
+
+  // A rejoin even in the first room must not restart the film.
+  await page.reload();
+  await expect(page.locator("#raidStatus")).toBeVisible({timeout: 15_000});
+  await expect(page.locator("#raid-cinematic")).toHaveCount(0);
+  await expect(film.locator(".cinema-title")).toContainText(/Molten Core/i);
+  await expect(film.locator(".cinema-title")).toHaveCSS("opacity", "1", {timeout: 60_000});
+  await expect(film).toHaveCount(0, {timeout: 10_000});
+  expect(Date.now() - started).toBeGreaterThan(50_000);
+  await expect.poll(() => tracks(viewer)).toBe(0);
+  await expect(viewer.locator("#raidStatus")).toBeVisible();
+  await expect(viewer.getByTestId("ability-slot-1")).toBeVisible();
+  await expect.poll(() => viewer.getByTestId("arena").evaluate((el: any) =>
+    el.scene.activeCamera.getClassName())).toBe("ArcRotateCamera");
+  expect(errors).toEqual([]);
+});
 
 test("raid guide, animated hammer, ten encounters, relics, wipe recovery and victory", async ({page, request}) => {
   test.setTimeout(100_000);
@@ -177,7 +244,7 @@ test("mobile raid controls fit and keep the guide accessible during combat", asy
 
 test("two raiders share a gate, rejoin their own seat and leave the waves lobby separate", async ({page, context, request}) => {
   test.setTimeout(60_000);
-  await request.post("http://127.0.0.1:8000/debug/action", {data: {action:"reset_match"}});
+  await request.post(backend + "/debug/action", {data: {action:"reset_match"}});
   const second = await context.newPage();
   await Promise.all([page.goto("/raid?q=low"), second.goto("/raid?q=low")]);
   await expect(page.getByTestId("lobby-player")).toHaveCount(2);
@@ -200,7 +267,7 @@ test("two raiders share a gate, rejoin their own seat and leave the waves lobby 
   await expect(page.getByTestId("raid-advance")).toBeVisible({timeout: 6500});
   await page.getByTestId("raid-advance").click();
   await expect(second.locator("#raidStatus")).toContainText("Gehennas' Reach");
-  const waves = await (await request.get("http://127.0.0.1:8000/debug/state")).json();
+  const waves = await (await request.get(backend + "/debug/state")).json();
   expect(waves.matchState).toBe("lobby");
 });
 

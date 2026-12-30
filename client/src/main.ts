@@ -19,6 +19,7 @@ import { strikeRGB, dangerField, insideZone, localWarning, type Danger } from ".
 import { sculptEnemy } from "./foes";
 import { isRaidMode, installRaid, type RaidState, type RaidChapter } from "./raid-mode";
 import { inSpire, inNaxx, raidTitle } from "./raid-campaign";
+import { preloadRaidCinematic, startRaidCinematic } from "./raid-cinematic";
 import { sculptSpireEnemy } from "./spire-foes";
 import { createNaxxTerrain } from "./naxx-terrain";
 import { sculptNaxxEnemy } from "./naxx-foes";
@@ -544,6 +545,7 @@ let previousMatchState: string | null = null;
 let audioContext: AudioContext | null = null;
 let audioUnlocked = false;
 let soundtrack:Soundtrack | null=null;
+let raidCinematic: ReturnType<typeof startRaidCinematic> | undefined;
 let lastPlayerFootstepAt = 0;
 let lastEnemyFoleyAt = 0;
 let lastSpotCueAt = -Infinity;
@@ -601,7 +603,7 @@ const groundAim = installGroundAim(scene, canvas, (slot, id) => {
   return { origin: me.position, map: state.mapObjects, arenaRadius: state.arenaRadius, pvp, unavailable };
 }, (abilitySlot, groundPosition) => send({ type: "cast_ability", abilitySlot, groundPosition }));
 
-const orbit = installOrbit(camera, canvas, () => state?.matchState === "running", () => !!groundAim.slot, pickTarget,
+const orbit = installOrbit(camera, canvas, () => !raidCinematic && state?.matchState === "running", () => !!groundAim.slot, pickTarget,
   () => send({ type: "input", movement: input }), isRaidMode && !inSpire ? .80 : undefined);
 
 function isLocalhostOnlyUrl(url: string): boolean {
@@ -630,6 +632,45 @@ function getWsUrl(): string {
 
 let stateBeforeDisconnect = false;
 let away = false;
+
+function finishRaidCinematic() {
+  const intro = raidCinematic;
+  if (!intro) return;
+  raidCinematic = undefined;
+  root.inert = false;
+  document.body.classList.remove("raid-cinematic-active");
+  uiDirty = true;
+  lastUiRenderAt = 0;
+  intro.dispose();
+}
+
+function updateRaidCinematic(snapshot: Snapshot, matchStarted: boolean) {
+  const me = snapshot.players[snapshot.you];
+  if (snapshot.matchState === "lobby" && previousState?.matchState !== "lobby") void preloadRaidCinematic();
+  if (snapshot.matchState !== "running" || snapshot.raid?.room !== 1 || !me || me.spectator || me.dead) {
+    finishRaidCinematic();
+    return;
+  }
+  // Only a fresh lobby start plays the opening. The server and other clients
+  // keep playing independently, so return control if this hero comes under fire.
+  if (raidCinematic) {
+    if (me.hp < (previousState?.players[me.id]?.hp ?? me.hp)
+      || Object.values(snapshot.enemies).some(e => e.alerted && e.targetId === me.id)
+      || snapshot.groundEffects?.some(e => e.telegraph && (e.markedPlayerId === me.id || insideZone(e, me.position)))) {
+      finishRaidCinematic();
+    }
+  } else if (matchStarted && !stateBeforeDisconnect) {
+    for (const dialog of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) dialog.close();
+    try {
+      raidCinematic = startRaidCinematic(engine, audioContext, finishRaidCinematic, lowSpecMode);
+      root.inert = true;
+      document.body.classList.add("raid-cinematic-active");
+    } catch (error) {
+      console.warn("Could not start the raid cinematic", error);
+    }
+  }
+}
+
 function connect() {
   if (reconnectTimer !== null) {
     window.clearTimeout(reconnectTimer);
@@ -697,10 +738,15 @@ function connect() {
       if (previousState?.matchState !== "lobby") soundtrack?.announcer?.clear();
     }
     if (!isPvpMode && !isRaidMode) soundtrack?.announcer?.observe(stateBeforeDisconnect ? null : previousState, state);
+    if (isRaidMode) updateRaidCinematic(state, matchStarted);
     stateBeforeDisconnect = false;
-    processEvents(state.events);
+    // Drop transient sounds and spell effects while watching. Resume from the
+    // latest authoritative snapshot without replaying the party's earlier hits.
+    if (raidCinematic) lastEventId = state.events.at(-1)?.id ?? lastEventId;
+    else processEvents(state.events);
   });
   ws.addEventListener("close", (event) => {
+    finishRaidCinematic();
     soundtrack?.announcer?.clear();
     stateBeforeDisconnect = true;
     if (away) return;
@@ -723,6 +769,7 @@ function connect() {
 
 window.addEventListener("pagehide", () => {
   away = true;
+  finishRaidCinematic();
   if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
   ws.close();
 });
@@ -1068,6 +1115,13 @@ function isTypingInTextField(): boolean {
 }
 
 window.addEventListener("keydown", (event) => {
+  if (raidCinematic) {
+    if (event.key === "Escape" || event.code === "Escape") {
+      event.preventDefault();
+      if (!event.repeat) finishRaidCinematic();
+    }
+    return;
+  }
   if (state?.players[state.you]?.spectator) return;
   if (isTypingInTextField() || document.querySelector("dialog[open]")) return;
   if (state?.matchState !== "running") return;
@@ -1112,7 +1166,7 @@ window.addEventListener("keydown", (event) => {
   if (movementChanged && !event.repeat) send({ type: "input", movement: input });
 });
 window.addEventListener("keyup", (event) => {
-  if (state?.players[state.you]?.spectator) return;
+  if (raidCinematic || state?.players[state.you]?.spectator) return;
   if (isTypingInTextField() || document.querySelector("dialog[open]")) return;
   if (state?.matchState !== "running") return;
   let movementChanged = false;
@@ -1126,7 +1180,7 @@ window.addEventListener("keyup", (event) => {
 function stopMovement() {
   stopTouchMovement();
   input.up=input.down=input.left=input.right=false;
-  if(state?.matchState==="running") send({type:"input",movement:input});
+  if(!raidCinematic && state?.matchState==="running") send({type:"input",movement:input});
 }
 window.addEventListener("blur",stopMovement);
 const settingsDialog = installSettings(()=>{
@@ -1184,6 +1238,14 @@ engine.runRenderLoop(() => {
     applyResolution();
   }
   adaptResolution(currentState?.matchState === "running");
+  if (raidCinematic) {
+    try {
+      if (raidCinematic.render()) return;
+    } catch (error) {
+      console.warn("Could not render the raid cinematic", error);
+    }
+    finishRaidCinematic();
+  }
   const me = currentState?.players[currentState.you];
   if (me && !me.spectator) {
     const position = interpolatedPosition(currentState.you, me.position, "player");
@@ -4411,7 +4473,7 @@ function unlockAudio() {
     if (audioContext.state !== "running") void audioContext.resume().catch(() => {});
     if (soundtrack) return;
     soundtrack = new Soundtrack(audioContext, () => {
-      if (!state || document.hidden) return "silent";
+      if (!state || document.hidden || raidCinematic) return "silent";
       if (state.matchState === "lobby") return "lobby";
       if (state.matchState !== "running") return "silent";
       if (state.wave.state === "break" || (isPvpMode && state.wave.nextWaveIn)) return "rest";

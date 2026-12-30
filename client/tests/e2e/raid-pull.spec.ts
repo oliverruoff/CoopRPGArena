@@ -1,4 +1,5 @@
 import {expect, test, type APIRequestContext, type Locator, type Page} from "@playwright/test";
+import { skipRaidIntro } from "./raid-intro";
 
 const api = (process.env.ARENA_TEST_API ?? process.env.ARENA_BACKEND ?? "http://127.0.0.1:8000") + "/debug/raid";
 const raids = [
@@ -36,7 +37,7 @@ async function enter(page: Page, request: APIRequestContext, raid: typeof raids[
   await press(page.getByTestId("class-mage"));
   await press(page.locator("#quickBlessings"));
   await press(page.getByTestId("ready-button"));
-  await expect(page.locator("#raidStatus")).toBeVisible({timeout: 16_000});
+  await skipRaidIntro(page, raid.touch);
 
   const companion = Object.values((await state()).players).find(p => p.isBot)!;
   expect(companion).toMatchObject({botRole: role, dead: false});

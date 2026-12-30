@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { skipRaidIntro } from "./raid-intro";
 
-const api = "http://127.0.0.1:8000/debug/raid";
+const api = (process.env.ARENA_TEST_API ?? "http://127.0.0.1:8000") + "/debug/raid";
 async function debug(request: APIRequestContext, action: string, payload = {}) {
   const response = await request.post(api + "/action?raid=spire", { data: { action, payload } });
   expect(response.ok()).toBe(true);
@@ -14,7 +15,7 @@ async function enter(page: Page, hero = "paladin") {
     await expect(page.getByTestId("lobby-upgrade-points")).toHaveText(String(left));
   }
   await page.getByTestId("ready-button").click();
-  await expect(page.locator("#raidStatus")).toBeVisible({timeout: 15000});
+  await skipRaidIntro(page);
 }
 
 test.beforeEach(async ({request}) => {
@@ -55,6 +56,7 @@ test("Hollow Spire guide, all encounters, seals, checkpoint and victory", async 
   await debug(request, "kill_player", {playerId});
   await page.getByTestId("raid-retry").click();
   await expect(status).toBeVisible();
+  await expect(page.locator("#raid-cinematic")).toHaveCount(0);
   for (let room=1; room<=15; room++) {
     const {packs} = (await state(request)).raid;
     for(let i=0; i<packs; i++) await debug(request,"raid_clear");

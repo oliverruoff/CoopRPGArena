@@ -1,4 +1,5 @@
 import {expect, test, type APIRequestContext} from "@playwright/test";
+import { skipRaidIntro } from "./raid-intro";
 
 const api = (process.env.ARENA_TEST_API ?? "http://127.0.0.1:8000") + "/debug/raid/";
 async function debug(request:APIRequestContext, action:string, payload={}) {
@@ -53,7 +54,7 @@ test("Naxxramas renders all fifteen encounters, seals, hit discs and the last tw
   await page.getByTestId("class-warrior").click();
   await page.locator("#quickBlessings").click();
   await page.getByTestId("ready-button").click();
-  await expect(page.locator("#raidStatus")).toBeVisible({timeout:15000});
+  await skipRaidIntro(page);
   const canvas=page.getByTestId("arena");
   const pullRadius=await canvas.evaluate((el:any)=>el.scene.activeCamera.radius);
   const ids=[15956,15953,15952,15954,15936,16011,16061,16060,16062,16028,15931,15932,15928,15989,15990];

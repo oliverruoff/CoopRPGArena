@@ -15,7 +15,7 @@ const tint = (c: number) => Color3.FromInts(c >> 16, (c >> 8) & 255, c & 255);
 
 // All scenery is authored in world space. Static geometry is batched per layer
 // while the materials and animated noise fields live for the whole raid.
-export function createRaidTerrain(scene: Scene, lowSpec: boolean, spire = false) {
+export function createRaidTerrain(scene: Scene, lowSpec: boolean, spire = false, fixedFloor = false) {
   const noise = vaultNoise(scene);
   const materials: ShaderMaterial[] = [];
   function shader(name: string, vertexSource: string, fragmentSource: string, blend = false) {
@@ -56,15 +56,19 @@ export function createRaidTerrain(scene: Scene, lowSpec: boolean, spire = false)
 
   function build(room: number, objects: RaidObstacle[]) {
     root?.dispose();
-    map?.dispose();
     root = new TransformNode("raid-room-" + room, scene);
     const palette = spire ? spirePalette(room) : vaults[room - 1];
     for (const m of materials) {
       m.setFloat("room", room).setColor3("accent", tint(palette.jewel))
         .setColor3("lightTint", tint(palette.light)).setColor3("haze", tint(palette.haze));
     }
-    map = (spire ? paveSpire : paveVault)(scene, lowSpec, room, objects);
-    floor.setTexture("masonry", map);
+    // The prologue keeps one aisle throughout. Only rebuild the surroundings
+    // at a cut, avoiding a synchronous canvas bake and upload mid-shot.
+    if (!map || !fixedFloor) {
+      map?.dispose();
+      map = (spire ? paveSpire : paveVault)(scene, lowSpec || fixedFloor, room, objects);
+      floor.setTexture("masonry", map);
+    }
     const stone = new Scenery();
     const rim = (i: number): Point => [28 * Math.cos(i * Math.PI / 96), 0, 28 * Math.sin(i * Math.PI / 96)];
     for (let i = 0; i < 192; i++) stone.face(0, [[0, 0, 0], rim(i), rim(i + 1)]);

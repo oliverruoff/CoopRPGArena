@@ -19,6 +19,8 @@
 | 2–6 | **Teams** | Besiegt das gegnerische Team im 1v1, 2v2 oder 3v3. |
 | 2–6 | **Free-for-all** | Bleib als Letzter im schrumpfenden Ring am Leben. |
 
+Jeder neue **Raid** beginnt mit einem einminütigen Intro auf Englisch mit Untertiteln. Mit **Esc** oder **Skip** überspringst du es nur für dich. Die Gruppe kann schon loslaufen. Gerät dein Held in Gefahr, kehrst du automatisch ins Spiel zurück. Bei einem Wipe oder Wiedereinstieg läuft das Intro nicht erneut. In den Einstellungen regelst du **Raid narrator**, **Raid music** und **Sound effects** getrennt.
+
 **Allein zum Aufwärmen?** Öffne PvP, füge über **+ Training Bot** einen Gegner hinzu und wähle **Quick build**. Mit **Ready for battle** beginnt der Countdown.
 
 ## Ein Profil für Koop und PvP

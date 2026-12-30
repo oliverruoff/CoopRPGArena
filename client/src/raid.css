@@ -1,4 +1,6 @@
 /* The raid shares the party and build controls with endless co-op. */
+body.raid-cinematic-active #app > :not(#renderCanvas),
+body.raid-cinematic-active::after { display:none !important; }
 .modeNav a[href="/raid"] { color: #ffce91; }
 @media (max-width:1070px) {
   .modeNav a[href="/raid"] span { display:none; }

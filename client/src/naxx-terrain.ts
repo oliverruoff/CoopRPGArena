@@ -13,7 +13,7 @@ const tint = (c: number) => Color3.FromInts(c >> 16, (c >> 8) & 255, c & 255);
 
 // Keep the grain field and the handful of materials alive between rooms.
 // Static architecture, including the distant skyline, is batched together.
-export function createNaxxTerrain(scene: Scene, lowSpec: boolean) {
+export function createNaxxTerrain(scene: Scene, lowSpec: boolean, fixedFloor = false) {
   const noise = vaultNoise(scene);
   const materials: ShaderMaterial[] = [];
   function shader(name: string, vertexSource: string, fragmentSource: string, blend=false) {
@@ -46,15 +46,17 @@ export function createNaxxTerrain(scene: Scene, lowSpec: boolean) {
 
   function build(room:number, objects:RaidObstacle[]) {
     root?.dispose();
-    mosaic?.dispose();
     root = new TransformNode("naxx-room-"+room,scene);
     const style = chamber(room);
     for (const m of materials) {
       m.setFloat("room",room).setColor3("accent",tint(style.jewel))
         .setColor3("lightTint",tint(style.light)).setColor3("haze",tint(style.haze));
     }
-    mosaic = paveCrypt(scene,room,lowSpec,objects);
-    floor.setTexture("masonry",mosaic);
+    if (!mosaic || !fixedFloor) {
+      mosaic?.dispose();
+      mosaic = paveCrypt(scene,room,lowSpec || fixedFloor,objects);
+      floor.setTexture("masonry",mosaic);
+    }
     const paving = new Scenery();
     const rim = (i:number):Point => [28*Math.cos(i*Math.PI/96),0,28*Math.sin(i*Math.PI/96)];
     for(let i=0;i<192;i++) paving.face(0,[[0,0,0],rim(i),rim(i+1)]);
