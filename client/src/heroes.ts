@@ -12,6 +12,7 @@ import { TransformNode, Vector3, Quaternion, type AbstractMesh } from "@babylonj
 import { Sculpt, type Point, type Row } from "./sculpt";
 import { head, jewel, sides, skins, gold, pale, steel, bronze, dark } from "./hero-head";
 import { equip } from "./hero-weapons";
+import { holdReins, poseWarhorse } from "./warhorse";
 
 const mail = "m#424e66",
   leather = "#62312b",
@@ -756,6 +757,7 @@ function makeLeg(root: TransformNode, kind: string, d: number) {
 }
 
 type Rig = {
+  stowed?: TransformNode[];
   archery?: { bow: AbstractMesh; arrow: AbstractMesh; string: AbstractMesh };
   chest: TransformNode;
   neck: TransformNode;
@@ -823,6 +825,44 @@ export function poseHero(
   if (!rig) return;
   const { chest, neck, arms, legs } = rig;
   const kind = root.metadata.classId;
+  const horse: TransformNode | undefined = root.metadata.warhorse;
+  if (horse?.isEnabled()) {
+    if (!rig.stowed) {
+      rig.stowed = arms.flatMap(({ hand }) => hand.getChildTransformNodes(true, node => !node.name.endsWith("-grip")));
+      for (const weapon of rig.stowed) weapon.setEnabled(false);
+    }
+    const seat = poseWarhorse(horse,time,phase,move,root.metadata.jump);
+    const lean = .085+.13*move+.28*(root.metadata.jump?.tuck ?? 0);
+    chest.position.set(0,seat / (kind === "rogue" ? .645 : 1),0);
+    chest.rotation.set(-lean-.034*Math.sin(phase*1.24)*move,0,0);
+    neck.rotation.set(lean*.84+.021*Math.sin(time*2.7),0,0);
+    if (robedHeroes[kind]) {
+      rig.cloak.position.y = seat;
+      rig.cloak.scaling.set(1.48,.63,1.12);
+      rig.cloak.rotation.set(-.05,0,0);
+    } else {
+      rig.cloak.rotation.set(-.53-.34*move+.055*Math.sin(phase*2),0,.05*Math.sin(time*2));
+    }
+    for (const { arm, elbow, hand, d } of arms) {
+      arm.rotationQuaternion = elbow.rotationQuaternion = hand.rotationQuaternion = null;
+      arm.rotation.set(.326,d*.531,-d*.15);
+      elbow.rotation.x = .577;
+      hand.rotation.set(-.661,0,0);
+    }
+    holdReins(horse,arms[1].hand);
+    for (const {leg,knee,foot,d} of legs) {
+      leg.position.y = chest.position.y-.061;
+      leg.rotation.set(1.145,-d*.869,0);
+      knee.rotation.x = -.948;
+      foot.rotation.set(-.207,d*.65,0);
+    }
+    return;
+  }
+  if (rig.stowed) {
+    for (const weapon of rig.stowed) weapon.setEnabled(true);
+    rig.stowed = undefined;
+    for (const {leg} of legs) leg.rotation.y = 0;
+  }
   const action: Action | undefined = root.metadata.action;
   const age = action ? root.metadata.actionProgress : 1;
   const active = action && age < 1 ? action : undefined;
@@ -1103,6 +1143,26 @@ export function poseHero(
       leg.rotation.x += weight * (1.35 + .38 * reach - leg.rotation.x);
       knee.rotation.x += weight * (-1.6 + 1.45 * reach - knee.rotation.x);
       foot.rotation.x += weight * (-.55 - foot.rotation.x);
+    }
+  }
+  if (casting === "emberfall_warhorse") {
+    // Look towards the incoming horse, crouch and vault into the saddle.
+    // Only the server's completed cast can reveal the horse and stow weapons.
+    const cast = root.metadata.castProgress ?? 0;
+    const glance = smooth(cast/.3)*(1-smooth((cast-.47)/.31));
+    const crouch = smooth((cast-.62)/.19)*(1-smooth((cast-.81)/.09));
+    const rise = smooth((cast-.83)/.17);
+    const lift = rise*(kind==="rogue" ? 1.94 : .974)-.138*crouch;
+    chest.position.y += lift;
+    chest.rotation.x -= .27*crouch+.09*rise;
+    chest.rotation.y += .26*glance;
+    neck.rotation.y += .38*glance;
+    if (robedHeroes[kind]) rig.cloak.position.y += lift;
+    for (const {leg,knee,foot,d} of legs) {
+      leg.position.y += lift;
+      leg.rotation.x += .57*crouch+.82*rise;
+      knee.rotation.x -= 1.14*crouch+(.95+.22*d)*rise;
+      foot.rotation.x += .57*crouch;
     }
   }
 }

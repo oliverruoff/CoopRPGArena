@@ -1,3 +1,4 @@
+import asyncio
 import math
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -112,6 +113,91 @@ def test_south_tunnel_entrance_has_no_seam():
         nav.resolve(actor, .1, x, -138)
         assert actor.z == pytest.approx(-148)
         assert 16 < actor.y < 17.5
+
+
+@pytest.mark.parametrize("cx", [-17, 57])
+@pytest.mark.parametrize("cz,side,base", [(298, 1, 52.08), (-286, -1, 45.68)])
+@pytest.mark.parametrize("direction", [-1, 1])
+def test_jump_sideways_off_fort_ramps(cx, cz, side, base, direction):
+    game, (runner, _) = match(["warrior"], ["warrior"])
+    runner.input = {"right" if direction > 0 else "left": True}
+    for offset in (-12, -8, 0, 5):
+        runner.x, runner.z = cx+3*direction, cz+side*offset
+        runner.y = nav.surface(runner.x, runner.z, base+12)
+        edge = runner.x
+        with patch.object(pvp_game, "time", SimpleNamespace(monotonic=lambda: 101)):
+            asyncio.run(game.handle_message(runner.id, {"type": "jump"}))
+        assert runner.jump_until > 101
+        for i in range(1, 5):
+            height = runner.y
+            game._tick_player_locked(runner, 101+i*.05, .05)
+            assert runner.x == pytest.approx(edge + direction*i*.05*runner.stats["moveSpeed"])
+            assert height-1.01 <= runner.y <= height
+        # Releasing the key in midair must still complete the descent.
+        for _ in range(12):
+            nav.resolve(runner, .05)
+        assert runner.y == pytest.approx(base)
+
+
+@pytest.mark.parametrize("x, start, end", [(-67, 184, 158), (92, -178, -157)])
+def test_graveyard_hills_allow_continuous_descent_but_no_wall_climb(x, start, end):
+    actor = emberfall.Point(x, nav.surface(x, start, 42), start)
+    step = math.copysign(.25, end-start)
+    for _ in range(4*abs(end-start)):
+        z, height = actor.z, actor.y
+        actor.z += step
+        nav.resolve(actor, .05, x, z)
+        assert actor.z == pytest.approx(z+step)
+        assert height-1 <= actor.y <= height+.01
+    assert actor.y < 25
+    actor.z = start
+    nav.resolve(actor, .05, x, end)
+    assert actor.y < 32 and abs(actor.z-start) > 10
+
+
+@pytest.mark.parametrize("side", [-1, 1])
+@pytest.mark.parametrize("z", [-250, 250])
+def test_drop_from_high_road_onto_open_tunnel_ramp(side, z):
+    x = 20 + 14*side
+    start = nav.surface(x, z, 50)
+    actor = emberfall.Point(20 + 6*side, start, z)
+    nav.resolve(actor, .05, x, z)
+    assert actor.x == pytest.approx(20 + 6*side) and start-1 <= actor.y < start
+    for _ in range(10):
+        nav.resolve(actor, .05)
+    assert actor.y == pytest.approx(nav.surface(20, z, 40)) and actor.y < start-7
+
+
+def test_every_one_way_slope_has_an_exit_and_is_outside_the_reversible_graph():
+    g = nav.grid()
+    for i, cost in enumerate(g.north_cost):
+        if cost == nav.DOWNHILL:
+            j = g.downhill_step(i)
+            assert g.floor[j] < g.floor[i]
+            assert g.step(j, i, True) == -1
+            assert g.step(i, j) == -1
+
+
+def test_heroic_leap_can_only_land_downhill_on_steep_terrain_but_aoe_can_target_it():
+    game, (warrior, mage) = match(["warrior"], ["mage"])
+    target = {"x": -67, "z": 173}
+    assert nav.downhill_only(**target)
+    for player, skill in ((warrior, "warrior_heroic_leap"), (mage, "mage_flamestrike")):
+        player.abilities, player.ability_slots = [skill], {skill: 1}
+        player.resource = player.stats["maxResource"]
+        player.x, player.z = -67, 168
+        player.y = nav.surface(player.x, player.z, 29)
+        game._cast_locked(player, 1, target)
+    assert not warrior.charge and not warrior.cooldowns
+    assert warrior.resource == warrior.stats["maxResource"]
+    assert game.ground_effects[0]["abilityId"] == "mage_flamestrike"
+
+    warrior.z = 178
+    warrior.y = nav.surface(warrior.x, warrior.z, 41)
+    game._cast_locked(warrior, 1, target)
+    assert warrior.charge
+    game._tick_player_locked(warrior, 102, .8)
+    assert warrior.z == target["z"] and warrior.y == pytest.approx(nav.surface(**target, current_y=35))
 
 
 @pytest.mark.parametrize("x,z", [(-33,74), (61,42), (-49,-54), (58,-66), (-19,18), (51,-27)])

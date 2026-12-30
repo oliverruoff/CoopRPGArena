@@ -2,7 +2,6 @@
   "talentWaves": [1, 5, 15],
   "talents": {
     "heart": {"name": "Ironheart", "label": "+2% max health", "stat": "maxHealth", "mode": "mult", "value": 1.02},
-    "stride": {"name": "Windstep", "label": "+2% move speed", "stat": "moveSpeed", "mode": "mult", "value": 1.02},
     "eye": {"name": "Hawk's Eye", "label": "+1% critical chance", "stat": "critChance", "mode": "add", "value": 0.01},
     "flow": {"name": "Still Waters", "label": "−2% resource costs", "stat": "resourceCostMultiplier", "mode": "mult", "value": 0.98},
     "echo": {"name": "Echo", "label": "+1% cooldown reduction", "stat": "cooldownReduction", "mode": "add", "value": 0.01},

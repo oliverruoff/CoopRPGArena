@@ -75,11 +75,14 @@ export function installSavedBuilds(lobby: HTMLElement, send: (msg: Record<string
         <b></b><span>Load</span><span class="pvpSavedKeys"></span><small></small>
       </button><button data-testid="pvp-delete-build">×</button>`;
       const [load, remove] = row.querySelectorAll("button");
-      const { name, build, abilitySlots } = preset;
+      const { name, abilitySlots } = preset;
+      // Refund retired speed ranks in both browser and profile presets. Keep
+      // the original saved build until the player chooses to replace it.
+      const build = preset.build.filter(choice => choice !== "stat:move_speed");
       load.setAttribute("aria-label", "Load " + name);
       load.querySelector("b")!.textContent = name;
       const summary = load.querySelector("small")!;
-      if (available(preset, state, classId)) {
+      if (available({ ...preset, build }, state, classId)) {
         const keys = load.querySelector(".pvpSavedKeys")!;
         for (const [id, slot] of Object.entries(abilitySlots).sort((a, b) => a[1] - b[1])) {
           const icon = document.createElement("kbd");
@@ -93,6 +96,7 @@ export function installSavedBuilds(lobby: HTMLElement, send: (msg: Record<string
           const count = stats.filter(s => s === stat).length;
           return count > 1 ? stat + " ×" + count : stat;
         });
+        if (build.length < preset.build.length) ranks.push("Speed points refunded");
         summary.textContent = [`${build.length}/${state.buildPoints}`, ...ranks].join(" · ");
         load.onclick = () => {
           send({type: "load_build", classId, build, abilitySlots});

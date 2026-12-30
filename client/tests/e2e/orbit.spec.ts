@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const api = "http://127.0.0.1:8000/debug";
+const api = (process.env.ARENA_TEST_API ?? "http://127.0.0.1:8000") + "/debug";
 const camera = (page: Page) => page.getByTestId("arena").evaluate(canvas => {
   const { alpha, beta, radius } = (canvas as any).scene.activeCamera;
   return { alpha, beta, radius };
@@ -34,7 +34,7 @@ test("turning changes the world direction of W and the compass resets rotation, 
   await page.mouse.move(390, 390);
   const arena = page.getByTestId("arena");
   await expect(arena).toHaveCSS("cursor", "none");
-  await expect.poll(() => arena.evaluate(el => document.pointerLockElement === el)).toBe(true);
+  expect(await arena.evaluate(() => document.pointerLockElement)).toBeNull();
   await page.mouse.move(570, 430, { steps: 6 });
   await page.mouse.up({button: "right"});
   await expect.poll(() => arena.evaluate(() => document.pointerLockElement === null)).toBe(true);
@@ -59,9 +59,25 @@ test("turning changes the world direction of W and the compass resets rotation, 
   await expect(page.locator("#cameraReset")).toBeHidden();
 });
 
-test("left drag turns the view left and can lower it near ground level", async ({ page }) => {
+test("left drag looks around during a run without changing heading or locking the cursor", async ({ page, request }) => {
+  const headings: {x:number; z:number}[] = [];
+  page.on("websocket", ws => ws.on("framesent", ({payload}) => {
+    const msg = JSON.parse(String(payload));
+    if (msg.type === "input" && msg.movement.up) headings.push(msg.direction);
+  }));
+  await page.addInitScript(() => {
+    (window as any).locks = 0;
+    Element.prototype.requestPointerLock = async () => { (window as any).locks++; };
+  });
   await start(page);
+  const player = async () => {
+    const { players } = await (await request.get(api + "/state")).json();
+    return players[Object.keys(players)[0]];
+  };
   const initial = await camera(page);
+  const startAt = (await player()).position;
+  await page.keyboard.down("w");
+  await expect.poll(async () => (await player()).position.z).toBeGreaterThan(startAt.z + .2);
   await page.mouse.move(655, 430);
   await page.mouse.down();
   await page.mouse.move(350, 180, { steps: 6 });
@@ -70,6 +86,52 @@ test("left drag turns the view left and can lower it near ground level", async (
   await expect(page.getByTestId("arena")).not.toHaveCSS("cursor", "none");
   await expect.poll(async () => (await camera(page)).alpha).toBeCloseTo(initial.alpha + Math.PI / 2, 2);
   await expect.poll(async () => (await camera(page)).beta).toBeCloseTo(1.48, 2);
+  // A tree can deflect the character during a long drag on slow renderers.
+  // Check every movement sample through the first refresh after release.
+  const count = headings.length;
+  await expect.poll(() => headings.length).toBeGreaterThan(count);
+  await page.keyboard.up("w");
+  expect(headings.every(({x,z}) => x === 0 && z === 1)).toBe(true);
+  expect((await player()).facing).toBeCloseTo(0, 1);
+  await page.mouse.click(350, 370, {button:"right"});
+  await expect.poll(async () => (await player()).facing).toBeCloseTo(-Math.PI / 2, 1);
+  expect(await page.evaluate(() => (window as any).locks)).toBe(0);
+});
+
+test("auto-walk is opt-in, persists and stops on manual movement, blur or settings", async ({page}) => {
+  const messages: {up:boolean; down:boolean}[] = [];
+  page.on("websocket", ws => ws.on("framesent", ({payload}) => {
+    const msg = JSON.parse(String(payload));
+    if (msg.type === "input") messages.push(msg.movement);
+  }));
+  await start(page);
+  const button = page.getByTestId("auto-walk-button");
+  const toggle = page.getByRole("checkbox", {name:"Auto-walk"});
+  const gear = page.locator("#hud .settingsButton");
+  await expect(button).toBeHidden();
+  await page.keyboard.press("j");
+  expect(messages.at(-1)?.up).toBeFalsy();
+  await gear.click();
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("j");
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => messages.at(-1)?.up).toBe(true);
+  await page.keyboard.press("s");
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => messages.at(-1)?.up).toBe(false);
+  await button.click();
+  await expect.poll(() => messages.at(-1)?.up).toBe(true);
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await expect.poll(() => messages.at(-1)?.up).toBe(false);
+  await page.keyboard.press("j");
+  await expect.poll(() => messages.at(-1)?.up).toBe(true);
+  await gear.click();
+  await expect.poll(() => messages.at(-1)?.up).toBe(false);
+  await page.reload();
+  await expect(page.locator("#setting-autoWalk")).toBeChecked();
+  await expect(button).not.toHaveAttribute("aria-pressed","true");
 });
 
 test.describe("touch camera", () => {

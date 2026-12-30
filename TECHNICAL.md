@@ -82,7 +82,8 @@ Full snapshots include the static class and ability data used for damage and cos
 | `set_name` | `name` | Set player display name |
 | `select_class` | `classId` | Choose warrior/hunter/priest/mage |
 | `ready` | `ready` | Toggle ready state |
-| `input` | `movement: {up, down, left, right}` | Movement keys (sent every 50ms + on key change) |
+| `input` | `movement: {up, down, left, right}`, optional `direction` or `look` as `{x, z}` | World-space movement, or facing when stationary. Auto-walk sets the forward key. Left-dragging preserves the movement basis. |
+| `toggle_mount` | — | Battleground only. Start or cancel the two-second warhorse cast, or dismount. |
 | `jump` | — | Trigger jump animation |
 | `select_target` | `targetId` | Click-select an enemy |
 | `cycle_target` | `ally: bool` | Tab-cycle enemies, Shift+Tab cycle allies |
@@ -226,15 +227,7 @@ Each class has `statGrowth` in `classes.json`. On level-up, each stat is increme
 
 On each level-up, the player sees **all** stat upgrades (from `upgrades.json`) **plus** all unlearned class-specific spells. The player picks **one** choice total — either a stat upgrade or a new ability.
 
-7 generic stat upgrades available to all classes:
-
-1. Max Health +12% (multiplicative)
-2. Move Speed +10% (multiplicative)
-3. Crit Chance +5% (additive)
-4. Resource Costs -15% (multiplicative, 0.85x multiplier)
-5. Armor +15 (additive)
-6. Resistance +15 (additive)
-7. Resource Regen +25% (multiplicative)
+The [upgrade pool](server/app/game_data/upgrades.json) covers health, resources, damage, defenses, critical chance, cooldowns, cast speed and attack speed. Every class starts at 5 m/s in all modes. Spells, buffs and slows modify movement during combat. Neither a PvP build nor a co-op blessing, level or mastery point changes the base speed.
 
 New spells use the next free slot. The server stores one-based slot numbers and the client maps them to keys in `client/src/action-keys.ts`.
 

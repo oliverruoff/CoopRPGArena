@@ -381,6 +381,9 @@ class Game:
                     self._interrupt_movement_locked(player)
                 player.input = movement if not player.dead else {}
                 player.direction = input_direction(msg.get("direction")) if is_moving(player.input) else None
+                if (not player.dead and not player.charge and self.match_state == "running"
+                        and not is_moving(player.input) and (look := input_direction(msg.get("look")))):
+                    player.facing = math.atan2(*look)
             elif typ == "jump" and self.match_state == "running" and not player.dead and self._is_present_locked(player):
                 if self._is_ice_blocked_locked(player, time.monotonic()):
                     return

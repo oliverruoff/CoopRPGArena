@@ -445,6 +445,8 @@ def debt_tick(game, player, dot, now, pvp):
             continue
         amount = min(dot["amount"], player.hp)
         player.hp -= amount
+        if pvp:
+            game._damage_mount_locked(player, amount)
         player.damage_taken += amount
         dark.shorten_siphon(player, amount, now)
         release(player, BREAKABLE, now)
@@ -701,7 +703,7 @@ def tick_summons(game, player, now, dt, pvp):
             pet.facing = math.atan2(x - pet.x, z - pet.z)
             speed = 5.2 if pet.kind in {"image", "ghoul"} else 7
             if pvp and game.bg and not target:
-                speed = max(speed, player.stats["moveSpeed"] * 1.15)
+                speed = max(speed, player.move_speed * 1.15)
             dark.displace(game, pet, pet.facing, min(dist, dt * speed * (1 - pet.slow_percent)), pvp)
         if pvp:
             game._resolve_arena_position_locked(pet, dt, pet.x, pet.z)
@@ -798,6 +800,8 @@ def dash(game, player, ability, ground, now, pvp, cost):
         return game._reject_cast_locked(player, key, "range")
     if not can_see(game, player, target, pvp):
         return game._reject_cast_locked(player, key, "sight")
+    if pvp:
+        player.mount_health = 0
     old_x, old_z = player.x, player.z
     x, z = target.x, target.z
     radius = target.hit_radius if form and not pvp else 0
@@ -827,6 +831,8 @@ def circle(game, player, now, pvp):
     origin = next((pet for pet in player.battle.summons if pet.kind == "circle"), None)
     if origin and game._distance(origin, player) > 20:
         return game._reject_cast_locked(player, CIRCLE, "range")
+    if pvp:
+        player.mount_health = 0
     player.global_cooldown_until = now + game.constants["globalCooldown"] * (1-player.stats["cooldownReduction"])
     event = dict(type="cast_complete", abilityId=CIRCLE, sourceId=player.id, targetId=player.id)
     if not origin:

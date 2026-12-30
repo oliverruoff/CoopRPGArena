@@ -197,13 +197,7 @@ autoAttackRange
 
 ### Movement Scale
 
-```text
-slowMoveSpeed = 4.0
-normalMoveSpeed = 5.0
-fastMoveSpeed = 5.8
-```
-
-These values assume the arena radius is approximately 28 units.
+All heroes, including bots, run at **5 m/s** in co-op, raids, arena and battlegrounds. Class, level, upgrades, builds and mastery have no effect on base speed. Effects such as Sprint, Cat Form, slows and the Emberfall Speed pickup still modify movement.
 
 ---
 
@@ -250,7 +244,7 @@ armor = 15
 resistance = 10
 critChance = 0.08
 critMultiplier = 1.5
-moveSpeed = 5.3
+moveSpeed = 5.0
 resourceRegen = 8 focus per second
 
 autoAttackDamage = 12
@@ -668,7 +662,6 @@ Generic upgrades may appear for all classes.
 
 ```text
 +12% maxHealth
-+10% moveSpeed
 +5% critChance
 +15 armor
 +15 resistance

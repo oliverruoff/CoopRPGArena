@@ -176,8 +176,8 @@ def tick_demon(game, player, now, pvp, dt=.05):
         pet.facing = math.atan2(dx, dz)
         top = 6.7 if imp else 5.9
         speed = min(top + max(0, gap-3)*.65, 10, math.sqrt(25 * distance))
-        if pvp and game.bg and gap > 3:
-            speed = max(speed, player.stats["moveSpeed"] * 1.1)
+        if pvp and game.bg and gap > 3 and not target:
+            speed = max(speed, player.move_speed * 1.1)
         pet.speed += (speed-pet.speed) * (1-math.exp(-dt*(6 if imp else 4.8)))
         step = min(distance, dt * pet.speed)
         displace(game, pet, pet.facing, step, pvp)

@@ -146,7 +146,7 @@ def patient(game, bot, pvp, now):
                and not tactics.protected(p, now)]
     # Spread heals when another healer has already committed a cast.
     pending = {p.casting["targetId"] for p in game.players.values() if p.casting
-               and (not pvp or p.team == bot.team) and game.abilities[p.casting["abilityId"]]["targetType"] == "ally"}
+               and (not pvp or p.team == bot.team) and casting_at(game, p, "ally")}
     return min(friends, key=lambda p: fraction(p) + .24 * (p.id in pending) + .002 * game._distance(bot, p)
                - (.27 if bg and bg.carried(p) else 0),
                default=None)
@@ -431,6 +431,11 @@ def protect(game, bot, foe, now, pvp):
     return True
 
 
+def casting_at(game, actor, target_type):
+    # Mounts use the cast timer but are not part of any class spell book.
+    return actor.casting and game.abilities.get(actor.casting["abilityId"], {}).get("targetType") == target_type
+
+
 def role_priority(game, bot, foe, pvp):
     if bot.bot_role == "tank":
         # Peel enemies off teammates, particularly off a healer. In PvE also
@@ -442,8 +447,7 @@ def role_priority(game, bot, foe, pvp):
         return priority
     if bot.bot_role == "damage":
         if pvp:
-            support = foe.bot_role == "healer" or (
-                foe.casting and game.abilities[foe.casting["abilityId"]]["targetType"] == "ally")
+            support = foe.bot_role == "healer" or casting_at(game, foe, "ally")
         else:
             support = foe.type in ("bellwing", "oracle", getattr(game, "healer", None))
         return 12 * (1 - fraction(foe)) + (9 if support else 0)
@@ -477,7 +481,7 @@ def drive(game, bot, now, pvp):
     frozen = pvp and tactics.frozen(bot, now)
     if bot.casting:
         target = game.players.get(bot.casting.get("targetId")) if pvp else None
-        if bot.bot_role == "healer" and game.abilities[bot.casting["abilityId"]]["targetType"] == "enemy":
+        if bot.bot_role == "healer" and casting_at(game, bot, "enemy"):
             urgent = patient(game, bot, pvp, now)
             if not urgent or ((not pvp or urgent is bot) and fraction(urgent) >= .4):
                 return
@@ -528,6 +532,12 @@ def drive(game, bot, now, pvp):
     goal = hurt or enemy
     if goal is None:
         if order and not frozen:
+            # Use the same two-second cast as players on long, clear routes.
+            if (not bot.mounted and not bg.carried(bot) and not bot.dots
+                    and target_distance(bot, order.goal) > 35):
+                bg.toggle_mount(game, bot, now)
+                if bot.casting:
+                    return
             steer(bot, *emberfall_bots.advance(game, bot, order))
         return
     distance = game._distance(bot, goal) if hurt else target_distance(bot, goal)
@@ -551,6 +561,9 @@ def drive(game, bot, now, pvp):
     if order:
         if not frozen:
             steer(bot, *emberfall_bots.advance(game, bot, order, goal, visible and distance <= reach))
+        # A warrior with no rage needs a melee swing before it can cast.
+        if bot.mounted and not bot.input and not hurt and visible and distance <= bot.stats["autoAttackRange"]:
+            bg.toggle_mount(game, bot, now)
     elif cover:
         if game._distance(bot, cover) > .3:
             game._route_bot_locked(bot, cover, False)

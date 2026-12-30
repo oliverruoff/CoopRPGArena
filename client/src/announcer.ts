@@ -13,6 +13,18 @@ type ArenaCall = `pvp-${string}`;
 export const arenaCalls = ["fight", "first-blood", ...classes, ...ranks].map((name): ArenaCall => `pvp-${name}`);
 export type Call = EventCall | CommentaryCall | ArenaCall;
 
+// One lane for both the banner and voice across all classes and ranks.
+// Drop skipped milestones instead of playing a backlog after a team fight.
+export class KillCallouts {
+  private nextAt = 0;
+  reset() { this.nextAt = 0; }
+  accept(firstBlood: boolean, now = performance.now()) {
+    if (!firstBlood && now < this.nextAt) return false;
+    this.nextAt = now + 15_000;
+    return true;
+  }
+}
+
 export function transitions(before: Fight | null, after: Fight): EventCall[] {
   if (!before) return [];
   if (after.matchState === "defeat" && before.matchState === "running") return ["defeat"];
@@ -74,8 +86,6 @@ export class Announcer {
   private quietSince = -Infinity;
   private source?: AudioBufferSourceNode;
   private pending: Pending[] = [];
-  private lastRank = "";
-  private lastRankAt = -Infinity;
   private arenaQueue: { clips: ArenaCall[]; rank: number; expires: number }[] = [];
   private recent = new Map<Call, number>();
   private enabled = false;
@@ -115,7 +125,6 @@ export class Announcer {
     this.quietSince = -Infinity;
     this.pending.length = 0;
     this.arenaQueue.length = 0;
-    this.lastRank = "";
     this.recent.clear();
     window.clearTimeout(this.timer);
     this.resumeAt = 0;
@@ -175,15 +184,10 @@ export class Announcer {
     if (!this.enabled || document.hidden || (!first && !classes.includes(hero))) return;
     const rank = ranks[streak - 2];
     if (!first && !rank) return;
-    if (!first && this.lastRank === hero + rank && performance.now() - this.lastRankAt < 8000) return;
     // Keep First Blood and the strongest follow-up when an AoE wipes a team.
     const queued = this.arenaQueue.find(line => line.rank > 1);
     if (queued && queued.rank > streak) return;
     if (queued) this.arenaQueue.splice(this.arenaQueue.indexOf(queued), 1);
-    if (!first) {
-      this.lastRank=hero + rank;
-      this.lastRankAt=performance.now();
-    }
     this.arenaQueue.push({
       clips: first ? ["pvp-first-blood"] : [`pvp-${hero}`, `pvp-${rank}`],
       rank: streak, expires: performance.now() + 4800,

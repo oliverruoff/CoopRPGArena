@@ -105,7 +105,6 @@ PVP_ATTRIBUTES: dict[str, dict[str, Any]] = {
     "armor": {"name": "Armor", "stat": "armor", "mode": "mult", "value": 1.10},
     "resistance": {"name": "Magic Resistance", "stat": "resistance", "mode": "mult", "value": 1.10},
     "crit": {"name": "Critical Strike", "stat": "critChance", "mode": "add", "value": 0.02},
-    "move_speed": {"name": "Move Speed", "stat": "moveSpeed", "mode": "mult", "value": 1.035},
     "resource_regen": {"name": "Resource Regeneration", "stat": "resourceRegen", "mode": "mult", "value": 1.12},
     "resource_cost": {"name": "Resource Efficiency", "stat": "resourceCostMultiplier", "mode": "mult", "value": 0.96},
     "cooldown": {"name": "Cooldown Reduction", "stat": "cooldownReduction", "mode": "add", "value": 0.025},
@@ -117,14 +116,14 @@ PVP_ATTRIBUTES: dict[str, dict[str, Any]] = {
 PVP_KITS = {
     "deathknight": ("rune_strike death_grip blood_presence plague_presence frost_presence howling_blast", "attack_power armor max_health resistance"),
     "warlock": ("shadow_bolt corruption fear summon_imp immolate soul_harvest", "spell_power cast_speed max_health resource_regen"),
-    "warrior": ("strike charge concussive_slam thunder_clap shield_wall execute", "attack_power move_speed max_health resistance"),
-    "hunter": ("quick_shot power_shot explosive_shot snare_trap disengage arrow_barrage", "attack_power max_health crit move_speed"),
+    "warrior": ("strike charge concussive_slam thunder_clap shield_wall execute", "attack_power armor max_health resistance"),
+    "hunter": ("quick_shot power_shot explosive_shot snare_trap disengage arrow_barrage", "attack_power max_health crit resource_regen"),
     "priest": ("smite shadow_word_pain heal renew barrier holy_nova", "spell_power max_resource armor max_health"),
     "mage": ("fireball frostbolt frost_nova blink meteor ice_block", "spell_power cast_speed max_health resource_regen"),
     "rogue": ("backstep kidney_shot poisoned_blades eviscerate vanish sprint", "attack_power max_health crit resource_regen"),
     "druid": ("moonfire rejuvenation starfall cat_form rake wild_growth", "spell_power max_health attack_power resource_regen"),
     "shaman": ("lightning_bolt frost_shock riptide searing_totem healing_stream_totem thunderstorm", "spell_power armor resource_regen max_health"),
-    "paladin": ("judgement hammer_of_justice flash_of_light divine_storm divine_shield consecration", "attack_power spell_power move_speed max_health"),
+    "paladin": ("judgement hammer_of_justice flash_of_light divine_storm divine_shield consecration", "attack_power spell_power armor max_health"),
 }
 
 
@@ -199,9 +198,18 @@ class PvPPlayer:
     think_at: float = 0
     cover: bots.CoverPlan = field(default_factory=bots.CoverPlan)
     jump_until: float = 0
+    mount_health: float = 0
     battle: tactics.Battle = field(default_factory=tactics.Battle)
     bond: dark.Bond = field(default_factory=dark.Bond)
     charge: Charge | HeroicLeap | None = None
+
+    @property
+    def mounted(self) -> bool:
+        return self.mount_health > 0
+
+    @property
+    def move_speed(self) -> float:
+        return self.stats.get("moveSpeed", 5) * (2 if self.mounted else 1)
 
     @property
     def wins(self) -> int:
@@ -304,6 +312,7 @@ class PvPGame:
                 player.charge = None
                 player.disconnected_at = time.monotonic()
                 if self.bg and self.match_state == "running":
+                    player.mount_health = 0
                     self.bg.drop(self, player, player.disconnected_at)
                 player.input = {}
                 player.direction = None
@@ -459,6 +468,8 @@ class PvPGame:
                     if bot.is_bot and ("botId" not in msg or msg["botId"] == bot.id):
                         self.players.pop(bot.id)
                 self._update_countdown_locked()
+            elif typ == "toggle_mount" and self.bg and self.match_state == "running":
+                self.bg.toggle_mount(self, player, time.monotonic())
             elif typ == "interact_flag" and self.bg and self.match_state == "running":
                 self.bg.interact(self, player, msg.get("team"), time.monotonic())
             elif typ == "cancel_buff" and self.match_state == "running":
@@ -474,6 +485,9 @@ class PvPGame:
                     return
                 player.input = movement_keys(msg.get("movement"))
                 player.direction = input_direction(msg.get("direction")) if is_moving(player.input) else None
+                if (not player.charge and now >= max(player.stun_until, player.fear_until)
+                        and not is_moving(player.input) and (look := input_direction(msg.get("look")))):
+                    player.facing = math.atan2(*look)
                 if is_moving(player.input) and not tactics.frozen(player, now):
                     self._interrupt_movement_locked(player)
             elif typ == "jump" and self.match_state == "running" and not player.dead and not player.spectator:
@@ -538,6 +552,7 @@ class PvPGame:
     def _valid_build_locked(self, player: PvPPlayer) -> bool:
         valid_side = player.team == player.id if self.mode == "ffa" else player.team in {"blue", "red"}
         return (player.class_id in self.classes and valid_side and len(player.build) == BUILD_POINTS
+                and all(self._choice_available_locked(player, choice) for choice in player.build)
                 and sum(choice.startswith("spell:") for choice in player.build) <= MAX_PVP_SPELLS)
 
     def _equip_kit_locked(self, player: PvPPlayer) -> None:
@@ -628,17 +643,12 @@ class PvPGame:
         base = self.classes[player.class_id]["baseStats"]
         stats = dict(base)
         for choice in player.build:
-            if not choice.startswith("stat:"):
+            if not choice.startswith("stat:") or not self._choice_available_locked(player, choice):
                 continue
             upgrade = PVP_ATTRIBUTES[choice[5:]]
             stat = upgrade["stat"]
-            if player.class_id == "rogue" and stat == "maxResource":
-                continue
             # Always a percentage of base, never compounding with repeated picks.
             stats[stat] += base[stat] * (upgrade["value"] - 1) if upgrade["mode"] == "mult" else upgrade["value"]
-        stats["moveSpeed"] = min(stats.get("moveSpeed", 5), 7.25)
-        if self.mode == "battleground":
-            stats["moveSpeed"] *= 7 / 5
         stats["cooldownReduction"] = min(stats.get("cooldownReduction", 0), 0.35)
         stats["castSpeed"] = min(stats.get("castSpeed", 1), 1.5)
         stats["resourceCostMultiplier"] = max(stats.get("resourceCostMultiplier", 1), 0.65)
@@ -732,6 +742,7 @@ class PvPGame:
             player.bond = dark.Bond()
             player.shapeshift_form = None
             player.jump_until = 0
+            player.mount_health = 0
             player.charge = None
             player.damage_dealt = player.healing_done = player.damage_taken = 0
             player.kill_streak = player.kills = player.deaths = player.revives = 0
@@ -762,6 +773,7 @@ class PvPGame:
             player.active_effects.clear()
             player.cooldowns.clear()
             player.target_id = player.ally_target_id = player.casting = None
+            player.mount_health = 0
             player.charge = None
             self._preview_stats_locked(player)
             player.hp = max(1, player.stats.get("maxHealth", 1))
@@ -842,14 +854,14 @@ class PvPGame:
                     # A movement key held through a root only starts moving now.
                     self._interrupt_movement_locked(player)
             slow = 1 - player.slow_percent if now < player.slow_until else 1
-            speed = player.stats.get("moveSpeed", 5) * slow
+            speed = player.move_speed * slow
             if tactics.moving_away(self, player, dx, dz, now, True):
                 speed *= 1.10
             player.x += dx * speed * dt
             player.z += dz * speed * dt
             self._resolve_arena_position_locked(player, dt, previous_x, previous_z)
         if (gates_open and now >= player.stun_until and now >= player.auto_attack_at and player.target_id
-                and not player.casting):
+                and not player.casting and not player.mounted):
             target = self.players.get(player.target_id)
             pet = tactics.find_pet(self, player, player.target_id, now)
             if pet and not tactics.active(player, tactics.DISARM, now):
@@ -886,7 +898,9 @@ class PvPGame:
         if player.casting and now >= player.casting["endAt"]:
             cast = player.casting
             stop_cast(player, now)
-            if "channel" in cast:
+            if self.bg and cast["abilityId"] == emberfall.WARHORSE:
+                self.bg.finish_mount(self, player, now)
+            elif "channel" in cast:
                 self._emit_locked({"type": "cast_complete", "sourceId": player.id, "targetId": cast["targetId"], "abilityId": cast["abilityId"]})
             else:
                 self._finish_cast_locked(player, cast["abilityId"], cast.get("targetId"), cast.get("groundPosition"), True)
@@ -1137,6 +1151,10 @@ class PvPGame:
             if math.hypot(gx - player.x, gz - player.z) > ability.get("range", 0) + 0.05:
                 return self._reject_cast_locked(player, ability_id, "range")
             point = PvPPlayer("", "", reconnect_token="", x=gx, z=gz, y=self._surface_height_locked(gx, gz, player.y))
+            # Leap skips the movement grid in flight. Its landing must still
+            # respect one-way hillsides, while ground spells can target them.
+            if self.bg and ability_id == "warrior_heroic_leap" and point.y > player.y and nav.downhill_only(gx, gz):
+                return self._reject_cast_locked(player, ability_id, "bounds")
             if not self._has_los_locked(player, point):
                 return self._reject_cast_locked(player, ability_id, "sight")
             ground_position = {"x": gx, "z": gz}
@@ -1171,6 +1189,7 @@ class PvPGame:
                 return
         target_id = target.id if target else None
         if cast_time > 0:
+            player.mount_health = 0
             gcd = self.constants["globalCooldown"] * (1 - player.stats.get("cooldownReduction", 0)) if ability.get("globalCooldown") else 0
             player.global_cooldown_until = now + gcd
             player.casting = {"abilityId": ability_id, "targetId": target_id, "groundPosition": ground_position,
@@ -1242,6 +1261,7 @@ class PvPGame:
             return self._reject_cast_locked(player, ability_id, "sight")
         if not tactics.execute_allowed(ability, target):
             return self._reject_cast_locked(player, ability_id, "execute")
+        player.mount_health = 0
         player.preparation_rage -= reserve
         player.resource -= cost - reserve
         cdr = player.stats.get("cooldownReduction", 0)
@@ -1583,6 +1603,7 @@ class PvPGame:
         tactics.damaged(self, source, target, damage, ability_id, now, True)
         dark.shorten_siphon(target, damage, now)
         target.hp = max(0, target.hp - damage)
+        self._damage_mount_locked(target, damage)
         source.damage_dealt += damage
         source.biggest_hit = max(source.biggest_hit, damage)
         target.damage_taken += damage
@@ -1595,11 +1616,18 @@ class PvPGame:
         if target.hp <= 0:
             self._eliminate_locked(target, source)
 
+    def _damage_mount_locked(self, target: PvPPlayer, damage: float) -> None:
+        if target.mounted and damage > 0:
+            target.mount_health = max(0., target.mount_health - damage)
+            if not target.mounted and target.hp > 0:
+                self._emit_locked(dict(type="dismount", sourceId=target.id, status="damage"))
+
     def _eliminate_locked(self, target: PvPPlayer, source: PvPPlayer | None = None) -> None:
         if target.dead:
             return
         target.hp = 0
         target.dead = True
+        target.mount_health = 0
         target.kill_streak = 0
         target.charge = None
         target.input = {}
@@ -1897,7 +1925,8 @@ class PvPGame:
             **({"randomClass": True} if p.random_class else {}),
             **({"rejoinId": p.rejoin_ticket.split(".")[0]} if p.disconnected_at is not None and p.rejoin_ticket else {}),
             "spectator": p.spectator, "disconnected": p.disconnected_at is not None, "build": p.build,
-            "stats": p.stats, "abilities": known, "abilitySlots": slots,
+            "stats": dict(p.stats, moveSpeed=p.move_speed) if p.mounted else p.stats,
+            "abilities": known, "abilitySlots": slots,
             "position": {"x": round(p.x, 2), "y": round(p.y, 2), "z": round(p.z, 2)}, "facing": round(p.facing, 2),
             "hp": round(p.hp, 1), "maxHealth": round(p.stats.get("maxHealth", 1), 1),
             "resource": round(p.resource + self._reserve_locked(p, now), 1), "maxResource": round(p.stats.get("maxResource", 100), 1),
@@ -1910,10 +1939,14 @@ class PvPGame:
             "sprinting": any(e["abilityId"] == "rogue_sprint" for e in p.active_effects),
             "cooldowns": {aid: max(0, round(end - now, 1)) for aid, end in p.cooldowns.items()},
             "globalCooldown": max(0, math.ceil((p.global_cooldown_until - now) * 10) / 10),
-            "casting": None if not p.casting else {"abilityId": p.casting["abilityId"], "targetId": p.casting.get("targetId"), "remaining": max(0, round(p.casting["endAt"] - now, 2)), "duration": p.casting["duration"]},
+            "casting": None if not p.casting else {
+                "abilityId": p.casting["abilityId"], "targetId": p.casting.get("targetId"),
+                **({"name": p.casting["name"]} if "name" in p.casting else {}),
+                "remaining": max(0, round(p.casting["endAt"] - now, 2)), "duration": p.casting["duration"]},
             "stunRemaining": round(max(0, p.stun_until - now), 3),
             "stunned": now < p.stun_until, "slowed": now < p.slow_until,
             "charging": isinstance(p.charge, Charge),
+            **({"mounted": p.mounted, "mountHealth": round(p.mount_health, 1)} if self.bg else {}),
             **({"leapTime": round(p.charge.elapsed, 3)} if isinstance(p.charge, HeroicLeap) else {}),
             "jumping": now < p.jump_until,
             "jumpProgress": max(0, min(1, 1 - max(0, p.jump_until - now) / 0.36)) if now < p.jump_until else 0,

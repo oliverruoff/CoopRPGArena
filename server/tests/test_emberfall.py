@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from app import tactics, emberfall
+from app import emberfall, emberfall_bots, tactics
 from app.game import Game
 from app.pvp_game import PvPGame
 from app.reconnect import RECONNECT_SECONDS
@@ -44,6 +44,158 @@ def place(player, point):
 def take(game, player, side):
     place(player, game.bg.flags[side])
     send(game, player, "interact_flag", team=side)
+
+
+def saddle(game, player):
+    send(game, player, "toggle_mount")
+    cast = player.casting
+    assert cast["abilityId"] == emberfall.WARHORSE
+    assert cast["duration"] == cast["endAt"] - cast["startAt"] == 2
+    game._tick_player_locked(player, cast["endAt"] - .001, .05)
+    assert not player.mounted
+    game._tick_player_locked(player, cast["endAt"], .05)
+    assert player.mounted and not player.casting
+
+
+def test_mount_cast_and_cancel_and_actual_stride(monkeypatch):
+    game, blue, red = match()
+    now = time.monotonic()
+    monkeypatch.setattr(time, "monotonic", lambda: now)
+    blue.stats["castSpeed"] = 1.5
+    send(game, blue, "toggle_mount")
+    send(game, blue, "toggle_mount")
+    assert not blue.casting and not blue.mounted
+    send(game, blue, "toggle_mount")
+    send(game, blue, "input", movement={"down": True})
+    assert not blue.casting
+    send(game, blue, "toggle_mount")
+    assert not blue.casting
+    send(game, blue, "input", movement={})
+    send(game, blue, "toggle_mount")
+    send(game, blue, "jump")
+    assert not blue.casting
+    now += 1
+    saddle(game, blue)
+    now += 2
+    view = game._snapshot_locked(red.id)["players"][blue.id]
+    assert view["mounted"] and view["stats"]["moveSpeed"] == 10
+    send(game, blue, "input", movement={"down": True})
+    z = blue.z
+    game._tick_player_locked(blue, now, .1)
+    assert z - blue.z == pytest.approx(1)
+    blue.slow_until, blue.slow_percent = now + 5, .25
+    game._tick_player_locked(blue, now, .1)
+    assert z - blue.z == pytest.approx(1.75)
+    send(game, blue, "toggle_mount")
+    assert not blue.mounted
+    game._tick_player_locked(blue, now, .1)
+    assert z - blue.z == pytest.approx(2.125)
+
+
+@pytest.mark.parametrize("during_cast", [True, False])
+def test_flag_prevents_mount_and_dismounts_immediately(during_cast):
+    game, blue, red = match()
+    if during_cast:
+        send(game, blue, "toggle_mount")
+        assert blue.casting
+    else:
+        saddle(game, blue)
+    take(game, blue, "red")
+    assert game.bg.carried(blue) and not blue.mounted and not blue.casting
+    send(game, blue, "toggle_mount")
+    assert not blue.casting and not blue.mounted and game.events[-1]["status"] == "flag"
+    send(game, blue, "cancel_buff", abilityId="emberfall_flag_red")
+    saddle(game, blue)
+    game._eliminate_locked(blue, red)
+    assert not blue.mounted
+    send(game, blue, "toggle_mount")
+    assert not blue.casting
+
+
+def test_warhorse_breaks_on_cumulative_unabsorbed_damage_and_resets_per_ride():
+    game, blue, red = match()
+    saddle(game, blue)
+    threshold = blue.stats["maxHealth"] * .20
+    red.stats["critChance"] = 0
+    blue.shield = threshold
+    def hit(amount, periodic=False):
+        raw = amount * (1 + blue.stats["resistance"]/100) / game.damage_multiplier
+        game._damage_locked(red, blue, raw, "magic", "priest_smite", periodic=periodic)
+    hit(threshold)
+    assert blue.mount_health == pytest.approx(threshold)
+    hit(threshold * .6)
+    assert blue.mount_health == pytest.approx(threshold * .4)
+    blue.hp = blue.stats["maxHealth"]
+    hit(threshold * .41, periodic=True)
+    assert not blue.mounted and any(e["type"] == "dismount" for e in game.events)
+    saddle(game, blue)
+    assert blue.mount_health == pytest.approx(threshold)
+    hit(threshold * 1.1)
+    assert not blue.mounted
+
+
+def test_abilities_dismount_and_auto_attacks_wait_for_dismount():
+    game, blue, red = match()
+    saddle(game, blue)
+    place(red, blue)
+    red.z -= 1
+    blue.auto_attack_at, blue.target_id = 0, red.id
+    game._tick_player_locked(blue, time.monotonic(), .05)
+    assert blue.mounted and red.hp == red.stats["maxHealth"]
+    send(game, blue, "cast_ability", abilitySlot=blue.ability_slots["mage_fireball"])
+    assert not blue.mounted and blue.casting["abilityId"] == "mage_fireball"
+
+
+def test_silence_prevents_mount():
+    game, blue, _ = match()
+    blue.active_effects.append({"abilityId": tactics.SILENCE, "endAt": time.monotonic() + 4})
+    send(game, blue, "toggle_mount")
+    assert not blue.casting and game.events[-1]["status"] == "silenced"
+
+
+def test_invalid_execute_keeps_the_rider_mounted():
+    game, blue, red = match("warrior")
+    saddle(game, blue)
+    place(red, blue)
+    red.z -= 1
+    blue.abilities, blue.ability_slots = ["warrior_execute"], {"warrior_execute": 1}
+    blue.resource, blue.target_id = 80, red.id
+    send(game, blue, "cast_ability", abilitySlot=1)
+    assert blue.mounted and game.events[-1]["status"] == "execute"
+    red.hp *= .25
+    send(game, blue, "cast_ability", abilitySlot=1)
+    assert not blue.mounted and blue.resource < 80
+
+
+def test_warrior_bot_dismounts_to_start_melee_without_rage(monkeypatch):
+    game, blue, red = match("warrior")
+    saddle(game, blue)
+    place(red, blue)
+    red.z -= 1
+    blue.is_bot = True
+    blue.resource = blue.auto_attack_at = 0
+    blue.abilities, blue.ability_slots = ["warrior_execute"], {"warrior_execute": 1}
+    monkeypatch.setattr(emberfall_bots, "orders", lambda *args: emberfall_bots.Order(red))
+    game._tick_player_locked(blue, time.monotonic(), .05)
+    assert not blue.mounted and red.hp < red.stats["maxHealth"]
+
+
+def test_mount_only_in_battleground_and_not_for_spectators():
+    game, blue, red = match()
+    spectator = game.add_player_locked()
+    send(game, spectator, "toggle_mount")
+    assert not spectator.casting and not spectator.mounted
+    saddle(game, blue)
+    game._restart_lobby_locked()
+    assert not blue.mounted
+    send(game, blue, "select_mode", mode="teams")
+    for player, side in [(blue, "blue"), (red, "red")]:
+        send(game, player, "select_team", team=side)
+        send(game, player, "ready", ready=True)
+    game._start_match_locked()
+    assert not game.bg and game.match_state == "running"
+    send(game, blue, "toggle_mount")
+    assert not blue.casting and not blue.mounted
 
 
 def test_fill_replaces_bots_keeps_human_slots_and_allows_uneven_groups():
@@ -242,7 +394,7 @@ def test_ground_abilities_hit_in_the_tunnel_far_outside_arena_bounds(hero, skill
 
 
 @pytest.mark.parametrize("hero,skill", [("hunter", "hunter_call_wolf"), ("warlock", "warlock_summon_imp")])
-def test_companion_follows_owner_after_large_terrain_separation(hero, skill):
+def test_companion_keeps_up_with_rider_and_recovers_after_large_terrain_separation(hero, skill):
     game, owner, enemy = match(hero)
     owner.abilities, owner.ability_slots = [skill], {skill: 1}
     game._cast_locked(owner, 1, None)
@@ -250,8 +402,17 @@ def test_companion_follows_owner_after_large_terrain_separation(hero, skill):
         game._tick_player_locked(owner, owner.casting["endAt"], .05)
     pet = owner.bond.demon or owner.battle.summons[0]
     assert game._distance(owner, pet) < 3
+    saddle(game, owner)
+    start = owner.z
+    send(game, owner, "input", movement={"down": True})
+    now = time.monotonic() + 2
+    for i in range(32):
+        game._tick_player_locked(owner, now + i * .05, .05)
+        assert game._distance(owner, pet) < 4
+    assert start - owner.z == pytest.approx(16)
+    send(game, owner, "input", movement={})
     place(owner, game.bg.pickups[0])
-    game._tick_player_locked(owner, time.monotonic(), .05)
+    game._tick_player_locked(owner, now + 1.6, .05)
     assert game._distance(owner, pet) < 3 and abs(pet.y - owner.y) < .3
     assert game._snapshot_locked(enemy.id)["players"][owner.id]["occluded"]
 

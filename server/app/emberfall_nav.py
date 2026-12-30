@@ -13,6 +13,7 @@ import zlib
 
 EMPTY = -32768
 STEP = 125
+DOWNHILL = 65535  # One-way hillside samples have no reversible landmark distance.
 
 
 class Grid:
@@ -62,7 +63,12 @@ class Grid:
         for ix in (math.floor(x), math.floor(x)+1):
             for iz in (math.floor(z), math.floor(z)+1):
                 j = self.nearest(self.column(ix, iz), cm)
-                if j >= 0 and abs(self.floor[j] - cm) <= 165:
+                # Blend the steep grass faces too, but keep distinct floors
+                # separate at balcony edges and over the tunnel.
+                if j < 0:
+                    continue
+                limit = 260 if self.north_cost[i] == DOWNHILL or self.north_cost[j] == DOWNHILL else 165
+                if abs(self.floor[j] - cm) <= limit:
                     w = (1-abs(x-ix)) * (1-abs(z-iz))
                     total += w * self.floor[j]
                     weight += w
@@ -74,13 +80,23 @@ class Grid:
         if j < 0:
             return -1
         delta = self.floor[j] - cm
+        if self.north_cost[i] == DOWNHILL or self.north_cost[j] == DOWNHILL:
+            if not allow_drop or delta > 0:
+                return -1
         if abs(delta) <= STEP:
             return j
         if allow_drop and -3200 <= delta < -STEP:
             # Descend an open balcony, but never fall into a buried tunnel.
-            if not any(self.occluded(col, y/100) for y in range(self.floor[j]+65, cm+135, 45)):
+            # Start at the first voxel above the landing's step clearance.
+            bottom = math.ceil(self.floor[j]/50 + 1.5)
+            if not any(self.occluded(col, level/2) for level in range(bottom, (cm+135)//50+1)):
                 return j
         return -1
+
+    def downhill_step(self, i):
+        # The bake retains only slopes with a strictly descending route out.
+        return min((j for d in self.offsets if (j := self.step(i, i+d, True)) >= 0),
+                   key=self.floor.__getitem__)
 
 
 @lru_cache(maxsize=1)
@@ -92,6 +108,12 @@ def inside(x, z):
     g = grid()
     col = g.column(x, z)
     return col >= 0 and g.floor[col] != EMPTY
+
+
+def downhill_only(x, z):
+    g = grid()
+    col = g.column(x, z)
+    return col >= 0 and g.north_cost[col] == DOWNHILL
 
 
 def surface(x, z, current_y):
@@ -140,7 +162,7 @@ def resolve(player, dt, previous_x=None, previous_z=None):
             z, i = z+dz, j
     player.x, player.z = x, z
     y = g.height(x, z, i)
-    player.y = max(y, player.y-20*dt) if dt and y < player.y-1 else y
+    player.y = max(y, player.y-20*dt) if dt else y
 
 
 # Players and bots use the same heightfield. Plan with reversible cardinal
@@ -149,9 +171,7 @@ def resolve(player, dt, previous_x=None, previous_z=None):
 def _neighbors(i):
     g = grid()
     col = i - i % g.layers
-    cm = g.floor[i]
-    return tuple(j for delta in g.offsets if (j := g.nearest(col+delta, cm)) >= 0
-                 and abs(g.floor[j] - cm) <= STEP)
+    return tuple(j for delta in g.offsets if (j := g.step(i, col+delta)) >= 0)
 
 
 @lru_cache(maxsize=256)
@@ -227,6 +247,13 @@ def direction(routes, actor, goal):
     i, end = g.node(actor), g.node(goal)
     if i < 0 or end < 0:
         return goal.x-actor.x, goal.z-actor.z
+    # A knockback can put a bot on a steep face. Steer it downhill until
+    # back on the route graph, and meet a descending target at its foot.
+    if g.north_cost[i] == DOWNHILL:
+        x, z = g.point(g.downhill_step(i))
+        return x-actor.x, z-actor.z
+    while g.north_cost[end] == DOWNHILL:
+        end = g.downhill_step(end)
     if abs(goal.x-actor.x)+abs(goal.z-actor.z) < 21 and _walkable(g, actor, i, end):
         return goal.x-actor.x, goal.z-actor.z
     route, k = routes.get(actor.id, ((), 0))

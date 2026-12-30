@@ -4,6 +4,23 @@ from app.pvp_game import BUILD_POINTS, MAX_PVP_SPELLS, PvPGame
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["teams", "ffa", "battleground"])
+async def test_speed_is_shared_across_classes_and_cannot_cost_build_points(mode):
+    game = PvPGame()
+    player = game.add_player_locked()
+    await game.handle_message(player.id, {"type": "select_mode", "mode": mode})
+    assert game.mode == mode
+    assert all(a["stat"] != "moveSpeed" for a in (await game.snapshot(player.id))["attributes"].values())
+    for hero in game.classes:
+        await game.handle_message(player.id, {"type": "select_class", "classId": hero})
+        await game.handle_message(player.id, {"type": "toggle_build", "choice": "stat:move_speed"})
+        assert not player.build and player.stats["moveSpeed"] == 5
+        await game.handle_message(player.id, {"type": "quick_build"})
+        assert len(player.build) == BUILD_POINTS and player.stats["moveSpeed"] == 5
+        assert "stat:move_speed" not in player.build
+
+
+@pytest.mark.asyncio
 async def test_manual_build_caps_spells_but_allows_refunds_and_attributes():
     game = PvPGame()
     player = game.add_player_locked()
@@ -114,6 +131,7 @@ async def test_invalid_or_obsolete_saved_build_never_partially_replaces_current_
         {"classId": "mage"}, {"build": [[]]}, {"build": ["spell:rogue_vanish"] * 2},
         {"build": ["spell:rogue_vanish", "stat:max_resource"]},
         {"build": ["spell:rogue_vanish", "stat:removed"]},
+        {"build": ["spell:rogue_vanish", "stat:move_speed"]},
         {"build": ["spell:rogue_vanish"] + ["stat:max_health"] * BUILD_POINTS},
         {"build": ["spell:mage_blink"], "abilitySlots": {"mage_blink": 1}},
         {"build": ["spell:rogue_vanish", "spell:rogue_sprint"], "abilitySlots": {"rogue_vanish": 1, "rogue_sprint": 1}},

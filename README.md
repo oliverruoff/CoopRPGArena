@@ -132,10 +132,16 @@ Leg **Shadow Word: Pain** auf einen Gegner und aktiviere **Vampiric Embrace**. D
 | Aktion | PC | Handy |
 | --- | --- | --- |
 | Bewegen und springen | WASD und Leertaste | Linker Daumen am Stick, rechts auf **Jump** tippen |
+| Automatisch laufen | **J** zum Starten und Stoppen | Auf **Walk** oder **Stop** tippen |
+| Schlachtross im Battleground | **B** zum Auf- und Absatteln | Auf **Mount** oder **Dismount** tippen |
 | Ziel wählen | Anklicken, Tab für Gegner, Umschalt + Tab für Verbündete | Figur oder Gruppenrahmen antippen, **Target** oder **Ally** zum Wechseln |
 | Fähigkeiten einsetzen | Taste oben auf dem Symbol drücken | Mit dem zweiten Daumen auf die Fähigkeit tippen |
 | Bodenzauber platzieren | Position anklicken, Esc zum Abbrechen | Grünen Zielkreis ausrichten und loslassen |
-| Kamera | Ziehen, Mausrad zum Zoomen, Pos1 zum Zentrieren | Mit einem Finger drehen, mit zwei Fingern zoomen, Kompass zum Zentrieren |
+| Kamera | Links ziehen zum Umschauen, rechts ziehen zum Lenken, beide Tasten zum Laufen. Mausrad zum Zoomen, Pos1 zum Zentrieren | Mit einem Finger drehen, mit zwei Fingern zoomen, Kompass zum Zentrieren |
+
+Schalte **Auto-walk** bei Bedarf über das Zahnrad ein. Die Funktion ist anfangs ausgeschaltet. Alle Klassen laufen in allen Modi mit 5 m/s Grundtempo. Fähigkeiten und Buffs können das Tempo im Spiel verändern.
+
+Bleib zum Aufsatteln zwei Sekunden stehen. Dein Schlachtross verdoppelt dein Tempo. Du steigst ab, sobald du die Flagge aufnimmst, eine Klassenfähigkeit einsetzt oder während eines Ritts insgesamt 20 % deiner maximalen Lebenspunkte an Schaden erleidest. Als Flaggenträger kannst du nicht aufsatteln.
 
 Bleib für Zauber mit Wirkzeit und Kanalisierungen stehen. Sofortfähigkeiten kannst du im Laufen einsetzen. Im Zahnrad-Menü kannst du die Grafik automatisch anpassen lassen und Musik, Effekte und Sprecher getrennt regeln.
 

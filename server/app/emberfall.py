@@ -5,6 +5,8 @@ import math
 from dataclasses import dataclass
 
 from . import tactics
+from .casting import stop_cast
+from .inputs import is_moving
 
 TEAMS = ("blue", "red")
 CAPTURES_TO_WIN = 3
@@ -17,6 +19,9 @@ VIEW_DISTANCE = 120
 RECENT_DROP = "emberfall_recent_drop"
 RESTORATION = "emberfall_restoration"
 BERSERK = "emberfall_berserk"
+WARHORSE = "emberfall_warhorse"
+SADDLE_SECONDS = 2.
+DISMOUNT_FRACTION = .20
 BONUSES = {  # active seconds, respawn seconds
     "speed": (10, 150),
     "restoration": (10, 20),
@@ -128,6 +133,40 @@ class Battleground:
     def carried(self, player):
         return next((f for f in self.flags.values() if f.carrier_id == player.id), None)
 
+    def toggle_mount(self, game, player, now):
+        if player.dead or player.spectator or player.disconnected_at is not None:
+            return
+        if player.mounted:
+            player.mount_health = 0
+            return
+        if player.casting and player.casting["abilityId"] == WARHORSE:
+            stop_cast(player, now)
+            return
+        if self.carried(player):
+            return game._reject_cast_locked(player, WARHORSE, "flag")
+        if player.casting or player.charge:
+            return game._reject_cast_locked(player, WARHORSE, "casting")
+        if now < max(player.stun_until, player.fear_until):
+            return game._reject_cast_locked(player, WARHORSE, "stunned")
+        if tactics.silenced(player, now):
+            return game._reject_cast_locked(player, WARHORSE, "silenced")
+        if tactics.frozen(player, now):
+            return game._reject_cast_locked(player, WARHORSE, "rooted")
+        if is_moving(player.input) or now < player.jump_until:
+            return game._reject_cast_locked(player, WARHORSE, "moving")
+        player.casting = dict(abilityId=WARHORSE, name="Warhorse", startAt=now, endAt=now + SADDLE_SECONDS,
+                              duration=SADDLE_SECONDS, swingFrom=max(now, game.gates_open_at or 0))
+
+    def finish_mount(self, game, player, now):
+        if (self.carried(player) or is_moving(player.input) or tactics.frozen(player, now)
+                or now < max(player.stun_until, player.fear_until, player.jump_until)):
+            return
+        if player.shapeshift_form:
+            tactics.cancel_buff(game, player, f"druid_{player.shapeshift_form}_form", now, True)
+        if now < player.stealth_until:
+            tactics.cancel_buff(game, player, "rogue_vanish", now, True)
+        player.mount_health = DISMOUNT_FRACTION * player.stats["maxHealth"]
+
     def follow_owner(self, game, owner, pet, x, z):
         """Follow recent footsteps when a corner cuts off a companion's direct path."""
         distance = game._distance(owner, pet)
@@ -162,6 +201,9 @@ class Battleground:
                 tactics.cancel_buff(game, player, "rogue_vanish", now, True)
         if player.shapeshift_form or now < player.stealth_until:
             return
+        player.mount_health = 0
+        if player.casting and player.casting["abilityId"] == WARHORSE:
+            stop_cast(player, now)
         flag.state, flag.carrier_id, flag.ready_at = "carried", player.id, 0
         flag.follow(player)
         game._emit_locked(dict(type="flag", action="pickup", team=team, sourceId=player.id))

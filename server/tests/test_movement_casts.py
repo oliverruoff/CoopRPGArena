@@ -51,6 +51,15 @@ async def move(game, actor, keys, direction=None):
 
 
 @pytest.mark.parametrize("kind", [Game, PvPGame])
+async def test_right_turn_while_stationary_changes_facing_without_moving(kind):
+    game, actor, _ = encounter(kind)
+    for look in ({"x": -1, "z": 0}, {"x": 0, "z": float("inf")}, {"x": 1.01, "z": 0}):
+        await game.handle_message(actor.id, {"type": "input", "movement": {}, "look": look})
+        assert step(game, actor, time.monotonic()) == (0, 0)
+        assert actor.facing == pytest.approx(-math.pi / 2)
+
+
+@pytest.mark.parametrize("kind", [Game, PvPGame])
 async def test_camera_heading_keeps_key_state_and_cannot_increase_speed(kind):
     game, actor, _ = encounter(kind)
     now = time.monotonic()
@@ -140,6 +149,17 @@ async def test_cast_started_at_rest_still_cancels_when_moving(kind, spell):
     await move(game, actor, ["left"], {"x": 0, "z": 1})
     assert not actor.casting and target.hp == hp
     assert game.events[-1]["type"] == "cast_cancelled"
+
+
+@pytest.mark.parametrize("kind", [Game, PvPGame])
+async def test_sprint_temporarily_increases_the_shared_running_speed(kind):
+    game, actor, _ = encounter(kind, "rogue_sprint")
+    await move(game, actor, ["up"])
+    assert step(game, actor, time.monotonic()) == pytest.approx((0, 5 * .05))
+    await game.handle_message(actor.id, {"type": "cast_ability", "abilitySlot": 1})
+    now = time.monotonic()
+    assert step(game, actor, now) == pytest.approx((0, 5 * 1.75 * .05))
+    assert step(game, actor, now + 4.1) == pytest.approx((0, 5 * .05))
 
 
 @pytest.mark.parametrize("kind", [Game, PvPGame])

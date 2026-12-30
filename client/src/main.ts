@@ -11,6 +11,9 @@ import "./style.css";
 import { renderSharedPartyFrame, updateSmoothCastBar } from "./shared-combat-ui";
 import { adaptPvpSnapshot, installPvpLobby, interactableFlag, isPvpMode, pvpWsUrl, renderPvpLobby, renderPvpRound, type PvpState } from "./pvp-mode";
 import { installOrbit } from "./orbit";
+import { travelButtons, updateTravel } from "./travel";
+import { createWarhorse, hoofBeat } from "./warhorse";
+import { KillCallouts } from "./announcer";
 import { failures as castFailures, installGroundAim } from "./ground-aim";
 import { bindContact, bindCombatButton, bindTouchTap } from "./combat-input";
 import { actionSlot, arenaKeys, coopKeys, keyHtml } from "./action-keys";
@@ -77,7 +80,7 @@ type Vec = { x: number; z: number; y?: number };
 type CastState = { name?: string; hint?: string; abilityId: string; targetId: string | null; duration: number; remaining: number; progress: number };
 type AutoAttackState = { remaining: number; interval: number; progress: number };
 type ActiveEffect = { id: string; abilityId: string; sourceId: string; kind: "buff" | "debuff"; duration: number | null; remaining: number | null; permanent: boolean; stacks: number };
-type PlayerState = { executeReady?: boolean; isBot?: boolean; randomClass?: boolean; botRole?: string; team?: string | null; summons?: Summon[]; occluded?: boolean; leapTime?:number; petPosition?:Vec; petFacing?:number; presence?:string; pet?:string; feared?:boolean; stunRemaining?: number; damageDealt?: number; waveDamage?: number; charging?: boolean; nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; xpToNextLevel?: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
+type PlayerState = { mounted?: boolean; mountHealth?: number; executeReady?: boolean; isBot?: boolean; randomClass?: boolean; botRole?: string; team?: string | null; summons?: Summon[]; occluded?: boolean; leapTime?:number; petPosition?:Vec; petFacing?:number; presence?:string; pet?:string; feared?:boolean; stunRemaining?: number; damageDealt?: number; waveDamage?: number; charging?: boolean; nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; xpToNextLevel?: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
 type EnemyState = { hitRadius?: number; modelSize?: number; feared?:boolean; stunRemaining?: number; elite?: boolean; phase?: number; targetId?: string; id: string; type: string; name: string; hp: number; maxHealth: number; position: Vec; boss: boolean; alerted?: boolean; facing?: number; activeEffects?: ActiveEffect[]; casting?: CastState | null };
 type MapObject = { id: string; type: string; x: number; z: number; radius?: number; width?: number; depth?: number; blocksSight?: boolean; variant?: number; rotation?: number };
 type GroundEffect = Danger & { id: string; type: string; sourceId?: string; abilityId?: string; x: number; z: number; radius: number; remaining?: number; totemType?: string };
@@ -257,6 +260,7 @@ root.innerHTML = `
       ${skillButtons}
     </div>
     <div id="castFailure" role="status" hidden></div>
+    ${travelButtons}
     <div id="mobileControls" data-testid="mobile-controls" aria-label="Touch controls">
       <div id="moveStick" data-testid="move-stick" aria-label="Move character">
         <span id="moveStickKnob"></span>
@@ -535,6 +539,10 @@ const groundEffectMeshes = new Map<string, TransformNode>();
 const enemyBars = new Map<string, HTMLElement>();
 const playerNameLabels = new Map<string, HTMLElement>();
 const input = { up: false, down: false, left: false, right: false };
+const killCallouts = new KillCallouts();
+let autoWalking = false;
+const forwardHeld = () => input.up || autoWalking || orbit.running;
+const movementHeld = () => forwardHeld() || input.down || input.left || input.right;
 const autoSwings = new Map<string, number>();
 const autoSwingHands = new Map<string, "left" | "right">();
 const spinVisuals = new Map<string, number>();
@@ -717,6 +725,8 @@ function connect() {
     rejoin.update(incoming);
     const incomingHasStatic = incoming.mapObjects !== undefined;
     state = mergeSnapshot(incoming);
+    if (autoWalking && (state.matchState !== "running" || state.players[state.you]?.dead || state.players[state.you]?.spectator))
+      setAutoWalk(false);
     emberfall?.prepare(state as unknown as PvpState);
     receiveProfile(state, incoming.profileData);
     if (!previousState) {
@@ -727,6 +737,7 @@ function connect() {
     snapshotReceivedAt = received;
     uiDirty = true;
     const matchStarted = previousState?.matchState === "lobby" && state.matchState === "running";
+    if (matchStarted) killCallouts.reset();
     const preparationEnded = isPvpMode && (previousState?.wave.nextWaveIn || 0) > 0 && (state.wave.nextWaveIn || 0) <= 0;
     if (isPvpMode && state.matchState === "lobby") pvpGateAnimationStartedAt=null;
     if (preparationEnded) {
@@ -757,6 +768,8 @@ function connect() {
   });
   ws.addEventListener("close", (event) => {
     finishRaidCinematic();
+    orbit.cancel();
+    stopMovement();
     soundtrack?.announcer?.clear();
     stateBeforeDisconnect = true;
     if (away) return;
@@ -1123,7 +1136,7 @@ function updateTouchMovement(event: { clientX: number; clientY: number }) {
 const stopTouchMovement = bindContact(moveStick, {
   includeMouse: true,
   enabled: () => state?.matchState === "running" && !state.players[state.you]?.spectator,
-  press(event) { unlockAudio(); updateTouchMovement(event); },
+  press(event) { unlockAudio(); setAutoWalk(false); updateTouchMovement(event); },
   move: updateTouchMovement,
   release() {
     cancelStickUpdate();
@@ -1142,6 +1155,26 @@ function bindMobileAction(selector: string, action: () => void) {
 }
 
 bindMobileAction("#jump", () => send({ type: "jump" }));
+function setAutoWalk(active: boolean) {
+  if (active === autoWalking) return;
+  autoWalking = active;
+  uiDirty = true;
+  send({ type: "input", movement: input });
+}
+function toggleAutoWalk() {
+  if (settings.autoWalk && state?.matchState === "running" && !state.players[state.you]?.dead &&
+      !state.players[state.you]?.spectator && !stickDirection && !input.down) setAutoWalk(!autoWalking);
+}
+function toggleMount() {
+  if (state?.matchState !== "running" || state.mode !== "battleground") return;
+  const me = state.players[state.you];
+  if (!me || me.spectator || me.dead) return;
+  if (!me.mounted) setAutoWalk(false);
+  groundAim.cancel();
+  send({type: "toggle_mount"});
+}
+bindMobileAction("#autoWalk", toggleAutoWalk);
+bindMobileAction("#mount", toggleMount);
 function cycleTarget(ally: boolean) {
   optimisticAllyTargetId = null;
   send({ type: "cycle_target", ally });
@@ -1169,6 +1202,12 @@ window.addEventListener("keydown", (event) => {
   if (isTypingInTextField() || document.querySelector("dialog[open]")) return;
   if (state?.matchState !== "running") return;
   unlockAudio();
+  if (!event.ctrlKey && !event.metaKey && !event.altKey &&
+      ((event.code === "KeyJ" && settings.autoWalk) || (event.code === "KeyB" && state.mode === "battleground"))) {
+    event.preventDefault();
+    if (!event.repeat) event.code === "KeyJ" ? toggleAutoWalk() : toggleMount();
+    return;
+  }
   if (event.code === "KeyV" && !event.ctrlKey && !event.metaKey && !event.altKey) {
     event.preventDefault();
     if (!event.repeat) allyMeters.checked = toggleAllyHealthBars();
@@ -1187,6 +1226,10 @@ window.addEventListener("keydown", (event) => {
     return;
   }
   let movementChanged = false;
+  if (!event.repeat && (event.code === "KeyW" || event.code === "KeyS") && autoWalking) {
+    autoWalking = false;
+    uiDirty = true;
+  }
   if (event.code === "KeyW") input.up = true;
   if (event.code === "KeyS") input.down = true;
   if (event.code === "KeyA") input.left = true;
@@ -1226,13 +1269,23 @@ window.addEventListener("keyup", (event) => {
   if (movementChanged) send({ type: "input", movement: input });
 });
 function stopMovement() {
+  autoWalking = false;
+  uiDirty = true;
   stopTouchMovement();
   input.up=input.down=input.left=input.right=false;
   if(!raidCinematic && state?.matchState==="running") send({type:"input",movement:input});
 }
 window.addEventListener("blur",stopMovement);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    orbit.cancel();
+    stopMovement();
+  }
+});
 const { dialog: settingsDialog, open: openSettings, updateVote } = installSettings({
   apply() {
+    if (!settings.autoWalk) setAutoWalk(false);
+    uiDirty = true;
     lighting.apply();
     soundtrack?.mix(settings.music, settings.effects, settings.voice, settings.master);
     if (!settings.adaptive) adaptResolution(false);
@@ -1249,7 +1302,7 @@ const { dialog: settingsDialog, open: openSettings, updateVote } = installSettin
   vote: vote => send({ type: "vote_end_match", vote }),
 });
 setInterval(() => {
-  if ((input.up || input.down || input.left || input.right || orbit.running) &&
+  if (movementHeld() &&
       ws?.readyState === WebSocket.OPEN && state?.matchState === "running" &&
       !state.players[state.you]?.spectator && performance.now() - lastInputAt >= 150) {
     send({ type: "input", movement: input });
@@ -1348,12 +1401,12 @@ engine.runRenderLoop(() => {
   scene.render();
 });
 document.querySelector("#classPreviewInfo")!.innerHTML = `<h2>Choose a class</h2><p>Select a class to preview it and enable Ready.</p>`;
-// Keyboard, stick, local facing and network updates use the same camera basis.
+// The minimap follows the camera. Movement follows the last steering angle.
 function movementDirection() {
   const x = stickDirection?.x ?? Number(input.right) - Number(input.left);
-  const z = stickDirection?.z ?? Number(input.up || orbit.running) - Number(input.down);
+  const z = stickDirection?.z ?? Number(forwardHeld()) - Number(input.down);
   const norm = Math.hypot(x, z) || 1;
-  const cos = Math.cos(orbit.yaw) / norm, sin = Math.sin(orbit.yaw) / norm;
+  const cos = Math.cos(orbit.movementYaw) / norm, sin = Math.sin(orbit.movementYaw) / norm;
   return { x: x * cos - z * sin, z: x * sin + z * cos };
 }
 let lastInputYaw = 0, lastInputAt = 0;
@@ -1376,14 +1429,14 @@ function updateCamera(immediate = false) {
   const floor = playing && !me?.spectator ? me?.position.y ?? 0 : 0;
   const lift = playing && me && !me.dead && me.leapTime !== undefined
     ? leapFrame(leapElapsed(me))?.height : 0;
-  orbit.update(engine.getDeltaTime(), radius, vale ? floor + (me?.spectator ? 21 : 1.62) : floor, immediate || !playing, lift);
+  orbit.update(engine.getDeltaTime(), radius, vale ? floor + (me?.spectator ? 21 : me?.mounted ? 2.25 : 1.62) : floor, immediate || !playing, lift);
   if(vale) emberfall?.camera(engine.getDeltaTime());
   // The same forward framing on every pull. Boss spawns never change zoom or aim.
   if (isRaidMode && !inSpire) camera.targetScreenOffset.y = playing ? -camera.radius * .112 : 0;
   // Refresh projection before the world-space HUD, ground reticle and terrain update.
   camera.getViewMatrix();
-  if (playing && !me?.spectator && (orbit.running || input.up || input.down || input.left || input.right)
-      && Math.abs(orbit.yaw - lastInputYaw) > .003 && performance.now() - lastInputAt >= 45) {
+  if (playing && !me?.spectator && (movementHeld() || orbit.steering)
+      && Math.abs(orbit.movementYaw - lastInputYaw) > .003 && performance.now() - lastInputAt >= 45) {
     send({ type: "input", movement: input });
   }
 }
@@ -1620,6 +1673,7 @@ function renderUi() {
   syncEffectGroups(document.querySelector<HTMLElement>("#selfEffects")!, me.activeEffects || [], "self");
   renderStatsPanel(me);
   if (isPvpMode) renderPvpRound(state as unknown as PvpState, orbit.yaw);
+  updateTravel(me, state.mode === "battleground", state.matchState === "running" && !me.spectator, settings.autoWalk, autoWalking);
   const selectedAllyId = me.allyTargetId || (!me.targetId ? optimisticAllyTargetId : null);
   syncPartyFrames(Object.values(state.players).filter((p) => !p.spectator && (!isPvpMode || (p as any).team === (me as any).team)), selectedAllyId);
   const pet = isPvpMode && me.targetId && !state.players[me.targetId]
@@ -1791,9 +1845,10 @@ function renderPendingUi() {
 }
 
 function blendPosition(previous: Vec, current: Vec, alpha: number) {
-  if (alpha >= 1 || (previous.x === current.x && previous.z === current.z)) return current;
+  if (alpha >= 1 || (previous.x === current.x && previous.z === current.z && previous.y === current.y)) return current;
   return {
     x: previous.x + (current.x - previous.x) * alpha,
+    y: previous.y !== undefined && current.y !== undefined ? lerpValue(previous.y, current.y, alpha) : current.y,
     z: previous.z + (current.z - previous.z) * alpha
   };
 }
@@ -2464,7 +2519,7 @@ function processEvents(events: CombatEvent[]) {
     if ((event.type === "death" || event.type === "damage_leader") && event.killerClass && event.streak) {
       const tier = isPvpMode || event.type === "damage_leader" ? event.streak : [0,1,3,5,8,12,16].indexOf(event.streak);
       const rank = ["", "", "is on a killing spree", "is dominating", "is unstoppable", "is godlike", "is legendary"][tier];
-      if (event.firstBlood || rank) {
+      if ((event.firstBlood || rank) && killCallouts.accept(!!event.firstBlood)) {
         const hero = classInfo[event.killerClass]?.name;
         const call = document.getElementById("killCall") ?? document.body.appendChild(document.createElement("div"));
         call.id = "killCall";
@@ -2486,7 +2541,9 @@ function processEvents(events: CombatEvent[]) {
     if (event.sourceId === state.you) {
       groundAim.result(event);
       const alert = document.querySelector<HTMLElement>("#castFailure")!;
-      const spell = state.abilities[event.abilityId || ""];
+      const spell = event.abilityId === "emberfall_warhorse" ? {name: "Warhorse", targetType: "self"}
+        : state.abilities[event.abilityId || ""];
+      if (event.type === "dismount" && event.status === "damage") showCastFailure("Knocked off your warhorse");
       const immune = event.type === "status" && event.status === "stun_immune";
       if (spell && (immune || event.type === "cast_cancelled" || (event.type === "cast_rejected" && spell.targetType !== "ground"))) {
         const reason = immune ? "Boss immune to stun"
@@ -2947,7 +3004,7 @@ function updateCastBar() {
   const fill = document.querySelector<HTMLElement>("#castFill")!;
   const me = state?.players[state.you];
   const casting = me?.spectator ? null : me?.casting || null;
-  const visual = updateSmoothCastBar({ container: cast, fill, label: document.querySelector<HTMLElement>("#castName")!, casting, snapshotReceivedAt, previousProgress: castBarVisualProgress, previousAbilityId: visualCastAbilityId, abilityName: casting ? state?.abilities[casting.abilityId]?.name || "Casting" : "" });
+  const visual = updateSmoothCastBar({ container: cast, fill, label: document.querySelector<HTMLElement>("#castName")!, casting, snapshotReceivedAt, previousProgress: castBarVisualProgress, previousAbilityId: visualCastAbilityId, abilityName: casting ? casting.name || state?.abilities[casting.abilityId]?.name || "Casting" : "" });
   castBarVisualProgress = visual.progress; visualCastAbilityId = visual.abilityId;
 }
 
@@ -3114,7 +3171,7 @@ function renderWorld() {
     if (!jump) meta.jumpStart = undefined;
     const landed = meta.jump?.height > 0 && jump?.height === 0;
     meta.jump = jump;
-    const floor = state.mode==="battleground" ? emberfallSurface.footing(position.x,position.z,p.position.y ?? 0) : null;
+    const floor = state.mode==="battleground" ? emberfallSurface.footing(position.x,position.z,position.y ?? p.position.y ?? 0) : null;
     const terrainY = floor?.height ?? p.position.y ?? 0;
     const floorBlend = floor ? 1 : .3;
     meta.floorY = lerpValue(meta.floorY ?? terrainY, terrainY + (p.dead ? .45 : 0), floorBlend);
@@ -3124,6 +3181,13 @@ function renderWorld() {
     const concealed = isPvpMode && concealedFrom(p, state.you) && (p as any).team !== (state.players[state.you] as any)?.team;
     const distant = state.mode==="battleground" && Vector3.DistanceSquared(camera.position,node.position)>125*125;
     node.setEnabled(state.matchState !== "lobby" && !concealed && !distant);
+    if (p.mounted && node.isEnabled() && !meta.warhorse) {
+      const horse = createWarhorse(node, p.team);
+      markEntityMeshes(horse, p.id);
+      rememberCoverMeshes(horse);
+      lighting.track(horse);
+    }
+    meta.warhorse?.setEnabled(!!p.mounted);
     meta.bondNode?.setEnabled(node.isEnabled());
     if (state.matchState === "running" && !concealed && p.level > meta.lastLevel) {
       ribbons.levelUp(node);
@@ -3762,7 +3826,7 @@ function updateSelectionRing(node: TransformNode, kind: "self" | "enemy" | "ally
     node.metadata.targetArrow = arrow;
   }
   const pulse = Math.sin(performance.now() / 130);
-  arrow.position.y = Number(arrow.metadata?.baseY || 2.55) + pulse * 0.16;
+  arrow.position.y = Number(arrow.metadata?.baseY || 2.55) + pulse * 0.16 + (node.metadata.warhorse?.isEnabled() ? 1 : 0);
   arrow.rotation.y += 0.075;
   arrow.scaling.setAll(.52 + pulse * 0.04);
 }
@@ -3825,7 +3889,15 @@ function animateWorld() {
     const moveBlend =
       Number(node.metadata?.moveBlend || 0) +
       ((moving ? 1 : 0) - Number(node.metadata?.moveBlend || 0)) * Math.min(1, dt * 12);
-    const gaitPhase = Number(node.metadata?.gaitPhase || 0) + dt * (charging ? 19 : 3.5 + moveBlend * 6.5);
+    const previousPhase = Number(node.metadata?.gaitPhase || 0);
+    const gaitPhase = previousPhase + dt * (charging ? 19 : 3.5 + moveBlend * 6.5);
+    if (player.mounted && id === state.you && playerIsMoving) {
+      const hoof = hoofBeat(gaitPhase);
+      if (hoof !== hoofBeat(previousPhase)) {
+        noise(.055, .029, hoof < 2 ? 540 : 750);
+        gliss(165 + Math.random() * 18, 54, .09, "triangle", hoof % 2 ? .021 : .032);
+      }
+    }
     node.metadata.moveBlend = moveBlend;
     node.metadata.gaitPhase = gaitPhase;
     if (node.metadata.beastRig) animateBeast(node, t, gaitPhase, moveBlend, autoSwing);
@@ -4228,7 +4300,8 @@ function removePlayerNameLabel(id: string) {
 
 function playerNameHeight(player: PlayerState) {
   if (player.activeEffects?.some(e=>e.abilityId.startsWith("emberfall_flag_"))) return 4.28;
-  if (player.activeEffects?.some(e=>e.abilityId==="emberfall_berserk")) return 3.2;
+  if (player.activeEffects?.some(e=>e.abilityId==="emberfall_berserk")) return player.mounted ? 4.45 : 3.2;
+  if (player.mounted) return 3.38;
   if (player.iceBlocked) return 3.65;
   if (player.classId === "druid" && player.form === "bear") return 2.85;
   if (player.classId === "druid" && player.form === "cat") return 2.4;
@@ -4693,13 +4766,13 @@ function playMatchStateSound(matchState: string) {
 
 function playAmbientFoley(playerIsMoving: boolean) {
   if (!state?.players[state.you] || state.matchState !== "running") return;
+  const me = state.players[state.you];
   const now = performance.now();
-  if (playerIsMoving && now - lastPlayerFootstepAt > 360) {
+  if (playerIsMoving && !me.mounted && now - lastPlayerFootstepAt > 360) {
     lastPlayerFootstepAt = now;
     noise(0.055, 0.018, 170, 0, "lowpass");
     tone(58 + Math.random() * 18, 0.04, "triangle", 0.012);
   }
-  const me = state.players[state.you];
   const nearby = Object.values(state.enemies).filter((enemy) => {
     const distance = Math.hypot(enemy.position.x - me.position.x, enemy.position.z - me.position.z);
     return distance < 7 && enemy.alerted;
@@ -5196,10 +5269,11 @@ function send(msg: unknown) {
   // A stale cast, move or vote should never replay after reconnection.
   if (state && ws.readyState !== WebSocket.OPEN) return;
   if (msg && typeof msg === "object" && "type" in msg && msg.type === "input") {
-    lastInputYaw = orbit.yaw;
+    lastInputYaw = orbit.movementYaw;
     lastInputAt = performance.now();
     const {x, z} = movementDirection();
-    msg = { ...msg, movement: { ...input, up: input.up || orbit.running },
+    msg = { ...msg, movement: { ...input, up: forwardHeld() },
+      look: orbit.steering && !x && !z ? { x: -Math.sin(lastInputYaw), z: Math.cos(lastInputYaw) } : undefined,
       direction: { x: Math.round(x*10000)/10000, z: Math.round(z*10000)/10000 } };
   }
   sendQueue.push(msg);

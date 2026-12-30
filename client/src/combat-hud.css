@@ -937,6 +937,7 @@ body:not(.pvpUnified) #hud #target.idle { display: none !important; }
 }
 @media (orientation: portrait) and (max-height: 640px) {
   #hud #pvpSidebar { bottom: calc(var(--hud-bottom) + var(--stick) + var(--skill-size) + 14px); }
+  body:not(.pvpBattleground) #pvpOpponents:has(button:nth-child(5)) { grid-template-columns: repeat(2, auto); }
 }
 @media (orientation: landscape) and (max-height: 389px) {
   #pvpMap { width: 76px; }

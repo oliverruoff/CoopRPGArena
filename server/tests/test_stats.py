@@ -1,7 +1,13 @@
 import math
 import time
 
+import pytest
+
 from app.game import Game, Player
+from app.legacy import RELICS, TALENTS
+from app.naxx import NaxxGame
+from app.raid import RaidGame
+from app.spire import SpireGame
 
 
 REQUIRED_STATS = {
@@ -33,6 +39,23 @@ def test_every_class_has_a_complete_and_sane_stat_schema():
         assert stats["castSpeed"] > 0
         assert 0 <= stats["critChance"] <= 1
         assert stats["critMultiplier"] >= 1
+
+
+@pytest.mark.parametrize("kind", [Game, RaidGame, NaxxGame, SpireGame])
+def test_base_speed_is_shared_and_cannot_be_upgraded(kind):
+    game = kind()
+    assert all(c["baseStats"]["moveSpeed"] == 5 and "moveSpeed" not in c["statGrowth"]
+               for c in game.classes.values())
+    assert all(item["stat"] != "moveSpeed" for item in [*game.upgrades, *TALENTS.values()])
+    assert all("moveSpeed" not in r["stats"] for r in RELICS.values())
+    hero = player_for(game, "rogue")
+    hero.lobby_upgrade_points = 3
+    game._choose_lobby_upgrade_locked(hero, "move_speed")
+    assert hero.lobby_upgrade_points == 3 and not hero.lobby_upgrades
+    game._give_xp_locked(hero, 100)
+    assert hero.pending_upgrade_count == 1
+    game._choose_upgrade_locked(hero, "move_speed")
+    assert hero.pending_upgrade_count == 1 and hero.stats["moveSpeed"] == 5
 
 
 def test_resource_regen_uses_live_regen_and_live_maximum():

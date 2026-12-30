@@ -1,0 +1,67 @@
+#travel {
+  position: absolute;
+  bottom: var(--hud-bottom);
+  left: var(--hud-left);
+  display: flex;
+  gap: 6px;
+  z-index: 4;
+  pointer-events: none;
+}
+#travel button:not([hidden]) {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 50px;
+  min-height: 0;
+  padding: 3px 0 6px;
+  pointer-events: auto;
+  touch-action: none;
+  background: var(--hud-surface);
+  box-shadow: var(--hud-shadow);
+  border: 1px solid #c5a567;
+  border-radius: 9px;
+  color: #ffe4a8;
+  font: 650 10px/1 system-ui, sans-serif;
+}
+#travel button[hidden] { display: none; }
+#travel button[aria-pressed=true] {
+  background: linear-gradient(#1b5b59, #0d292e);
+  color: #bdffed;
+  border-color: #8fffe2;
+}
+#travel button:enabled:is(:hover, :focus-visible) { border-color: #fff3cc; }
+#travel button:disabled { filter: grayscale(1); opacity: .6; }
+#travel svg { height: 26px; }
+#travel kbd { position: absolute; top: 2px; left: 3px; font: bold 10px system-ui; }
+#travel i {
+  position: absolute;
+  inset: auto 5px 2px;
+  height: 3px;
+  background: linear-gradient(to right, #96f3c7 var(--stamina), #0005 var(--stamina));
+  border-radius: 4px;
+}
+#mount[aria-pressed=false] i { display: none; }
+@media (pointer: fine) and (min-width: 901px), (pointer: fine) and (orientation: landscape) {
+  #hud:has(#travel button:not([hidden])) #cameraReset { bottom: calc(var(--hud-bottom) + 58px); }
+}
+@media (pointer: coarse), (max-width: 900px) and (orientation: portrait) {
+  #travel {
+    left: auto;
+    right: calc(var(--hud-right) + 4px);
+    bottom: calc(var(--hud-bottom) + 55px);
+  }
+  #travel button:not([hidden]) { height: 42px; width: 48px; font-size: 9px; }
+  #travel svg { height: 22px; }
+  #travel kbd { display: none; }
+}
+@media (orientation: portrait) and (max-width: 900px), (pointer: coarse) and (orientation: portrait) {
+  #hud:has(#travel button:not([hidden])) { --stick: clamp(88px, 21vw, 94px); }
+  body:not(.pvpBattleground) #hud:has(#autoWalk:not([hidden])) #action {
+    bottom: calc(var(--hud-bottom) + var(--stick) + 12px);
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  #travel { bottom: calc(var(--hud-bottom) + 102px); }
+  body.pvpUnified:not(.pvpBattleground) #travel { right: calc(var(--hud-right) + 162px); bottom: calc(var(--hud-bottom) + var(--skill-size) + 8px); }
+}

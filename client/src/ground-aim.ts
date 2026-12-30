@@ -29,6 +29,7 @@ export const failures: Record<string, string> = {
   cooldown: "Spell on cooldown",
   casting: "Already casting",
   moving: "Stand still to cast",
+  flag: "Flag carriers cannot mount",
   rooted: "Rooted · Movement skills unavailable",
   stunned: "Stunned",
   form: "Wrong form",

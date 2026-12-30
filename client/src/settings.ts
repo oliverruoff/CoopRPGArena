@@ -13,6 +13,7 @@ const defaults = {
   adaptive: true,
   shake: !matchMedia("(prefers-reduced-motion: reduce)").matches,
   arcHud: false,
+  autoWalk: false,
 };
 export const settings = { ...defaults };
 let guestSettings: typeof settings | undefined;
@@ -40,6 +41,7 @@ try {
   if (typeof saved.adaptive === "boolean") settings.adaptive = saved.adaptive;
   if (typeof saved.shake === "boolean") settings.shake = saved.shake;
   if (typeof saved.arcHud === "boolean") settings.arcHud = saved.arcHud;
+  if (typeof saved.autoWalk === "boolean") settings.autoWalk = saved.autoWalk;
 } catch {
   /* Ephemeral storage is fine for a guest. */
 }
@@ -86,9 +88,13 @@ export function installSettings({ apply, opened, syncProfile, openProfile, vote 
     <label><input id="setting-shake" type="checkbox" ${settings.shake ? "checked" : ""}> Camera shake</label>
     <label><input id="setting-arcHud" type="checkbox" aria-label="ArcHUD" aria-describedby="arcHudDescription" ${settings.arcHud ? "checked" : ""}> ArcHUD<br>
       <small id="arcHudDescription">Show your health and resource as arcs around your hero.</small></label>
-    <h3>Controls</h3><p>WASD to move · Space to jump · Tab to target enemies · Shift + Tab for allies · V to toggle green health bars above allies.</p>
+    <h3>Controls</h3>
+    <label><input id="setting-autoWalk" type="checkbox" aria-label="Auto-walk" ${settings.autoWalk ? "checked" : ""}> Auto-walk<br>
+      <small>Press J or tap Walk to keep moving forward. Press again, use W or S, or move the stick to stop.</small></label>
+    <p>WASD to move · Space to jump · Tab to target enemies · Shift + Tab for allies · V to toggle green health bars above allies.</p>
     <p>Use 1–7, Q, E, F, R and &lt; for skills. Co-op adds G, C, X, T, B, H, N and M. Drag skills to swap slots.</p>
-    <p>Drag the arena or use the arrow keys to turn and tilt. Pinch or scroll to zoom. Tap the compass or press Home to reset.</p>
+    <p>Left-drag to look around. Right-drag to steer. Hold both buttons to run. On touch, drag to steer. Pinch or scroll to zoom. Tap the compass or press Home to reset.</p>
+    <p>In the battleground, press B or tap Mount. Stand still for 2 seconds to ride at double speed. Taking the flag or losing 20% of your maximum health in damage dismounts you.</p>
     <p>Stand still to cast or channel. Moving or jumping interrupts the spell. Instant skills work while moving.</p>
     <p>For ground spells, aim at green ground. Press Esc or tap the spell again to cancel. Avoid red stripes, including any inside a ring.</p>
     <small>Online matches continue while settings are open.</small>`;
@@ -154,6 +160,7 @@ export function installSettings({ apply, opened, syncProfile, openProfile, vote 
     else if (el.id === "setting-shadows") settings.shadows = el.checked;
     else if (el.id === "setting-lighting") settings.lighting = el.checked;
     else if (el.id === "setting-arcHud") settings.arcHud = el.checked;
+    else if (el.id === "setting-autoWalk") settings.autoWalk = el.checked;
     else settings.shake = el.checked;
     try {
       if (!guestSettings) localStorage.setItem(key, JSON.stringify(settings));

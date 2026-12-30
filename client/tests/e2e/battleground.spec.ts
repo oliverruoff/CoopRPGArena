@@ -32,6 +32,17 @@ test("a runner can drop and recapture a flag, score three times and inspect the 
     const playerId=Object.keys(players).find(id=>players[id].team==="red")!;
     const place = (where:typeof red)=>action("place_player",{playerId,...where});
     await action("set_elapsed",{seconds:2});
+    const mount = page.getByTestId("mount-button");
+    const rider = () => page.getByTestId("arena").evaluate((el, id) => {
+      const rig = (el as any).scene.getTransformNodeByName(id).metadata.warhorse;
+      return rig?.isEnabled() ? rig.metadata.legs.length : 0;
+    }, playerId);
+    await page.keyboard.press("b");
+    await expect(page.getByTestId("cast-bar")).toContainText("Warhorse");
+    await expect.poll(rider).toBe(4);
+    await expect(mount).toHaveAttribute("aria-pressed", "true");
+    await mount.click();
+    await expect.poll(rider).toBe(0);
     const effect = (id:string)=>page.locator('#selfEffects [data-ability-id="emberfall_'+id+'"]');
     await place({x:32.05,y:35.9,z:-214.83});
     await expect(effect("speed")).toBeVisible();
@@ -39,9 +50,15 @@ test("a runner can drop and recapture a flag, score three times and inspect the 
     await expect(effect("speed")).toHaveCount(0);
     const flag=effect("flag_blue");
     const prompt=page.getByTestId("pvp-flag-interact");
+    await mount.click();
+    await expect.poll(rider).toBe(4);
     await place(blue);
     await prompt.click();
     await expect(flag).toBeVisible();
+    await expect(mount).toBeDisabled();
+    await expect.poll(rider).toBe(0);
+    await page.keyboard.press("b");
+    await expect(page.locator("#castFailure")).toContainText("Flag carriers cannot mount");
     await flag.click({button:"right"});
     const lock=effect("recent_drop");
     await expect(lock).toHaveAttribute("data-kind","debuff");

@@ -23,19 +23,22 @@ export function installOrbit(
   const needle = compass.querySelector("svg")!;
   const contacts = new Map<number, Contact>();
   const arrows = new Set<string>();
-  let mouseDrag: Contact | undefined;
+  let mouseContact: Contact | undefined;
+  // Left drag can orbit indefinitely, including across key releases. Keep
+  // travel in world space until the player deliberately steers again.
+  let freeLookYaw: number | undefined;
+  let steering = false;
   let running = false;
   function setRunning(next: boolean) {
     if (running === next) return;
     running = next;
     runChanged();
   }
-  const locked = () => document.pointerLockElement === canvas;
   function releaseMouse() {
     setRunning(false);
-    mouseDrag = undefined;
+    steering = false;
+    mouseContact = undefined;
     canvas.classList.remove("turning");
-    if (locked()) document.exitPointerLock();
   }
   let wasPlaying = false;
   let heading = home, tilt = pitch, zoom = homeZoom;
@@ -46,14 +49,9 @@ export function installOrbit(
     arrows.clear();
     releaseMouse();
   };
-  document.addEventListener("pointerlockchange", () => {
-    if (locked()) {
-      // The button may already be up when the browser grants the lock.
-      if (!mouseDrag) document.exitPointerLock();
-    } else if (mouseDrag) cancel();
-  });
   function reset(immediate = false) {
     cancel();
+    freeLookYaw = undefined;
     // Take the short path home even after several full revolutions.
     heading = camera.alpha - wrap(camera.alpha - start);
     tilt = pitch;
@@ -72,16 +70,24 @@ export function installOrbit(
   canvas.addEventListener("pointerdown", e => {
     if (!playing() || aiming() || e.button === 1 || contacts.size >= 2) return;
     if (e.isTrusted) canvas.setPointerCapture(e.pointerId);
-    contacts.set(e.pointerId, { x: e.clientX, y: e.clientY, dragged: false, pinch: false });
+    const point = { x: e.clientX, y: e.clientY, dragged: false, pinch: false };
+    contacts.set(e.pointerId, point);
+    if (e.pointerType === "mouse") {
+      mouseContact = point;
+      if (e.button === 2) {
+        freeLookYaw = undefined;
+        steering = true;
+        runChanged();
+      }
+    }
     if (contacts.size === 2) for (const point of contacts.values()) point.pinch = true;
   }, true);
   canvas.addEventListener("pointermove", e => {
     const point = contacts.get(e.pointerId);
     if (!point) return;
     if (!playing() || aiming()) return cancel();
-    const relative = mouseDrag === point && locked();
-    const dx = relative ? e.movementX : e.clientX - point.x;
-    const dy = relative ? e.movementY : e.clientY - point.y;
+    const dx = e.clientX - point.x;
+    const dy = e.clientY - point.y;
     if (point.pinch) {
       if (contacts.size === 1) return;
       const before = distance();
@@ -93,15 +99,17 @@ export function installOrbit(
     }
     const mouse = e.pointerType === "mouse";
     // A chord changes buttons via pointermove, without a second pointerdown.
-    if (mouse) setRunning((e.buttons & 3) === 3);
     const right = mouse && (e.buttons & 2) !== 0;
-    if (!running && !point.dragged && Math.hypot(dx, dy) < (e.pointerType === "touch" ? 8 : right ? 1 : 4)) return;
-    if (mouse && !point.dragged) {
-      mouseDrag = point;
-      canvas.classList.add("turning");
-      // Keep ordinary captured dragging when the browser denies pointer lock.
-      if (e.isTrusted) canvas.requestPointerLock?.()?.catch(() => {});
+    if (mouse) {
+      steering = right;
+      if (right) freeLookYaw = undefined;
+      setRunning((e.buttons & 3) === 3);
     }
+    if (!running && !point.dragged && Math.hypot(dx, dy) < (e.pointerType === "touch" ? 8 : right ? 1 : 4)) return;
+    if (mouse && !right) freeLookYaw ??= camera.alpha - home;
+    else freeLookYaw = undefined;
+    // Pointer capture plus CSS avoids repeated browser lock prompts in F11.
+    if (mouse && !point.dragged) canvas.classList.add("turning");
     point.dragged = true;
     point.x = e.clientX;
     point.y = e.clientY;
@@ -116,10 +124,11 @@ export function installOrbit(
   function finish(e: PointerEvent) {
     const point = contacts.get(e.pointerId);
     if (!point) return;
-    // Pointer lock supersedes pointer capture during a drag.
-    if (point === mouseDrag && e.type === "lostpointercapture" && locked()) return;
     contacts.delete(e.pointerId);
-    if (point === mouseDrag) releaseMouse();
+    if (point === mouseContact) {
+      if (steering && point.dragged && e.type === "pointerup") runChanged();
+      releaseMouse();
+    }
     if (e.type !== "pointerup" || point.pinch || point.dragged || e.button !== 0 || !playing() || aiming()) return;
     const rect = canvas.getBoundingClientRect();
     select(e.clientX - rect.left, e.clientY - rect.top);
@@ -161,6 +170,8 @@ export function installOrbit(
     },
     get running() { return running; },
     get yaw() { return camera.alpha - home; },
+    get movementYaw() { return freeLookYaw ?? camera.alpha - home; },
+    get steering() { return steering; },
     impact(strength: number, duration: number) {
       impact = strength;
       impactDuration = duration;
@@ -175,8 +186,9 @@ export function installOrbit(
         immediate = true;
       }
       wasPlaying = active;
-      if (mouseDrag && (!active || aiming())) cancel();
+      if (mouseContact && (!active || aiming())) cancel();
       if (arrows.size) {
+        if (arrows.has("ArrowRight") || arrows.has("ArrowLeft")) freeLookYaw = undefined;
         heading += (Number(arrows.has("ArrowRight")) - Number(arrows.has("ArrowLeft"))) * 2.45 * dt;
         tilt = clamp(tilt + (Number(arrows.has("ArrowDown")) - Number(arrows.has("ArrowUp"))) * dt, .42, desktopMaxTilt);
       }

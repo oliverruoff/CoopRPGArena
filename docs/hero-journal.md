@@ -21,13 +21,14 @@ Mastery points unlock after **1, 5 and 15 total wave clears**. Each talent costs
 | Talent | Co-op bonus |
 | --- | --- |
 | Ironheart | +2% max health |
-| Windstep | +2% move speed |
 | Hawk's Eye | +1 percentage point of critical chance |
 | Still Waters | −2% resource costs |
 | Echo | +1 percentage point of cooldown reduction |
 | Bastion | +2 armor |
 
 Every hero still chooses three blessings per run. Mastery, relics and blessings have no effect on PvP builds. Guests can earn and use mastery during their current session.
+
+All classes run at 5 m/s in every mode. Older profiles get their Windstep mastery point back on sign-in. Saved PvP builds load without the retired Move Speed ranks. Spend those points again on your preferred attributes or spells and save the updated build.
 
 ## Relics
 

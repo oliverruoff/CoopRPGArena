@@ -39,6 +39,7 @@ async function finger(control: Locator, id: number) {
 
 test("10v10 keeps touch controls clear on rotation and has selectable rosters, map and stats", async ({page,request,browserName}) => {
   test.setTimeout(120_000);
+  await page.addInitScript(() => localStorage.setItem("sunfall-settings", JSON.stringify({autoWalk:true})));
   const {start, state} = await setup(page, request);
   await page.getByTestId("pvp-fill-10").tap();
   const id = await start();
@@ -59,7 +60,7 @@ test("10v10 keeps touch controls clear on rotation and has selectable rosters, m
   for (const [width,height] of [[320,568],[568,320],[844,390],[1180,820]]) {
     await page.setViewportSize({width,height});
     await expect.poll(() => page.locator("#hud").evaluate(root => {
-      const blocks = [".self.partyFrame","#bgScore","#target",".settingsButton","#bgLists","#moveStick","#mobileActions","#action","#pvpMap"];
+      const blocks = [".self.partyFrame","#bgScore","#target",".settingsButton","#bgLists","#moveStick","#mobileActions","#action","#pvpMap","#mount","#autoWalk"];
       const boxes = blocks.map(selector => root.querySelector(selector)!.getBoundingClientRect());
       return blocks.filter((_,i) => {
         const a = boxes[i];
@@ -149,6 +150,10 @@ test("a second finger takes a flag, moves and casts, then a confirmed drop canno
     await expect.poll(async () => (await state()).battleground.scores.red).toBe(1);
     await page.setViewportSize({width:844,height:390});
     await place({x:18,y:15,z:92});
+    // Let the client render the new position before picking a point on the terrain.
+    await expect.poll(() => page.getByTestId("arena").evaluate(
+      el => (el as any).scene.activeCamera.target.z,
+    )).toBeCloseTo(92, 1);
     await page.locator('#action [data-ability-id="mage_flamestrike"]').tap();
     await expect(page.locator("#target")).toHaveClass(/aiming/);
     await page.touchscreen.tap(420,215);

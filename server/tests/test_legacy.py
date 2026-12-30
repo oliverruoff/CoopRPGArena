@@ -77,6 +77,26 @@ async def test_profile_creation_after_guest_run_recovery_and_privacy(database):
 
 
 @pytest.mark.asyncio
+async def test_old_windstep_profiles_recover_the_point_and_keep_other_talents(database):
+    game = Game()
+    hero = await adventurer(game)
+    await game.handle_message(hero.id, {"type": "create_profile", "key": KEY})
+    hero.legacy.journal.waves = 5
+    hero.legacy.journal.talents = ["heart", "stride"]
+    await game.handle_message(hero.id, {"type": "logout_profile"})
+    await game.handle_message(hero.id, {"type": "load_profile", "key": KEY})
+    view = (await game.snapshot(hero.id))["legacy"]
+    assert view["points"] == 2 and view["talents"] == ["heart"]
+    assert "stride" not in view["choices"]
+    assert hero.stats["moveSpeed"] == 5
+    assert hero.stats["maxHealth"] == pytest.approx(hero.base_stats["maxHealth"] * 1.02)
+    await game.handle_message(hero.id, {"type": "toggle_talent", "talent": "stride"})
+    await game.handle_message(hero.id, {"type": "toggle_talent", "talent": "eye"})
+    assert hero.legacy.journal.talents == ["heart", "eye"]
+    game.profiles.db().close()
+
+
+@pytest.mark.asyncio
 async def test_mastery_rebuilds_blessings_and_never_stacks(database):
     game = Game()
     p = await adventurer(game)
@@ -414,12 +434,13 @@ async def test_mid_match_profile_actions_preserve_combat_and_rejoin(database, ki
 async def test_browser_data_cannot_inject_progress_or_malformed_presets(database):
     game = PvPGame()
     player = await game.add_player()
-    preferences = {"builds": {}, "settings": {"music": 35}}
+    preferences = {"builds": {}, "settings": {"music": 35, "autoWalk": True}}
     await game.handle_message(player.id, {"type": "create_profile", "key": KEY, "preferences": preferences,
                                           "wins": 999, "waves": 999})
     assert player.legacy.digest
     for bad in (None, [], {"waves": 5}, {**preferences, "pvp_wins": 99},
                 {**preferences, "settings": {"music": 101}},
+                {**preferences, "settings": {"autoWalk": "false"}},
                 {**preferences, "builds": {"fake": []}},
                 {**preferences, "builds": {"mage": [{"name": "a", "build": ["spell:a"], "abilitySlots": {"a": 0}}]}}):
         await game.handle_message(player.id, {"type": "save_preferences", "preferences": bad})

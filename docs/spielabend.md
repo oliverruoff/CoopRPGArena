@@ -23,7 +23,9 @@ Für den Zugriff über eine einzelne WLAN-Adresse und localhost könnt ihr auf d
 
 ## Die erste Runde
 
-Zieht in der Koop-Lobby mit einem Finger über eure Figur, um sie zu drehen. Im Koop und im PvP startet ihr jede Partie mit der Kamera so nah wie möglich an eurer Figur. Dreht und neigt die Kamera mit einem Finger, durch Ziehen mit der Maus oder mit den Pfeiltasten. Zoomt mit zwei Fingern oder dem Mausrad. Der kleine Kompass oder die Taste **Pos1** stellt die Startansicht wieder her. Stick und WASD bewegen euch immer in Bildschirmrichtung.
+Zieht in der Koop-Lobby mit einem Finger über eure Figur, um sie zu drehen. Im Kampf könnt ihr euch mit gedrückter linker Maustaste umschauen, während eure Figur geradeaus weiterläuft. Mit der rechten Maustaste lenkt ihr. Haltet beide Tasten gedrückt, um vorwärts zu laufen. Auch die Pfeiltasten und das Ziehen mit einem Finger drehen die Kamera. Zoomt mit zwei Fingern oder dem Mausrad. Der Kompass oder **Pos1** stellt die Startansicht wieder her.
+
+Wenn ihr automatisch laufen wollt, aktiviert über das Zahnrad **Auto-walk**. Die Funktion ist zunächst ausgeschaltet. Mit **J** oder **Walk** startet ihr den Lauf. Mit **J**, **Stop**, **W**, **S** oder dem Stick übernehmt ihr wieder selbst.
 
 Lasst beim Angreifen den Daumen auf dem Stick. Mit dem zweiten Finger könnt ihr gleichzeitig einen Angriff antippen, springen oder einen Bodenzauber platzieren. Für Zauber mit Wirkzeit und Kanalisierungen müsst ihr stehen bleiben. Bewegung oder Springen bricht den Zauber ab. Sofortangriffe funktionieren auch im Lauf.
 
@@ -130,6 +132,8 @@ Nach insgesamt 1, 5 und 15 geschafften Wellen bekommt ihr je einen Talentpunkt. 
 Wählt **Battleground → Team Blue oder Team Red** und danach eine Klasse. Mit **Quick build** verteilt ihr eure Punkte automatisch. **5 vs 5** oder **10 vs 10** ergänzt beide Teams um zufällige Bots. Über **Custom** stellt ihr auch ungleich große Teams zusammen. Klickt auf **Ready for battle**.
 
 In **Emberfall Vale** führt der gepunktete Weg auf der vergrößerbaren Karte durch beide Tunnel. Nehmt die gegnerische Flagge per Klick oder **T** und lauft zum eigenen Flaggenstand. Die eigene Flagge muss dort stehen. Drei Punkte gewinnen die Partie.
+
+Drückt **B** oder tippt auf **Mount** und bleibt zwei Sekunden stehen. Auf dem Schlachtross seid ihr doppelt so schnell. Der Balken an der Taste zeigt, wie viel Schaden ihr noch einstecken könnt. Bei insgesamt 20 % eurer maximalen Lebenspunkte an Schaden werdet ihr abgeworfen. Schilde zählen nur mit dem Schaden, den sie durchlassen. Angriffe und Flaggenaufnahme lassen euch absteigen. Bringt die Flagge zu Fuß zurück.
 
 Per Rechtsklick auf das Flaggensymbol am eigenen Porträt legt ihr sie ab. Ein Mitspieler kann sie sofort übernehmen, ein Gegner kann sie zurückschicken. Ihr könnt auch andere eigene Buffs per Rechtsklick beenden. Nach dem Tod kehrt ihr mit der nächsten Wiederbelebungswelle am Friedhof zurück.
 

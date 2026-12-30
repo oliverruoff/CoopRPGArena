@@ -74,7 +74,7 @@ def top(x,z):
     return tunnel(z)+13 if abs(x-20) <= 16 and 144 <= abs(z) <= 244 else ground(x,z)
 
 
-def batches():
+def batches(collision=False):
     out = defaultdict(list)
 
     def quad(key, a,b,c,d):
@@ -99,6 +99,10 @@ def batches():
         prism(key, loop(bottom,r),loop(bottom+height,r if r2 is None else r2))
 
     def ramp(key, x0, x1, z0, z1, y0, y1, depth):
+        # Sample the side faces in the same one-unit columns as the deck.
+        # A face exactly at x.5 can otherwise block the floor beside it.
+        if collision:
+            x0, x1 = x0+.1, x1-.1
         def loop(offset):
             return [(x0,y0+offset,z0),(x1,y0+offset,z0),(x1,y1+offset,z1),(x0,y1+offset,z1)]
         a, b = loop(-depth), loop(0)
@@ -215,8 +219,10 @@ def batches():
             # Sloped access avoids small lips between vertical steps.
             x = 20+direction*37
             ramp(floor,x-3.5,x+3.5,cz+10*side,cz-16*side,base+.09,base+12.6,.68)
-            for dx in (-3.5,3.5):
-                ramp("timber",x+dx-.24,x+dx+.24,cz+10*side,cz-16*side,base+.42,base+12.9,.8)
+            # The shallow timber trim, like the gold treads, is decorative.
+            if not collision:
+                for dx in (-3.5,3.5):
+                    ramp("timber",x+dx-.24,x+dx+.24,cz+10*side,cz-16*side,base+.42,base+12.9,.8)
             for j in range(1,13):
                 box("gold",x,cz+side*(10-2*j),base+.088+12.51*j/13,.12,6.45,.18)
             for hx in (18,29,39):
@@ -308,22 +314,24 @@ def batches():
     return out
 
 
-def landscape():
-    for key, tris in batches().items():
+def landscape(collision=False):
+    for key, tris in batches(collision).items():
         yield key, np.asarray(tris, dtype=np.float64)
 
 
-def rasterize(tris):
+def rasterize(tris, terrain_count):
     # Mark wall and ceiling triangles separately to avoid mistaking steep
     # scenery or the underside of a tunnel for walkable ground.
     candidates = np.full((DEPTH, WIDTH, 16), EMPTY, np.int16)
+    slopes = np.full((DEPTH, WIDTH), EMPTY, np.int16)
     solid = np.zeros((DEPTH, WIDTH, 266), np.uint8)
-    for tri in tris:
+    for index, tri in enumerate(tris):
         x, y, z = tri[0]
         u, v, w = tri[1] - tri[0]
         r, s, t = tri[2] - tri[0]
         nx, ny, nz = v*t-w*s, w*r-u*t, u*s-v*r
-        if ny > .001 and ny*ny >= .80 * (nx*nx + nz*nz):
+        steep = ny*ny < .80 * (nx*nx + nz*nz)
+        if ny > .001 and (not steep or index < terrain_count):
             for iz in range(max(1, math.ceil(min(z, z+w, z+t))), min(DEPTH-2, math.floor(max(z, z+w, z+t)))+1):
                 for ix in range(max(1, math.ceil(min(x, x+u, x+r))), min(WIDTH-2, math.floor(max(x, x+u, x+r)))+1):
                     a = ((iz-z) * r - (ix-x) * t) / ny
@@ -331,6 +339,10 @@ def rasterize(tris):
                     if a >= -1e-6 and b >= -1e-6 and a+b <= 1.000001:
                         h = round((y + a*v + b*s) * 100)
                         if -1800 < h < 8500:
+                            if steep:
+                                slopes[iz, ix] = h
+                                solid[iz, ix, round(h/50)+40] = 1
+                                continue
                             for k in range(16):
                                 old = candidates[iz, ix, k]
                                 if old == EMPTY or abs(old-h) < 70:
@@ -359,7 +371,7 @@ def rasterize(tris):
                 start = math.ceil(h/50 + 1.5) + 40
                 if solid[iz,ix,start:start+3].any():
                     candidates[iz,ix,k] = EMPTY
-    return candidates, solid
+    return candidates, solid, slopes
 
 
 def graph(grid):
@@ -401,7 +413,33 @@ def bridge_surface_seams(grid, solid):
                     break
 
 
-def bake(grid, solid):
+def add_descents(grid, solid, slopes):
+    # Work uphill from reachable ground. Retain a steep triangle only if a
+    # lower neighbour leads all the way out and the column has clear headroom.
+    # Never use scenery, cliff walls or roofs as a substitute for terrain.
+    floor = grid[:, :, 0]
+    z, x = np.where((slopes != EMPTY) & (floor == EMPTY))
+    for i in np.argsort(slopes[z, x]):
+        v, u = z[i], x[i]
+        h = int(slopes[v, u])
+        start = math.ceil(h/50 + 1.5) + 40
+        if solid[v, u, start:start+3].any():
+            continue
+        for a, b in ((v-1,u), (v+1,u), (v,u-1), (v,u+1)):
+            lower = int(floor[a, b])
+            if not h - 3200 <= lower < h:
+                continue
+            # Match Grid.step's clearance test all the way down to the landing.
+            if h - lower > 125 and solid[a, b, math.ceil(lower/50 + 1.5)+40:(h+135)//50+41].any():
+                continue
+            floor[v, u] = h
+            # A sight ray crossing a steep face can pass below the sampled
+            # surface between columns. These slopes have no lower passage.
+            solid[v, u, :round(h/50)+41] = 1
+            break
+
+
+def bake(grid, solid, slopes):
     from scipy.sparse.csgraph import connected_components, dijkstra
     from scipy.sparse import csr_matrix
     edges, x, z, k, h = graph(grid)
@@ -412,7 +450,6 @@ def bake(grid, solid):
     layers = (grid!=EMPTY).sum(axis=2).max()
     grid = grid[:,:,:layers].copy()
     bridge_surface_seams(grid, solid)
-    solid = np.packbits(solid, axis=2, bitorder='little')
     print('Walkable cells', (grid != EMPTY).sum(), 'layers', layers)
     # Distances to the two stands are landmarks for the bot route heuristic.
     # Prefer paths through wider corridors over scraping the walls.
@@ -421,14 +458,21 @@ def bake(grid, solid):
     u, v = edges.nonzero()
     weights = 4 + penalty[u] + penalty[v]
     costs = csr_matrix((weights, (u, v)), shape=edges.shape)
-    data = [struct.pack('<6h', LEFT, SOUTH, WIDTH, DEPTH, layers, solid.shape[2]),
-            grid.astype('<i2').tobytes(), solid.tobytes()]
+    # Keep one-way descents out of the reversible path graph. Reserve 65535
+    # in the landmark tables for these cells.
+    empty = grid == EMPTY
+    add_descents(grid, solid, slopes)
+    downhill = empty & (grid != EMPTY)
+    packed = np.packbits(solid, axis=2, bitorder='little')
+    data = [struct.pack('<6h', LEFT, SOUTH, WIDTH, DEPTH, layers, packed.shape[2]),
+            grid.astype('<i2').tobytes(), packed.tobytes()]
     for ox, oz, oy in ((-1,320,52), (46,-303,46)):
         idx = ((x+LEFT-ox)**2 + (z+SOUTH-oz)**2 + (h/100-oy)**2).argmin()
         dist = dijkstra(costs, indices=idx)
         assert np.isfinite(dist).all() and dist.max() < 65535
         landmark = np.zeros_like(grid, dtype='<u2')
         landmark[z,x,k] = dist
+        landmark[downhill] = 65535
         data.append(landmark.tobytes())
     return zlib.compress(b''.join(data), 9)
 
@@ -438,7 +482,10 @@ if __name__ == '__main__':
     bridge_surface_seams = njit(cache=True)(bridge_surface_seams)
     rasterize = njit(cache=True)(rasterize)
     from emberfall_scenery import scenery
-    meshes = [t for key, t in landscape() if key not in ('gold', 'metal')]
+    land = dict(landscape(collision=True))
+    meshes = [land.pop(key) for key in ('grass','sand','road')]
+    terrain_count = sum(map(len, meshes))
+    meshes.extend(t for key, t in land.items() if key not in ('gold', 'metal'))
     # Bake trunk, wagon, supply and masonry collisions from the same
     # deterministic props as the client. Gate movement uses the match timer.
     props, _ = scenery(ground)
@@ -448,4 +495,4 @@ if __name__ == '__main__':
     tris = np.concatenate(meshes)
     tris += np.array([-LEFT, 0, -SOUTH])
     target = Path(__file__).resolve().parents[1] / 'server/app/game_data/emberfall.nav'
-    target.write_bytes(bake(*rasterize(tris)))
+    target.write_bytes(bake(*rasterize(tris, terrain_count)))

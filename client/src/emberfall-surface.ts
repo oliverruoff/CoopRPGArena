@@ -68,7 +68,9 @@ export class EmberfallSurface {
   // The derivatives also tilt the contact shadow when climbing a ramp.
   footing(x:number,z:number,y:number) {
     const f=this.faces;
-    let height=y, dx=0, dz=0, nearest=1.6;
+    // The interpolated height can be mid-fall. Fit the feet to small mesh
+    // details without snapping back up to a ramp or down to its landing.
+    let height=y, dx=0, dz=0, nearest=.35;
     for (const i of this.bins.get(key(cell(x),cell(z))) ?? []) {
       const ax=f[i+3],ay=f[i+4],az=f[i+5],bx=f[i+6],by=f[i+7],bz=f[i+8];
       const det=az*bx-ax*bz;

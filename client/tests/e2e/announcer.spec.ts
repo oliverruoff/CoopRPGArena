@@ -1,5 +1,15 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { arenaCalls, calls, healthCalls, transitions } from "../../src/announcer";
+import { arenaCalls, calls, healthCalls, KillCallouts, transitions } from "../../src/announcer";
+
+test("a bot-heavy streak shares one cooldown across all killers and ranks", () => {
+  const streaks = new KillCallouts();
+  expect(streaks.accept(true, 100)).toBe(true);
+  for (let t = 100; t < 15100; t += 250) expect(streaks.accept(false, t)).toBe(false);
+  expect(streaks.accept(false, 15100)).toBe(true);
+  expect(streaks.accept(false, 30099)).toBe(false);
+  streaks.reset();
+  expect(streaks.accept(false, 30100)).toBe(true);
+});
 
 const fight = {
   matchState: "running",

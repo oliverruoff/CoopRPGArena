@@ -384,6 +384,7 @@ test("single player can start, move, target, level, and reach the boss wave", as
     return displayed - current.players[playerId].xp / 180 * 100;
   }).toBeCloseTo(0, 1);
   const beforeUpgrade = await (await request.get("http://127.0.0.1:8000/debug/state")).json();
+  await expect(page.getByTestId("level-up-panel")).not.toContainText("Move Speed");
   const chosenUpgradeText = await page.getByTestId("level-up-panel").getByRole("button").first().innerText();
   await page.getByTestId("level-up-panel").getByRole("button").first().click();
   await expect(page.getByTestId("level-up-panel")).toBeHidden();
@@ -392,7 +393,6 @@ test("single player can start, move, target, level, and reach the boss wave", as
   else if (chosenUpgradeText.includes("Max Resource")) expect(afterUpgrade.players[playerId].stats.maxResource).toBeGreaterThan(beforeUpgrade.players[playerId].stats.maxResource);
   else if (chosenUpgradeText.includes("Attack Power")) expect(afterUpgrade.players[playerId].stats.attackPower).toBeGreaterThan(beforeUpgrade.players[playerId].stats.attackPower);
   else if (chosenUpgradeText.includes("Spell Power")) expect(afterUpgrade.players[playerId].stats.spellPower).toBeGreaterThan(beforeUpgrade.players[playerId].stats.spellPower);
-  else if (chosenUpgradeText.includes("Move Speed")) expect(afterUpgrade.players[playerId].stats.moveSpeed).toBeGreaterThan(beforeUpgrade.players[playerId].stats.moveSpeed);
   else if (chosenUpgradeText.includes("Crit")) expect(afterUpgrade.players[playerId].stats.critChance).toBeGreaterThan(beforeUpgrade.players[playerId].stats.critChance);
   else if (chosenUpgradeText.includes("Resource Costs")) expect(afterUpgrade.players[playerId].stats.resourceCostMultiplier).toBeLessThan(beforeUpgrade.players[playerId].stats.resourceCostMultiplier);
   else if (chosenUpgradeText.includes("Armor")) expect(afterUpgrade.players[playerId].stats.armor).toBeGreaterThan(beforeUpgrade.players[playerId].stats.armor);
@@ -934,7 +934,8 @@ test("three lobby steps keep the hero and let a player replace one blessing", as
   await expect(flow).toHaveAttribute("data-current", "2");
   await expect(page.locator("#lobbyUpgradeChoices button")).toHaveCount(3);
   await page.locator("#moreBlessings").click();
-  await expect(page.locator("#lobbyUpgradeChoices button")).toHaveCount(13);
+  await expect(page.locator("#lobbyUpgradeChoices button")).toHaveCount(12);
+  await expect(page.getByTestId("lobby-upgrade-move_speed")).toHaveCount(0);
   await page.getByTestId("lobby-upgrade-armor").click();
   await expect(page.getByTestId("lobby-upgrade-points")).toHaveText("2");
   await page.locator("#quickBlessings").click();
