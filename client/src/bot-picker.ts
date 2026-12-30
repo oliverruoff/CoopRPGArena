@@ -154,26 +154,30 @@ export function installBotPicker(pvp: boolean, send: (msg: unknown) => void) {
     if (button.dataset.remove) send({type: "remove_training_bot", botId: button.dataset.remove});
     if (button.hasAttribute("data-clear")) send({type: "remove_training_bot"});
   };
+  function openPicker() {
+    refresh();
+    chooseRole("balanced");
+    panel.showModal();
+    roster.scrollTop = 0;
+  }
   return (view: Lobby) => {
     latest = view;
-    if (view.matchState !== "lobby" || !view.players[view.you]) {
+    const me = view.players[view.you];
+    if (view.matchState !== "lobby" || !me) {
       if (panel.open) panel.close();
       return;
     }
-    const trigger = document.querySelector<HTMLButtonElement>("#manageBots")!;
-    if (!trigger.onclick) trigger.onclick = () => {
-      refresh();
-      chooseRole("balanced");
-      panel.showModal();
-      roster.scrollTop = 0;
-    };
-    trigger.disabled = !!view.players[view.you].spectator;
-    if (trigger.disabled && panel.open) panel.close();
     const bots = Object.values(view.players).filter(p => p.isBot);
-    const key = [view.mode, view.players[view.you].team, ...bots.map(p => p.id + ":" + p.team + ":" + p.botRole)].join("|");
+    const key = [view.mode, me.team, me.spectator, ...bots.map(p => p.id + ":" + p.team + ":" + p.botRole)].join("|");
     if (key === signature) return;
     signature = key;
-    trigger.textContent = bots.length ? "Bots · " + bots.length : "+ Bots";
+    for (const trigger of document.querySelectorAll<HTMLButtonElement>('button[aria-controls="botPicker"]')) {
+      const label = trigger.id === "waveBots" ? "Ally bots" : "Bots";
+      trigger.textContent = bots.length ? label + " · " + bots.length : "+ " + label;
+      trigger.disabled = !!me.spectator;
+      trigger.onclick = openPicker;
+    }
+    if (me.spectator && panel.open) panel.close();
     if (panel.open) refresh();
   };
 }

@@ -31,7 +31,9 @@ Lasst beim Angreifen den Daumen auf dem Stick. Mit dem zweiten Finger könnt ihr
 2. **Blessings** · Wählt genau drei Boni. Derselbe Bonus darf mehrfach vorkommen. **Use suggested 3** übernimmt die Empfehlungen eurer Klasse. **All blessings** öffnet die vollständige Auswahl. Mit **×** entfernt ihr einen einzelnen Bonus.
 3. **Ready** · Prüft eure Auswahl und klickt auf **Ready for battle**. Die Runde beginnt, sobald alle bereit sind. Ein Klassenwechsel setzt die drei Boni zurück.
 
-**+ Bots** öffnet die Klassenauswahl für KI-Mitstreiter. Tippt mehrmals auf eine Klasse, um mehrere davon mitzunehmen. **Random** lost für jeden so gewählten Bot zu Beginn jeder Partie eine Klasse aus. Beim Neustart bleibt die Zufallsauswahl erhalten. Mit **×** entfernt ihr einen einzelnen Bot. Bots belegen keinen Platz für menschliche Spieler, erhöhen aber wie Mitspieler die Gegnerstärke. Sie wählen beim Aufstieg selbst Fähigkeiten und Verbesserungen.
+In **Endless Waves** öffnet ihr die Bot-Auswahl über **+ Ally bots** neben **Ready for battle** oder oben über **+ Bots**. Wählt zuerst die Rolle (**Balanced**, **Tank**, **Damage** oder **Healer**) und dann eine passende Klasse. Tippt mehrmals auf eine Klasse, um mehrere davon mitzunehmen. Mit **Random** wird für jede Partie eine zur Rolle passende Klasse ausgelost. Die Zufallsauswahl bleibt beim Neustart erhalten.
+
+Mit **×** entfernt ihr einen einzelnen Bot. **Done** bringt euch zurück zur Lobby. Die Anzahl der Bots seht ihr oben und neben **Ready for battle**. Die Bots sind automatisch bereit und wählen beim Aufstieg selbst Fähigkeiten und Verbesserungen. Sie belegen keinen Platz für menschliche Spieler, erhöhen aber wie Mitspieler die Gegnerstärke.
 
 ## In der Arena
 

@@ -115,7 +115,7 @@ export function prepareHero(send: (message: object) => void, click: () => void) 
               : `Waiting for your party · ${ready}/${party.length} ready`
             : party.length > 1
               ? "The battle starts when everyone is ready."
-              : "Start solo or wait for friends to join.";
+              : "Play solo, add bots or wait for friends.";
     get("lobbyUpgradePoints").textContent = String(remaining);
     get("moreBlessings").setAttribute("aria-expanded", String(expanded));
     get("moreBlessings").textContent = expanded ? "Recommended" : "All blessings";

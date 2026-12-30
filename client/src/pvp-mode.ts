@@ -201,7 +201,7 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, 
         <div id="pvpChoices"></div>
         <footer>
           <button id="pvpRosters" data-testid="pvp-rosters" aria-controls="pvpBlue pvpRed" aria-expanded="false">Roster</button>
-          <button id="manageBots" data-testid="pvp-add-bot" disabled>+ Bots</button>
+          <button id="manageBots" data-testid="pvp-add-bot" aria-haspopup="dialog" aria-controls="botPicker" disabled>+ Bots</button>
           <span id="pvpHint"></span><button id="pvpReady" data-testid="pvp-ready">Ready</button>
         </footer>
       </section>

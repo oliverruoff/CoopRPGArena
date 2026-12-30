@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { skipRaidIntro } from "./raid-intro";
 
 type Mode = "coop" | "raid" | "pvp";
-type Bot = { id: string; classId: string; isBot: boolean; randomClass?: boolean; botRole: string; team?: string };
+type Bot = { id: string; classId: string; isBot: boolean; randomClass?: boolean; botRole: string; team?: string; waveDamage: number };
 const tanks = ["deathknight", "druid", "paladin", "warrior"];
 const healers = ["druid", "paladin", "priest", "shaman"];
 
@@ -59,6 +59,38 @@ test("co-op restricts classes by role and edits one of two identical bots by ID"
 
 test.describe("touch role selection", () => {
   test.use({hasTouch: true, isMobile: true});
+
+  test("Endless Waves lets a player recruit allies next to Ready and start with them", async ({page, request}) => {
+    await page.setViewportSize({width: 568, height: 320});
+    const bots = await lobby(page, request, "coop");
+    const allies = page.getByTestId("wave-ally-bots");
+    const header = page.getByTestId("manage-bots");
+    const ready = page.getByTestId("ready-button");
+    await page.getByTestId("class-mage").tap();
+    await expect(allies).toBeHidden();
+    await page.locator("#quickBlessings").tap();
+    await expect(allies).toBeInViewport({ratio: 1});
+    await allies.tap();
+    await expect(page.locator("#botPicker .botSides")).toBeHidden();
+    await page.getByTestId("bot-role-damage").tap();
+    await page.getByTestId("add-hunter").tap();
+    await page.getByTestId("bot-role-healer").tap();
+    await page.getByTestId("add-priest").tap();
+    await expect(page.getByLabel("Role for Priest")).toHaveValue("healer");
+    await page.getByTestId("bots-done").tap();
+    await expect(allies).toHaveText("Ally bots · 2");
+    await expect(header).toHaveText("Bots · 2");
+    await expect(ready).toBeInViewport({ratio: 1});
+
+    await header.tap();
+    await page.getByRole("button", {name: "Remove Priest"}).tap();
+    await page.getByTestId("bots-done").tap();
+    await expect(allies).toHaveText("Ally bots · 1");
+    await ready.tap();
+    await expect(page.getByTestId("wave-counter")).toContainText("Wave 1", {timeout: 16_000});
+    expect(await bots()).toMatchObject([{classId: "hunter", botRole: "damage"}]);
+    await expect.poll(async () => (await bots())[0].waveDamage, {timeout: 12_000}).toBeGreaterThan(0);
+  });
 
   test("raid keeps the selected role for a random companion when combat starts", async ({page, request}) => {
     await page.setViewportSize({width: 390, height: 844});

@@ -364,6 +364,18 @@ body:not(.pvpUnified) #lobby {
 #prepare #quickBlessings:hover {
   background: #c78d3533;
 }
+#prepare[data-current="3"] .lobbyActions:has(#waveBots) {
+  gap: 8px;
+}
+#prepare #waveBots {
+  align-self: stretch;
+  min-height: 0;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+#prepare #waveBots ~ #ready {
+  padding-inline: 6px;
+}
 #prepare #ready {
   background: linear-gradient(#ffe5a9, #dba556);
   color: #142232;
@@ -904,12 +916,29 @@ body:not(.pvpUnified) #lobbyStatsDrawer {
     font-size: 12px;
   }
 }
+@media (orientation: landscape) and (max-width: 700px) {
+  #prepare[data-current="3"]:has(#waveBots) {
+    gap: 6px;
+    padding: 8px;
+  }
+  #prepare[data-current="3"]:has(#waveBots) #lobbyUpgrades {
+    min-height: auto;
+  }
+  #prepare[data-current="3"]:has(#waveBots) #blessingSlots button {
+    padding-block: 4px;
+  }
+  #prepare #waveBots,
+  #prepare #waveBots ~ #ready {
+    font-size: 12px;
+    padding-inline: 4px;
+  }
+}
 #lobby #prepare [hidden],
 #lobby #prepare:not([data-current="1"]) .classes,
 #lobby #prepare[data-current="1"] #lobbyUpgrades,
 body:not([data-spectator="true"]) #lobby #prepare[data-current="1"] .lobbyActions,
 #lobby #prepare:not([data-current="2"]) :is(.pointsLeft, .bonusTools, #quickBlessings, #lobbyUpgradeChoices),
-#lobby #prepare:not([data-current="3"]) #ready,
+#lobby #prepare:not([data-current="3"]) :is(#waveBots, #ready),
 .choosing #lobby .stageHint #lobbyStatsToggle {
   display: none;
 }

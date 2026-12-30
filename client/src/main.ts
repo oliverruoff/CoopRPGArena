@@ -157,7 +157,7 @@ root.innerHTML = `
         <a href="/pvp" ${isPvpMode ? 'aria-current="page"' : ""}>PvP</a>
       </nav>
       <div class="lobbyTools">
-      <button id="manageBots" data-testid="manage-bots" disabled>+ Bots</button>
+      <button id="manageBots" data-testid="manage-bots" aria-haspopup="dialog" aria-controls="botPicker" disabled>+ Bots</button>
       <button id="legacyButton" data-testid="legacy-button" type="button">Journal</button>
       <button type="button" class="settingsButton" aria-label="Settings"></button>
       </div>
@@ -202,6 +202,7 @@ root.innerHTML = `
       <footer class="lobbyActions">
         <button id="resetLobbyUpgrades" hidden data-testid="reset-lobby-upgrades">Reset</button>
         <button id="quickBlessings">Use suggested 3</button>
+        ${!isRaidMode && !isPvpMode ? '<button id="waveBots" data-testid="wave-ally-bots" aria-haspopup="dialog" aria-controls="botPicker" disabled>+ Ally bots</button>' : ""}
         <button id="ready" data-testid="ready-button" disabled>Ready for battle</button>
       </footer>
     </section>
