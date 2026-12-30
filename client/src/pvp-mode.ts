@@ -2,7 +2,7 @@ import { concealedFrom, frostNovaRemaining, silenceRemaining, sigil, type Visibi
 import { botRoleLabel } from "./bot-picker";
 import { installLoadout } from "./pvp-loadout";
 import { availableAttribute } from "./pvp-builds";
-import { arenaKeys } from "./action-keys";
+import { arenaKeys, keyHtml } from "./action-keys";
 import { abilityCastTime, abilityCooldown, abilityMetrics, formAbilityStats } from "./ability-values";
 import { wardZ, type Terraces } from "./pvp-moonwake-surface";
 export const isPvpMode = location.pathname.startsWith("/pvp");
@@ -352,7 +352,7 @@ function renderChoices(state: PvpState, me: Fighter) {
           <span><b>${escapeHtml(entry.included.name)}</b><em>${escapeHtml(entry.included.details)}</em></span>
           ${entry.included.metrics}
         </span>` : ""}
-        <strong>${slot ? `✓ <kbd>${arenaKeys[slot].toUpperCase()}</kbd>` : count || "+"}</strong>
+        <strong>${slot ? `✓ <kbd>${keyHtml(arenaKeys[slot])}</kbd>` : count || "+"}</strong>
       </button>
       ${tab === "stats" && count ? `<button data-refund="${entry.id}" aria-label="Refund ${entry.name}">−</button>` : ""}
     </div>`;

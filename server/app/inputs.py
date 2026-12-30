@@ -2,6 +2,8 @@
 
 import math
 
+PVP_ACTION_SLOTS = 12
+
 
 def movement_keys(value: object) -> dict[str, bool]:
     if not isinstance(value, dict):

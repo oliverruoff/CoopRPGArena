@@ -18,6 +18,8 @@ from .raid_seals import SealRitual
 GATE_Z = 22
 GATE_RADIUS = 2.4
 ENTRY_Z = -20
+RAID_ENEMY_DAMAGE = 1.10
+RAID_GUARD_HEALTH = 1.12
 GUARD_DAMAGE = 1.30
 BOSS_BASIC_DAMAGE = 1.40
 BOSS_SPECIAL_DAMAGE = 1.55
@@ -35,6 +37,7 @@ class RaidExpedition(Game):
     marks = ()
     multi_target = ()
     linked_pull = False
+    passive_guards = ()
     extra_guards = True
     boss_z = 14
 
@@ -64,10 +67,20 @@ class RaidExpedition(Game):
         self._rewarded_packs = 0
         self._in_gate: set[str] = set()
         self._phase = 1
+        self._tank_pull: str | None = None
 
     @property
     def chamber(self) -> Chamber:
         return self.rooms[max(1, self.wave["number"]) - 1]
+
+    def spawn_enemy_locked(self, typ, position=None, *, slot=None) -> Enemy:
+        # Apply once per spawn after wave, party and elite scaling. Fixed
+        # hazards and percent-health mechanics keep their scripted values.
+        enemy = super().spawn_enemy_locked(typ, position, slot=slot)
+        enemy.damage *= RAID_ENEMY_DAMAGE
+        if not enemy.boss:
+            enemy.hp = enemy.max_health = round(enemy.max_health * RAID_GUARD_HEALTH, 1)
+        return enemy
 
     def _generate_map_locked(self) -> None:
         self._map_revision += 1
@@ -79,6 +92,7 @@ class RaidExpedition(Game):
 
     def _restart_to_lobby_locked(self, keep_connected_spectators: bool = True) -> None:
         super()._restart_to_lobby_locked(keep_connected_spectators)
+        self._tank_pull = None
         self.map_objects = []
         self._map_revision += 1
         self.stage, self.pack = "trash", 1
@@ -179,6 +193,7 @@ class RaidExpedition(Game):
         player.auto_attack_at = now + player.stats["autoAttackInterval"]
 
     def _spawn_pack_locked(self, pack: int, now: float) -> None:
+        self._tank_pull = None
         self.stage, self.pack = "trash", pack
         room = self.chamber
         roster = list(room.packs[pack - 1])
@@ -205,6 +220,7 @@ class RaidExpedition(Game):
         return enemy
 
     def _spawn_boss_locked(self, now: float) -> Enemy:
+        self._tank_pull = None
         self.stage = "boss"
         self.pack = len(self.chamber.packs)
         self.wave.update(boss=True, hint=self.chamber.hint)
@@ -331,16 +347,52 @@ class RaidExpedition(Game):
             bots.steer(bot, *self._evade_arena_locked(bot, 0, 0, probe, padded))
             bot.think_at = now + .1
 
-    def _regroup_locked(self, leaders: list[Player], now: float) -> None:
+    def _has_tank_locked(self) -> bool:
+        return any(p.is_bot and p.bot_role == "tank" and not p.dead and p.hp > 0 and self._is_present_locked(p)
+                   for p in self.players.values())
+
+    def _pull_target_locked(self, player: Player) -> Enemy | None:
+        if (self.match_state != "running" or self.wave["state"] != "active" or self.stage not in ("trash", "boss")
+                or player.is_bot or not player.class_id or player.dead or player.hp <= 0 or not self._is_present_locked(player)
+                or not self._has_tank_locked() or any(e.alerted for e in self.enemies.values())):
+            return None
+        # A committed pull is shared by the party. Before that, each human
+        # may inspect a different target without releasing the companions.
+        if self._tank_pull:
+            return self.enemies.get(self._tank_pull)
+        now = time.monotonic()
+        targets = (e for e in self.enemies.values()
+                   if e.hp > 0 and e.type not in self.passive_guards and not tactics.protected(e, now))
+        return min(targets, key=lambda e: (e.id != player.target_id, not e.boss, self._target_distance(player, e)),
+                   default=None)
+
+    def _enemy_can_see_locked(self, enemy: Enemy, player: Player, now: float | None = None) -> bool:
+        # A follower left at the old pack's position must not wake the next
+        # one while returning to formation. Humans can always pull by proximity.
+        if (player.is_bot and not (self._tank_pull and player.bot_role == "tank")
+                and self._has_tank_locked() and not any(e.alerted for e in self.enemies.values())):
+            return False
+        return super()._enemy_can_see_locked(enemy, player, now)
+
+    def _regroup_locked(self, leaders: list[Player], now: float, pull: Enemy | None = None) -> None:
         """Spread out behind each human before a pull, facing the nearest pack."""
         ranks: dict[tuple[str, float], int] = {}
         for bot in self.players.values():
-            if not bot.is_bot or bot.dead or bot.casting or bot.charge:
+            if not bot.is_bot or bot.dead or bot.casting or bot.charge or not self._is_present_locked(bot):
                 continue
             bots.upgrade(self, bot)
             bot.think_at = now + .1
             bots.steer(bot, 0, 0)
+            bot.target_id = None
             if self.stage == "gate" or not self.enemies:
+                continue
+            if pull and bot.bot_role == "tank":
+                # Move through ordinary collision and sight checks. From behind,
+                # a tank can still open with its regular melee auto attack.
+                bot.target_id = pull.id
+                if (self._target_distance(bot, pull) > 1.45
+                        or self._line_of_sight_blocked_locked(bot.x, bot.z, pull.x, pull.z)):
+                    bots.steer(bot, *self._approach_direction(bot, pull.x, pull.z))
                 continue
             leader = min(leaders, key=lambda p: self._distance(p, bot))
             foe = min(self.enemies.values(), key=lambda e: self._distance(e, leader))
@@ -379,12 +431,17 @@ class RaidExpedition(Game):
             for bot in self.players.values():
                 if bot.is_bot:
                     self._dodge_boss_locked(bot, now)
-        # Companions wait for a human pull or target selection. Once combat
-        # starts, normal co-op healing, dodging and class rotations take over.
-        if not any(e.alerted for e in self.enemies.values()):
+        # Teams without a tank retain their usual target-selection shortcut.
+        # After contact, normal healing, dodging and class rotations take over.
+        if any(e.alerted for e in self.enemies.values()):
+            self._tank_pull = None
+        else:
             leaders = [p for p in self.players.values() if self._is_present_locked(p) and not p.dead and not p.is_bot]
-            if leaders and not any(p.target_id in self.enemies for p in leaders):
-                self._regroup_locked(leaders, now)
+            tank = self._has_tank_locked()
+            if self._tank_pull and (not tank or self._tank_pull not in self.enemies):
+                self._tank_pull = None
+            if leaders and (tank or not any(p.target_id in self.enemies for p in leaders)):
+                self._regroup_locked(leaders, now, self.enemies.get(self._tank_pull))
         super()._tick_players_locked(now, dt)
         if self.stage == "gate":
             inside = self._gate_heroes_locked()
@@ -556,6 +613,10 @@ class RaidExpedition(Game):
 
     def _personalize_locked(self, snapshot: dict, player_id: str | None, include_static: bool) -> dict:
         snapshot = super()._personalize_locked(snapshot, player_id, include_static)
+        player = self.players.get(player_id)
+        if player and (target := self._pull_target_locked(player)):
+            snapshot["raid"] = dict(snapshot["raid"], pull=dict(
+                target=target.id, name=target.name, active=self._tank_pull is not None))
         if include_static:
             snapshot["raidGuide"] = self._guide
         return snapshot
@@ -566,13 +627,17 @@ class RaidExpedition(Game):
             return
         if kind == "cast_ability" and self.match_state != "running":
             return
-        if kind not in ("raid_advance", "raid_quench", "raid_retry"):
+        if kind not in ("raid_advance", "raid_quench", "raid_retry", "raid_pull"):
             return await super().handle_message(player_id, msg)
         async with self._lock:
             player = self.players.get(player_id)
             if not player or player.is_bot or not self._is_present_locked(player):
                 return
-            if self.match_state == "running" and self.stage == "gate" and not player.dead:
+            if kind == "raid_pull":
+                target = self._pull_target_locked(player)
+                if target and target.id == msg.get("target"):
+                    self._tank_pull = target.id
+            elif self.match_state == "running" and self.stage == "gate" and not player.dead:
                 if kind == "raid_advance" and not self.ritual.locked:
                     self._enter_locked(self.wave["number"] + 1)
                 elif kind == "raid_quench" and msg.get("room") == self.wave["number"]:

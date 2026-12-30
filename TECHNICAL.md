@@ -234,7 +234,7 @@ On each level-up, the player sees **all** stat upgrades (from `upgrades.json`) *
 6. Resistance +15 (additive)
 7. Resource Regen +25% (multiplicative)
 
-New spells are assigned to the next free keyboard slot (1–4, Q, E, R).
+New spells use the next free slot. The server stores one-based slot numbers and the client maps them to keys in `client/src/action-keys.ts`.
 
 ---
 
@@ -446,7 +446,9 @@ Entirely procedural using Web Audio API oscillators and noise buffers — no aud
 | Space | Jump |
 | Tab | Cycle enemy target |
 | Shift+Tab | Cycle ally target |
-| 1–4, Q, E, R | Ability slots |
+| 1–7, Q, E, F, R, `<` | Ability slots 1–12 |
+| G, C, X, T, B, H, N, M | Additional slots 13–20 in Endless Waves and raids |
+| V | Toggle green health bars above allies (off by default) |
 | Mouse click | Pick target from 3D scene |
 
 Movement input is sent to the server every 50ms via `setInterval`, plus on every keydown/keyup event.

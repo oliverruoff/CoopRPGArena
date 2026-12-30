@@ -301,7 +301,7 @@ async def test_one_token_preserves_pve_progress_and_pvp_wins_across_restarts(dat
     prefs = {
         "settings": {"master": 35, "arcHud": True},
         "builds": {"mage": [{"name": "Frost", "build": ["spell:mage_frostbolt", "stat:armor"],
-                             "abilitySlots": {"mage_frostbolt": 11}}]},
+                             "abilitySlots": {"mage_frostbolt": 12}}]},
     }
     await arena.handle_message(fighter.id, {"type": "save_preferences", "preferences": prefs})
     assert not fighter.legacy.error

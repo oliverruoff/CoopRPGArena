@@ -44,8 +44,8 @@ test("one token carries guest builds, hotkeys and later changes between independ
   await page.getByTestId("pvp-quick-build").click();
   await expect(page.locator("#pvpPointsUsed")).toHaveText("10");
   await page.getByTestId("pvp-slot-1").click();
-  await page.getByTestId("pvp-slot-v").click();
-  await expect(page.getByTestId("pvp-slot-v")).toHaveAttribute("data-pvp-spell", "mage_fireball");
+  await page.getByTestId("pvp-slot-<").click();
+  await expect(page.getByTestId("pvp-slot-<")).toHaveAttribute("data-pvp-spell", "mage_fireball");
   await page.getByTestId("pvp-builds").click();
   await page.getByTestId("pvp-build-name").fill("Embers");
   await page.getByTestId("pvp-save-build").click();
@@ -76,7 +76,7 @@ test("one token carries guest builds, hotkeys and later changes between independ
     await other.getByTestId("pvp-class-mage").click();
     await other.getByTestId("pvp-builds").click();
     await other.getByRole("button", {name: "Load Embers"}).click();
-    await expect(other.getByTestId("pvp-slot-v")).toHaveAttribute("data-pvp-spell", "mage_fireball");
+    await expect(other.getByTestId("pvp-slot-<")).toHaveAttribute("data-pvp-spell", "mage_fireball");
     await expect(other.locator("#pvpPointsUsed")).toHaveText("10");
     await other.getByTestId("pvp-builds").click();
     other.once("dialog", dialog => dialog.accept());

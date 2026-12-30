@@ -1,4 +1,4 @@
-import { arenaKeys, slotShortcuts } from "./action-keys";
+import { arenaKeys, keyHtml } from "./action-keys";
 import { abilityValues, formAbilityStats, hotbarStrip, updateHotbarValues } from "./ability-values";
 import { installSavedBuilds } from "./pvp-builds";
 import { sigil } from "./spell-icons";
@@ -19,7 +19,7 @@ export function installLoadout(lobby: HTMLElement, send: (message: Record<string
     const slot = index + 1;
     button.dataset.testid = "pvp-slot-" + key;
     button.dataset.pvpSlot = String(slot);
-    button.innerHTML = `<kbd>${slotShortcuts(slot, key).join("·")}</kbd>
+    button.innerHTML = `<kbd>${keyHtml(key)}</kbd>
       ${hotbarStrip}`;
     bar.append(button);
     return button;

@@ -153,21 +153,21 @@ test.describe("touch builds", () => {
           r.width < 39 || !top || !btn.contains(top);
       }).map(b => b.getAttribute("data-ability-id")))).toEqual([]);
     }
-    const mirror = page.getByTestId("ability-slot-x");
+    const mirror = page.getByTestId("ability-slot-<");
     await expect(mirror).toHaveAttribute("data-ability-id", "mage_mirror_image");
     await mirror.tap();
     await expect(mirror).toHaveAttribute("data-summoned", "2");
-    const shield = page.getByTestId("ability-slot-n");
+    const shield = page.getByTestId("ability-slot-t");
     await expect(shield).toHaveAttribute("data-ability-id", "mage_frost_shield");
     await expect(shield).not.toHaveClass(/onCooldown/);
     await shield.tap();
     await expect(page.getByTestId("shield-amount")).toBeVisible();
-    const silence = page.getByTestId("ability-slot-m");
+    const silence = page.getByTestId("ability-slot-b");
     await expect(silence).toHaveAttribute("data-ability-id", "mage_silence");
     await expect(silence).not.toHaveClass(/onCooldown/);
     const {x, z} = state.players[playerId].position;
     await debug("spawn_enemy", {type:"brute", position:{x:x + 1, z}});
-    await page.keyboard.press("m");
+    await page.keyboard.press("b");
     await expect(silence).toHaveClass(/onCooldown/);
   });
 });

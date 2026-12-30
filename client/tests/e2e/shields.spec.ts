@@ -38,11 +38,11 @@ for (const {hero, spell, base, coefficient} of [
       await expect(choice).toBeEnabled();
       await choice.click();
     }
-    await expect(page.getByTestId("pvp-slot-q")).toHaveAttribute("data-pvp-spell", spell);
+    await expect(page.getByTestId("pvp-slot-5")).toHaveAttribute("data-pvp-spell", spell);
     const ally = await action("add_bot", {classId: "hunter", team: "blue", name: "Ally"});
     await action("add_bot", {classId: "warrior", team: "red", name: "Opponent"});
     await action("start_match");
-    const slot = page.getByTestId("ability-slot-q");
+    const slot = page.getByTestId("ability-slot-5");
     await expect(slot).toHaveAttribute("data-ability-id", spell);
     const me = Object.values<any>((await state()).players).find(p => !p.isBot);
     const total = Math.round((base + coefficient * me.stats.spellPower) * 10) / 10;

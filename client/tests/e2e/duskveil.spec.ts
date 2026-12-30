@@ -54,7 +54,7 @@ test("Duskveil renders on touch, honors remapped spells and holds the caster unt
   await button("ready").tap();
   await expect(page.locator("#arenaCountdown")).toContainText("Movement locked", { timeout: 15000 });
   const first = page.getByTestId("ability-slot-1");
-  const last = page.getByTestId("ability-slot-e");
+  const last = page.getByTestId("ability-slot-6");
   await first.tap();
   await page.keyboard.down("KeyD");
   const opening = await snapshot();

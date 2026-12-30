@@ -1,0 +1,27 @@
+#hud .playerNameLabel.withAllyHealth {
+  min-width: clamp(72px, 7vw, 88px);
+  max-width: 106px;
+  text-align: center;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  padding: 1px 3px 3px;
+}
+
+.allyHpTrack {
+  display: block;
+  height: 7px;
+  margin-top: 1px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid #071c1f;
+  border-radius: 2px;
+  background: #102931;
+  box-shadow: 0 0 0 1px #b4ffed42;
+}
+
+.allyHpFill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(#61f696, #19c75c 64%, #129348);
+  box-shadow: inset 0 1px #d4ffe756;
+}

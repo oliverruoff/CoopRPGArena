@@ -12,6 +12,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .inputs import PVP_ACTION_SLOTS
 from .tactics import stat_factor
 
 if TYPE_CHECKING:
@@ -180,7 +181,7 @@ def _valid_preset(preset: dict) -> bool:
         and isinstance(build, list) and 1 <= len(build) <= 10
         and all(isinstance(c, str) and re.fullmatch(r"(spell|stat):[a-z0-9_]{1,64}", c) for c in build)
         and isinstance(slots, dict) and len(slots) <= 6
-        and all(re.fullmatch(r"[a-z0-9_]{1,64}", key) and type(n) is int and 1 <= n <= 11
+        and all(re.fullmatch(r"[a-z0-9_]{1,64}", key) and type(n) is int and 1 <= n <= PVP_ACTION_SLOTS
                 for key, n in slots.items())
     )
 

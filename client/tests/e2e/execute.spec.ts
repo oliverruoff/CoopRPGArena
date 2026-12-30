@@ -38,7 +38,7 @@ test("PvP Execute checks exact health, rage, range, line of sight and both coold
     await page.getByTestId("pvp-choose-arena").click();
     await page.getByTestId("pvp-arena-skyreach").click();
     await action("start_match");
-    const execute = page.getByTestId("ability-slot-e");
+    const execute = page.getByTestId("ability-slot-6");
     await expect(execute).toHaveAttribute("data-ability-id", "warrior_execute");
     const fighters = Object.values<any>((await state()).players);
     const me = fighters.find(p => p.team === "blue");
@@ -77,7 +77,7 @@ test("PvP Execute checks exact health, rage, range, line of sight and both coold
     await expectExecute(execute, true);
 
     await rage(100);
-    await page.getByTestId("ability-slot-q").click(); // Shield Wall triggers the GCD.
+    await page.getByTestId("ability-slot-5").click(); // Shield Wall triggers the GCD.
     await expect(execute).toHaveClass(/globalCooldown/);
     await expectExecute(execute, false);
     await expectExecute(execute, true);

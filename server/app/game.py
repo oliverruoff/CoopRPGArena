@@ -25,7 +25,7 @@ from .reconnect import RECONNECT_SECONDS, empty_since, new_ticket, returning_pla
 
 
 DATA_DIR = Path(__file__).parent / "game_data"
-MAX_ABILITY_SLOTS = 17
+MAX_ABILITY_SLOTS = 20
 MAX_PARTY_SIZE = 6
 
 

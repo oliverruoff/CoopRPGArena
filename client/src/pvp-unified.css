@@ -183,7 +183,7 @@ body.pvpUnified #lobby {
 .pvpLoadoutHeading { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
 .pvpLoadoutHeading .pvpEyebrow { flex-shrink: 0; }
 #pvpSlotHint { font-size: 12px; color: #c3d6e0; }
-#pvpSlots { --skill-size: clamp(42px,4vw,54px); display: grid; grid-template-columns: repeat(11,minmax(0,1fr)); gap: 5px; }
+#pvpSlots { --skill-size: clamp(42px,4vw,54px); display: grid; grid-template-columns: repeat(12,minmax(0,1fr)); gap: 4px; }
 #pvpSlots button {
   position: relative; min-width: 0; padding: 0; height: var(--skill-size);
   color: #9ab2c3; background: #04111b center/cover no-repeat;
@@ -444,9 +444,8 @@ body.pvpUnified #lobby {
   #lobby .pvpUnifiedHeader h1 { font-size: clamp(16px,4.6vw,21px); }
 }
 @media (max-width: 540px) {
-  #pvpSlots { grid-template-columns: repeat(12,minmax(0,1fr)); gap: 4px; }
-  #pvpSlots button { grid-column: span 2; height: 44px; }
-  #pvpSlots button:nth-child(7) { grid-column: 2 / span 2; }
+  #pvpSlots { grid-template-columns: repeat(6,minmax(0,1fr)); }
+  #pvpSlots button { height: 44px; }
   #pvpSlotHint { font-size: 11px; }
   .pvpLoadoutHeading { gap: 6px; }
   .pvpLoadoutHeading .pvpEyebrow { letter-spacing: .1em; }

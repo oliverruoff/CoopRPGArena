@@ -44,7 +44,7 @@ async def test_lobby_bindings_survive_edits_countdown_and_rematch():
     replacement = next(key for key, spell in game.abilities.items()
                        if spell["classId"] == player.class_id and key not in player.abilities)
     original = player.ability_slots.copy()
-    for invalid in [True, "4", 2.5, 0, 12]:
+    for invalid in [True, "4", 2.5, 0, 13]:
         await send("set_ability_slot", abilityId=first, slot=invalid)
     for unknown in ["warrior_strike", replacement, None, [], {}]:
         await send("set_ability_slot", abilityId=unknown, slot=2)
@@ -86,7 +86,7 @@ async def test_saved_build_restores_hotkeys_and_repeated_attributes_in_one_lobby
     assert player.ready and game.countdown_until
     preset = {"type": "load_build", "classId": "mage",
               "build": ["spell:mage_blink", "stat:armor", "spell:mage_frost_nova"] + ["stat:max_health"] * 7,
-              "abilitySlots": {"mage_blink": 11, "mage_frost_nova": 2}}
+              "abilitySlots": {"mage_blink": 12, "mage_frost_nova": 2}}
     await game.handle_message(player.id, preset)
     assert not player.ready and not game.countdown_until
     assert player.build == preset["build"] and player.ability_slots == preset["abilitySlots"]
@@ -118,7 +118,7 @@ async def test_invalid_or_obsolete_saved_build_never_partially_replaces_current_
         {"build": ["spell:mage_blink"], "abilitySlots": {"mage_blink": 1}},
         {"build": ["spell:rogue_vanish", "spell:rogue_sprint"], "abilitySlots": {"rogue_vanish": 1, "rogue_sprint": 1}},
         {"abilitySlots": {}}, {"abilitySlots": {"rogue_vanish": True}},
-        {"abilitySlots": {"rogue_vanish": []}}, {"abilitySlots": {"rogue_vanish": 12}},
+        {"abilitySlots": {"rogue_vanish": []}}, {"abilitySlots": {"rogue_vanish": 13}},
     ]:
         await game.handle_message(player.id, preset | invalid)
         assert player.ready and (player.build, player.ability_slots, player.stats) == original

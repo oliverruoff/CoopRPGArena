@@ -33,6 +33,7 @@ class NaxxGame(NaxxEffects, RaidExpedition):
     heal_between_rooms = False
     extra_guards = False
     linked_pull = True
+    passive_guards = PASSIVE
     guards = GUARDS
     guard_hints = HINTS
     guard_attacks = GUARD_ATTACKS

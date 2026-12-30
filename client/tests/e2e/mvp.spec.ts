@@ -804,6 +804,9 @@ test("mage can drag and drop abilities to swap slots", async ({ page, request })
 
   const slot1 = page.getByTestId("ability-slot-1");
   const slotE = page.getByTestId("ability-slot-e");
+  await expect(page.locator("#action .abilityKey")).toHaveText([
+    "1", "2", "3", "4", "5", "6", "7", "Q", "E", "F", "R", "<", "G", "C", "X", "T", "B", "H", "N", "M",
+  ]);
   await expect(slot1).toContainText("Firebolt");
   await expect(slotE).toContainText("E");
 
@@ -822,16 +825,16 @@ test("mage can drag and drop abilities to swap slots", async ({ page, request })
   await expect.poll(async () => {
     const after = await (await request.get("http://127.0.0.1:8000/debug/state")).json();
     return after.players[playerId].abilitySlots["mage_fireball"];
-  }).toBe(6);
+  }).toBe(9);
 
   await expect(slotE).toContainText("Firebolt");
   await expect(slot1).not.toContainText("Firebolt");
-  await expect(slotE.locator("kbd")).toHaveText("6·E");
+  await expect(slotE.locator("kbd")).toHaveText("E");
   const p = before.players[playerId].position;
   await request.post("http://127.0.0.1:8000/debug/action", {
     data: {action:"spawn_enemy", payload:{type:"brute",position:{x:p.x-4,z:p.z}}},
   });
-  await page.keyboard.press("6");
+  await page.keyboard.press("e");
   await expect(page.getByTestId("cast-bar")).toContainText("Firebolt");
   await expect(slotE.locator("kbd")).toBeVisible();
 });
@@ -990,7 +993,7 @@ test("keyboard badges stay legible on cooldown, and a hunter draws and fires bef
   const power = page.getByTestId("ability-slot-1");
   await expect(power.locator("kbd")).toHaveText("1");
   await expect(power.locator("kbd")).toBeVisible();
-  await expect(page.getByTestId("ability-slot-q")).toHaveAttribute("aria-keyshortcuts", "5 Q");
+  await expect(page.getByTestId("ability-slot-q")).toHaveAttribute("aria-keyshortcuts", "Q");
   await expect.poll(() => page.evaluate(() => (window as any).playedSounds.some((t:number) => t > 160))).toBe(true);
   await action("spawn_enemy", {type:"brute", position:{x:me.position.x-4,z:me.position.z}});
   await page.keyboard.press("1");

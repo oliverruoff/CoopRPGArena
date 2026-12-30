@@ -16,7 +16,7 @@ from .casting import stop_cast, swing_state
 from . import dark_classes as dark, tactics
 from .charge import Charge, HeroicLeap
 from .food import collect_roll, conjure_rolls, tick_roll
-from .inputs import combat_events, ground_coordinates, input_direction, is_moving, movement_keys, movement_vector
+from .inputs import PVP_ACTION_SLOTS, combat_events, ground_coordinates, input_direction, is_moving, movement_keys, movement_vector
 from .legacy import PROFILE_ACTIONS, Legacy, ProfileStore, profiles
 from .reconnect import RECONNECT_SECONDS, empty_since, new_ticket, returning_player
 
@@ -25,7 +25,6 @@ DATA_DIR = Path(__file__).parent / "game_data"
 MAX_TEAM_SIZE = 3
 BUILD_POINTS = 10
 MAX_PVP_SPELLS = 6
-PVP_ACTION_SLOTS = 11
 PREPARATION_SECONDS = 8.0
 PREPARATION_RAGE = 25  # One Shield Wall. The unused reserve expires at gate lift.
 FFA_RADIUS = 21.0

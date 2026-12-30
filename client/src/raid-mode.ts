@@ -11,6 +11,7 @@ export type SealStatus = {
 };
 export type RaidState = {
   phase?: number;
+  pull?: { target: string; name: string; active: boolean };
   counter?: {kind: string; label: string; target: string; name: string; effect: string; remaining: number};
   seals?: SealStatus;
   links?: RaidLink[];
@@ -110,7 +111,15 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
   }</div>`);
   element("wave").innerHTML = `<button type="button" id="raidStatus" aria-label="Open raid guide">
     <i></i><span><b></b><small></small></span>${book}</button>`;
-  element("hud").insertAdjacentHTML("beforeend", `<div id="raidGate" hidden>
+  element("hud").insertAdjacentHTML("beforeend", `
+    <button id="raidPull" data-testid="raid-pull" type="button" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 2 3.5 5.5V11c0 5 4 9 8.5 11 4.5-2 8.5-6 8.5-11V5.5Z"/>
+        <path d="M12 6v11l-2.6-2V7.2Z" fill="currentColor" stroke="none"/>
+        <path d="M6.5 10 12 7l5.5 3"/>
+      </svg><span>Pull</span>
+    </button>
+    <div id="raidGate" hidden>
     <small></small><div><button type="button" id="raidLoot">Choose relic</button>
     <button type="button" id="raidQuench" data-testid="raid-quench" hidden></button>
     <button type="button" data-testid="raid-advance"></button></div></div>`);
@@ -158,6 +167,14 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
     };
   }
   const gate = element("raidGate");
+  const pull = element("raidPull") as HTMLButtonElement;
+  const pullLabel = pull.querySelector("span")!;
+  let pullTarget = "";
+  pull.onclick = () => {
+    if (!pullTarget || pull.disabled) return;
+    pull.disabled = true;
+    send({type: "raid_pull", target: pullTarget});
+  };
   const advance = gate.querySelector<HTMLButtonElement>("[data-testid=raid-advance]")!;
   const loot = element("raidLoot");
   const quench = element("raidQuench") as HTMLButtonElement;
@@ -307,6 +324,20 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
         return `<button title="${room.boss}" aria-label="${room.boss}" data-index="${i}"
           style="left:${x / 10.02}%;top:${y / 6.68}%">${i + 1}</button>`;
       }).join("");
+    }
+    // Targets can change within one pack without changing the guide.
+    const order = state === "running" && !spectator && !dead ? raid.pull : undefined;
+    pullTarget = order?.target ?? "";
+    pull.hidden = !order;
+    if (order) {
+      pull.disabled = order.active;
+      const label = order.active ? "Pulling…" : "Pull";
+      const hint = order.active ? "Tanks approaching " + order.name : "Send tank bots to pull " + order.name;
+      if (pullLabel.textContent !== label) pullLabel.textContent = label;
+      if (pull.title !== hint) {
+        pull.title = hint;
+        pull.setAttribute("aria-label", hint);
+      }
     }
     action = raid.counter;
     counter.hidden = !action || state !== "running" || spectator || dead;

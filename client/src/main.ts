@@ -11,7 +11,7 @@ import { adaptPvpSnapshot, installPvpLobby, isPvpMode, pvpWsUrl, renderPvpLobby,
 import { installOrbit } from "./orbit";
 import { failures as castFailures, installGroundAim } from "./ground-aim";
 import { bindContact, bindCombatButton } from "./combat-input";
-import { arenaKeys, slotShortcuts } from "./action-keys";
+import { actionSlot, arenaKeys, coopKeys, keyHtml } from "./action-keys";
 import { installPvpTerrain, resetPvpNames as resetNameplates, placePvpName as placeNameplate } from "./pvp-terrain";
 import "./pvp-unified.css";
 import { arenaField } from "./arena-field";
@@ -48,6 +48,7 @@ import { installRejoin } from "./rejoin";
 import { Soundtrack, type Sample } from "./soundtrack";
 import { settings, installSettings, mobileGraphics } from "./settings";
 import { installArcHud } from "./arc-hud";
+import { allyBarHeight, toggleAllyHealthBars, updateAllyHealthBar } from "./ally-health";
 import { FrameBudget } from "./frame-budget";
 import { tree, rock, groundedShadows } from "./grove";
 import { createParticles } from "./particles";
@@ -129,19 +130,12 @@ const enemyAbilityNames: Record<string, string> = {
 const SNAPSHOT_INTERVAL_MS = 1000 / 20;
 
 // Binding, tooltip, keyboard handling and dragged slots must always agree.
-const slotKeys = isPvpMode ? arenaKeys : [...arenaKeys, "x", "t", "b", "h", "n", "m"];
+const slotKeys = isPvpMode ? arenaKeys : coopKeys;
 const MAX_ABILITY_SLOTS = slotKeys.length - 1;
-const keySlots: Record<string, number> = {};
-const skillButtons = slotKeys.slice(1).map((key, index) => {
-  const slot = index + 1;
-  const keys = slotShortcuts(slot, key);
-  if (slot > 4) keySlots["Key" + key.toUpperCase()] = slot;
-  if (slot <= 10) {
-    const digit = String(slot % 10);
-    keySlots["Digit" + digit] = keySlots["Numpad" + digit] = slot;
-  }
-  return `<button data-testid="ability-slot-${key}" data-slot="${key}" aria-keyshortcuts="${keys.join(" ")}">
-    <kbd class="abilityKey">${keys.join("·")}</kbd><span class="abilityName"></span>
+const skillButtons = slotKeys.slice(1).map(key => {
+  const label = keyHtml(key);
+  return `<button data-testid="ability-slot-${key}" data-slot="${key}" aria-keyshortcuts="${label}">
+    <kbd class="abilityKey">${label}</kbd><span class="abilityName"></span>
     ${hotbarStrip}
     <span class="cooldownOverlay"></span><span class="cooldownText"></span></button>`;
 }).join("");
@@ -1078,6 +1072,11 @@ window.addEventListener("keydown", (event) => {
   if (isTypingInTextField() || document.querySelector("dialog[open]")) return;
   if (state?.matchState !== "running") return;
   unlockAudio();
+  if (event.code === "KeyV" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    event.preventDefault();
+    if (!event.repeat) toggleAllyHealthBars();
+    return;
+  }
   if (event.code === "Escape") {
     event.preventDefault();
     if (event.repeat) return;
@@ -1096,14 +1095,14 @@ window.addEventListener("keydown", (event) => {
     if (!event.repeat) send({ type: "jump" });
   }
   if (event.code === "Tab") { event.preventDefault(); optimisticAllyTargetId = null; send({ type: "cycle_target", ally: event.shiftKey }); }
-  const slot = keySlots[event.code];
-  if (slot && !event.altKey && !event.metaKey && !event.ctrlKey) {
+  const slot = actionSlot(event, slotKeys);
+  if (slot > 0 && !event.altKey && !event.metaKey && !event.ctrlKey) {
     event.preventDefault();
     // Holding a key must not repeatedly arm and cancel placement.
     if (!event.repeat) {
       hideAbilityTooltip();
       cast(slot);
-      const button = document.querySelector<HTMLElement>(`#action [data-slot="${slotKeys[slot]}"]`);
+      const {button} = hotbar[slot - 1];
       if (button?.dataset.abilityId) button.animate(
         [{ borderColor: "#fff", boxShadow: "0 0 16px #f4c55a, inset 0 0 14px #fff6cd" }, {}],
         { duration: 230 },
@@ -2403,7 +2402,7 @@ function showAbilityTooltip(button: HTMLButtonElement) {
     : "";
   const description = release ? "Use again after the global cooldown to leave the ice. This costs no mana and keeps the original cooldown."
     : revert ? "Return to druid form and regain your humanoid abilities." : abilityDescription(abilityId);
-  const shortcut = `<kbd>${button.getAttribute("aria-keyshortcuts")?.split(" ").join(" / ")}</kbd>`;
+  const shortcut = `<kbd>${keyHtml(slotKeys[slot])}</kbd>`;
   const title = release ? "Cancel Ice Block" : revert ? "Druid Form" : ability.name;
   const castTime = abilityCastTime(ability, me.stats);
   const timing = release ? "" : `<div class="abilityTiming">Cooldown: <b>${formatAbilityCooldown(cooldown)}</b> · ${castTime ? castTime + "s cast" : "Instant"}${ability.range ? " · " + ability.range + "m" : ""}</div>`;
@@ -2658,7 +2657,7 @@ function renderClassAbility(ability: Ability) {
   const castTime = abilityCastTime(ability, stats);
   const effects = abilityEffectDetails(ability);
   return `<div class="classAbility"><span class="abilitySigil" data-ability-id="${ability.id}" style="--sigil:${sigil(ability.id)}"></span><div class="abilityCopy">
-    <div class="classAbilityHeader"><b>${ability.name}</b><span class="classAbilityKey">${key.toUpperCase()}</span></div>
+    <div class="classAbilityHeader"><b>${ability.name}</b><span class="classAbilityKey">${keyHtml(key)}</span></div>
     ${previewMetrics(ability)}
     <div class="classAbilityTags">${ability.pveLevel ? `<span>Lv. ${ability.pveLevel}</span>` : ""}<span>${ability.targetType}</span>${ability.range ? `<span>${ability.range}m</span>` : ""}<span>${formatAbilityCooldown(abilityCooldown(ability, stats))} CD</span><span>${castTime ? castTime + "s cast" : "Instant"}</span></div>
     <p>${ability.description || abilityDescription(ability.id)}</p>
@@ -3848,8 +3847,10 @@ function updateOverheadUi() {
     const element = playerNameLabels.get(player.id) || createPlayerNameLabel(player);
     const allyTargeted = state.players[state.you]?.allyTargetId === player.id;
     const displayName = allyTargeted ? `◆ ${player.name}` : player.name;
-    if (element.textContent !== displayName) element.textContent = displayName;
+    const name = element.firstChild!;
+    if (name.nodeValue !== displayName) name.nodeValue = displayName;
     element.classList.toggle("targetedAlly", allyTargeted);
+    const barHeight = updateAllyHealthBar(element, player, me, isPvpMode);
     const screen = projectToScreen(node.position.add(new Vector3(0, magic.nameHeight(player,node,playerNameHeight(player)), 0)));
     // Keep a screen-space gap even when the camera is zoomed out. The druid's
     // snout and ears can reach beyond the projected centre of the model.
@@ -3857,8 +3858,8 @@ function updateOverheadUi() {
     // label clear even when a turn lines up two fighters under the bridge.
     screen.y -= player.form ? 10 : 2;
     const afraid = player.feared && !player.dead && player.hp > 0;
-    placeNameplate(screen, afraid ? 72 : 26);
-    if (afraid) fearSkull(player.id, screen, 23);
+    placeNameplate(screen, (afraid ? 72 : 26) + barHeight);
+    if (afraid) fearSkull(player.id, screen, 23 + barHeight);
     element.style.transform = `translate3d(${screen.x}px, ${screen.y}px, 0) translate(-50%, -100%)`;
     element.style.display = screen.visible ? "block" : "none";
   }
@@ -3966,7 +3967,7 @@ function createPlayerNameLabel(player: PlayerState) {
   element.className = `playerNameLabel${player.id === state?.you ? " self" : ""}`;
   element.dataset.testid = "player-name-label";
   element.dataset.playerId = player.id;
-  element.textContent = player.name;
+  element.append(document.createTextNode(player.name));
   document.querySelector("#overhead")!.appendChild(element);
   playerNameLabels.set(player.id, element);
   return element;
@@ -4090,7 +4091,8 @@ function spawnFloatingNumber(target: TransformNode, event: CombatEvent, healing:
   const head = new Vector3(0, base, 0);
   // Reserve the name, health, resource and cast bars before the number rises.
   const friendly = actor && (!isPvpMode || actor.team === state!.players[state!.you]?.team);
-  const clearance = friendly ? 34 : isPvpMode ? 64 : 57;
+  const clearance = friendly ? 34 + (playerNameLabels.get(id)?.classList.contains("withAllyHealth") ? allyBarHeight : 0)
+    : isPvpMode ? 64 : 57;
   const lastPosition = target.position.clone();
   const position = { x: 0, y: 0, width: event.critical ? 68 : 40 };
   let shift: number | undefined;

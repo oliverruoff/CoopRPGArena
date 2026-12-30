@@ -73,7 +73,7 @@ def action_bar(player, skills):
     if not bonus:
         return known, slots
     # Moonfire is humanoid-only. Reuse its key even if the player moved it.
-    # An arena build without Moonfire always has room (6 spells, 11 slots).
+    # An arena build without Moonfire always has room for the form skill.
     if "druid_moonfire" in slots:
         keys = [bonus if key == "druid_moonfire" else key for key in known]
         bindings = slots.copy()

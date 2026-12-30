@@ -110,8 +110,8 @@ test("PvP Ice Block can be cancelled by clicking its hotkey slot once the global
   await debug("add_bot", {classId: "priest", team: "red", name: "Rival"});
   await debug("start_match");
   await expect(page.locator("#hud")).toBeVisible();
-  const block = page.getByTestId("ability-slot-e");
-  await page.keyboard.press("e");
+  const block = page.getByTestId("ability-slot-6");
+  await page.keyboard.press("6");
   await expect(block).toHaveAccessibleName("Cancel Ice Block");
   await expect(block).not.toHaveClass(/onCooldown/);
   await block.click();

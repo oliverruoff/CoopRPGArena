@@ -72,6 +72,28 @@ body.raidMode[data-mode="lobby"]:not(.pvpUnified)::after {
 #raidStatus span { min-width:0; }
 #raidStatus :is(small,b) { display:block; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
 #raidStatus small { font-size:.91em; font-weight:500; color:#fff1dd; }
+#hud #raidPull:not([hidden]) {
+  position:absolute; top:calc(var(--hud-top) + 84px); right:var(--hud-right);
+  display:flex; align-items:center; justify-content:center; gap:5px;
+  min-width:78px; min-height:34px; padding:5px 10px;
+  color:#efd7a7; background:var(--hud-surface); border:1px solid #dcb97166;
+  border-radius:7px; box-shadow:var(--hud-shadow); pointer-events:auto;
+  font:600 12px/1.2 system-ui,sans-serif; touch-action:manipulation;
+}
+#raidPull svg { width:18px; height:18px; }
+#hud #raidPull:enabled:is(:hover,:focus-visible) { color:#ffe7b0; border-color:#f5d189; }
+#hud #raidPull:disabled { cursor:progress; filter:saturate(.6); }
+#hud:has(:where(#learnLater,#legacyRelicToggle):not([hidden])) #raidPull:not([hidden]) { top:calc(var(--hud-top) + 136px); }
+@media (max-width:900px) and (orientation:portrait), (pointer:coarse) and (orientation:portrait) {
+  .raidMode #hud #raidPull:not([hidden]) { min-height:44px; top:calc(var(--hud-top) + 151px); }
+  .raidMode #hud:has(#bossFrame:not([hidden])) #raidPull:not([hidden]) { top:calc(var(--hud-top) + 248px); }
+}
+@media (orientation:portrait) and (max-height:640px) {
+  .raidMode #hud:has(#bossFrame:not([hidden])) #raidPull:not([hidden]) { top:calc(var(--hud-top) + 146px); }
+}
+@media (orientation:landscape) and (max-height:520px) {
+  .raidMode #hud #raidPull:not([hidden]) { min-height:40px; top:calc(var(--hud-top) + 100px); }
+}
 #raidGate:not([hidden]) {
   position:absolute; z-index:3; top:15%; left:50%; transform:translateX(-50%);
   display:grid; justify-items:center; gap:7px; color:#ffdda0; font:600 14px system-ui;

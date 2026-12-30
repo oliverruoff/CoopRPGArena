@@ -12,6 +12,8 @@ test("six lobby spells, drag from the list, swap by key and keep bindings in com
   await page.getByTestId("pvp-class-mage").click();
   const spell = (id: string) => page.getByTestId("pvp-spell-mage_" + id);
   const slot = (key: string) => page.getByTestId("pvp-slot-" + key);
+  const keys = ["1", "2", "3", "4", "5", "6", "7", "Q", "E", "F", "R", "<"];
+  await expect(page.locator("#pvpSlots kbd")).toHaveText(keys);
   for (const id of ["fireball", "frostbolt", "frost_nova", "meteor", "arcane_blast", "blink"]) {
     await spell(id).click();
     await expect(spell(id)).toHaveAttribute("aria-pressed", "true");
@@ -20,12 +22,12 @@ test("six lobby spells, drag from the list, swap by key and keep bindings in com
   await expect(spell("polymorph")).toBeDisabled();
   await expect(page.getByTestId("pvp-ready")).toBeDisabled();
   await expect(page.locator("#pvpHint")).toContainText("Choose attributes");
-  await spell("fireball").dragTo(slot("v"));
-  await expect(slot("v")).toHaveAttribute("data-pvp-spell", "mage_fireball");
-  await slot("v").press("Enter");
+  await spell("fireball").dragTo(slot("<"));
+  await expect(slot("<")).toHaveAttribute("data-pvp-spell", "mage_fireball");
+  await slot("<").press("Enter");
   await slot("3").press("Space");
   await expect(slot("3")).toHaveAttribute("data-pvp-spell", "mage_fireball");
-  await expect(slot("v")).toHaveAttribute("data-pvp-spell", "mage_frost_nova");
+  await expect(slot("<")).toHaveAttribute("data-pvp-spell", "mage_frost_nova");
   await page.getByRole("button", {name: "Attributes"}).click();
   for (let points = 7; points <= 10; points++) {
     await page.getByTestId("pvp-stat-max_health").click();
@@ -33,8 +35,11 @@ test("six lobby spells, drag from the list, swap by key and keep bindings in com
   }
   await page.getByTestId("pvp-ready").click();
   await expect(page.locator("#hud")).toBeVisible({timeout: 15000});
+  await expect(page.locator("#action .abilityKey")).toHaveText(keys);
+  expect(await page.locator("#action [data-slot]").evaluateAll(
+    buttons => buttons.map(button => button.getAttribute("aria-keyshortcuts")))).toEqual(keys);
   await expect(page.getByTestId("ability-slot-3")).toHaveAttribute("data-ability-id", "mage_fireball");
-  await expect(page.getByTestId("ability-slot-v")).toHaveAttribute("data-ability-id", "mage_frost_nova");
+  await expect(page.getByTestId("ability-slot-<")).toHaveAttribute("data-ability-id", "mage_frost_nova");
 });
 
 test("Cat Form grants Maim on Moonfire's custom key without spending a build point", async ({page, request}) => {
@@ -52,19 +57,21 @@ test("Cat Form grants Maim on Moonfire's custom key without spending a build poi
   await page.getByTestId("pvp-quick-build").click();
   await expect(page.locator("#pvpPointsUsed")).toHaveText("10");
   await page.getByTestId("pvp-slot-1").click();
-  await page.getByTestId("pvp-slot-v").click();
-  await expect(page.getByTestId("pvp-slot-v")).toHaveAttribute("data-pvp-spell", "druid_moonfire");
+  await page.getByTestId("pvp-slot-<").click();
+  await expect(page.getByTestId("pvp-slot-<")).toHaveAttribute("data-pvp-spell", "druid_moonfire");
   const foe = await debug("add_bot", {classId: "priest", team: "red"});
   await debug("start_match");
   await page.getByTestId("ability-slot-4").click();
-  const skill = page.getByTestId("ability-slot-v");
+  const skill = page.getByTestId("ability-slot-<");
   await expect(skill).toHaveAccessibleName("Maim");
   await expect(skill).not.toHaveClass(/onCooldown/);
   const state = await (await request.get(api + "/state")).json();
   const druid = Object.values<any>(state.players).find(p => !p.isBot);
   await debug("place_player", {playerId: druid.id, x: 0, z: 0});
   await debug("place_player", {playerId: foe.playerId, x: 1, z: 0});
-  await page.keyboard.press("v");
+  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", {
+    key: "<", code: "IntlBackslash", bubbles: true, cancelable: true,
+  })));
   await expect.poll(async () => (await (await request.get(api + "/state")).json()).players[foe.playerId].stunned).toBe(true);
   await expect(skill).toHaveClass(/onCooldown/);
   await expect(page.getByTestId("ability-slot-4")).not.toHaveClass(/onCooldown/);
@@ -89,8 +96,8 @@ test.describe("touch loadout", () => {
     await save.tap();
     await close.tap();
     await page.getByTestId("pvp-slot-1").tap();
-    await page.getByTestId("pvp-slot-v").tap();
-    await expect(page.getByTestId("pvp-slot-v")).toHaveAttribute("data-pvp-spell", "mage_fireball");
+    await page.getByTestId("pvp-slot-<").tap();
+    await expect(page.getByTestId("pvp-slot-<")).toHaveAttribute("data-pvp-spell", "mage_fireball");
     await page.getByTestId("pvp-spell-mage_frostbolt").tap();
     await expect(points).toHaveText("9");
     await page.getByRole("button", {name:"Attributes"}).tap();
@@ -113,7 +120,7 @@ test.describe("touch loadout", () => {
     await builds.tap();
     await page.getByRole("button", {name:"Load <Fire>"}).tap();
     await expect(points).toHaveText("10");
-    await expect(page.getByTestId("pvp-slot-v")).toHaveAttribute("data-pvp-spell", "mage_fireball");
+    await expect(page.getByTestId("pvp-slot-<")).toHaveAttribute("data-pvp-spell", "mage_fireball");
     await expect(page.getByTestId("pvp-slot-1")).toBeDisabled();
     await expect(page.getByTestId("pvp-spell-mage_frostbolt")).toHaveAttribute("aria-pressed", "false");
     await page.getByRole("button", {name:"Attributes"}).tap();
@@ -129,7 +136,7 @@ test.describe("touch loadout", () => {
     await page.getByTestId("pvp-class-mage").tap();
     await page.getByTestId("pvp-quick-build").tap();
     const first = page.getByTestId("pvp-slot-1");
-    const last = page.getByTestId("pvp-slot-v");
+    const last = page.getByTestId("pvp-slot-<");
     await expect(first).toHaveAttribute("data-pvp-spell", /mage_/);
     const spell = await first.getAttribute("data-pvp-spell");
     for (const [width, height] of [[320,568], [568,320]]) {
@@ -139,7 +146,7 @@ test.describe("touch loadout", () => {
         buttons.filter(b => {
           const r = b.getBoundingClientRect();
           return r.width >= 39 && r.height >= 40 && b.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
-        }).length)).toBe(11);
+        }).length)).toBe(12);
       const [from, to] = width === 320 ? [first, last] : [last, first];
       await from.tap();
       await to.tap();
