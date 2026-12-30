@@ -62,6 +62,7 @@ def test_frost_nova_keeps_scaling_radius_and_freeze_with_lower_base_damage():
         hit, freeze = game._snapshot_locked()["abilities"]["mage_frost_nova"]["effects"]
         assert hit["amount"] == damage
         assert hit["scaling"] == {"stat": "spellPower", "coefficient": .35}
+        assert freeze["type"] == "root"
         assert hit["radius"] == freeze["radius"] == 6 and freeze["duration"] == 3
 
 

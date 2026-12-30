@@ -505,12 +505,13 @@ async def _learning_spell_uses_next_free_slot_and_frost_nova_freezes_area():
         near = game.spawn_enemy_locked("goblin", {"x": 6, "z": 0})
         far = game.spawn_enemy_locked("goblin", {"x": -6.1, "z": 0})
         game._cast_ability_locked(player, player.ability_slots["mage_frost_nova"])
-        assert 2.9 < game._enemy_dict(near)["stunRemaining"] <= 3
+        snapshot = game._enemy_dict(near)
+        assert snapshot["stunRemaining"] == 0
         assert near.hp < near.max_health and far.hp == far.max_health
-        assert game._enemy_dict(near)["activeEffects"][0]["abilityId"] == "mage_frost_nova"
-        assert near.slow_percent == 0  # Stuns leave independent slows untouched.
-        assert not near.casting
-        assert far.stun_until == 0
+        freeze, = snapshot["activeEffects"]
+        assert freeze["abilityId"] == "mage_frost_nova" and freeze["kind"] == "debuff"
+        assert freeze["duration"] == 3 and 2.9 <= freeze["remaining"] <= 3
+        assert not game._enemy_dict(far)["activeEffects"]
 
 
 def test_hunter_trap_persists_until_enemy_enters():

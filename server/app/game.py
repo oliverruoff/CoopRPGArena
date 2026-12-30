@@ -998,7 +998,8 @@ class Game:
                         self._finish_mend_locked(enemy)
                     enemy.casting = None
                 continue
-            if any(in_danger(zone, enemy.x, enemy.z) for zone in hazards):
+            frozen = tactics.frozen(enemy, now)
+            if not frozen and any(in_danger(zone, enemy.x, enemy.z) for zone in hazards):
                 # Keep tracking aggro, but leave the warning before winding up a new attack.
                 target = self._enemy_target_locked(enemy, now)
                 enemy.target_id = target.id if target else None
@@ -1012,7 +1013,7 @@ class Game:
                     continue
                 escort = min((e for e in self.enemies.values() if e != enemy and (e.boss or e.alerted or e.hp < e.max_health)),
                              key=lambda e: e.hp / e.max_health, default=None)
-                if escort and (self._distance(enemy, escort) > 7 or self._line_of_sight_blocked_locked(
+                if not frozen and escort and (self._distance(enemy, escort) > 7 or self._line_of_sight_blocked_locked(
                         enemy.x, enemy.z, escort.x, escort.z)):
                     self._advance_enemy_locked(enemy, escort.x, escort.z, now, dt, hazards=hazards)
                     continue
@@ -1091,6 +1092,8 @@ class Game:
 
     def _advance_enemy_locked(self, enemy: Enemy, x: float, z: float, now: float, dt: float,
                               patrol: bool = False, hazards: tuple[dict, ...] = ()) -> None:
+        if tactics.frozen(enemy, now):
+            return
         dx, dz = self._approach_direction(enemy, x, z)
         step = enemy.move_speed * (1 - enemy.slow_percent if now < enemy.slow_until else 1) * dt
         if patrol and not enemy.boss:
@@ -1134,6 +1137,8 @@ class Game:
         # Entering phase two must never skip the second half of a linked pair.
         index = rotation.index(enemy.last_special) + 1 if enemy.last_special in rotation else 0
         ability = rotation[index % len(rotation)]
+        if self.enemy_attacks[ability].get("type") == "enemy_charge" and tactics.frozen(enemy, now):
+            return
         self._start_enemy_cast_locked(enemy, target, ability, now)
         enemy.last_special = ability
         enemy.rotation_index += 1
@@ -1162,7 +1167,8 @@ class Game:
             target = self._enemy_target_locked(enemy, now)
         if not target or not attack.get("minRange", 0) <= self._distance(enemy, target) <= attack["range"]:
             return
-        if attack.get("type") == "enemy_charge" and any(in_danger(zone, target.x, target.z) for zone in hazards):
+        if attack.get("type") == "enemy_charge" and (
+                tactics.frozen(enemy, now) or any(in_danger(zone, target.x, target.z) for zone in hazards)):
             return
         if self._line_of_sight_blocked_locked(enemy.x, enemy.z, target.x, target.z):
             return
@@ -1329,6 +1335,9 @@ class Game:
             if source_id != "arena" and (not source or now < source.stun_until):
                 continue
             if source and effect["type"] == "enemy_charge":
+                # The charge may have been telegraphed before the root landed.
+                if tactics.frozen(source, now):
+                    continue
                 source.x, source.z = effect["x"], effect["z"]
                 self._push_out_of_map_objects_locked(source)
                 self._clamp_actor_to_arena_locked(source)
@@ -1791,6 +1800,10 @@ class Game:
                     tactics.add_slow(target, effect.get("slowPercent", 0.3), effect.get("duration", 3), now)
                     self._upsert_active_effect_locked(target, player.id, ability_id, "debuff", effect.get("duration", 3), now)
                     self._emit_locked({"type": "status", "sourceId": player.id, "targetId": target.id, "abilityId": ability_id, "status": "slowed", "duration": effect.get("duration", 3)})
+            elif effect["type"] == "root":
+                for enemy in enemy_targets:
+                    if enemy.id in self.enemies and not tactics.protected(enemy, now):
+                        tactics.status(self, player, enemy, ability_id, effect["duration"], now, False, "debuff")
             elif effect["type"] == "stun":
                 for target in enemy_targets:
                     self._stun_enemy_locked(player, target, ability_id, effect.get("duration", 2), now)

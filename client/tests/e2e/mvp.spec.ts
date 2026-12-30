@@ -52,13 +52,21 @@ test("co-op Frost Nova spikes disappear when a frozen enemy dies", async ({page,
   await debug("give_xp", {playerId, amount: mage.xpToNextLevel});
   await debug("choose_upgrade", {playerId, upgradeId: "learn:mage_frost_nova"});
   const {x, z} = mage.position;
-  const {enemyId} = await debug("spawn_enemy", {type: "brute", position: {x: x + 2, z}});
+  const {enemyId} = await debug("spawn_enemy", {type: "brute", position: {x: x + 1, z}});
   await debug("cast_ability", {playerId, slot: 2});
   const hasIce = () => page.evaluate(id => {
     const scene = (document.querySelector("#renderCanvas") as any).scene;
     return !!scene.getMeshByName(id + "-mage_frost_nova-ice-spikes")?.isEnabled();
   }, enemyId);
   await expect.poll(hasIce).toBe(true);
+  const frozen = page.locator(`[data-enemy-id="${enemyId}"].frozenEnemy`);
+  await expect(frozen).toContainText("FROZEN");
+  // The brute is already in reach and can swing without moving.
+  await expect.poll(async () => {
+    const after = await (await request.get(api + "/state")).json();
+    return after.players[playerId].hp < after.players[playerId].maxHealth &&
+      after.enemies[enemyId]?.activeEffects?.some((e: any) => e.abilityId === "mage_frost_nova");
+  }).toBe(true);
   await debug("kill_enemy", {enemyId});
   await expect.poll(hasIce).toBe(false);
 });

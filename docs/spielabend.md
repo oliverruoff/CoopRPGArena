@@ -93,7 +93,7 @@ In Welle 4, 14, 24 und dann alle zehn Wellen kündigt der Sprecher **Hold the li
 
 Jede fünfte Welle ist ein Bosskampf. Die Zahl der verbundenen Mitspieler zu Wellenbeginn bestimmt die Größe und das Leben der Gegnergruppen. Bosse haben zu zweit doppelt so viel Leben wie allein, zu dritt dreimal so viel und so weiter. Achtet besonders auf die Warnflächen der Karte und die Spezialangriffe der Bosse. Ein Treffer kann die Hälfte eures maximalen Lebens kosten.
 
-Auch Gegner und Bosse nehmen Schaden durch die Gefahren der Karte. Sie versuchen, den Warnflächen auszuweichen. Friert sie mit **Frost Nova** in einer Lavabahn fest und bringt euch selbst in Sicherheit. Bei einer Flutwelle zählt der Moment, in dem der Wellenkamm die Figur erreicht.
+Auch Gegner und Bosse nehmen Schaden durch die Gefahren der Karte. Sie versuchen, den Warnflächen auszuweichen. **Frost Nova** hält sie drei Sekunden lang an Ort und Stelle. Sie können weiterhin angreifen und zaubern. Friert sie in einer Lavabahn fest und bringt euch selbst in Sicherheit. Bei einer Flutwelle zählt der Moment, in dem der Wellenkamm die Figur erreicht.
 
 | Welle | Boss | So weicht ihr aus |
 | --- | --- | --- |

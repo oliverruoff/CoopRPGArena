@@ -506,3 +506,4 @@ body.mobilePortrait:not([data-spectator="true"]) #mobileControls { display: bloc
 body.mobilePortrait #action { display: grid !important; }
 
 .enemyHpBar.stunnedEnemy .enemyHpName { color: #ffdd73; text-shadow: 0 1px 3px #160c01, 0 0 6px #9f4900; }
+.enemyHpBar.frozenEnemy .enemyHpName { color: #c1f4ff; text-shadow: 0 1px 3px #011526, 0 0 6px #2179bd; }

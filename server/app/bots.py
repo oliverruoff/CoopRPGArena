@@ -194,9 +194,10 @@ def drive(game, bot, now, pvp):
         if dodge(game, bot, now):
             return
     steer(bot, 0, 0)
+    frozen = pvp and tactics.frozen(bot, now)
     if bot.casting:
         target = game.players.get(bot.casting.get("targetId")) if pvp else None
-        if not target or bot.class_id != "hunter" or game._distance(bot, target) <= 9:
+        if frozen or not target or bot.class_id != "hunter" or game._distance(bot, target) <= 9:
             return
         game._interrupt_movement_locked(bot)
 
@@ -234,7 +235,7 @@ def drive(game, bot, now, pvp):
         reach = PVP_RANGE.get(bot.class_id, reach)
     if pvp and hurt and bot.class_id == "shaman":
         reach = 4
-    if distance > reach or not visible:
+    if not frozen and (distance > reach or not visible):
         if pvp:
             game._route_bot_locked(bot, goal, visible)
         else:
@@ -247,6 +248,8 @@ def drive(game, bot, now, pvp):
         if not slot or now < bot.cooldowns.get(key, 0):
             continue
         ability = game.abilities[key]
+        if frozen and tactics.requires_movement(bot, ability):
+            continue
         if bot.resource < tactics.ability_cost(bot, ability):
             continue
         if ability["targetType"] != "self" and distance > ability["range"]:

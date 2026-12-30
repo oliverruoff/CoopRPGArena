@@ -283,13 +283,140 @@ def test_pve_cancelling_ice_block_preserves_a_separate_barrier():
     assert game._damage_player_locked(mage, 30) == 10
 
 
+def test_frost_nova_blocks_walking_for_three_seconds_but_not_auto_attacks(arena):
+    game, add, cast, stamp = arena
+    warrior, mage = add("warrior"), add("mage", "red")
+    warrior.target_id = mage.id
+    warrior.auto_attack_at = 0
+    warrior.input = {"right": True}
+    cast(mage, "mage_frost_nova", mage)
+    snapshot = game._player_dict_locked(warrior, stamp[0])
+    assert not snapshot["stunned"] and snapshot["stunRemaining"] == 0
+    root, = snapshot["activeEffects"]
+    assert root["abilityId"] == "mage_frost_nova" and root["remaining"] == 3
+    assert root["kind"] == "debuff" and not root.get("stun")
+    game._tick_player_locked(warrior, stamp[0], .05)
+    assert mage.hp < mage.stats["maxHealth"]
+    assert any(e["type"] == "auto_attack" and e["sourceId"] == warrior.id for e in game.events)
+    stamp[0] = 102.999
+    warrior.input = {"right": True}
+    game._tick_player_locked(warrior, stamp[0], .05)
+    assert (warrior.x, warrior.z) == (0, 0)
+    stamp[0] = 103.
+    game._tick_player_locked(warrior, stamp[0], .05)
+    assert warrior.x > 0 and not tactics.active(warrior, "mage_frost_nova", stamp[0])
+
+
+@pytest.mark.asyncio
+async def test_frost_nova_preserves_a_cast_and_allows_another_during_the_root(arena):
+    game, add, cast, stamp = arena
+    caster, enemy = add("mage"), add("mage", "red")
+    caster.resource, caster.target_id = 100, enemy.id
+    caster.ability_slots = {"mage_frostbolt": 1}
+    game._cast_locked(caster, 1, None)
+    deadline = caster.casting["endAt"]
+    stamp[0] += .2
+    cast(enemy, "mage_frost_nova", enemy)
+    await game.handle_message(caster.id, {"type": "input", "movement": {"right": True}})
+    await game.handle_message(caster.id, {"type": "jump"})
+    assert caster.casting["endAt"] == deadline and caster.jump_until <= stamp[0]
+    stamp[0] = deadline
+    game._tick_player_locked(caster, stamp[0], .05)
+    assert (caster.x, caster.z) == (0, 0)
+    hp = enemy.hp
+    assert hp < enemy.stats["maxHealth"]
+    # Holding the movement key still cannot move the caster or prevent the next cast.
+    game._cast_locked(caster, 1, None)
+    stamp[0] = caster.casting["endAt"]
+    game._tick_player_locked(caster, stamp[0], .05)
+    assert enemy.hp < hp and tactics.active(caster, "mage_frost_nova", stamp[0])
+
+
+@pytest.mark.parametrize("key", [
+    "warrior_charge", "warrior_heroic_leap", "warrior_intervene", "rogue_backstep",
+    "rogue_shadowstep", "hunter_disengage", tactics.WILD, tactics.CIRCLE,
+])
+def test_frost_nova_rejects_repositioning_without_spending_resources_or_cooldowns(arena, key):
+    game, add, cast, stamp = arena
+    ability = game.abilities[key]
+    actor, enemy = add(ability["classId"]), add("mage", "red")
+    enemy.x = 4
+    if key == tactics.CIRCLE:
+        cast(actor, key, actor)
+        actor.x = -1
+        stamp[0] += 1
+    cast(enemy, "mage_frost_nova", enemy)
+    actor.resource = actor.stats["maxResource"]
+    actor.ability_slots, actor.target_id = {key: 1}, enemy.id
+    ground = {"x": 3, "z": 0} if ability["targetType"] in {"hybrid", "ground"} else None
+    before = actor.x, actor.z, actor.resource, actor.global_cooldown_until
+    game._cast_locked(actor, 1, ground)
+    assert game.events[-1]["type"] == "cast_rejected" and game.events[-1]["status"] == "rooted"
+    assert (actor.x, actor.z, actor.resource, actor.global_cooldown_until) == before
+    assert not actor.charge and key not in actor.cooldowns
+    stamp[0] += 3
+    game._tick_player_locked(actor, stamp[0], .05)
+    game._cast_locked(actor, 1, ground)
+    assert actor.charge or (actor.x, actor.z) != before[:2]
+
+
+def test_rooted_hunter_bot_keeps_shooting_when_target_moves_out_of_chase_range(arena):
+    game, add, cast, stamp = arena
+    hunter, mage = add("hunter"), add("mage", "red")
+    hunter.is_bot = True
+    hunter.ability_slots = {"hunter_power_shot": 1}
+    hunter.resource = hunter.stats["maxResource"]
+    cast(mage, tactics.FROST_NOVA, mage)
+    mage.x = 11
+    game._tick_player_locked(hunter, stamp[0], .05)
+    assert hunter.casting["abilityId"] == "hunter_power_shot"
+    stamp[0] = hunter.casting["endAt"]
+    game._tick_player_locked(hunter, stamp[0], .05)
+    assert mage.hp < mage.stats["maxHealth"]
+    assert (hunter.x, hunter.z) == (0, 0)
+
+
+def test_overlapping_frost_novas_release_when_the_last_one_expires(arena):
+    game, add, cast, stamp = arena
+    victim, first, second = add("priest"), add("mage", "red"), add("mage", "red")
+    cast(first, tactics.FROST_NOVA, first)
+    stamp[0] += 1
+    cast(second, tactics.FROST_NOVA, second)
+    victim.input = {"right": True}
+    stamp[0] = 103.
+    game._tick_player_locked(victim, stamp[0], .05)
+    assert victim.x == 0 and not victim.stun_until
+    stamp[0] = 104.
+    game._tick_player_locked(victim, stamp[0], .05)
+    assert victim.x > 0
+
+
+def test_blink_breaks_frost_nova_and_restores_walking(arena):
+    game, add, cast, stamp = arena
+    mage, opponent = add("mage"), add("mage", "red")
+    cast(opponent, "mage_frost_nova", opponent)
+    assert tactics.active(mage, "mage_frost_nova", stamp[0])
+    cast(mage, "mage_blink", mage)
+    assert not tactics.active(mage, "mage_frost_nova", stamp[0])
+    x = mage.x
+    mage.input = {"right": True}
+    game._tick_player_locked(mage, stamp[0], .05)
+    assert mage.x > x
+
+
 def test_freedom_can_break_own_root_but_not_stun(arena):
     game, add, cast, stamp = arena
-    paladin, mage = add("paladin"), add("mage", "red")
+    paladin, mage, other = add("paladin"), add("mage", "red"), add("mage", "red")
     cast(mage, "mage_frost_nova", mage)
-    assert paladin.stun_until > stamp[0]
+    assert tactics.active(paladin, "mage_frost_nova", stamp[0]) and not paladin.stun_until
     cast(paladin, tactics.FREEDOM, paladin)
-    assert not paladin.stun_until
+    assert not tactics.active(paladin, "mage_frost_nova", stamp[0])
+    hp = paladin.hp
+    cast(other, "mage_frost_nova", other)
+    assert paladin.hp < hp and not tactics.active(paladin, "mage_frost_nova", stamp[0])
+    paladin.input = {"right": True}
+    game._tick_player_locked(paladin, stamp[0], .05)
+    assert paladin.x > 0
     cast(mage, "mage_frostbolt", paladin)
     assert not paladin.slow_until
     stamp[0] += 20
@@ -297,6 +424,51 @@ def test_freedom_can_break_own_root_but_not_stun(arena):
     cast(paladin, tactics.FREEDOM, paladin)
     assert paladin.stun_until > stamp[0]
     assert not tactics.active(paladin, tactics.FREEDOM, stamp[0])
+
+
+def test_freeing_a_rooted_ally_preserves_an_independent_stun(arena):
+    game, add, cast, stamp = arena
+    paladin, warrior = add("paladin"), add("warrior")
+    mage, rogue = add("mage", "red"), add("rogue", "red")
+    cast(rogue, "rogue_kidney_shot", warrior)
+    deadline = warrior.stun_until
+    assert deadline > stamp[0]
+    cast(mage, "mage_frost_nova", mage)
+    assert tactics.active(warrior, "mage_frost_nova", stamp[0])
+    assert warrior.stun_until == deadline
+    cast(paladin, tactics.FREEDOM, warrior)
+    assert not tactics.active(warrior, "mage_frost_nova", stamp[0])
+    assert warrior.stun_until == deadline
+    cast(warrior, "warrior_strike", mage)
+    assert "warrior_strike" not in warrior.cooldowns
+    stamp[0] = deadline
+    cast(warrior, "warrior_strike", mage)
+    assert mage.hp < mage.stats["maxHealth"]
+
+
+def test_freedom_clears_nova_but_preserves_ice_block_and_its_immunity(arena):
+    game, add, cast, stamp = arena
+    mage, paladin = add("mage"), add("paladin")
+    enemy, other = add("mage", "red"), add("mage", "red")
+    cast(enemy, "mage_frost_nova", enemy)
+    cast(mage, tactics.ICE_BLOCK, mage)
+    assert tactics.active(mage, "mage_frost_nova", stamp[0])
+    assert tactics.active(mage, tactics.ICE_BLOCK, stamp[0])
+    deadline = mage.stun_until
+    assert deadline == stamp[0] + 4
+    hp = mage.hp
+    cast(other, "mage_frost_nova", other)
+    assert mage.hp == hp and not tactics.active(mage, "mage_frost_nova", stamp[0], other.id)
+    cast(paladin, tactics.FREEDOM, mage)
+    assert not tactics.active(mage, "mage_frost_nova", stamp[0])
+    assert mage.stun_until == deadline
+    stamp[0] = deadline - .01
+    mage.input = {"right": True}
+    game._tick_player_locked(mage, stamp[0], .05)
+    assert mage.x == 0 and game._player_dict_locked(mage, stamp[0])["iceBlocked"]
+    stamp[0] = deadline
+    game._tick_player_locked(mage, stamp[0], .05)
+    assert mage.x > 0 and not game._player_dict_locked(mage, stamp[0])["iceBlocked"]
 
 
 def test_attackers_can_kill_grounding_totem_directly(arena):

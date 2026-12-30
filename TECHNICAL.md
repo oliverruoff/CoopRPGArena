@@ -280,7 +280,7 @@ Snare traps persist on the ground and trigger when an enemy walks into them.
 |---|---|---|---|---|---|---|---|
 | **Firebolt** | 1 | enemy, range 20 | 1.5s | 3s | 24 mana | 40 fire + DoT 8/s for 4s | SP × 0.9 / SP × 0.12 |
 | **Frostbolt** | 2 | enemy, range 20 | 1.2s | 4s | 20 mana | 26 frost + slow 35% for 3s | SP × 0.6 |
-| **Frost Nova** | 3 | self (caster) | instant | 11s | 32 mana | 16 frost (20 in PvP) in 6m + freeze 3s | SP × 0.35 |
+| **Frost Nova** | 3 | self (caster) | instant | 11s | 32 mana | 16 frost (20 in PvP) in 6m + 3s root. Attacks and casting remain available. | SP × 0.35 |
 | **Meteor** | 4 | enemy, range 18 | 1.8s | 10s | 42 mana | 36 fire in 12m + DoT 7/s for 3s | SP × 0.75 / SP × 0.1 |
 | **Arcane Blast** | 5 | self (caster) | instant | 8s | 48 mana | 34 arcane in 4m | SP × 0.62 |
 | **Ice Block** | 6 | self | instant | 24s | 30 mana | Immobile and immune for up to 4s. Reuse after the global cooldown to exit for free. | — |
@@ -483,7 +483,7 @@ All objects respect minimum spacing (1.1 units) and arena bounds (radius 28).
 - Duplicate upgrade prevention
 - Level-up offerings (stats + spells)
 - Spell slot assignment
-- Frost Nova AoE freeze
+- Frost Nova area root with independent timers for each caster
 - Hunter trap persistence and triggering
 - Hunter Adrenaline haste
 - Warrior Whirlwind aura ticks

@@ -6,7 +6,9 @@
 
 Arena damage uses a multiplier of 0.64 before shield absorption, a further 20% reduction from 0.80. This applies to attacks against players and summons. Plague Presence derives its damage from the reduced hit. Death Pact costs 12% of maximum health over eight seconds in the arena. Mages start with 210 mana and Polymorph lasts up to six seconds. Lay on Hands is unavailable.
 
-Frost Nova deals 16 base damage in co-op or 20 in PvP, plus 35% of spell power. It freezes enemies within 6 m for three seconds in both modes. Blessing of Might lasts five minutes. Chain Lightning takes 1.5 seconds to cast and Thunderstorm interrupts attacks on knockback.
+Frost Nova deals 16 base damage in co-op or 20 in PvP, plus 35% of spell power. It roots enemies within 6 m for three seconds. They can still attack, finish casts and start new spells. Blink and Hand of Freedom can break the root in PvP.
+
+Blessing of Might lasts five minutes. Chain Lightning takes 1.5 seconds to cast and Thunderstorm interrupts attacks on knockback.
 
 Hunters and rogues apply these multipliers once to the full hit, including power scaling. Ability modifiers also apply to periodic damage. The arena-wide multiplier still applies in PvP.
 

@@ -246,6 +246,7 @@ def test_bridge_rechecks_cast_at_release_and_blocks_auto_attacks_and_nova():
     game._cast_locked(mage, 2, None)
     assert "mage_frost_nova" in mage.cooldowns
     assert hunter.hp == hp and not hunter.stun_until
+    assert not any(e["abilityId"] == "mage_frost_nova" for e in hunter.active_effects)
 
 
 def test_outer_spawn_areas_are_flat_without_end_ramps():

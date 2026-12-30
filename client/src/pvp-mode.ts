@@ -1,4 +1,4 @@
-import { concealedFrom, sigil, type Visibility } from "./special-spells";
+import { concealedFrom, frostNovaRemaining, sigil, type Visibility } from "./special-spells";
 import { installLoadout } from "./pvp-loadout";
 import { availableAttribute } from "./pvp-builds";
 import { arenaKeys } from "./action-keys";
@@ -497,8 +497,10 @@ export function renderPvpRound(state: PvpState, yaw = 0) {
     drawMap(state, me, alive, yaw);
     renderOpponents(me, fighters);
     const count = ffa ? `${alive.length} standing` : `Blue ${alive.filter(p => p.team === "blue").length} · Red ${alive.filter(p => p.team === "red").length}`;
-    if (!state.preparation && me.stunned && !me.dead) {
-      alert = me.iceBlocked ? "Ice Block" : me.activeEffects?.some(e => e.abilityId === "mage_frost_nova") ? "Frozen" : "Immobilized";
+    if (!state.preparation && !me.dead) {
+      if (me.iceBlocked) alert = "Ice Block";
+      else if (me.stunned) alert = "Immobilized";
+      else if (frostNovaRemaining(me)) alert = "Frozen · You can still attack and cast";
     }
     const mode = me.spectator ? "Watching" : me.dead ? "Down" : "Round " + state.roundNumber;
     el("wave").textContent = `${mode} · ${count} · ${Math.floor(state.elapsed ?? 0)}s`;

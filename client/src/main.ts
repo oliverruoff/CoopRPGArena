@@ -26,7 +26,7 @@ import { makePlinth } from "./hero-stage";
 import { createSanctum, regions, type Region } from "./sanctum";
 import { installLegacy, renderLegacy, resumeLegacy, type LegacyState } from "./legacy";
 import { companionMeshes, type Summon } from "./companions";
-import { sigil, concealedFrom } from "./special-spells";
+import { sigil, concealedFrom, frostNovaRemaining } from "./special-spells";
 import { updateEncounter, type Wave } from "./battle-ui";
 import { installBotPicker } from "./bot-picker";
 import { installRejoin } from "./rejoin";
@@ -550,6 +550,7 @@ const groundAim = installGroundAim(scene, canvas, (slot, id) => {
   let unavailable = "";
   if (pvp?.preparation && (ability.targetType === "hybrid" || id === "warrior_heroic_leap")) unavailable = castFailures.preparation;
   else if (pvp?.players[state.you].stunned && (id !== "mage_blink" || me.iceBlocked)) unavailable = "Stunned";
+  else if ((id === "warrior_heroic_leap" || id === "druid_wild_charge") && frostNovaRemaining(me)) unavailable = castFailures.rooted;
   else if (me.casting) unavailable = "Already casting";
   else if (cooldown > 0) unavailable = `On cooldown · ${cooldown.toFixed(1)} s`;
   else if (me.globalCooldown > 0) unavailable = `Global cooldown · ${me.globalCooldown.toFixed(1)} s`;
@@ -2296,7 +2297,8 @@ function abilityEffectDetails(ability: Ability) {
   const notes = effects.map(e => {
     if (e.stunDuration) return `Stun ${e.stunDuration}s`;
     switch (e.type) {
-      case "stun": return `${ability.id === "mage_frost_nova" ? "Freeze" : "Stun"} ${e.duration}s`;
+      case "root": return `Root ${e.duration}s`;
+      case "stun": return `Stun ${e.duration}s`;
       case "slow": case "cone_slow": return `Slow ${Math.round((e.slowPercent ?? 0) * 100)}% for ${e.duration}s`;
       case "auto_haste": return `Auto speed ×${e.multiplier} for ${e.duration}s`;
       case "stat_buff": return `${statLabel(e.stat || "stat")} +${Math.round(((e.multiplier ?? 1) - 1) * 100)}% for ${e.duration}s`;
@@ -2432,7 +2434,7 @@ function abilityDescription(abilityId: string) {
     mage_fireball: "Launches a fire bolt that bursts, then burns the enemy over time.",
     mage_blink: "Break stuns and teleport 8.5 metres forward, stopping at the arena edge.",
     mage_frostbolt: "Fires an icy bolt that damages and slows the enemy for 3 seconds.",
-    mage_frost_nova: "Freeze enemies within 6 m to the ground for 3 seconds.",
+    mage_frost_nova: "Root enemies within 6 m for 3 seconds. They can still attack and cast spells.",
     mage_meteor: "Call down a fiery impact that damages and burns an area.",
     mage_arcane_blast: "Release a costly arcane shockwave that damages nearby enemies. Limited only by the global cooldown and its high mana cost.",
     mage_cone_of_cold: "Blast a wide cone in front of you, damaging and heavily slowing every enemy caught.",
@@ -2795,7 +2797,7 @@ function renderWorld() {
     const previous = previousState?.players[p.id]?.position;
     const serverDx = previous ? p.position.x - previous.x : 0;
     const serverDz = previous ? p.position.z - previous.z : 0;
-    const inputMoving = !p.dead && !p.iceBlocked && !p.stunRemaining && p.id === state.you && !(isPvpMode && state.wave.nextWaveIn)
+    const inputMoving = p.id === state.you && !p.dead && !p.iceBlocked && !p.stunRemaining && !frostNovaRemaining(p) && !(isPvpMode && state.wave.nextWaveIn)
       && Math.hypot(inputDx, inputDz) > 0;
     const serverMoving = Math.hypot(serverDx, serverDz) > 0.025;
     const moving = !p.dead && (inputMoving || serverMoving);
@@ -3721,7 +3723,7 @@ function updateOverheadUi() {
   for (const enemy of Object.values(state.enemies)) {
     const targeted = state.players[state.you]?.targetId === enemy.id;
     const damaged = enemy.hp < enemy.maxHealth;
-    if (!damaged && !targeted && !enemy.casting && !enemy.stunRemaining) {
+    if (!damaged && !targeted && !enemy.casting && !enemy.stunRemaining && !frostNovaRemaining(enemy)) {
       removeEnemyBar(enemy.id);
       continue;
     }
@@ -3756,16 +3758,19 @@ function updateActorHealthBar(actor: EnemyState | PlayerState, node: TransformNo
     element.classList.toggle("targetedEnemy", targeted);
     if (owner) showEnemyResource(element.querySelector<HTMLElement>(".enemyResource")!, owner);
     const label = element.querySelector<HTMLElement>(".enemyHpName")!;
-    const stun = "iceBlocked" in actor && actor.iceBlocked ? 0 : (actor.stunRemaining ?? 0) - (performance.now() - snapshotReceivedAt) / 1000;
+    const elapsed = (performance.now() - snapshotReceivedAt) / 1000;
+    const stun = "iceBlocked" in actor && actor.iceBlocked ? 0 : (actor.stunRemaining ?? 0) - elapsed;
+    const frozen = frostNovaRemaining(actor) - elapsed;
     element.classList.toggle("stunnedEnemy", stun > 0);
+    element.classList.toggle("frozenEnemy", frozen > 0 && stun <= 0);
     const control = actor.activeEffects?.some(e=>e.abilityId==="druid_cyclone") ? "CYCLONE"
       : actor.activeEffects?.some(e=>e.abilityId==="mage_polymorph") ? "SHEEP"
-      : actor.activeEffects?.some(e=>e.abilityId==="mage_frost_nova") ? "FROZEN"
       : actor.activeEffects?.some(e=>e.abilityId==="rogue_blind") ? "BLINDED" : actor.feared ? "FEARED" : "STUNNED";
-    const displayName = stun > 0 ? `${control} ${stun.toFixed(1)}s` : targeted ? `▼ TARGET: ${actor.name}` : actor.name;
+    const displayName = stun > 0 ? `${control} ${stun.toFixed(1)}s`
+      : frozen > 0 ? `FROZEN ${frozen.toFixed(1)}s` : targeted ? `▼ TARGET: ${actor.name}` : actor.name;
     if (label.textContent !== displayName) label.textContent = displayName;
     const casting = "casting" in actor ? actor.casting || null : null;
-    element.classList.toggle("castingOnly", Boolean(!owner && casting && !targeted && currentPercent >= 100));
+    element.classList.toggle("castingOnly", Boolean(!owner && casting && !targeted && currentPercent >= 100 && frozen <= 0 && stun <= 0));
     const cast = element.querySelector<HTMLElement>(".enemyCastBar")!;
     if (!casting && cast.style.display === "none") return;
     const visual = updateSmoothCastBar({

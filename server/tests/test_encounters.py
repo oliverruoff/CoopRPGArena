@@ -643,8 +643,78 @@ def test_freeze_holds_enemy_in_crossing_fault_for_one_mitigated_hit():
     assert enemy.hp == hp
     game._tick_ground_effects_locked(now + 2.6)
     assert enemy.hp == pytest.approx(hp - game._mitigate(60, enemy.armor))
-    assert enemy.threat == threat and enemy.stun_until > now + 2.6
+    assert enemy.threat == threat and not enemy.stun_until
     assert [e["targetId"] for e in game.events if e["type"] == "damage" and e["sourceId"] == "arena"] == [enemy.id]
+
+
+def test_frost_nova_stops_pursuit_for_exactly_three_seconds(monkeypatch):
+    now = 100.
+    monkeypatch.setattr(time, "monotonic", lambda: now)
+    game, (mage,) = party("mage")
+    mage.x, mage.z, mage.resource = 5, 0, 100
+    enemy = game.spawn_enemy_locked("goblin", {"x": 0, "z": 0})
+    game._finish_cast_locked(mage, "mage_frost_nova", None)
+    now = 102.999
+    game._tick_enemies_locked(now, .05)
+    assert (enemy.x, enemy.z) == (0, 0)
+    assert enemy.target_id == mage.id and not enemy.stun_until
+    now = 103.
+    game._tick_enemies_locked(now, .05)
+    assert enemy.x > 0
+    assert not game._enemy_dict(enemy)["activeEffects"]
+
+
+def test_frost_nova_prevents_an_enemy_charge_even_after_the_warning_appears(monkeypatch):
+    now = 100.
+    monkeypatch.setattr(time, "monotonic", lambda: now)
+    game, (mage,) = party("mage")
+    game.wave["number"] = 7
+    mage.x, mage.z, mage.resource = 5, 0, 100
+    brute = game.spawn_enemy_locked("brute", {"x": 0, "z": 0})
+    brute.alerted, brute.target_id, brute.special_attack_at = True, mage.id, 0
+    game._tick_enemies_locked(now, .05)
+    assert brute.casting["abilityId"] == "enemy_charge"
+    impact = brute.casting["endAt"]
+    game._finish_cast_locked(mage, "mage_frost_nova", None)
+    now = impact
+    game._tick_enemies_locked(now, .05)
+    game._tick_ground_effects_locked(now)
+    assert (brute.x, brute.z) == (0, 0) and mage.hp == mage.stats["maxHealth"]
+    brute.special_attack_at = 0
+    game._tick_enemies_locked(now, .05)
+    assert not brute.casting
+    now = 103.
+    game._tick_enemies_locked(now, .05)
+    assert brute.casting["abilityId"] == "enemy_charge"
+
+
+@pytest.mark.parametrize("kind,attack,distance", [("goblin", "enemy_swing", 1), ("sorcerer", "enemy_bolt", 5)])
+@pytest.mark.parametrize("already_casting", [False, True])
+def test_frost_nova_allows_new_and_pending_enemy_attacks(monkeypatch, kind, attack, distance, already_casting):
+    now = 100.
+    monkeypatch.setattr(time, "monotonic", lambda: now)
+    game, (mage,) = party("mage")
+    mage.x, mage.z, mage.resource = distance, 0, 100
+    enemy = game.spawn_enemy_locked(kind, {"x": 0, "z": 0})
+    enemy.attack_at, enemy.special_attack_at = 0, now + 10
+    enemy.alerted = True
+    enemy.threat[mage.id] = 1
+    if already_casting:
+        game._tick_enemies_locked(now, .05)
+        assert enemy.casting["abilityId"] == attack
+        deadline = enemy.casting["endAt"]
+        now += .25
+    game._finish_cast_locked(mage, "mage_frost_nova", None)
+    game._tick_enemies_locked(now, .05)
+    assert enemy.hp < enemy.max_health and not enemy.stun_until
+    assert enemy.casting["abilityId"] == attack
+    if already_casting:
+        assert enemy.casting["endAt"] == deadline
+    now = enemy.casting["endAt"]
+    game._tick_enemies_locked(now, .05)
+    game._tick_ground_effects_locked(now)
+    assert mage.hp < mage.stats["maxHealth"]
+    assert (enemy.x, enemy.z) == (0, 0)
 
 
 def test_moving_arena_wave_hits_each_enemy_only_at_the_crest_and_only_once():

@@ -18,6 +18,7 @@ EMBRACE = "priest_vampiric_embrace"
 PAIN = "priest_shadow_word_pain"
 SHEEP = "mage_polymorph"
 ICE_BLOCK = "mage_ice_block"
+FROST_NOVA = "mage_frost_nova"
 FROST_SHIELD = "mage_frost_shield"
 BLIND = "rogue_blind"
 DISARM = "rogue_dismantle"
@@ -31,7 +32,7 @@ CIRCLE = "warlock_demonic_circle"
 SUCCUBUS = "warlock_summon_succubus"
 CHANNELS = {FLAY, ARMY}
 BREAKABLE = {BLIND, SHEEP}
-ROOTS = {"hunter_snare_trap", "mage_frost_nova", WILD}
+ROOTS = {"hunter_snare_trap", FROST_NOVA, WILD}
 CONTROL = {SHEEP, BLIND, CYCLONE, SUCCUBUS, "warlock_fear"}
 WEAPONS = {
     "warrior_strike", EXECUTE, "warrior_taunting_blow", "warrior_whirlwind",
@@ -91,6 +92,20 @@ def active(actor, key, now, owner=None):
     return next((e for e in actor.active_effects if e["abilityId"] == key
                  and (not owner or e["sourceId"] == owner)
                  and (e.get("endAt") or 0) > now), None)
+
+
+def frozen(actor, now):
+    # Use the visible debuff as the timer so cleansing it restores movement
+    # immediately, and separate casters can each keep their own duration.
+    return bool(active(actor, FROST_NOVA, now))
+
+
+def requires_movement(player, ability):
+    # Blink breaks the root. Placing a circle is stationary, returning is not.
+    if ability["id"] == CIRCLE:
+        return any(s.kind == "circle" for s in player.battle.summons)
+    return ability["targetType"] == "hybrid" or any(
+        e["type"] in {"backstep", "disengage", "charge", "ground_impact"} for e in ability["effects"])
 
 
 def grant_frost_shield(game, player, amount, duration, now, pvp):
@@ -221,7 +236,9 @@ def clear_slows(game, target, now, include_roots):
     target.slow_expirations.clear()
     target.slow_until = target.slow_percent = 0
     if include_roots:
-        release(target, ROOTS, now)
+        # Nova has no stun timer to release. Remove its debuff below without
+        # touching unrelated control effects, including an active Ice Block.
+        release(target, ROOTS - {FROST_NOVA}, now)
     target.active_effects[:] = [e for e in target.active_effects if not removable(e)]
 
 
@@ -279,7 +296,7 @@ def tick_control(game, target, now, dt, pvp):
     if sheep:
         maximum = target.stats["maxHealth"] if pvp else target.max_health
         target.hp = min(maximum, target.hp + maximum * .025 * dt)
-    if (sheep or active(target, BLIND, now)) and not active(target, "mage_frost_nova", now):
+    if (sheep or active(target, BLIND, now)) and not frozen(target, now):
         dark.displace(game, target, math.sin(now * 3) * 2.8, dt * .8, pvp)
 
 

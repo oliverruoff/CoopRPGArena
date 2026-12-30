@@ -399,16 +399,18 @@ class PvPGame:
                         self.players.pop(bot.id)
                 self._update_countdown_locked()
             elif typ == "input" and self.match_state == "running" and not player.dead and not player.spectator:
-                if self.gates_open_at and time.monotonic() < self.gates_open_at:
+                now = time.monotonic()
+                if self.gates_open_at and now < self.gates_open_at:
                     return
                 player.input = movement_keys(msg.get("movement"))
                 player.direction = input_direction(msg.get("direction")) if is_moving(player.input) else None
-                if is_moving(player.input):
+                if is_moving(player.input) and not tactics.frozen(player, now):
                     self._interrupt_movement_locked(player)
             elif typ == "jump" and self.match_state == "running" and not player.dead and not player.spectator:
-                if time.monotonic() >= max(player.stun_until, self.gates_open_at or 0):
+                now = time.monotonic()
+                if now >= max(player.stun_until, self.gates_open_at or 0) and not tactics.frozen(player, now):
                     self._interrupt_movement_locked(player)
-                    player.jump_until = time.monotonic() + 0.36
+                    player.jump_until = now + 0.36
             elif typ == "clear_target" and self.match_state == "running":
                 player.target_id = player.ally_target_id = None
             elif typ == "select_target" and self.match_state == "running":
@@ -706,7 +708,8 @@ class PvPGame:
         if gates_open:
             tactics.tick_summons(self, player, now, dt, True)
             tactics.tick_control(self, player, now, dt, True)
-            if not tactics.protected(player, now) and not tactics.active(player, "mage_frost_nova", now):
+            frozen = tactics.frozen(player, now)
+            if not tactics.protected(player, now) and not frozen:
                 dark.flee(self, player, now, dt, True)
             if now >= player.stun_until:
                 dark.tick_demon(self, player, now, True, dt)
@@ -715,6 +718,11 @@ class PvPGame:
             dx, dz = movement_vector(player.input, player.direction)
             if dx or dz:
                 player.facing = math.atan2(dx, dz)
+                if frozen:
+                    dx = dz = 0
+                elif player.casting and now < player.casting["endAt"]:
+                    # A movement key held through a root only starts moving now.
+                    self._interrupt_movement_locked(player)
             slow = 1 - player.slow_percent if now < player.slow_until else 1
             speed = player.stats.get("moveSpeed", 5) * slow
             if tactics.moving_away(self, player, dx, dz, now, True):
@@ -974,7 +982,10 @@ class PvPGame:
         cost = tactics.ability_cost(player, ability)
         if player.resource + self._reserve_locked(player, now) < cost:
             return self._reject_cast_locked(player, ability_id, "resource")
-        if ability.get("castTime", 0) > 0 and (is_moving(player.input) or now < player.jump_until):
+        frozen = tactics.frozen(player, now)
+        if frozen and tactics.requires_movement(player, ability):
+            return self._reject_cast_locked(player, ability_id, "rooted")
+        if cast_time > 0 and not frozen and (is_moving(player.input) or now < player.jump_until):
             return self._reject_cast_locked(player, ability_id, "moving")
         if ability["targetType"] == "hybrid":
             return tactics.dash(self, player, ability, ground_position, now, True, cost)
@@ -1186,6 +1197,16 @@ class PvPGame:
             for victim in enemies:
                 tactics.slow(self, source, victim, ability["id"], effect.get("slowPercent", .3),
                              min(4, effect.get("duration", 3)), time.monotonic(), True)
+        elif typ == "root":
+            now = time.monotonic()
+            for victim in enemies:
+                duration = tactics.control_duration(victim, ability["id"], effect["duration"], now)
+                if duration <= 0:
+                    continue
+                victim.jump_until = 0
+                if victim.charge:
+                    self._interrupt_attack_locked(victim, now, "rooted")
+                self._status_locked(source, victim, ability["id"], "debuff", duration)
         elif typ == "stun":
             for victim in enemies:
                 self._stun_locked(source, victim, ability["id"], effect.get("duration", 2))
@@ -1317,7 +1338,8 @@ class PvPGame:
             self._resolve_arena_position_locked(source, 0.1, previous_x, previous_z)
         elif typ == "blink":
             source.stun_until = 0
-            source.active_effects = [e for e in source.active_effects if not e.get("stun")]
+            source.active_effects = [e for e in source.active_effects
+                                     if not e.get("stun") and e["abilityId"] != tactics.FROST_NOVA]
             previous_x, previous_z = source.x, source.z
             source.x += math.sin(source.facing) * effect.get("distance", 7)
             source.z += math.cos(source.facing) * effect.get("distance", 7)

@@ -26,6 +26,7 @@ export const failures: Record<string, string> = {
   cooldown: "Spell on cooldown",
   casting: "Already casting",
   moving: "Stand still to cast",
+  rooted: "Rooted · Movement skills unavailable",
   stunned: "Stunned",
   form: "Wrong form",
   preparation: "Movement unlocks when the gates rise",
