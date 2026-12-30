@@ -9,6 +9,7 @@ export type LegacyState = {
   choices?: Record<string, { name: string; label: string }>; partySeats?: number;
 };
 type View = {
+  raid?: { cleared: number; stage: string };
   matchState: string; wave: { state: string; number: number }; you: string; legacy?: LegacyState;
   players: Record<string, { name: string; spectator?: boolean; pendingUpgrades: unknown[] }>;
 };
@@ -280,8 +281,9 @@ function drawLoot(view: View, j: LegacyState) {
   const panel = node("legacyLoot");
   const item = j.equipped;
   const offer = j.offers[0]?.offer ?? "";
+  if (view.raid && view.raid.stage !== lastView?.raid?.stage) lootOpen = false;
   toggle.hidden = !running || (!item && !offer);
-  if (toggle.hidden || me.pendingUpgrades.length) {
+  if (toggle.hidden || (me.pendingUpgrades.length && !view.raid)) {
     panel.hidden = toggle.hidden = true;
     lootOpen = false;
     if (!running) seenOffer = "";
@@ -305,7 +307,7 @@ export function renderLegacy(view: View) {
   const j = view.legacy;
   const me = view.players[view.you];
   if (!j || !me) return;
-  const signature = JSON.stringify([j, view.matchState, view.wave.state, me.pendingUpgrades.length, me.spectator]);
+  const signature = JSON.stringify([j, view.matchState, view.wave.state, view.raid?.stage, me.pendingUpgrades.length, me.spectator]);
   if (signature === lastSignature) return;
   lastSignature = signature;
   const previous = lastView?.legacy;
@@ -332,14 +334,17 @@ export function renderLegacy(view: View) {
     join.hidden = !me.spectator;
     join.disabled = !j.partySeats;
     join.textContent = j.partySeats ? `Join party · ${j.partySeats} open seat${j.partySeats === 1 ? "" : "s"}` : "Party full · Spectating";
-    const button = node("legacyButton");
-    button.innerHTML = `${icon("book")} Journal${j.points > j.talents.length ? `<b>${j.points - j.talents.length}</b>` : j.error ? "<b>!</b>" : ""}`;
+    if (!view.raid) {
+      node("legacyButton").innerHTML = `${icon("book")} Journal${j.points > j.talents.length ? `<b>${j.points - j.talents.length}</b>` : j.error ? "<b>!</b>" : ""}`;
+    }
     if (dialog.open) drawJournal(j);
   }
   drawLoot(view, j);
   const summary = node("legacySummary");
   summary.hidden = !["victory", "defeat"].includes(view.matchState);
-  if (!summary.hidden && me.spectator) {
+  if (!summary.hidden && view.raid) {
+    summary.textContent = view.raid.cleared + " / 10 bosses defeated";
+  } else if (!summary.hidden && me.spectator) {
     summary.textContent = "Waiting for the party to return to the lobby.";
   } else if (!summary.hidden) {
     const earned = j.runFeats.map(id => feats[id]?.[0]).filter(Boolean);

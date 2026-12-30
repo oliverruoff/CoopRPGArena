@@ -1,0 +1,303 @@
+import { RawTexture, type Scene, Texture } from "@babylonjs/core";
+import { randomStream } from "./raid-terrain-floor";
+
+// Periodic, mipmapped fields shared by the stone, smoke and molten rock.
+export function vaultNoise(scene: Scene) {
+  const rand = randomStream(821);
+  const bytes = new Uint8Array(256*256*4);
+  const field = Float32Array.from({ length: 256*256 }, rand);
+  const smooth = (n: number) => n*n*(3-2*n);
+  const cell = (x: number,z: number,n: number) => field[(z&(n-1))*256+(x&(n-1))];
+  function noise(x: number,z: number,n: number) {
+    const u=x*n, v=z*n, i=Math.floor(u), j=Math.floor(v);
+    const a=smooth(u-i), b=smooth(v-j);
+    return (1-b)*((1-a)*cell(i,j,n)+a*cell(i+1,j,n)) +
+      b*((1-a)*cell(i,j+1,n)+a*cell(i+1,j+1,n));
+  }
+  for (let j=0; j<256; j++) for(let i=0; i<256; i++){
+    const x=i/256,z=j/256,h=(i+j*256)*4;
+    let a=4,b=4;
+    const px=x*8,pz=z*8;
+    for(let u=Math.floor(px)-1;u<=Math.floor(px)+1;u++)for(let v=Math.floor(pz)-1;v<=Math.floor(pz)+1;v++){
+      const dx=u+.18+.64*cell(u,v,8)-px, dz=v+.18+.64*cell(v,u+3,8)-pz;
+      const d=dx*dx+dz*dz;
+      if(d<a){b=a;a=d;}else if(d<b)b=d;
+    }
+    bytes[h]=255*(.48*noise(x,z,8)+.28*noise(x,z,16)+.14*noise(x,z,32)+.1*noise(x,z,64));
+    bytes[h+1]=255*(.63*noise(x,z,4)+.24*noise(x,z,8)+.13*noise(x,z,32));
+    bytes[h+2]=255*Math.min(1,(Math.sqrt(b)-Math.sqrt(a))*1.36);
+    bytes[h+3]=255*rand();
+  }
+  const texture=RawTexture.CreateRGBATexture(bytes,256,256,scene,true,false,Texture.TRILINEAR_SAMPLINGMODE);
+  texture.wrapU=texture.wrapV=Texture.WRAP_ADDRESSMODE;
+  return texture;
+}
+
+const common = `
+precision highp float;
+uniform sampler2D grain;
+uniform vec3 eye, focus, accent, lightTint, haze;
+uniform float time, gate, gateView, room;
+varying vec3 p;
+const float pi=3.14159265;
+vec3 atmosphere(vec3 colour) {
+  float dist=length(eye-p);
+  return mix(colour, haze*.61, smoothstep(25.,102.,dist)*.75);
+}
+float streak(vec2 q){
+  return texture2D(grain,q).r;
+}
+`;
+
+const flowing = `
+vec3 magma(vec2 q,float speed){
+  float t=time*speed;
+  vec4 a=texture2D(grain, q*.048+vec2(.007,-.009)*t);
+  vec2 curl=(a.rg-.5)*.069;
+  vec4 b=texture2D(grain, q*.101+curl+vec2(.001,.013)*t);
+  vec4 c=texture2D(grain, q*.255+curl*.8-vec2(.019,.011)*t);
+  float heat=.58*a.r+.34*b.g+.17*c.r;
+  float split=1.-smoothstep(.012,.13,b.b);
+  float cracks=1.-smoothstep(.006,.042,c.b);
+  float crust=1.-smoothstep(.3,.55,heat+split*.17);
+  float fire=clamp(heat*.98+split*.2+cracks*.1,0.,1.);
+  vec3 colour=mix(vec3(.26,.021,.022),vec3(.99,.158,.013),smoothstep(.24,.56,fire));
+  colour=mix(colour,vec3(1.,.61,.045),smoothstep(.55,.79,fire));
+  colour+=vec3(.28,.39,.39)*smoothstep(.67,.97,fire);
+  return mix(colour,vec3(.15,.037,.053)*(.68+b.r),crust);
+}
+`;
+
+export const surfaceVertex = `
+precision highp float;
+attribute vec3 position;
+uniform mat4 worldViewProjection;
+varying vec3 p;
+void main(){
+  p=position;
+  gl_Position=worldViewProjection*vec4(position,1.);
+}`;
+
+export const floorFragment = `${common}${flowing}
+uniform sampler2D masonry;
+void main(){
+  vec2 q=p.xz;
+  float r=length(q);
+  vec4 stone=texture2D(masonry,q/56.+.5);
+  vec4 coarse=texture2D(grain,q*.122);
+  vec4 grit=texture2D(grain,q*.395);
+  float height=.64*coarse.r+.36*grit.r;
+  float fissure=(1.-smoothstep(.006,.043,coarse.b))*smoothstep(.38,.6,grit.r);
+  float grainy=(grit.a-.5)*.13+(coarse.a-.5)*.064;
+  vec3 rock=stone.rgb*(.61+height*.81+grainy-fissure*.26);
+  // A low-angle specular lobe follows the camera across the dark stone.
+  vec3 viewDir=normalize(eye-p);
+  vec3 n=normalize(vec3(grit.g-.5,2.4,coarse.r-.5));
+  vec3 reflected=reflect(-viewDir,n);
+  float glimmer=pow(max(0.,dot(reflected,normalize(vec3(-.32,.68,.79)))),13.);
+  rock+=glimmer*(.014+.129*smoothstep(.35,.8,height))*mix(accent,vec3(.7,.78,1.),.68);
+  rock+=accent*(.015+.05*coarse.g)*smoothstep(.45,.7,coarse.r);
+  float ember=.8+.14*sin(time*1.7+coarse.g*8.)+.06*sin(time*3.1+q.x);
+  float edge=smoothstep(20.,28.,r)*ember;
+  rock=rock*(1.-edge*.34)+vec3(.48,.102,.016)*edge*edge*(.47+height);
+  float x=abs(p.x);
+  float duct=(1.-smoothstep(0.,2.55,abs(x-4.1)))*smoothstep(9.,13.,abs(p.z));
+  rock+=vec3(.136,.032,.006)*duct*ember;
+  vec3 col=rock;
+  if(stone.a<.998) {
+    vec3 lava=magma(q*1.26,1.);
+    float exposure=room==10. && r<8. ? .58 : .84;
+    col=mix(lava*exposure,rock,stone.a);
+  }
+  // An unbroken procession of turquoise arrows points to the unlocked door.
+  vec2 towards=q-vec2(0.,22.);
+  float center=length(towards);
+  float pulse=.87+.13*sin(time*3.6);
+  float track=smoothstep(-18.,-10.,q.y)*(1.-smoothstep(18.,20.,q.y));
+  float phase=fract((q.y+x*.55-time*2.)/3.);
+  float chevron=(1.-smoothstep(.025,.069,abs(phase-.5)))*(1.-smoothstep(.77,1.04,x));
+  vec3 exitTint=vec3(.19,1.,.83);
+  float rune=1.-smoothstep(.041,.14,abs(center-2.42));
+  col+=gate*exitTint*(track*chevron*.64 + pulse*(rune*.89+.35*exp(-center*.47)));
+  col+=vec3(.3,.054,.003)*(1.-gate)*exp(-center*.68);
+  gl_FragColor=vec4(atmosphere(col),1.);
+}`;
+
+export const lavaFragment = `${common}${flowing}
+void main() {
+  vec3 fire=magma(p.xz,1.);
+  float fog=smoothstep(32.,80.,length(p.xz));
+  gl_FragColor=vec4(atmosphere(mix(fire, haze*1.09, fog*.92)),1.);
+}`;
+
+export const forgeVertex=`
+precision highp float;
+attribute vec3 position, normal;
+attribute vec4 color;
+uniform mat4 worldViewProjection;
+#ifdef ROTATE
+attribute vec4 pivot;
+uniform float time;
+vec3 turn(vec3 point,vec3 axis,float angle){
+  return point*cos(angle)+cross(axis,point)*sin(angle)+axis*dot(axis,point)*(1.-cos(angle));
+}
+#endif
+varying vec3 p, norm;
+varying vec4 tint;
+void main(){
+  p=position;
+  norm=normal;
+#ifdef ROTATE
+  bool vertical=pivot.w<0.;
+  vec3 axis=vertical ? vec3(0.,1.,0.) : vec3(-sin(pivot.w),0.,cos(pivot.w));
+  float phase=time*(vertical ? .43*sign(pivot.x) : .20);
+  p=pivot.xyz+turn(position-pivot.xyz,axis,phase);
+  norm=turn(normal,axis,phase);
+#endif
+  tint=color;
+  gl_Position=worldViewProjection*vec4(p,1.);
+}`;
+
+export const forgeFragment=`${common}
+varying vec3 norm;
+varying vec4 tint;
+uniform float outer;
+void main() {
+  vec3 v=normalize(eye-p);
+  float outside=outer;
+#ifdef ROTATE
+  outside=step(24.,length(p.xz));
+#endif
+  // Split open the foreground wall when looking into the arena. Stable screen
+  // dithering keeps silhouettes legible during a turn without alpha sorting.
+  if(p.y>.26){
+    vec3 axis=eye-(focus+vec3(0.,1.,0.));
+    float face=dot(p.xz,normalize(-axis.xz));
+    float fade=outside * (1.-smoothstep(-14.,-10.,face));
+    float along=dot(eye-p,axis)/max(.001,dot(axis,axis));
+    float across=length(eye-p-axis*along)/max(.2,along);
+    if(along>0. && along<1.035) fade=max(fade,1.-smoothstep(1.55,2.02,across));
+    if(fade>.0 && fract(dot(floor(gl_FragCoord.xy),vec2(.75487767,.56984029)))<fade) discard;
+  }
+  vec3 n=normalize(norm);
+  if(dot(n,v)<0.)n=-n;
+  float tag=tint.w;
+  vec2 q=abs(n.y)>.68 ? p.xz : vec2(p.x*.711+p.z*.703,p.y);
+  vec4 textureA=texture2D(grain,q*.119);
+  vec4 textureB=texture2D(grain,q*.391);
+  float edge=pow(1.-abs(dot(n,v)),2.);
+  float variation=.48*textureA.r+.52*textureB.r;
+  float hot=.89+.09*sin(time*1.8+p.x*.72)+.04*sin(time*3.76+p.z);
+  vec3 col=tint.rgb;
+  if(tag<1.5){
+    float metal=step(.5,tag);
+    float diffuse=max(0.,dot(n,normalize(vec3(-.58,.82,-.36))));
+    float rim=max(0.,dot(n,normalize(vec3(.56,.36,.78))));
+    float shine=pow(max(0.,dot(reflect(-v,n),normalize(vec3(-.61,.87,-.37)))),13.);
+    float cracks=(1.-smoothstep(.012,.08,textureA.b))*smoothstep(.41,.72,textureB.r);
+    float under=(.36+.5*max(-n.y,0.))*(1.-smoothstep(-3.,6.,p.y));
+    col*=.33+diffuse*.69+variation*.41+.14*(textureB.a-.5)-cracks*.23;
+    col+=mix(accent,vec3(.75,.74,1.),.42)*(.041*max(0.,n.y)+rim*.12+edge*.049);
+    col+=vec3(1.,.215,.053)*under*hot*(outside+.2);
+    col+=shine*vec3(.9,.67,.41)*(.08+metal*.47)*variation;
+    col+=vec3(.16,.063,.029)*metal*(edge+hot*variation);
+  }else if(tag<2.5){
+    col*=hot*(1.23+textureA.r*.22);
+  }else if(tag<3.5){
+    float facet=.5+.5*dot(n,normalize(vec3(-.66,.25,.58)));
+    float veins=(1.-smoothstep(.01,.1,textureA.b))*.27;
+    col=col*(.25+facet*.64+variation*.4)+edge*vec3(.48,.63,.77)+veins*accent;
+    col+=.39*lightTint*pow(max(0.,n.y),5.)*hot;
+  }else if(tag<4.5){
+    // Falling sheets shear into long, fine incandescent ribbons.
+    vec2 uv=vec2((p.x+p.z*.76)*.18,p.y*.019+time*.114);
+    vec4 a=texture2D(grain,uv);
+    vec4 b=texture2D(grain,uv*vec2(2.61,1.44)+a.g*.086);
+    float f=.48*a.g+.44*b.r+.15*textureA.r;
+    col=mix(vec3(.68,.079,.012),vec3(1.35,.49,.032),smoothstep(.25,.65,f));
+    col+=vec3(.34,.55,.31)*smoothstep(.53,.8,f);
+    col+=vec3(.37,.21,.023)*(1.-smoothstep(-1.6,.17,p.y));
+  }else if(tag<5.5){
+    col=mix(vec3(1.02,.16,.025),vec3(.28,1.5,1.24),gate)*hot;
+  }else{
+    col*=.72+.24*sin(time*1.73+length(p));
+    col+=edge*.32*lightTint;
+  }
+  gl_FragColor=vec4(atmosphere(col),1.);
+}`;
+
+export const skyFragment=`${common}
+void main(){
+  vec3 d=normalize(p-eye);
+  vec2 q=d.xz/(1.35+d.y*.64);
+  float cloud=streak(q*1.2+vec2(time*.004,-time*.003))*.74+streak(q*4.3-time*.006)*.26;
+  vec3 col=mix(haze*(.8+cloud*.62),vec3(.035,.024,.061),smoothstep(.03,.85,d.y));
+  col+=haze*cloud*cloud*.43;
+  if(room==8. || room==5. || room==9.) {
+    vec2 uv=q*188.;
+    float source=texture2D(grain,floor(uv)/256.).a;
+    col+=accent*step(.91,source)*(1.-smoothstep(.0,.21,length(fract(uv)-.5)));
+  }
+  gl_FragColor=vec4(col,1.);
+}`;
+
+export const portalFragment=`${common}
+void main(){
+  vec2 q=vec2(p.x/2.63,(p.y-2.91)/3.12);
+  float r=length(q);
+  float a=atan(q.y,q.x);
+  vec2 spiral=vec2(r*.71-time*.21, sin(a*3.+r*7.+time*1.42)*.12+r*.21);
+  float f=.65*streak(spiral)+.35*streak(q*.65-time*.143);
+  float rim=exp(-19.*abs(1.-r));
+  vec3 energy=mix(vec3(.008,.102,.21),vec3(.11,.96,.78),smoothstep(.19,.89,f+r*.2));
+  energy+=vec3(.7,1.,1.)*(rim+.14*pow(max(0.,sin(14.*r-time*3.44+a*2.)),12.));
+  gl_FragColor=vec4(energy,gate*gateView*smoothstep(.0,.45,r+.16)*(.7+rim*.3));
+}`;
+
+export const emberVertex=`
+precision highp float;
+attribute vec3 position, normal;
+attribute vec4 color;
+uniform mat4 viewProjection;
+uniform float time, gate, gateView;
+uniform vec3 eye, focus;
+varying vec2 uv;
+varying vec3 tint;
+varying float energy;
+void main(){
+  uv=normal.xy;
+  vec3 p=position;
+  float k=fract(position.x*.535+position.z*.422+position.y*.345);
+  float radius=abs(color.a);
+  vec3 dir=normalize(focus-eye);
+  vec3 right=normalize(cross(vec3(0.,1.,0.),dir));
+  vec3 up=cross(dir,right);
+  bool drift=color.a<0.;
+  float t=fract(time*(.095+k*.14)+k*27.3);
+  float h=radius;
+  float visible=1.;
+  if(drift){
+    p.y+=t*(3.+k*3.);
+    p.x+=sin(time*1.24+k*74.+t*7.)*.48+t*.62;
+    p.z+=cos(time*1.07+k*88.+t*4.)*.52;
+    h*=1.6;
+    visible=sin(t*3.14159);
+  }
+  if(length(p.xz)>28. && p.y>.3) visible*=smoothstep(-14.,-10.,dot(p.xz,normalize(dir.xz)));
+  energy=visible*(.83+.17*sin(time*(1.+k*2.)+k*31.));
+  tint=color.rgb;
+  if(color.a>5.) { radius-=5.;h=radius; energy*=gate*gateView*.68; }
+  p+=right*uv.x*radius+up*uv.y*h;
+  gl_Position=viewProjection*vec4(p,1.);
+}`;
+
+export const emberFragment=`
+precision mediump float;
+varying vec2 uv;
+varying vec3 tint;
+varying float energy;
+void main(){
+  float d=dot(uv,uv);
+  float radial=max(0.,1.-d);
+  gl_FragColor=vec4(tint,energy*radial*radial*(.19+.57*radial*radial));
+}`;

@@ -17,6 +17,11 @@ import "./pvp-unified.css";
 import { arenaField } from "./arena-field";
 import { strikeRGB, dangerField, insideZone, localWarning, type Danger } from "./danger";
 import { sculptEnemy } from "./foes";
+import { isRaidMode, installRaid, type RaidState, type RaidChapter } from "./raid-mode";
+import { sculptRaidEnemy } from "./raid-foes";
+import { createRaidTerrain } from "./raid-terrain";
+import { createRaidLinks } from "./raid-links";
+import { raidArrival } from "./raid-arrival";
 import { createDruidFormModel, animateBeast } from "./beasts";
 import { combatFx } from "./combat-fx";
 import { combatLight } from "./combat-light";
@@ -46,6 +51,7 @@ import { updateBond } from "./dark-heroes";
 import { updateSight } from "./sight";
 import { prepareHero } from "./preparation";
 import "./preparation.css";
+import "./raid.css";
 import "./ability-values.css";
 import { abilityCastTime, abilityCooldown, abilityCost, abilityMetrics, abilityValues, formAbilityStats, hotbarStrip, updateHotbarValues } from "./ability-values";
 import { createDamageMeter } from "./damage-meter";
@@ -64,7 +70,7 @@ type ClassData = { id: string; name: string; description: string; resourceType: 
 type Ability = { pveLevel?: number; formSkill?: boolean; id: string; name: string; classId: string; slot: number; targetType: string; cooldown: number; resourceCost?: { type: string; amount: number }; castTime?: number; range?: number; requiredForm?: string; description?: string; effects?: Array<{ type: string; amount?: number; percent?: number; school?: string; scaling?: { stat: string; coefficient: number }; duration?: number; tickInterval?: number; slowPercent?: number; angle?: number; radius?: number; multiplier?: number; add?: number; stat?: string; center?: string; behindDistance?: number; stopDistance?: number; stunDuration?: number; form?: string; statMultipliers?: Record<string, number>; statAdds?: Record<string, number> }> };
 type CombatEvent = Partial<Danger> & { y?:number; firstBlood?:boolean; streak?:number; killerClass?:string; id: number; type: string; sourceId?: string; targetId?: string; abilityId?: string; castTime?: number; duration?: number; amount?: number; mana?: number; school?: string; status?: string; critical?: boolean; x?: number; z?: number; radius?: number };
 type MatchStats = { name: string; classId: string | null; spectator: boolean; level: number; damageDealt: number; healingDone: number; damageTaken: number; kills: number; deaths: number; biggestHit: number };
-type Snapshot = { mode?: string; arenaRadius?: number; enemyVision?: {range: number; halfAngle: number}; legacy?: LegacyState; type: string; you: string; reconnectToken?: string; matchState: string; countdown: number | null; players: Record<string, PlayerState>; enemies: Record<string, EnemyState>; mapObjects: MapObject[]; mapRevision?: number; groundEffects?: GroundEffect[]; wave: Wave & { zone?: Region }; abilities: Record<string, Ability>; classes: Record<string, ClassData>; upgrades: Upgrade[]; events: CombatEvent[]; matchStats: Record<string, MatchStats> };
+type Snapshot = { raid?: RaidState; raidGuide?: RaidChapter[]; mode?: string; arenaRadius?: number; enemyVision?: {range: number; halfAngle: number}; legacy?: LegacyState; type: string; you: string; reconnectToken?: string; matchState: string; countdown: number | null; players: Record<string, PlayerState>; enemies: Record<string, EnemyState>; mapObjects: MapObject[]; mapRevision?: number; groundEffects?: GroundEffect[]; wave: Wave & { zone?: Region }; abilities: Record<string, Ability>; classes: Record<string, ClassData>; upgrades: Upgrade[]; events: CombatEvent[]; matchStats: Record<string, MatchStats> };
 type IncomingSnapshot = Omit<Snapshot, "mapObjects" | "abilities" | "classes" | "upgrades" | "matchStats"> & { mapObjects?: MapObject[]; abilities?: Record<string, Ability>; classes?: Record<string, ClassData>; upgrades?: Upgrade[]; matchStats?: Record<string, MatchStats>; reconnectToken?: string };
 
 const classInfo: Record<string, { name: string; description: string; stats: string[] }> = {
@@ -130,8 +136,12 @@ root.innerHTML = `
   <canvas id="renderCanvas" data-testid="arena"></canvas>
   <section id="lobby" data-testid="lobby">
     <header class="lobbyHeader">
-      <div class="lobbyBrand"><span class="brandRune"><img src="/favicon.svg" alt="" /></span><div><h1>Coop RPG Arena</h1><p>Sunfall Citadel</p></div></div>
-      <nav class="modeNav" aria-label="Game mode"><a href="/" aria-current="page">Endless waves</a><a href="/pvp">PvP Arena</a></nav>
+      <div class="lobbyBrand"><span class="brandRune"><img src="/favicon.svg" alt="" /></span><div><h1>${isRaidMode ? "Molten Core" : "Coop RPG Arena"}</h1><p>${isRaidMode ? "Ten-chamber raid" : "Sunfall Citadel"}</p></div></div>
+      <nav class="modeNav" aria-label="Game mode">
+        <a href="/" ${!isRaidMode ? 'aria-current="page"' : ""}>Endless waves</a>
+        <a href="/raid" title="Molten Core" data-testid="raid-mode" ${isRaidMode ? 'aria-current="page"' : ""}><span>Molten Core&nbsp;·&nbsp;</span>Raid</a>
+        <a href="/pvp">PvP Arena</a>
+      </nav>
       <div class="lobbyTools">
       <button id="manageBots" data-testid="manage-bots" disabled>+ Bots</button>
       <button id="legacyButton" data-testid="legacy-button" type="button">Journal</button>
@@ -256,9 +266,10 @@ root.innerHTML = `
 `;
 
 const updateBotPicker = installBotPicker(isPvpMode, send);
-const updateDamage = createDamageMeter(document.getElementById("meterMount")!, classPresentation);
+const updateDamage = createDamageMeter(document.getElementById("meterMount")!, classPresentation, isRaidMode);
 if (isPvpMode) queueMicrotask(() => installPvpLobby(send, targetPartyPlayer));
 else installLegacy(send);
+const raidUI = isRaidMode ? installRaid(send, () => { orbit.cancel(); stopMovement(); }, enemyAbilityNames) : null;
 const canvas = document.querySelector<HTMLCanvasElement>("#renderCanvas")!;
 const canvasSize = { width: canvas.clientWidth, height: canvas.clientHeight };
 // A synchronous clientWidth read after health bar writes forces a layout on every frame.
@@ -351,7 +362,16 @@ const palette = {
   magic: new Color3(0.34, 0.9, 0.96)
 };
 
-const sanctum = isPvpMode ? null : createSanctum(scene, lowSpecMode);
+const sanctum = isPvpMode || isRaidMode ? null : createSanctum(scene, lowSpecMode);
+let raidTerrain: ReturnType<typeof createRaidTerrain> | undefined;
+let raidLinks: ReturnType<typeof createRaidLinks> | undefined;
+let raidTerrainKey = "";
+if (isRaidMode) {
+  scene.clearColor = new Color4(.075, .038, .064, 1);
+  hemiLight.intensity = .8;
+  dirLight.intensity = .9;
+  rimLight.intensity = .5;
+}
 const cages = new Map<string,TransformNode>();
 let pvpGateAnimationStartedAt: number | null = null;
 let updatePvpTerrain: ReturnType<typeof installPvpTerrain> | undefined;
@@ -573,9 +593,10 @@ function isLocalhostOnlyUrl(url: string): boolean {
 
 const rejoin = installRejoin(isPvpMode, () => {
   ws.close();
-});
+}, isRaidMode);
 function getWsUrl(): string {
-  const base = configuredWsUrl && !isLocalhostOnlyUrl(configuredWsUrl) ? configuredWsUrl : defaultWsUrl;
+  let base = configuredWsUrl && !isLocalhostOnlyUrl(configuredWsUrl) ? configuredWsUrl : defaultWsUrl;
+  if (isRaidMode) base = base.replace(/\/ws(?=\?|$)/, "/ws/raid");
   const token = rejoin.token();
   if (isPvpMode) return pvpWsUrl(base, token);
   if (!token) return base;
@@ -597,7 +618,7 @@ function connect() {
   ws.addEventListener("open", () => {
     text("connection", "Connected");
     reconnectDelay = 1000;
-    if (!isPvpMode) resumeLegacy();
+    if (!isPvpMode && !isRaidMode) resumeLegacy();
     flushSendQueue();
   });
   ws.addEventListener("message", (event) => {
@@ -639,12 +660,16 @@ function connect() {
     }
     staticWorldDirty ||= matchStarted || staticWorldSignature !== lastStaticWorldSignature;
     if (matchStarted || state.matchState !== "running" || stateBeforeDisconnect) unfinishedMotion.clear();
+    if (state.raid && previousState?.raid?.room !== state.raid.room) {
+      unfinishedMotion.clear();
+      orbit.reset(true);
+    }
     lastStaticWorldSignature = staticWorldSignature;
     if (!previousState || stateBeforeDisconnect || state.matchState === "lobby") {
       lastEventId = state.events[state.events.length-1]?.id ?? 0;
       if (previousState?.matchState !== "lobby") soundtrack?.announcer?.clear();
     }
-    if (!isPvpMode) soundtrack?.announcer?.observe(stateBeforeDisconnect ? null : previousState, state);
+    if (!isPvpMode && !isRaidMode) soundtrack?.announcer?.observe(stateBeforeDisconnect ? null : previousState, state);
     stateBeforeDisconnect = false;
     processEvents(state.events);
   });
@@ -1180,7 +1205,12 @@ function updateCamera(immediate = false) {
   const playing = state?.matchState === "running";
   // Keep the fighter centered at the same zoom before and after the gates lift.
   const close = isPvpMode && playing && !me?.spectator;
-  const radius = close ? (portrait ? 54 : 42) : (portrait ? PORTRAIT_CAMERA_RADIUS : DESKTOP_CAMERA_RADIUS);
+  // Keep the entire wind-up visible above a melee fighter, including the
+  // wings of the last two bosses. Normal rooms retain the close co-op view.
+  const encounter = playing && state?.raid?.stage === "boss" ? state.raid : null;
+  const radius = close ? (portrait ? 54 : 42)
+    : encounter ? (encounter.room >= 9 ? 59 : 48) + (portrait ? 10 : 0)
+    : portrait ? PORTRAIT_CAMERA_RADIUS : DESKTOP_CAMERA_RADIUS;
   const floor = playing && !me?.spectator ? me?.position.y ?? 0 : 0;
   const lift = playing && me && !me.dead && me.leapTime !== undefined
     ? leapFrame(leapElapsed(me))?.height : 0;
@@ -1266,9 +1296,11 @@ function renderUi() {
   sanctum?.(!inLobby, state.wave.zone);
   if (!isPvpMode) {
     renderLegacy(state);
+    if (state.raid) raidUI?.update(state.raid, state.raidGuide, state.matchState, !!isSpectator, !!me?.dead);
     if (inLobby && me && !isSpectator) {
       selectedClassId = me.classId;
-      if (classPreview?.metadata?.classId !== (me.classId || "warrior") || (!me.classId && !document.body.classList.contains("choosing"))) updateClassPreview(me.classId || "warrior");
+      const preview = me.classId || (isRaidMode ? "paladin" : "warrior");
+      if (classPreview?.metadata?.classId !== preview || (!me.classId && !document.body.classList.contains("choosing"))) updateClassPreview(preview);
       document.body.classList.toggle("choosing", !me.classId);
     }
     const warnings: Danger[] = [];
@@ -1283,7 +1315,7 @@ function renderUi() {
       gliss(510, 940, 0.125, "triangle", 0.046);
       tone(1230, 0.09, "sine", 0.021, 0.10);
     }
-    updateEncounter(state, enemyAbilityNames, warnings, regions[state.wave.zone || "grove"]);
+    updateEncounter(state, enemyAbilityNames, warnings, state.raid ? "Molten Core" : regions[state.wave.zone || "grove"]);
   }
   if (wasLobby && state.matchState !== "lobby") {
     setLobbyStatsOpen(false);
@@ -1348,7 +1380,7 @@ function renderUi() {
       deferUpgrade = false;
       orbit.reset(true);
       lastUpgradeSignature = "";
-      text("wave", "Wave 0");
+      if (!isRaidMode) text("wave", "Wave 0");
       document.querySelector<HTMLElement>("#end")!.style.display = "none";
     }
     playMatchStateSound(state.matchState);
@@ -1510,6 +1542,7 @@ function renderUi() {
   const upgradeToggle=document.querySelector<HTMLButtonElement>("#learnLater")!;
   if(!me.pendingUpgrades.length || state.matchState!=="running") deferUpgrade=false;
   upgradeToggle.hidden=!me.pendingUpgrades.length || state.matchState!=="running" || !!me.spectator;
+  if (state.raid) upgradeToggle.dataset.points = String(me.pendingUpgradeCount || 1);
   upgradeToggle.setAttribute("aria-label", deferUpgrade ? "Spend upgrade" : "Close upgrades");
   upgradeToggle.setAttribute("aria-expanded", String(!deferUpgrade && !upgradeToggle.hidden));
   panel.style.display = !upgradeToggle.hidden && !deferUpgrade ? "block" : "none";
@@ -1518,7 +1551,7 @@ function renderUi() {
   const restartButton = document.querySelector<HTMLButtonElement>("#restart")!;
   const endMatchButton = document.querySelector<HTMLButtonElement>("#endMatch")!;
   if (!isPvpMode || state.matchState !== "victory")
-    endTitle.textContent = state.matchState === "victory" ? "Victory" : state.matchState === "defeat" ? "Wipe" : "";
+    endTitle.textContent = state.matchState === "victory" ? (isRaidMode ? "Molten Core cleared" : "Victory") : state.matchState === "defeat" ? "Wipe" : "";
   restartButton.style.display = "inline-block";
   endMatchButton.style.display = state.matchState === "running" && !isSpectator && !(isPvpMode && me.dead) ? "inline-block" : "none";
   end.style.display = endTitle.textContent ? "grid" : "none";
@@ -1533,6 +1566,7 @@ function renderUi() {
 function mergeSnapshot(incoming: IncomingSnapshot): Snapshot {
   return {
     ...incoming,
+    raidGuide: incoming.raidGuide ?? state?.raidGuide,
     arenaRadius: incoming.arenaRadius ?? state?.arenaRadius,
     enemyVision: incoming.enemyVision ?? state?.enemyVision,
     mapObjects: incoming.mapObjects ?? state?.mapObjects ?? [],
@@ -2218,7 +2252,7 @@ function processEvents(events: CombatEvent[]) {
       gliss(218,370,.155,"sine",.052);
       tone(445,.15,"triangle",.024,.08);
     }
-    if (event.type === "ground_impact" && event.x !== undefined && event.z !== undefined && event.radius && event.abilityId?.match(/^(enemy|boss|arena)_/)) {
+    if (event.type === "ground_impact" && event.x !== undefined && event.z !== undefined && event.radius && event.abilityId?.match(/^(enemy|boss|arena|raid)_/)) {
       if(event.sourceId==="arena"){
         if(event.abilityId!=="arena_tide" && event.abilityId!=="arena_vines"){
           arenaField(scene,"burst-"+event.id,event as Danger,true,state.arenaRadius??28);
@@ -2714,8 +2748,27 @@ function leapElapsed(player: PlayerState) {
 function renderWorld() {
   if (!state) return;
   if (staticWorldDirty) {
-    renderMapObjects();
+    if (!isRaidMode) renderMapObjects();
     staticWorldDirty = false;
+  }
+  if (state.raid) {
+    if (state.matchState === "lobby") {
+      raidTerrain?.dispose();
+      raidLinks?.dispose();
+      raidLinks = undefined;
+      raidTerrain = undefined;
+      raidTerrainKey = "";
+    } else {
+      const open = state.raid.stage === "gate";
+      if (state.raid.links?.length) raidLinks ??= createRaidLinks(scene);
+      raidLinks?.update(state.raid.links ?? [], state.raid.bossId === "solkar");
+      const key = [state.raid.room, state.mapRevision, open].join("/");
+      if (key !== raidTerrainKey) {
+        raidTerrain ??= createRaidTerrain(scene, lowSpecMode);
+        raidTerrain.update(state.raid.room, open, state.mapObjects);
+        raidTerrainKey = key;
+      }
+    }
   }
   if (state !== groundSnapshot) {
     renderGroundEffects();
@@ -2833,6 +2886,10 @@ function renderWorld() {
   }
   const enemies = Object.values(state.enemies);
   const players = state.players;
+  if (raidUI) {
+    const hero = players[state.you];
+    raidUI.navigate(!hero || hero.spectator || hero.dead ? undefined : hero.position, enemies, orbit.yaw);
+  }
   const isPatrolling = (enemy: EnemyState) => {
     const target = enemy.targetId && players[enemy.targetId];
     return !target || target.dead || target.spectator || target.stealthed;
@@ -2841,6 +2898,7 @@ function renderWorld() {
   const sightStrength = Math.max(.38, Math.min(1, Math.sqrt(4 / Math.max(1, enemies.filter(isPatrolling).length))));
   for (const e of enemies) {
     const node = meshes.get(e.id) || createEnemy(e);
+    if (isRaidMode) node.metadata.raidPhase = e.phase ?? 1;
     const position = interpolatedPosition(e.id, e.position, "enemy");
     node.position.x = position.x;
     node.position.z = position.z;
@@ -3629,9 +3687,14 @@ function markEntityMeshes(root: TransformNode, entityId: string) {
 
 function createEnemy(e: EnemyState) {
   const root = new TransformNode(e.id, scene);
-  const size = e.boss ? 2.4 : (e.elite ? 1.18 : 1) * (["brute","warden"].includes(e.type) ? 1.42 : ["runner","goblin"].includes(e.type) ? .98 : 1.15);
+  const size = isRaidMode
+    ? e.boss ? e.type === "solkar" ? 3.6 : e.type === "brimwing" ? 2.9 : 2.4 : e.elite ? 1.4 : 1.15
+    : e.boss ? 2.4 : (e.elite ? 1.18 : 1) * (["brute","warden"].includes(e.type) ? 1.42 : ["runner","goblin"].includes(e.type) ? .98 : 1.15);
   root.metadata = { entityId: e.id, size };
-  sculptEnemy(root, e.type, size, !!e.elite);
+  if (isRaidMode) {
+    sculptRaidEnemy(root, e.type, size, !!e.elite);
+    if (e.boss && !matchMedia("(prefers-reduced-motion: reduce)").matches) raidArrival(root, e.type, size, lowSpecMode);
+  } else sculptEnemy(root, e.type, size, !!e.elite);
   makeFooting(root, size * .86);
   meshes.set(e.id, root);
   markEntityMeshes(root, e.id);

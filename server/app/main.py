@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .game import Game, game
 from .inputs import combat_events
 from .pvp_game import PvPGame, pvp_game
+from .raid import RaidGame
 
 
 SIMULATION_INTERVAL = 0.05
@@ -172,6 +173,8 @@ class Connections:
 
 cooperative = Connections(game)
 competitive = Connections(pvp_game)
+raid_game = RaidGame()
+raiding = Connections(raid_game)
 
 
 async def game_loop() -> None:
@@ -179,8 +182,10 @@ async def game_loop() -> None:
     while True:
         await game.tick()
         await pvp_game.tick()
+        await raid_game.tick()
         cooperative.notify()
         competitive.notify()
+        raiding.notify()
         # Skip missed deadlines instead of simulating a burst of ticks after a slow frame.
         deadline = max(deadline + SIMULATION_INTERVAL, time.monotonic())
         await asyncio.sleep(max(0, deadline - time.monotonic()))
@@ -193,7 +198,7 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         task.cancel()
-        await asyncio.gather(task, cooperative.shutdown(), competitive.shutdown(), return_exceptions=True)
+        await asyncio.gather(task, cooperative.shutdown(), competitive.shutdown(), raiding.shutdown(), return_exceptions=True)
 
 
 app = FastAPI(lifespan=lifespan)
@@ -238,6 +243,20 @@ async def debug_pvp_action(body: dict):
     return await pvp_game.debug_action(body.get("action", ""), body.get("payload", {}))
 
 
+@app.get("/debug/raid/state")
+async def debug_raid_state():
+    if not test_mode():
+        raise HTTPException(status_code=404)
+    return await raid_game.snapshot()
+
+
+@app.post("/debug/raid/action")
+async def debug_raid_action(body: dict):
+    if not test_mode():
+        raise HTTPException(status_code=404)
+    return await raid_game.debug_action(body.get("action", ""), body.get("payload", {}))
+
+
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
     await cooperative.serve(ws)
@@ -246,3 +265,8 @@ async def websocket_endpoint(ws: WebSocket):
 @app.websocket("/ws/pvp")
 async def pvp_websocket_endpoint(ws: WebSocket):
     await competitive.serve(ws)
+
+
+@app.websocket("/ws/raid")
+async def raid_websocket_endpoint(ws: WebSocket):
+    await raiding.serve(ws)

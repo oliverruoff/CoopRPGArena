@@ -10,7 +10,7 @@ type Member = {
 
 const thousands = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-export function createDamageMeter(hud: HTMLElement, classes: Record<string, { color: string }>) {
+export function createDamageMeter(hud: HTMLElement, classes: Record<string, { color: string }>, raid = false) {
   const meter = document.createElement("aside");
   meter.id = "damageMeter";
   meter.hidden = true;
@@ -28,6 +28,7 @@ export function createDamageMeter(hud: HTMLElement, classes: Record<string, { co
     <div id="damageRows"></div>`;
   hud.append(meter);
   const [wave, all, toggle] = meter.querySelectorAll("button");
+  if (raid) wave.textContent = "This room";
   const rows = meter.querySelector<HTMLElement>("#damageRows")!;
   let members: Member[] = [];
   let touch: boolean | undefined;

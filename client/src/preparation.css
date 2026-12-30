@@ -502,7 +502,7 @@ body:not(.pvpUnified) #lobbyStatsDrawer {
     width: 36px;
   }
 }
-@media (max-width: 850px) and (orientation: portrait), (max-width: 620px) {
+@media (max-width: 850px) and (orientation: portrait) {
   body:not(.pvpUnified) #lobby {
     --roof: 50px;
     --setup: clamp(279px, 37dvh, 350px);

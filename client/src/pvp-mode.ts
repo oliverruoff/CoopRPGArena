@@ -121,7 +121,7 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void) 
         <button data-mode-choice="teams" data-testid="pvp-mode-teams">Teams <small>Team battle</small></button>
         <button data-mode-choice="ffa" data-testid="pvp-mode-ffa">Free-for-all <small>Solo battle</small></button>
       </nav>
-      <a href="/">Co-op</a>
+      <a href="/">Co-op</a><a href="/raid" title="Molten Core">Raid</a>
       <button type="button" class="settingsButton" aria-label="Settings"></button>
     </header>
     <dialog id="arenaPicker" aria-labelledby="arenaPickerTitle">

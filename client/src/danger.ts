@@ -55,6 +55,7 @@ void main(){
   vec3 heat = mix(vec3(1.,.12,.025),vec3(.95,.10,.55),cold);
   vec3 light = mix(vec3(1.,.81,.34),vec3(1.,.76,.94),cold);
   vec3 color = mix(heat,light,max(edge,band*.85));
+  if(cold>1.5) color = mix(vec3(.015,.65,1.),vec3(.8,1.,1.),max(edge,band*.85));
   float alpha = min(.99,.23+.08*stripes+.25*fill+.24*progress*progress+edge*.76+band*.32);
   if(impact>.5){
     color = mix(burstColor, vec3(1.), clamp(.35*flow+edge*.7+band*.6,0.,1.));
@@ -102,7 +103,7 @@ export function dangerField(scene: Scene, id: string, zone: Danger, burst = fals
     .setFloat("inner", zone.innerRadius ?? 0)
     .setColor3("burstColor", Color3.FromInts(...strikeRGB(zone.school)))
     .setFloat("impact", burst ? 1 : 0)
-    .setFloat("cold", zone.school === "frost" || zone.school === "arcane" ? 1 : 0);
+    .setFloat("cold", zone.abilityId === "boss_cyan_heart" ? 2 : zone.school === "frost" || zone.school === "arcane" ? 1 : 0);
   root.position.set(zone.x, 0, zone.z);
   const start = performance.now() / 1000;
   let last = 0;

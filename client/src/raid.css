@@ -1,0 +1,194 @@
+/* The raid shares the party and build controls with endless co-op. */
+.modeNav a[href="/raid"] { color: #ffce91; }
+.pvpUnifiedHeader a[href="/raid"] { margin-left:0; color:#ffce91; }
+@media (max-width:1070px) {
+  .modeNav a[href="/raid"] span { display:none; }
+}
+body.raidMode[data-mode="lobby"]:not(.pvpUnified) #app {
+  background: linear-gradient(#14090e38, transparent 37%, #140a1233 66%, #0b080ff2),
+    url(/art/embervault.png) 38% 38% / cover, #160e16;
+}
+body.raidMode[data-mode="lobby"]:not(.pvpUnified)::after {
+  background: linear-gradient(90deg, #18080d66, transparent 31%, transparent 62%, #11081291);
+}
+.raidMode .lobbyHeader {
+  background: linear-gradient(#180f16fa, #170c13e3);
+  border-color: #eba96270;
+}
+.raidMode #lobby .lobbyBrand h1 { font-family: Georgia,serif; color:#ffe7ba; }
+.raidMode #lobby .lobbyBrand p { color:#f3b577; }
+.raidMode #lobby .glassPanel {
+  background: linear-gradient(130deg,#241923eb,#100e19f5);
+  border-color:#bc855b88;
+}
+.raidMode #lobby #legacyButton {
+  background: linear-gradient(#60311d,#351a19); border-color:#d99757; color:#ffe3ab;
+}
+.raidSparks { position: absolute; inset:0; pointer-events:none; overflow:hidden; }
+.raidSparks i { position:absolute; bottom:0; width:3px; height:3px; border-radius:50%;
+  background:#ffd584; box-shadow:0 0 7px 2px #fb5819; animation:raidRise 9s linear infinite; }
+@keyframes raidRise {
+  0% { opacity:0; transform:translateY(-8vh); }
+  21% { opacity:.9; }
+  74% { opacity:.6; }
+  100% { opacity:0; transform:translate(5vw,-82vh); }
+}
+@media (prefers-reduced-motion:reduce) { .raidSparks { display:none; } }
+@media (min-width:781px) and (max-width:1070px) {
+  #lobby .modeNav { left:46%; gap:16px; }
+  #lobby .modeNav a { font-size:12px; }
+  #lobby .lobbyBrand .brandRune { display:none; }
+}
+@media (max-width:600px) {
+  #lobby .lobbyBrand { display:none; }
+  #lobby .modeNav { gap:10px; }
+  #lobby .modeNav a { letter-spacing:0; white-space:nowrap; }
+  #lobby #legacyButton svg { display:none; }
+  .raidMode #lobby .heroKicker::before { content:"Molten Core   ·   "; }
+}
+@media (max-width:370px) {
+  #lobby #legacyButton, #lobby #manageBots { padding-inline:5px; font-size:10px; }
+  #lobby .modeNav { gap:6px; }
+}
+.raidMode #hud #wave { padding:0; pointer-events:auto; border-color:#b27a4c99; }
+.raidMode #waveIntro span { display:block; color:#ffe7c0; font:600 12px/1.35 system-ui; margin-top:5px; }
+.raidMode #hud:has(#raidGate:not([hidden])) #waveIntro { display:none; }
+#raidCompass {
+  position:absolute; pointer-events:none; top:50%; left:50%; width:26px;
+  height:clamp(124px,29vmin,230px); filter:drop-shadow(0 1px 3px #371200);
+}
+#raidCompass::before {
+  content:""; display:block; height:15px; background:linear-gradient(#fffad7,#ffad46);
+  clip-path:polygon(0 100%,50% 0,100% 100%,50% 66%);
+}
+#raidStatus {
+  display:flex; align-items:center; gap:9px; max-width:100%; min-height:34px;
+  padding:4px 9px 4px 5px; background:#1b1219e6; border:none; box-shadow:none;
+  color:#ffda99; text-align:left; font:inherit;
+}
+#raidStatus svg { width:16px; opacity:.72; flex:none; }
+#raidStatus i, .raidGuards i {
+  display:block; flex:none; width:30px; height:30px; border-radius:50%; box-shadow:0 0 0 1px #e6ad68;
+}
+#raidStatus span { min-width:0; }
+#raidStatus :is(small,b) { display:block; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
+#raidStatus small { font-size:.91em; font-weight:500; color:#fff1dd; }
+#raidGate:not([hidden]) {
+  position:absolute; z-index:3; top:15%; left:50%; transform:translateX(-50%);
+  display:grid; justify-items:center; gap:7px; color:#ffdda0; font:600 14px system-ui;
+  text-shadow:0 2px 3px black,0 1px 5px #000; text-align:center; width:max-content; max-width:90%;
+}
+#raidGate button, #raidRetry {
+  color:#2b130a; background:linear-gradient(#ffdaa0,#e69b4c); border:1px solid #ffd78b;
+  border-radius:6px; font:bold 15px system-ui; padding:9px 20px; pointer-events:auto;
+}
+#raidRetry[hidden], #raidGate [hidden], #raidGate[hidden] { display:none; }
+.raidMode #hud #end { background:radial-gradient(ellipse at 50% 40%,#361828c7,#0d0911f5); }
+.raidMode #hud #restart { background:#231c24; color:#ffdbab; border:1px solid #ac7955; font-size:14px; }
+@media (max-width:900px), (max-height:520px) {
+  #raidStatus { gap:6px; padding:3px 6px; min-height:31px; }
+  #raidStatus svg { display:none; }
+  #raidStatus i { width:21px; height:21px; }
+  #raidGate:not([hidden]) { top:max(78px,14%); gap:3px; }
+  #raidGate button { font-size:12px; padding:6px 12px; }
+}
+#raidGuide {
+  box-sizing:border-box; width:min(820px,96vw); max-width:none; max-height:94dvh;
+  color:#fff0d3; padding:0; border:1px solid #bc8352; border-radius:14px;
+  background:radial-gradient(ellipse at 30% 35%,#3e1f1b66,transparent 58%),#120f18;
+  font:14px/1.45 system-ui,sans-serif; box-shadow:0 24px 100px #000c,inset 0 0 0 4px #b7875115;
+  overscroll-behavior:contain; scrollbar-color:#a4754b #171019;
+}
+#raidGuide::backdrop { background:#08050bd9; }
+#raidGuide header {
+  display:flex; align-items:center; padding:19px 26px; gap:24px;
+  background:linear-gradient(90deg,#120d15 7%,#13081442,#1a0e13da),url(/art/embervault.png) 50% 36%/cover;
+  border-bottom:1px solid #c78d5466; text-shadow:0 2px 6px black;
+}
+#raidGuide header span { margin-left:auto; font-size:13px; font-weight:650; }
+#raidGuide header button {
+  background:#190e17bd; color:#ffdfa9; font:24px system-ui;
+  border:1px solid #eead6b77; width:36px; height:36px; padding:0;
+}
+#raidGuide :is(h2,h3) { margin:2px 0; font:500 32px/1.05 Georgia,serif; }
+#raidGuide small { color:#ffbd76; text-transform:uppercase; font-weight:700; font-size:11px; letter-spacing:.16em; }
+#raidGuide nav {
+  display:grid; grid-template-columns:repeat(10,1fr); gap:12px; align-items:center;
+  padding:21px 26px 26px; position:relative; isolation:isolate;
+}
+#raidGuide nav::before {
+  content:""; position:absolute; z-index:-1; left:6%; right:6%; top:48%; height:2px;
+  background:linear-gradient(90deg,#a3632d,#fed594,#975623);
+}
+#raidGuide nav button {
+  display:block; position:relative; padding:0; background:#24141b; border:2px solid #956135;
+  border-radius:50%; aspect-ratio:1; width:100%; min-width:0;
+}
+#raidGuide nav i { display:block; position:absolute; inset:2px; border-radius:50%; }
+#raidGuide nav b { position:absolute; left:50%; bottom:-10px; transform:translateX(-50%); padding:0 6px;
+  font-size:11px; color:#ffdaa4; background:#20141a; border:1px solid #956135; border-radius:10px; }
+#raidGuide nav .cleared b { background:#184a40; color:#affcd5; }
+#raidGuide nav .current { border-color:#7eeed7; }
+#raidGuide nav button[aria-pressed=true] {
+  border-color:#ffdf91; box-shadow:0 0 0 3px #8e3f17,0 0 25px #db5a1d9e;
+}
+#raidGuide nav button[aria-pressed=true] b { color:#321a12; background:#ffd083; }
+#raidGuide article { display:grid; grid-template-columns:37% auto; align-items:center; gap:26px; padding:10px 26px 19px; }
+#raidGuide figure { margin:0; padding:4px; background:#160e19; border:1px solid #d59d60; border-radius:50% 50% 9px 9px; }
+#raidGuide figure div { aspect-ratio:1; border-radius:inherit; }
+#raidGuide p { margin:9px 0; color:#eee0d5; }
+#raidGuide dl { margin:13px 0; display:grid; gap:6px; font-size:13px; }
+#raidGuide dl div { display:grid; grid-template-columns:32% auto; gap:10px; }
+#raidGuide dt { color:#ffb873; font-weight:650; }
+#raidGuide dd { margin:0; }
+#raidGuide .raidPhase { padding-left:10px; border-left:2px solid #66b9b1; color:#9fe0d8; font-size:13px; }
+.raidGuards { display:flex; gap:10px 14px; flex-wrap:wrap; margin-top:17px; }
+.raidGuards span { display:inline-flex; gap:7px; align-items:center; font-size:12px; color:#d5c6b8; }
+.raidGuards i { width:21px; height:21px; }
+#raidGuide footer { padding:12px 24px; border-top:1px solid #a87d554a; color:#c8b7ae; font-size:12px; text-align:center; }
+@media (max-width:640px) {
+  #raidGuide header { padding:10px 14px; gap:9px; position:sticky; top:0; z-index:2; }
+  #raidGuide :is(h2,h3) { font-size:23px; }
+  #raidGuide nav { grid-template-columns:repeat(5,1fr); padding:15px 20px 20px; gap:17px; }
+  #raidGuide nav::before { display:none; }
+  #raidGuide nav button { max-width:58px; margin:auto; }
+  #raidGuide article { display:block; padding:8px 17px 15px; font-size:13px; }
+  #raidGuide figure { float:right; width:72px; border-radius:50%; margin:0 0 6px 12px; }
+  #raidGuide dl { clear:both; }
+  #raidGuide dl div { grid-template-columns:36% auto; }
+}
+.raidMode #prepare {
+  background:radial-gradient(ellipse at 30% 0%, #633728a6, transparent 62%),
+    linear-gradient(150deg,#241923fa,#100f18fa 67%);
+  border-color:#ce986a99;
+}
+.raidMode #hud #learnLater[aria-expanded=false]::after {
+  content:attr(data-points); position:absolute; bottom:2px; right:0; color:#ffe1a0;
+  background:#251623; border-radius:12px; min-width:15px; padding:2px; font-size:11px;
+}
+.raidMode #hud #legacyRelicToggle { right:calc(var(--hud-right) + 52px); }
+.raidMode #hud:has(#raidGate:not([hidden])) #legacyRelicToggle,
+.raidMode #hud:not(:has(#legacyRelicToggle[data-new]:not([hidden]))) #raidLoot { display:none; }
+.raidMode #hud #raidLoot { color:#ffe0a6; background:linear-gradient(#573221,#2c1618); }
+.raidMode #hud:has(#legacyLoot:not([hidden])) #raidGate { visibility:hidden; }
+.raidMode #hud #raidGate small { padding:4px 11px; background:#190d16d9; border-radius:5px; }
+@media (min-width:1060px) {
+  .raidMode #hud:has(#bossFrame:not([hidden])) #target:not(.idle) { left:calc(50% - 170px); max-width:242px; }
+  .raidMode #hud:has(#target:not(.idle)) #bossFrame {
+    top:var(--hud-top); left:calc(50% + 128px); width:min(30vw,340px);
+  }
+}
+@media (max-width:620px) and (orientation:landscape) {
+  #lobby #nameField label { display:none; }
+  #lobby #nameField, #lobby #playerName { min-width:0; }
+  #prepare .classes button { flex-direction:column; gap:2px; min-height:53px; }
+  #prepare .classes .classCardCopy small { display:none; }
+  #prepare .setupSteps button { font-size:10px; }
+  #prepare .setupSteps button i { width:16px; height:16px; }
+}
+@media (max-width:620px) and (orientation:portrait) {
+  .raidMode #hud:has(#raidGate:not([hidden])) #learnLater { top:calc(var(--hud-top) + 70px); }
+  .raidMode #hud #raidGate button { font-size:11px; }
+  .raidMode #hud #raidGate { top:20%; }
+  .raidMode #hud #legacyLoot { top:50%; max-height:72dvh; }
+}

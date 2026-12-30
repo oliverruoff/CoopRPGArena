@@ -556,65 +556,62 @@ function tideGuard(hand:TransformNode){
   s.finish().rotation.y=-.77;
 }
 
-function dawnHammer(hand: TransformNode) {
+// A broken sun held between two basalt anvils. The two sides of the
+// casting are finished alike so it reads in the lobby and from overhead.
+function sunforgeHammer(hand: TransformNode) {
   const s = new Sculpt(hand, "mace-head");
-  s.loft(
-    iron,
-    [
-      [-0.451, 0.021, 0.021],
-      [-0.38, 0.037, 0.037],
-      [0.146, 0.035, 0.035],
-      [0.491, 0.049, 0.049],
-      [0.665, 0.063, 0.063],
-    ],
-    14,
-  );
-  for (const y of [-0.398, -0.291, -0.139, 0.145, 0.367, 0.411]) band(s, gold, y, y > 0.31 ? 0.07 : 0.05, 0.023);
-  s.orb(gold, [0, -0.435, 0], [0.061, 0.066, 0.061], undefined, 12);
+  const basalt = "m#302435", copper = "m#c66530", lava = "g#ff5213", sun = "g#fff184";
+  const height = .677;
+  s.loft(basalt, [[-.48,.033,.033],[-.377,.046,.046],[.19,.039,.039],[.38,.053,.053],[.58,.075,.075]], 10);
+  for (let i = 0; i < 10; i++) band(s, "#7b3126", i*.047-.31, .048, .026);
+  for (const y of [-.4,-.352,-.15,.151,.32,.38,.438]) band(s, gold, y, y > .3 ? .076 : .054, .021);
+  band(s, lava, .41, .067, .016);
+  s.orb(copper,[0,-.45,0],[.075,.072,.075],undefined,10);
+  s.orb(sun,[0,-.49,0],[.053,.048,.053],undefined,8);
+  s.loft(copper, [[.44,.058,.055],[.49,.136,.083],[.565,.174,.123],[.68,.105,.127]], 8);
+  s.orb(basalt, [0,height,0], [.23,.223,.171],undefined,14);
   for (const d of sides) {
-    const p = (x: number): Point => [x * d, 0.594, 0];
-    s.tube(gold, [p(0), p(0.18), p(0.263), p(0.283)], [0.154, 0.128, 0.173, 0.154], 10, 1);
-    s.tube(iron, [p(0.102), p(0.177), p(0.212)], [0.148, 0.134, 0.158], 10, 1);
-    s.tube(pearl, [p(0.268), p(0.302), p(0.322)], [0.147, 0.156, 0.132], 10, 1);
-    s.tube(glint, [p(0.115), p(0.125)], 0.151, 10, 1);
-  }
-  s.loft(
-    gold,
-    [
-      [0.378, 0.04, 0.04],
-      [0.45, 0.121, 0.081],
-      [0.57, 0.142, 0.149],
-      [0.704, 0.125, 0.095],
-      [0.789, 0.013, 0.025],
-    ],
-    12,
-    0.58,
-  );
-  diamond(s, bronze, [0, 0.594, -0.146], 0.138, 0.19, 0.037);
-  diamond(s, glint, [0, 0.594, -0.168], 0.115, 0.162, 0.032);
-  diamond(s, "m#ac2454", [0, 0.594, -0.194], 0.082, 0.12, 0.038);
-  diamond(s, "g#ffa5ac", [0, 0.594, -0.219], 0.038, 0.074, 0.021);
-  const head = s.finish();
-  head.rotation.set(0, Math.PI / 2, 0);
-  for (const d of sides) {
-    const wing = new Sculpt(head, "wing-guard-" + d);
-    for (let i = 0; i < 3; i++) {
-      const y = 0.702 - i * 0.052;
-      const x = 0.19 - i * 0.024;
-      wing.tube(
-        i === 2 ? gold : pearl,
-        [
-          [d * 0.023, y - 0.068, -0.137],
-          [d * x, y + 0.017, -0.136],
-          [d * (x + 0.083), y + 0.128, -0.122],
-        ],
-        [0.013, 0.029, 0.001],
-        8,
-        3,
-      );
+    const p = (x: number): Point => [x * d, height, 0];
+    s.tube(basalt, [p(.088),p(.18),p(.32),p(.421),p(.45)], [.155,.178,.207,.226,.183], 8, 1);
+    s.tube(copper, [p(.166),p(.186),p(.24)], [.201,.214,.205], 8, 1);
+    s.tube(glint, [p(.182),p(.198)], .218, 8, 1);
+    s.tube(lava, [p(.254),p(.287)], [.201,.208], 8, 1);
+    s.tube(gold, [p(.33),p(.36),p(.39)], [.219,.238,.225], 8, 1);
+    s.tube(copper,[p(.445),p(.46)], [.181,.136],8,1);
+    s.tube(lava, [p(.462),p(.467)], .111, 8, 1);
+    s.tube(basalt,[p(.469),p(.476)], [.086,.067], 8, 1);
+    // Swept gold ribs and a pair of white-hot inlaid crescents.
+    for (const side of sides) {
+      const curve: Point[] = [[.36,.18,.1],[.26,.205,.09],[.15,.185,.092],[.02,.244,.065]]
+        .map(([x,y,z]) => [x*d, height+y*side, z*side]);
+      s.tube(gold,curve,[.023,.043,.039,.012],7);
+      const arc: Point[] = Array.from({length:13}, (_,j) => {
+        const a = .16 + j * (Math.PI - .32)/12;
+        return [Math.sin(a)*.14*d, height+Math.cos(a)*.14, side*.161];
+      });
+      s.tube(copper,arc,.032,8,1);
+      s.tube(sun,arc.map(([x,y,z]) => [x,y,z+side*.028]), .008,6,1);
     }
-    wing.finish();
+    diamond(s, gold, [0,height+.197,.102*d], .058,.085,.044);
+    diamond(s, lava, [0,height+.199,.125*d], .029,.051,.021);
   }
+  const head = s.finish();
+  head.rotation.y = Math.PI / 2;
+  const core = new Sculpt(head,"sunforge-core");
+  for (const d of sides) {
+    core.orb(lava,[0,0,d*.166],[.119,.119,.047],undefined,12);
+    diamond(core, "g#ffb223", [0,0,d*.21],.093,.102,.018);
+    diamond(core, sun, [0,0,d*.222],.046,.078,.018);
+  }
+  const fire = core.finish();
+  fire.position.y = height;
+  const frames = head.getScene().onBeforeRenderObservable;
+  const pulse = frames.add(() => {
+    const t = performance.now() * .003;
+    fire.scaling.x = fire.scaling.y = .95 + .075 * Math.sin(t);
+    fire.rotation.z = t * .35;
+  });
+  head.onDisposeObservable.addOnce(() => frames.remove(pulse));
 }
 
 import { runeBlade, demonFocus } from "./dark-heroes";
@@ -656,7 +653,7 @@ export function equip(classId: string, left: TransformNode, right: TransformNode
       tideGuard(right);
       break;
     case "paladin":
-      dawnHammer(right);
+      sunforgeHammer(right);
       break;
   }
 }

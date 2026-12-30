@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Serve the built browser client and both game modes on one trusted host."""
+"""Serve the built browser client and all three game modes on one trusted host."""
 
 import argparse
 from contextlib import ExitStack
@@ -48,13 +48,15 @@ def main():
 
     app.add_middleware(GZipMiddleware, minimum_size=2048, compresslevel=4)
 
+    @app.get("/raid", include_in_schema=False)
+    @app.get("/raid/", include_in_schema=False)
     @app.get("/pvp", include_in_schema=False)
     @app.get("/pvp/", include_in_schema=False)
     async def arena():
         return FileResponse(BUILD / "index.html")
 
     app.mount("/", StaticFiles(directory=BUILD, html=True), name="game")
-    print(f"Co-op   http://127.0.0.1:{args.port}/    PvP   http://127.0.0.1:{args.port}/pvp", flush=True)
+    print(f"Co-op   http://127.0.0.1:{args.port}/    Raid   http://127.0.0.1:{args.port}/raid    PvP   http://127.0.0.1:{args.port}/pvp", flush=True)
     if args.lan_ip:
         # Both listeners share one game loop, lobby and profile store.
         with ExitStack() as stack:

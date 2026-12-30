@@ -13,6 +13,7 @@
 | Wer spielt mit? | Modus | So gewinnt ihr |
 | --- | --- | --- |
 | 1–6 | **Koop** | Übersteht die nächste Welle. Jede fünfte bringt einen Boss. |
+| 1–6 | [**Raid · Molten Core**](docs/embervault.md) | Kämpft euch allein, mit Freunden oder Bots durch zehn Kammern und besiegt Solkar in der versunkenen Krone. |
 | 2–6 | **Teams** | Besiegt das gegnerische Team im 1v1, 2v2 oder 3v3. |
 | 2–6 | **Free-for-all** | Bleib als Letzter im schrumpfenden Ring am Leben. |
 

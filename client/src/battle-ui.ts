@@ -19,6 +19,7 @@ export type Wave = {
 };
 
 type Encounter = {
+  raid?: { roomName: string; hint: string };
   matchState: string;
   you: string;
   players: Record<
@@ -83,7 +84,7 @@ export function updateEncounter(state: Encounter, names: Record<string, string>,
   const bossFrame = document.querySelector<HTMLElement>("#bossFrame")!;
   const intro = document.querySelector<HTMLElement>("#waveIntro")!;
   const boss = Object.values(state.enemies).find((e) => e.boss);
-  updateCounter(wave, wave.hazard ? names[wave.hazard] : "");
+  if (!state.raid) updateCounter(wave, wave.hazard ? names[wave.hazard] : "");
   const skip = document.querySelector<HTMLButtonElement>("#nextWave")!;
   skip.hidden = !running || !wave.canSkip || !!me?.spectator;
   if (!skip.hidden) {
@@ -121,7 +122,7 @@ export function updateEncounter(state: Encounter, names: Record<string, string>,
     if (!bossFrame.firstChild) bossFrame.innerHTML = "<strong></strong><span></span><small></small><i></i>";
     const aggro = state.players[boss.targetId || ""]?.name;
     const guide = bossFrame.querySelector("small")!;
-    const advice = boss.casting?.hint || wave.hint || "";
+    const advice = boss.casting?.hint || state.raid?.hint || wave.hint || "";
     if (guide.textContent !== advice) guide.textContent = advice;
     bossFrame.classList.toggle("special", !!boss.casting?.hint);
     bossFrame.querySelector("strong")!.textContent = boss.name + " · Phase " + (boss.phase || 1);
@@ -145,9 +146,16 @@ export function updateEncounter(state: Encounter, names: Record<string, string>,
   intro.classList.toggle("sealed", closing);
   intro.setAttribute("role", "status");
   intro.innerHTML = "<small></small><strong></strong>";
-  intro.querySelector("small")!.textContent = (survival ? "Survival" : region) + "  /  Wave " + wave.number;
+  intro.querySelector("small")!.textContent = state.raid
+    ? region + "   ·   " + wave.number + " / 10"
+    : (survival ? "Survival" : region) + "  /  Wave " + wave.number;
   intro.querySelector("strong")!.textContent = survival ? (closing ? "Gates sealed" : "Hold the line")
-    : boss?.name || wave.name || "Stand together";
+    : state.raid?.roomName || boss?.name || wave.name || "Stand together";
+  if (state.raid && !boss) {
+    const hint = document.createElement("span");
+    hint.textContent = state.raid.hint;
+    intro.append(hint);
+  }
   if (survival) {
     intro.insertAdjacentHTML("afterbegin", hourglass);
     const help = document.createElement("span");

@@ -4,6 +4,12 @@ const splash = document.querySelector<HTMLElement>("#arrival")!;
 const bar = splash.querySelector<HTMLElement>(".track")!;
 const stage = splash.querySelector("span")!;
 const retry = splash.querySelector("button")!;
+const raid = /^\/raid\/?$/.test(location.pathname);
+if (raid) {
+  splash.querySelector(".arrivalTitle")!.textContent = "Molten Core";
+  bar.setAttribute("aria-label", "Loading Molten Core");
+  splash.style.backgroundImage = 'radial-gradient(ellipse,#301626aa,#0f0913ec), url("/art/embervault.png")';
+}
 retry.onclick = () => location.reload();
 let progress = 0, failed = false;
 function advance(points: number, message?: string) {
@@ -39,9 +45,9 @@ async function launch() {
   window.addEventListener("sunfall:connected", () => advance(10, "Preparing your party…"), { once: true });
   // Use the browser image cache shared with the lobby. Missing decorative
   // artwork may fall back to CSS and must never prevent a player rejoining.
-  for (const name of ["citadel", "champions"]) {
+  for (const name of raid ? ["embervault.png", "embervault-faces.png"] : ["citadel.jpg", "champions.jpg"]) {
     const art = new Image();
-    art.src = "/art/" + name + ".jpg";
+    art.src = "/art/" + name;
     art.decode().catch(() => {}).then(() => advance(10));
   }
   await import("./main");

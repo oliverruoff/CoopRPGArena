@@ -1,4 +1,5 @@
 import { sigil } from "./spell-icons";
+import { raidPortrait } from "./raid-portraits";
 
 // Each cell is a headshot rendered from the corresponding Babylon rig in foes.ts.
 const portraits = [
@@ -57,9 +58,9 @@ export function showTarget(frame: HTMLElement, target: Unit | null | undefined, 
     title.title = target.name;
     const portrait = frame.querySelector<HTMLElement>(".targetPortrait")!;
     const index = portraits.indexOf(target.type || "");
-    portrait.style.background = index >= 0
+    portrait.style.background = raidPortrait(target.type || "") || (index >= 0
       ? 'url("/art/foes.webp") ' + (index % 5) * 25 + '% ' + Math.floor(index / 5) * 25 + '% / 500% 500%'
-      : (target.classId ? 'url("/art/' + target.classId + '.svg")' : sigil(target.abilityId || "")) + ' center/cover';
+      : (target.classId ? 'url("/art/' + target.classId + '.svg")' : sigil(target.abilityId || "")) + ' center/cover');
     portrait.setAttribute("aria-label", target.name);
   }
   const health = frame.querySelector<HTMLElement>(".targetHealth")!;

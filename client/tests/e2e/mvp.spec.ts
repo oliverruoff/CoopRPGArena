@@ -193,7 +193,7 @@ test("every class preview has a detailed, recognisable shared model", async ({ p
     rogue: ["night-hood", "glaive--1", "glaive-1"],
     druid: ["antler-tip--1", "antler-tip-1", "leaf-crown", "moon-sickle"],
     shaman: ["storm-helm", "storm-robe", "shaman-focus", "tide-guard"],
-    paladin: ["vigil-hood", "vestments", "mace-head", "wing-guard--1", "wing-guard-1"],
+    paladin: ["vigil-hood", "vestments", "mace-head", "sunforge-core"],
   };
 
   for (const [classId, expectedParts] of Object.entries(signatures)) {
