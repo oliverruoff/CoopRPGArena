@@ -154,9 +154,9 @@ root.innerHTML = `
     <header class="lobbyHeader">
       <div class="lobbyBrand"><span class="brandRune"><img src="/favicon.svg" alt="" /></span><div><h1>${isRaidMode ? raidTitle : "Coop RPG Arena"}</h1><p>${inNaxx ? "Four quarters and the Frostwyrm Lair" : inSpire ? "Fifteen-boss raid" : isRaidMode ? "Ten-chamber raid" : "Sunfall Citadel"}</p></div></div>
       <nav class="modeNav" aria-label="Game mode">
-        <a href="/" ${!isRaidMode ? 'aria-current="page"' : ""}><span class="modeLong">Endless </span>waves</a>
+        <a href="/" ${!isRaidMode && !isPvpMode ? 'aria-current="page"' : ""}><span class="modeLong">Endless </span>waves</a>
         <a href="/raid" title="Molten Core" data-testid="raid-mode" ${isRaidMode ? 'aria-current="page"' : ""}>${isRaidMode ? `<span>${raidTitle}&nbsp;·&nbsp;</span>Raid ▾` : "Raid"}</a>
-        <a href="/pvp">PvP<span class="modeLong"> Arena</span></a>
+        <a href="/pvp" ${isPvpMode ? 'aria-current="page"' : ""}>PvP<span class="modeLong"> Arena</span></a>
       </nav>
       <div class="lobbyTools">
       <button id="manageBots" data-testid="manage-bots" disabled>+ Bots</button>

@@ -1,6 +1,5 @@
 /* The raid shares the party and build controls with endless co-op. */
 .modeNav a[href="/raid"] { color: #ffce91; }
-.pvpUnifiedHeader a[href="/raid"] { margin-left:0; color:#ffce91; }
 @media (max-width:1070px) {
   .modeNav a[href="/raid"] span { display:none; }
 }

@@ -113,6 +113,7 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, 
   playCountdown = cue;
   document.body.classList.add("pvpUnified");
   const lobby = el("lobby");
+  const modeNav = lobby.querySelector(".modeNav")!;
   // The first snapshot supplies team membership and the bot button's action.
   // Don't accept a tap before those controls actually know what to send.
   lobby.inert = true;
@@ -122,11 +123,10 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, 
       <div class="pvpArenaTitle"><span class="pvpEyebrow">Arena · PvP</span>
         <h1><button id="pvpArena" data-testid="pvp-choose-arena" aria-haspopup="dialog">Random arena</button></h1>
       </div>
-      <nav aria-label="Battle mode">
-        <button data-mode-choice="teams" data-testid="pvp-mode-teams">Teams <small>Team battle</small></button>
-        <button data-mode-choice="ffa" data-testid="pvp-mode-ffa">Free-for-all <small>Solo battle</small></button>
-      </nav>
-      <a href="/">Co-op</a><a href="/raid" title="Molten Core">Raid</a>
+      <div class="pvpBattleModes" role="group" aria-label="Battle mode">
+        <button data-mode-choice="teams" data-testid="pvp-mode-teams">Teams</button>
+        <button data-mode-choice="ffa" data-testid="pvp-mode-ffa">Free-for-all</button>
+      </div>
       <button type="button" class="settingsButton" aria-label="Settings"></button>
     </header>
     <dialog id="arenaPicker" aria-labelledby="arenaPickerTitle">
@@ -203,6 +203,7 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, 
       <button id="pvpStatsClose" aria-label="Close live stats">×</button><div id="pvpStatsContent"></div>
     </aside>
     <div id="pvpCountdown" role="status" data-testid="pvp-countdown"></div>`;
+  lobby.querySelector(".pvpBattleModes")!.before(modeNav);
   lobby.dataset.pvpTab = "spells";
   renderLoadout = installLoadout(lobby, send);
   el("hud").insertAdjacentHTML("beforeend", `
