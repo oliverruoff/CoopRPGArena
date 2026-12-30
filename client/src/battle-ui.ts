@@ -19,12 +19,12 @@ export type Wave = {
 };
 
 type Encounter = {
-  raid?: { roomName: string; hint: string };
+  raid?: { total: number; roomName: string; hint: string };
   matchState: string;
   you: string;
   players: Record<
     string,
-    { name: string; hp: number; maxHealth: number; dead: boolean; spectator?: boolean; nextWaveReady?: boolean }
+    { name: string; hp: number; maxHealth: number; dead: boolean; spectator?: boolean; nextWaveReady?: boolean; targetId?: string | null }
   >;
   wave: Wave;
   enemies: Record<
@@ -107,23 +107,38 @@ export function updateEncounter(state: Encounter, names: Record<string, string>,
       skip.title = solo ? "Start the next wave now" : ready ? "Withdraw your ready vote" : "Start early when everyone is ready";
     }
   }
-  alert.hidden = !warnings.length || !running;
+  const ordinary = state.raid ? warnings.filter(w => !w.lethal) : warnings;
+  alert.hidden = !ordinary.length || !running;
   if (!alert.hidden) {
-    const danger = warnings.sort((a, b) => (a.remaining || 0) - (b.remaining || 0))[0];
+    const danger = ordinary.sort((a, b) => (a.remaining || 0) - (b.remaining || 0))[0];
+    alert.classList.toggle("bossStrike", Boolean(state.raid && danger.abilityId?.startsWith("boss_")));
     const cast = state.enemies[danger.sourceId || ""]?.casting;
     const hint = cast?.abilityId === danger.abilityId && cast?.hint;
-    const instruction = hint || "Dodge · " + (names[danger.abilityId || ""] || "Strike");
-    alert.textContent = instruction + " · " + (danger.remaining || 0).toFixed(1) + "s";
+    const attack = names[danger.abilityId || ""] || "Strike";
+    const label = state.raid && boss
+      ? (alert.classList.contains("bossStrike") ? "Heavy hit · " : "") + attack
+      : hint || "Dodge · " + attack;
+    alert.textContent = label + " · " + (danger.remaining || 0).toFixed(1) + "s";
   }
-  document.body.classList.toggle("inDanger", !alert.hidden);
+  document.body.classList.toggle("inDanger", running && warnings.length > 0);
   document.body.classList.toggle("criticalHealth", running && !!me && !me.dead && me.hp < me.maxHealth * 0.28);
   bossFrame.hidden = !boss || !running;
   if (boss && running) {
-    if (!bossFrame.firstChild) bossFrame.innerHTML = "<strong></strong><span></span><small></small><i></i>";
+    const target = me?.targetId;
+    bossFrame.classList.toggle("targetedBoss", Boolean(state.raid && target && state.enemies[target] === boss));
+    const phase = String(boss.phase || 1);
+    if (bossFrame.dataset.phase !== phase) bossFrame.dataset.phase = phase;
+    if (!bossFrame.firstChild) {
+      bossFrame.innerHTML = "<strong></strong><span></span><i></i>";
+      // Only wave bosses have inline advice. Raid tactics live in the guide.
+      if (!state.raid) bossFrame.insertBefore(document.createElement("small"), bossFrame.lastChild);
+    }
     const aggro = state.players[boss.targetId || ""]?.name;
-    const guide = bossFrame.querySelector("small")!;
-    const advice = boss.casting?.hint || state.raid?.hint || wave.hint || "";
-    if (guide.textContent !== advice) guide.textContent = advice;
+    if (!state.raid) {
+      const guide = bossFrame.querySelector("small")!;
+      const advice = boss.casting?.hint || wave.hint || "";
+      if (guide.textContent !== advice) guide.textContent = advice;
+    }
     bossFrame.classList.toggle("special", !!boss.casting?.hint);
     bossFrame.querySelector("strong")!.textContent = boss.name + " · Phase " + (boss.phase || 1);
     bossFrame.querySelector("span")!.textContent =
@@ -147,7 +162,7 @@ export function updateEncounter(state: Encounter, names: Record<string, string>,
   intro.setAttribute("role", "status");
   intro.innerHTML = "<small></small><strong></strong>";
   intro.querySelector("small")!.textContent = state.raid
-    ? region + "   ·   " + wave.number + " / 10"
+    ? region + "   ·   " + wave.number + " / " + state.raid.total
     : (survival ? "Survival" : region) + "  /  Wave " + wave.number;
   intro.querySelector("strong")!.textContent = survival ? (closing ? "Gates sealed" : "Hold the line")
     : state.raid?.roomName || boss?.name || wave.name || "Stand together";

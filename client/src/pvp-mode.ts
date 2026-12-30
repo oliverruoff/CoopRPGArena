@@ -1,8 +1,10 @@
 import { concealedFrom, frostNovaRemaining, sigil, type Visibility } from "./special-spells";
+import { botRoleLabel } from "./bot-picker";
 import { installLoadout } from "./pvp-loadout";
 import { availableAttribute } from "./pvp-builds";
 import { arenaKeys } from "./action-keys";
 import { abilityCastTime, abilityCooldown, abilityMetrics, formAbilityStats } from "./ability-values";
+import { wardZ, type Terraces } from "./pvp-moonwake-surface";
 export const isPvpMode = location.pathname.startsWith("/pvp");
 
 type Send = (message: Record<string, unknown>) => void;
@@ -12,7 +14,7 @@ type Fighter = Visibility & {
   hp: number; maxHealth: number;
   abilities: string[]; abilitySlots: Record<string, number>;
   targetId: string | null; occluded?: boolean; stealthed: boolean; stunned: boolean; iceBlocked: boolean;
-  wins: number; ready: boolean; isBot: boolean; randomClass?: boolean; disconnected: boolean;
+  wins: number; ready: boolean; isBot: boolean; randomClass?: boolean; botRole?: string; disconnected: boolean;
   spectator: boolean; dead: boolean; stats: Stats; position: {x:number; y:number; z:number};
   statsSummary: { damage: number; healing: number; taken: number; kills: number; deaths: number; biggestHit: number };
 };
@@ -25,7 +27,7 @@ type Spell = {
 };
 export type PvpState = {
   arenaChoice: keyof typeof arenaNames;
-  arena?: { id: Exclude<keyof typeof arenaNames, "random">; radius:number; boundary?: {x:number; z:number}[]; pillars:{x:number; z:number; radius:number}[] };
+  arena?: { id: Exclude<keyof typeof arenaNames, "random">; radius:number; terraces?: Terraces; boundary?: {x:number; z:number}[]; pillars:{x:number; z:number; radius:number}[] };
   players: Record<string,Fighter>; you: string; mode: "teams" | "ffa";
   classes: Record<string, {
     id: string; name: string; baseStats: Stats; resourceType: string;
@@ -42,7 +44,7 @@ let latest: PvpState;
 let renderLoadout: ReturnType<typeof installLoadout>;
 const arenaNames = {
   random: "Random arena", blade_ridge: "Blade Gorge", tidevault: "Tidevault", skyreach: "Skyreach Highlands",
-  duskveil: "Duskveil Abbey",
+  duskveil: "Duskveil Abbey", moonwake: "Moonwake Temple",
 };
 const statLabels: Record<string,string> = {
   maxHealth:"Health", maxResource:"Resource", attackPower:"Attack Power", spellPower:"Spell Power",
@@ -133,6 +135,7 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void) 
         <button data-arena="tidevault" data-testid="pvp-arena-tidevault"><b>Tidevault</b><small>Island · Six obelisks</small></button>
         <button data-arena="skyreach" data-testid="pvp-arena-skyreach"><b>Skyreach Highlands</b><small>Floating isle · Four pillars</small></button>
         <button data-arena="duskveil" data-testid="pvp-arena-duskveil"><b>Duskveil Abbey</b><small>Ruined cloister · Central crypt</small></button>
+        <button data-arena="moonwake" data-testid="pvp-arena-moonwake"><b>Moonwake Temple</b><small>High paths · Shifting ward</small></button>
       </div>
     </dialog>
     <main class="pvpUnifiedGrid">
@@ -202,6 +205,7 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void) 
     <div id="arenaCountdown" role="status"></div><div id="pvpWarning" role="status"></div>
     <div id="pvpSidebar" hidden>
       <canvas id="pvpMap" width="360" height="270" aria-label="Arena map with allies and visible opponents"></canvas>
+      <div id="pvpWard" hidden title="Stand in the glowing circle to take 25% less damage. It swaps terraces every 12 seconds."></div>
       <div id="pvpOpponents" role="group" aria-label="Target opponents"></div>
     </div>`);
   const opponents = el("pvpOpponents");
@@ -373,7 +377,7 @@ export function renderPvpLobby(state: PvpState, send: Send) {
   const full = players.filter(p => !p.isBot).length >= state.maxTeamSize * 2;
   const card = (p: Fighter) => `<div class="pvpPlayer${p.id === me.id ? " me" : ""}">
     <div><b>${p.randomClass ? "Training Bot" : escapeHtml(p.name)}</b><small>${p.randomClass ? "Random" : escapeHtml(state.classes[p.classId]?.name || "No class")}${p.wins ? " · " + p.wins + " wins" : ""}</small></div>
-    <em class="${p.ready ? "ready" : ""}">${p.ready ? "Ready" : "Picking"}</em></div>`;
+    <em class="${p.ready ? "ready" : ""}">${p.isBot ? botRoleLabel(p.botRole) : p.ready ? "Ready" : "Picking"}</em></div>`;
   const blue = players.filter(p => p.team === "blue" || ffa);
   const red = players.filter(p => p.team === "red");
   const choice = state.arenaChoice || "random";
@@ -389,7 +393,8 @@ export function renderPvpLobby(state: PvpState, send: Send) {
   el("pvpLeftBanner").textContent = ffa ? "Free-for-all" : "Western gate";
   const rule = ffa ? "Last fighter standing wins." : "Eliminate the other team.";
   el("pvpRulesText").textContent = rule + (choice === "random"
-    ? ` Each round draws from ${ffa ? "Tidevault" : "Blade Gorge"}, Skyreach Highlands and Duskveil Abbey.`
+    ? ` Each round draws from ${ffa ? "Tidevault" : "Blade Gorge"}, Skyreach Highlands, Duskveil Abbey and Moonwake Temple.`
+    : choice === "moonwake" ? " Stand in the glowing ward for 25% less damage. It swaps high paths every 12s."
     : choice === "duskveil" ? " Circle the crypt to break sight or flank through the ruins."
     : choice === "blade_ridge" ? " Use the ramps and bridge to break line of sight." : " Take cover behind pillars to block spells.");
   el("pvpLock").textContent = locked ? "Mode and arena locked while players are ready." : "Switching modes clears teams and bots. Builds carry over.";
@@ -495,6 +500,17 @@ export function renderPvpRound(state: PvpState, yaw = 0) {
   el("pvpSidebar").hidden = state.matchState !== "running";
   if (state.matchState === "running") {
     drawMap(state, me, alive, yaw);
+    const ward=el("pvpWard");
+    const t=state.arena?.terraces;
+    ward.hidden=!t;
+    if(t) {
+      const z=wardZ(t,state.elapsed);
+      const active=!me.dead && !me.spectator && Math.hypot(me.position.x,me.position.z-z)<=t.wardRadius;
+      const until=Math.ceil(t.period-state.elapsed%t.period);
+      ward.classList.toggle("protected",active);
+      ward.classList.toggle("changing",until<=3);
+      ward.textContent=`${active ? "−"+Math.round(t.protection*100)+"%" : z>0 ? "N ward" : "S ward"} · ${until}s`;
+    }
     renderOpponents(me, fighters);
     const count = ffa ? `${alive.length} standing` : `Blue ${alive.filter(p => p.team === "blue").length} · Red ${alive.filter(p => p.team === "red").length}`;
     if (!state.preparation && !me.dead) {
@@ -546,6 +562,21 @@ function drawMap(state: PvpState, me: Fighter, alive: Fighter[], yaw: number) {
   if (arena.boundary) {
     ctx.fillRect(-18,-4,36,8);
     for (const x of [-7,7]) ctx.fillRect(x-2.3,-10,4.6,20);
+  }
+  if(arena.terraces) {
+    const t=arena.terraces;
+    for(const z of [-t.center,t.center]) {
+      const active=z===wardZ(t,state.elapsed);
+      ctx.fillStyle=active ? "#55c7c059" : "#8a9ecc44";
+      ctx.fillRect(-t.halfWidth,z-t.halfDepth,t.halfWidth*2,t.halfDepth*2);
+      ctx.strokeStyle=active ? "#6effde" : "#aba5ceaa";
+      ctx.lineWidth=active ? .75 : .36;
+      ctx.beginPath();
+      ctx.arc(0,z,t.wardRadius,0,Math.PI*2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.lineWidth=.4;
   }
   ctx.fillStyle = "#8197a6";
   for (const p of arena.pillars) {

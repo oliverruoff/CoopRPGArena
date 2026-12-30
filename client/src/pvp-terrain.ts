@@ -5,10 +5,13 @@ import type { PvpState } from "./pvp-mode";
 import { finishBridge, showBridgeFighters } from "./pvp-bridge";
 import { buildSkyreach } from "./skyreach";
 import { buildDuskveil } from "./duskveil";
+import { terraceHeight } from "./pvp-moonwake-surface";
+import { buildMoonwake } from "./pvp-moonwake";
 
 // The same surface test as the server. Lower-floor players can aim under
 // the bridge, upper-floor players can drop effects onto the deck.
 export function pvpHeight(state: PvpState, x: number, z: number) {
+  if (state.arena?.terraces) return terraceHeight(state.arena.terraces,x,z);
   if (!state.arena?.boundary) return 0;
   if (Math.abs(Math.abs(x) - 7) <= 2.3 && Math.abs(z) >= 4 && Math.abs(z) <= 10)
     return (10 - Math.abs(z)) * 5 / 6;
@@ -139,10 +142,14 @@ export function installPvpTerrain(scene: Scene, firstArenaMesh: number, low: boo
   let vault: TransformNode | undefined;
   let highlands: ReturnType<typeof buildSkyreach> | undefined;
   let abbey: ReturnType<typeof buildDuskveil> | undefined;
+  let temple: ReturnType<typeof buildMoonwake> | undefined;
   return (state: PvpState, reduced = false) => {
     if (state.matchState === "lobby" || !state.arena) return;
     const sea=state.arena.id==="tidevault", sky=state.arena.id==="skyreach";
     const ruins=state.arena.id==="duskveil", bridge=state.arena.id==="blade_ridge";
+    const moonwake=state.arena.id==="moonwake";
+    if(moonwake && !temple) temple=buildMoonwake(scene,state.arena,low);
+    if(temple && temple.root.isEnabled()!==moonwake) temple.root.setEnabled(moonwake);
     if (sea && !vault)
       vault=buildTidevault(scene,state.arena.radius,state.arena.pillars);
     if (sky && !highlands) highlands=buildSkyreach(scene,state.arena,low);
@@ -153,6 +160,7 @@ export function installPvpTerrain(scene: Scene, firstArenaMesh: number, low: boo
     if(highlands && highlands.root.isEnabled()!==sky) highlands.root.setEnabled(sky);
     if(ocean.isEnabled()!==(sea||bridge)) ocean.setEnabled(sea||bridge);
     const t=(performance.now()/1000)%2000;
+    if(moonwake) { temple!.update(t,state,reduced); return; }
     if(sky) { highlands!.update(t,state,reduced); return; }
     if(ruins) { abbey!.update(t,state,reduced); return; }
     if(bridge) {

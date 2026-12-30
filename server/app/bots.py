@@ -1,8 +1,8 @@
 """Server-controlled party members. All actions use the player's actual slots and resources."""
 import math
 
-from . import tactics
-from .encounters import in_danger
+from . import bot_roles, tactics
+from .encounters import danger_clearance, in_danger
 
 HEALING = {
     "priest": ("heal", "renew", "barrier"),
@@ -12,7 +12,7 @@ HEALING = {
 }
 RANGED = {"mage", "priest", "warlock", "hunter", "shaman", "druid"}
 PVP_RANGE = {"mage": 18, "priest": 16, "warlock": 14, "shaman": 15}
-PVP_PREPARATION = {"warlock": "warlock_summon_imp", "deathknight": "deathknight_blood_presence"}
+PVP_PREPARATION = {"warlock": "warlock_summon_imp"}
 # Order doubles as a co-op learning plan. The first spell of each class is free.
 ATTACKS = {
     "warrior": ("thunder_clap", "whirlwind", "charge", "concussive_slam", "execute", "strike"),
@@ -36,22 +36,43 @@ def fraction(actor):
 def upgrade(game, bot):
     hero = bot.class_id
     if bot.pending_upgrades:
-        skills = ATTACKS[hero]
-        healing = HEALING.get(hero, ())
-        order = healing[:1] + skills[:2] + healing[1:] + skills[2:]
-        priority = ["learn:" + hero + "_" + skill for skill in order]
-        power = "spell_power" if bot.stats["spellPower"] > bot.stats["attackPower"] else "attack_power"
-        priority += ["max_health", power, "armor", "crit", "regen", "attack_speed", "resistance"]
+        if bot.bot_role == bot_roles.BALANCED:
+            skills = ATTACKS[hero]
+            healing = HEALING.get(hero, ())
+            order = healing[:1] + skills[:2] + healing[1:] + skills[2:]
+            priority = ["learn:" + hero + "_" + skill for skill in order]
+            power = "spell_power" if bot.stats["spellPower"] > bot.stats["attackPower"] else "attack_power"
+            priority += ["max_health", power, "armor", "crit", "regen", "attack_speed", "resistance"]
+        else:
+            priority = bot_roles.upgrades(bot)
         choices = {item["id"] for item in bot.pending_upgrades}
         game._choose_upgrade_locked(bot, next((key for key in priority if key in choices), min(choices)))
     if bot.legacy.run.offers:
-        bot.legacy.equip(bot, bot.legacy.run.offers[0]["offer"])
+        bot.legacy.equip(bot, bot_roles.relic(bot)["offer"])
 
 
 def steer(bot, dx, dz):
     length = math.hypot(dx, dz)
     bot.input = {"up": True} if length > .01 else {}
     bot.direction = (dx / length, dz / length) if bot.input else None
+
+
+def unsafe_dash(game, bot, target):
+    """Keep gap closers out of lethal raid warnings, including delayed rings."""
+    for zone in game.ground_effects:
+        if not zone.get("lethal"):
+            continue
+        # Charge, Backstep and Wild Charge land up to 1.45 m from the target.
+        if danger_clearance(zone, target.x, target.z) <= 1.5:
+            return True
+        # A safe destination across a beam is still unsafe to charge through.
+        dx, dz = target.x - bot.x, target.z - bot.z
+        steps = max(1, math.ceil(math.hypot(dx, dz)))
+        for i in range(steps):
+            t = (i + .5) / steps
+            if danger_clearance(zone, bot.x + dx * t, bot.z + dz * t) <= .5:
+                return True
+    return False
 
 
 def dodge(game, bot, now):
@@ -77,8 +98,13 @@ def dodge(game, bot, now):
     return True
 
 
+def allies(game, bot, pvp):
+    return [p for p in game.players.values() if not p.spectator and not p.dead
+            and p.disconnected_at is None and (not pvp or p.team == bot.team)]
+
+
 def patient(game, bot, pvp, now):
-    if bot.class_id not in HEALING:
+    if bot.class_id not in HEALING or bot.bot_role == "damage":
         return None
     # Keep fighting while every heal is unavailable. This also covers the
     # first waves, before a support class has learned its first healing spell.
@@ -89,9 +115,13 @@ def patient(game, bot, pvp, now):
     # Save mana and global cooldowns for attacks instead of healing every
     # scratch in duels. A paladin in particular needs to reach melee first.
     threshold = (.45 if bot.class_id == "paladin" else .80) if pvp else .94
-    friends = [p for p in game.players.values() if not p.spectator and not p.dead
-               and p.disconnected_at is None and (not pvp or p.team == bot.team)
-               and fraction(p) < threshold and not tactics.protected(p, now)]
+    friends = allies(game, bot, pvp)
+    if bot.bot_role == "healer":
+        # A healer left alone (including FFA) must leave room for offense.
+        threshold = .94 if len(friends) > 1 else .56
+    elif bot.bot_role == "tank":
+        friends, threshold = [bot], .4
+    friends = [p for p in friends if fraction(p) < threshold and not tactics.protected(p, now)]
     # Spread heals when another healer has already committed a cast.
     pending = {p.casting["targetId"] for p in game.players.values() if p.casting
                and (not pvp or p.team == bot.team) and game.abilities[p.casting["abilityId"]]["targetType"] == "ally"}
@@ -99,21 +129,77 @@ def patient(game, bot, pvp, now):
                default=None)
 
 
+def presence(role):
+    return {"tank": "frost_presence", "damage": "plague_presence"}.get(role, "blood_presence")
+
+
+def preparation(bot):
+    if bot.class_id == "deathknight":
+        return "deathknight_" + presence(bot.bot_role)
+    if bot.class_id == "druid" and not bot.shapeshift_form:
+        return {"tank": "druid_bear_form", "damage": "druid_cat_form"}.get(bot.bot_role)
+    return PVP_PREPARATION.get(bot.class_id)
+
+
 def actions(bot, enemy, distance, hurt, pvp=False):
     hero = bot.class_id
+    role = bot.bot_role
     if pvp and hero == "paladin" and fraction(bot) < .45 and not bot.shield:
         yield "divine_shield"
     if hurt:
         spells = HEALING[hero]
-        if hero == "priest" and fraction(hurt) < .35 and not hurt.shield:
+        if role == "healer":
+            if hero == "paladin" and fraction(hurt) < .3:
+                yield "lay_on_hands"
+            if hero == "shaman":
+                if fraction(hurt) < .65:
+                    yield "riptide"
+                if distance <= 6:
+                    yield "healing_stream_totem"
+            if hero == "druid":
+                if 10 < distance <= 13:
+                    yield "wild_charge"
+                if fraction(hurt) < .5:
+                    yield "wild_growth"
+        if hero == "priest" and fraction(hurt) < (.65 if role == "healer" else .35) and not hurt.shield:
             yield "barrier"
+        if role == "healer" and hero == "priest" and hurt is bot and fraction(bot) < .5:
+            # Prefer instant recovery when repeated melee interrupts threaten a hard cast.
+            yield "holy_nova"
+            yield "renew"
         if hero == "priest" and fraction(hurt) > (.60 if pvp else .76):
             yield "renew"
         yield from spells
         return
     if not enemy:
         return
+    if role == "healer" and distance < 5:
+        if hero == "priest":
+            yield "holy_nova"
+        elif hero == "druid" and pvp and enemy.target_id == bot.id:
+            yield "cyclone"
+    if hero == "druid" and role in ("tank", "damage"):
+        bear = role == "tank"
+        if not bot.shapeshift_form:
+            yield "bear_form" if bear else "cat_form"
+            yield "moonfire"
+        else:
+            if distance > 4:
+                yield "wild_charge"
+            if distance <= 3:
+                yield "bear_bash" if bear else "maim"
+            yield "maul" if bear else "rake"
+        if distance <= 8:
+            yield "starfall"
+        return
     if hero == "warrior":
+        if role == "tank":
+            if fraction(bot) < .7 and not bot.shield:
+                yield "shield_wall"
+            if not pvp and enemy.target_id != bot.id:
+                yield "taunting_blow"
+            if distance < 4:
+                yield "thunder_clap"
         if distance <= 2.4 and fraction(enemy) < .35:
             yield "execute"
         if fraction(bot) < .48 and not bot.shield and distance < 10:
@@ -125,13 +211,22 @@ def actions(bot, enemy, distance, hurt, pvp=False):
         if distance <= 4:
             yield "thunder_clap"
             yield "whirlwind"
+        if role == "tank":
+            yield "taunting_blow"
         yield "strike"
         return
     if not pvp and hero == "paladin" and fraction(bot) < .35:
         yield "divine_shield"
+    if hero == "paladin" and role != bot_roles.BALANCED:
+        if role == "tank" and distance <= 4:
+            yield "consecration"
+        if role == "damage":
+            yield "avengers_shield"
     if hero == "mage":
         if distance < 4:
             yield "frost_nova"
+        if role == "damage":
+            yield from ("mirror_image", "meteor", "arcane_missiles")
         if pvp:
             if distance > 5 and not enemy.slow_percent:
                 yield "frostbolt"
@@ -139,24 +234,43 @@ def actions(bot, enemy, distance, hurt, pvp=False):
         yield from ("mirror_image", "meteor", "frostbolt" if not getattr(enemy, "slow_percent", 0) else "fireball", "fireball")
         return
     if hero == "priest":
-        yield from ("vampiric_embrace", "shadow_word_pain", "smite")
+        if role == "damage":
+            if fraction(bot) < .35 and not bot.shield:
+                yield "barrier"
+            if distance < 5:
+                yield "holy_nova"
+        yield from ("vampiric_embrace", "shadow_word_pain")
+        if role == "damage":
+            yield "mind_flay"
+        yield "smite"
         return
     if hero == "hunter":
         yield "call_wolf"
         if distance < 3:
             yield "snare_trap"
-        yield from ("explosive_shot", "arrow_barrage", "multishot", "quick_shot", "power_shot")
+        if role == "damage":
+            yield from ("explosive_shot", "multishot", "power_shot", "arrow_barrage", "quick_shot")
+        else:
+            yield from ("explosive_shot", "arrow_barrage", "multishot", "quick_shot", "power_shot")
         return
     if hero == "warlock" and bot.bond.pet:
         if pvp and distance < 6:
             yield "fear"
+        if role == "damage" and fraction(bot) < .5:
+            yield "siphon_life"
         yield from ATTACKS[hero][1:]
         return
     if hero == "deathknight":
         if not bot.bond.presence:
-            yield "blood_presence"
+            yield presence(role)
+        if role == "tank" and fraction(bot) < .75 and not bot.shield:
+            yield "bone_aegis"
         if distance > 4:
             yield "death_grip"
+            if role in ("damage", "tank"):
+                yield "chains_of_ice"
+        if role == "damage" and fraction(enemy) <= .35:
+            yield "soul_reaper"
         yield "army_of_the_dead"
         if distance < 5:
             yield "howling_blast"
@@ -168,9 +282,73 @@ def actions(bot, enemy, distance, hurt, pvp=False):
             yield "thunderstorm"
         if not pvp or distance <= 6:
             yield "searing_totem"
+        if role == "damage":
+            yield "chain_lightning"
+    if hero == "rogue" and role == "damage":
+        if distance > 3:
+            yield "shadowstep"
+        if fraction(enemy) < .45:
+            yield "eviscerate"
     if hero == "rogue" and distance > 6:
         yield "sprint"
     yield from ATTACKS[hero]
+
+
+def protect(game, bot, foe, now, pvp):
+    """Intercept a threatened teammate or apply a missing blessing before attacking."""
+    if bot.bot_role == "tank" and bot.class_id == "warrior" and foe:
+        target = game.players.get(foe.target_id)
+        if (not target or target is bot or target.spectator or target.dead or target.disconnected_at is not None
+                or (pvp and target.team != bot.team) or fraction(target) >= .7
+                or tactics.frozen(bot, now) or tactics.active(target, tactics.INTERVENE, now)):
+            return False
+        key = tactics.INTERVENE
+    elif bot.class_id == "paladin":
+        key = "paladin_blessing_of_might" if bot.bot_role == "damage" else tactics.KINGS
+        target = bot
+        if bot.bot_role == "healer":
+            # Buff the front line first, then yourself. Leave mana for an emergency heal.
+            if bot.resource < 60:
+                return False
+            target = next((p for p in allies(game, bot, pvp) if p.bot_role == "tank"
+                           and not tactics.active(p, key, now) and game._distance(p, bot) <= 18), bot)
+        if tactics.active(target, key, now):
+            return False
+    else:
+        return False
+    if key not in bot.ability_slots or now < bot.cooldowns.get(key, 0):
+        return False
+    ability = game.abilities[key]
+    if (game._distance(bot, target) > ability["range"] or not tactics.can_see(game, bot, target, pvp)
+            or bot.resource < tactics.ability_cost(bot, ability)):
+        return False
+    if not pvp and key == tactics.INTERVENE and unsafe_dash(game, bot, target):
+        return False
+    bot.ally_target_id = target.id
+    cast = game._cast_locked if pvp else game._cast_ability_locked
+    cast(bot, bot.ability_slots[key], None)
+    return True
+
+
+def role_priority(game, bot, foe, pvp):
+    if bot.bot_role == "tank":
+        # Peel enemies off teammates, particularly off a healer. In PvE also
+        # hold the boss instead of following damage dealers onto small adds.
+        friendly = game.players.get(foe.target_id)
+        priority = 8 if not pvp and foe.boss else 0
+        if friendly and friendly is not bot and (not pvp or friendly.team == bot.team):
+            priority += 13 if friendly.bot_role == "healer" else 9
+        return priority
+    if bot.bot_role == "damage":
+        if pvp:
+            support = foe.bot_role == "healer" or (
+                foe.casting and game.abilities[foe.casting["abilityId"]]["targetType"] == "ally")
+        else:
+            support = foe.type in ("bellwing", "oracle", getattr(game, "healer", None))
+        return 12 * (1 - fraction(foe)) + (9 if support else 0)
+    if bot.bot_role == "healer" and foe.target_id == bot.id:
+        return 6
+    return 0
 
 
 def drive(game, bot, now, pvp):
@@ -181,7 +359,7 @@ def drive(game, bot, now, pvp):
         if now < max(bot.stun_until, bot.fear_until, game.gates_open_at or 0):
             steer(bot, 0, 0)
             if game.gates_open_at and now < game.gates_open_at and not bot.casting:
-                spell = PVP_PREPARATION.get(bot.class_id)
+                spell = preparation(bot)
                 # Let the partner draw initial focus before breaking stealth.
                 if (bot.class_id == "rogue" and game.gates_open_at - now < .6 and not bot.stealth_until
                         and any(p is not bot and p.team == bot.team and not p.spectator for p in game.players.values())):
@@ -197,14 +375,16 @@ def drive(game, bot, now, pvp):
     frozen = pvp and tactics.frozen(bot, now)
     if bot.casting:
         target = game.players.get(bot.casting.get("targetId")) if pvp else None
-        if frozen or not target or bot.class_id != "hunter" or game._distance(bot, target) <= 9:
+        if bot.bot_role == "healer" and game.abilities[bot.casting["abilityId"]]["targetType"] == "enemy":
+            urgent = patient(game, bot, pvp, now)
+            if not urgent or fraction(urgent) >= .4:
+                return
+        elif frozen or not target or bot.class_id != "hunter" or game._distance(bot, target) <= 9:
             return
         game._interrupt_movement_locked(bot)
 
     def sight(target):
-        if pvp:
-            return game._has_los_locked(bot, target)
-        return not game._line_of_sight_blocked_locked(bot.x, bot.z, target.x, target.z)
+        return tactics.can_see(game, bot, target, pvp)
 
     if pvp:
         foes = [p for p in game.players.values() if game._is_enemy_locked(bot, p)
@@ -213,7 +393,7 @@ def drive(game, bot, now, pvp):
         foes = [e for e in game.enemies.values() if e.hp > 0 and not tactics.protected(e, now)]
 
     def score(foe):
-        priority = 3 if foe.id == bot.target_id else 0
+        priority = role_priority(game, bot, foe, pvp) + (3 if foe.id == bot.target_id else 0)
         if pvp and foe.shield > 10000:
             # Switch focus away from Ice Block / Divine Shield in team fights.
             priority -= 30
@@ -225,6 +405,9 @@ def drive(game, bot, now, pvp):
     bot.target_id = enemy.id if enemy else None
     hurt = patient(game, bot, pvp, now)
     bot.ally_target_id = hurt.id if hurt else None
+    if (bot.bot_role != bot_roles.BALANCED and not hurt and now >= bot.global_cooldown_until
+            and protect(game, bot, enemy, now, pvp)):
+        return
     goal = hurt or enemy
     if goal is None:
         return
@@ -235,26 +418,50 @@ def drive(game, bot, now, pvp):
         reach = PVP_RANGE.get(bot.class_id, reach)
     if pvp and hurt and bot.class_id == "shaman":
         reach = 4
+    support = bot.bot_role == "healer" and len(allies(game, bot, pvp)) > 1
+    if bot.bot_role == "healer":
+        # Work from the back line when there is a party to protect. In FFA
+        # and after allies die, close to auto-attack range once mana runs low.
+        reach = 12 if hurt or support or bot.resource > 25 else bot.stats["autoAttackRange"] * .85
+        if hurt and bot.class_id == "shaman" and "shaman_healing_stream_totem" in bot.ability_slots:
+            reach = 5
+    elif not hurt and (bot.bot_role == "tank" or (bot.class_id == "druid" and bot.bot_role == "damage")):
+        reach = 1.65
+    elif not pvp and bot.bot_role == "damage" and bot.class_id in RANGED:
+        reach = 12
     if not frozen and (distance > reach or not visible):
         if pvp:
             game._route_bot_locked(bot, goal, visible)
         else:
             steer(bot, *game._approach_direction(bot, goal.x, goal.z))
+    elif (not pvp and not hurt and bot.bot_role == "damage" and reach < 2 and enemy.target_id
+          and enemy.target_id != bot.id):
+        # Melee specialists go behind a distracted enemy (including Azrak).
+        x, z = enemy.x - 1.3 * math.sin(enemy.facing), enemy.z - 1.3 * math.cos(enemy.facing)
+        if math.hypot(x - bot.x, z - bot.z) > .5:
+            steer(bot, *game._approach_direction(bot, x, z))
     if not visible or now < bot.global_cooldown_until:
         return
+    if support and not hurt and bot.resource < .35 * bot.stats["maxResource"]:
+        return
+    _, slots = tactics.action_bar(bot, game.form_skills)
     for name in actions(bot, enemy, distance, hurt, pvp):
         key = bot.class_id + "_" + name
-        slot = bot.ability_slots.get(key)
+        slot = slots.get(key)
         if not slot or now < bot.cooldowns.get(key, 0):
             continue
         ability = game.abilities[key]
+        if not game._ability_form_allowed_locked(bot, ability):
+            continue
         if frozen and tactics.requires_movement(bot, ability):
             continue
         if bot.resource < tactics.ability_cost(bot, ability):
             continue
         if ability["targetType"] != "self" and distance > ability["range"]:
             continue
-        if pvp and name == "healing_stream_totem" and distance > ability["effects"][0]["radius"]:
+        if not pvp and game.ground_effects and tactics.requires_movement(bot, ability) and unsafe_dash(game, bot, goal):
+            continue
+        if (pvp or bot.bot_role == "healer") and name == "healing_stream_totem" and distance > ability["effects"][0]["radius"]:
             continue
         if ability["targetType"] == "self" and not hurt and distance > 5 and name in (
                 "divine_storm", "consecration", "holy_nova", "starfall"):

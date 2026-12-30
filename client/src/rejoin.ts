@@ -9,7 +9,9 @@ type View = {
 // Automatic retries use this tab's identity. A closed tab leaves only a
 // match-specific ticket that can be redeemed for an offline fighter.
 export function installRejoin(pvp: boolean, resume: () => void, raid = false) {
-  const key = raid ? "cooprpg_raid_reconnect_token" : pvp ? "cooprpg_pvp_reconnect_token" : "cooprpg_reconnect_token";
+  const key = raid && new URLSearchParams(location.search).get("raid") === "spire"
+    ? "cooprpg_spire_reconnect_token"
+    : raid ? "cooprpg_raid_reconnect_token" : pvp ? "cooprpg_pvp_reconnect_token" : "cooprpg_reconnect_token";
   const storage = key + "_tickets";
   const panel = document.getElementById("rejoin")!;
   let token = "";

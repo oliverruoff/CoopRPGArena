@@ -145,7 +145,8 @@ def tick_demon(game, player, now, pvp, dt=.05):
         target = None
     # A selected enemy reserves the attack even when temporarily out of reach.
     if active and not target and now >= bond.attack_at:
-        target = min((t for t in enemies.values() if hostile(t)
+        # In a raid, wait for a pull before assisting without an explicit target.
+        target = min((t for t in enemies.values() if hostile(t) and (pvp or not game.manual_pulls or t.alerted)
                       and game._distance(pet, t) <= reach and visible(t)),
                      key=lambda t: game._distance(pet, t), default=None)
 
@@ -239,7 +240,10 @@ def apply(game, source, enemies, ability, effect, amount, now, pvp):
                     if not duration:
                         continue
                 else:
-                    game._stun_enemy_locked(source, target, ability, duration, now)
+                    stunned = game._stun_enemy_locked(source, target, ability, duration, now)
+                    # Fear uses the stun timer. A separate pull still moves its target.
+                    if kind == "fear" and not stunned:
+                        continue
                 if kind == "fear":
                     target.fear_until, target.fear_angle = now+duration, angle
                 else:

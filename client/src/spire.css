@@ -1,0 +1,87 @@
+.modeNav a:first-child {text-transform:capitalize}
+.modeNav a:first-child .modeLong {margin-right:.27em}
+.modeNav a:last-child .modeLong {margin-left:.27em}
+.raidMode #lobby .modeNav a[data-testid=raid-mode] {display:inline-flex; min-height:36px; align-items:center}
+@media(max-width:780px){
+  .raidMode #lobby .modeNav a[data-testid=raid-mode]::before,
+  .raidMode #lobby .modeNav a[data-testid=raid-mode]::after,
+  .raidMode #lobby .modeNav .modeLong {display:none}
+  .raidMode #lobby .modeNav a[data-testid=raid-mode] {color:#ffd096}
+}
+#raidSelect {
+  padding:0; color:#f9eee2; width:min(666px,94vw); max-width:none; max-height:93dvh;
+  background:linear-gradient(130deg,#23212f,#100e19); border:1px solid #d5af72aa;
+  border-radius:14px; box-shadow:0 12px 64px #010109df; overflow:auto;
+}
+#raidSelect::backdrop {background:#080611dc}
+#raidSelect header {display:flex; align-items:center; justify-content:space-between; margin:15px 20px; font:26px Georgia,serif}
+#raidSelect header button {
+  font:24px/1 system-ui; padding:0; height:36px; width:36px; color:inherit;
+  background:#23202f; border:1px solid #d5af7277; border-radius:50%;
+}
+#raidSelect>div {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; padding:0 19px}
+#raidSelect a {
+  display:flex; flex-direction:column; justify-content:flex-end; padding:18px; min-height:clamp(170px,41vh,298px);
+  text-decoration:none; text-shadow:0 1px 5px #090915; border:1px solid #bbaaa266;
+  border-radius:9px; color:#f4dfc8; background:linear-gradient(transparent 35%,#170b11ef 92%),url(/art/embervault.png) center / cover;
+}
+#raidSelect a+ a {color:#dcf4ff; background:linear-gradient(transparent 32%,#0a0f1df5 92%),url(/art/hollow-spire-city.webp) center / cover}
+#raidSelect a[aria-current] {border-color:#f8cb70; box-shadow:inset 0 0 0 2px #f8cb7055}
+#raidSelect a:is(:hover,:focus-visible) {outline:2px solid #b4e6f4; outline-offset:2px; filter:brightness(1.13)}
+#raidSelect b {font:clamp(23px,4vw,32px)/1.25 Georgia,serif; margin:3px 0}
+#raidSelect small {text-transform:uppercase; font:750 11px system-ui; letter-spacing:.12em}
+#raidSelect span,#raidSelect p {font:13px/1.5 system-ui}
+#raidSelect p {color:#cbc5cc; text-align:center; margin:14px}
+#raidGuide .chooseRaid {display:block; margin:6px auto 0; color:#d7eefa; border:0; padding:2px 6px; background:transparent; text-decoration:underline; font-size:12px}
+#raidGuide .chooseRaid[hidden] {display:none}
+body.raidMode.spireMode[data-mode="lobby"]:not(.pvpUnified) #app {
+  background:linear-gradient(#05102a20,#06122710 37%,#060b1ceb),url(/art/hollow-spire-city.webp) center / cover,#041022;
+}
+body.raidMode.spireMode[data-mode="lobby"]:not(.pvpUnified)::after {background:linear-gradient(90deg,#04152188,transparent 35%,transparent 65%,#0e122d99)}
+.spireMode.raidMode #lobby .lobbyHeader,.spireMode.raidMode #lobby .glassPanel {
+  background:linear-gradient(130deg,#132739ef,#0c1021eb); border-color:#5896bd99;
+}
+.spireMode.raidMode #lobby .lobbyBrand h1,.spireMode.raidMode #lobby .lobbyBrand p,
+.spireMode.raidMode #lobby [data-testid=raid-mode],.spireMode #raidGuide small { color:#b5efff; }
+.spireMode.raidMode #lobby #legacyButton {
+  background:linear-gradient(#2c526e,#142841); border-color:#67a8d7; color:#d9faff;
+}
+.spireMode .raidSparks i {background:#9df7ff; box-shadow:0 0 7px 2px #34cfff; animation-direction:reverse}
+.spireMode #raidGuide {background:radial-gradient(ellipse at 30% 35%,#1b385e77,transparent 60%),#090e1b; border-color:#62aada; color:#e7faff}
+.spireMode #raidGuide header {
+  background:linear-gradient(90deg,#0e1323f5,#06163055,#0b1528f0),url(/art/hollow-spire-city.webp) 50% 33%/cover;
+  border-color:#54b9ff66;
+}
+.spireMode #raidGuide nav {grid-template-columns:repeat(15,minmax(0,1fr)); gap:6px; padding:17px 20px 46px}
+.spireMode #raidGuide nav::before {top:39%; background:#4a85a8}
+.spireMode #raidGuide nav::after {
+  content:attr(data-wing); position:absolute; bottom:9px; left:0; right:0; text-align:center;
+  text-transform:uppercase; letter-spacing:.16em; font:700 11px system-ui; color:#90c9e6;
+}
+.spireMode #raidGuide nav button,.spireMode #raidGuide figure {border-color:#5786a6; background:#0f2239}
+.spireMode #raidGuide nav button[aria-pressed=true] {border-color:#a6f1ff; box-shadow:0 0 14px #4ccaffaa}
+.spireMode #raidGuide nav b {border-color:#6097ac;background:#0d1d36;color:#cbf5ff}
+.spireMode #raidGuide nav button[aria-pressed=true] b {background:#a6f1ff;color:#002034}
+.spireMode #raidGuide .raidGuards button {background:#162439; border-color:#5581ac77; color:#c1e3ff}
+.spireMode #raidGuide .raidGuards button[aria-expanded=true] {border-color:#88d0ed}
+.spireMode #raidGuide #raidGuardInfo {background:#15314599; border-color:#98e6ef}
+.spireMode #raidGuide dt {color:#86c9ff}
+.spireMode #raidGuide .lethalStrike dt {color:#ffbda1}
+@media (max-width:730px) {
+  .spireMode #raidGuide nav {grid-template-columns:repeat(5,1fr); gap:13px 10px; padding:10px 12px 42px}
+  .spireMode #raidGuide nav button {max-width:45px; margin:auto}
+  .spireMode #raidGuide nav::before {display:none}
+  .spireMode #raidGuide nav b {font-size:10px; padding:0 4px; bottom:-7px}
+}
+@media (max-width:600px) {
+  .raidMode.spireMode #lobby .heroKicker::before {content:"Hollow Spire   ·   "}
+}
+@media(max-width:520px) and (orientation:portrait){
+  #raidSelect>div {grid-template-columns:1fr}
+  #raidSelect a {min-height:clamp(132px,25vh,192px); padding:12px}
+}
+@media(max-height:460px){
+  #raidSelect header {margin-block:8px;font-size:20px}
+  #raidSelect a {min-height:125px; padding:10px}
+  #raidSelect p {margin-block:8px; font-size:11px}
+}

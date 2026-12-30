@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import bots
+from . import bot_roles, bots
 from .casting import stop_cast, swing_clock, swing_state
 from .encounters import (
     INTRO_WAVES, MAX_ENEMIES, REINFORCEMENT_INTERVAL, SURVIVAL_SECONDS, Survival,
@@ -46,6 +46,7 @@ class Player:
     rejoin_ticket: str | None = None
     was_active: bool = True
     is_bot: bool = False
+    bot_role: str = bot_roles.BALANCED
     random_class: bool = False
     think_at: float = 0
     x: float = 0
@@ -152,6 +153,8 @@ class Enemy:
 
 
 class Game:
+    manual_pulls = False
+
     def __init__(self) -> None:
         self.constants = load_json("constants.json")
         self.classes = load_json("classes.json")
@@ -226,8 +229,8 @@ class Game:
                 existing.disconnected_at = None
                 if self.match_state != "lobby" and existing.was_active and existing.class_id is not None:
                     existing.spectator = False
-                    if self.survival and self.no_active_players_since is not None:
-                        self.survival.start += time.monotonic() - self.no_active_players_since
+                    if self.no_active_players_since is not None:
+                        self._resume_party_locked(time.monotonic() - self.no_active_players_since)
                     self.no_active_players_since = None
                 return existing
         if self.match_state == "lobby" and not bot and not self._open_seats_locked():
@@ -241,6 +244,10 @@ class Game:
         if self.match_state == "lobby":
             self._update_countdown_locked()
         return player
+
+    def _resume_party_locked(self, pause: float) -> None:
+        if self.survival:
+            self.survival.start += pause
 
     async def add_player(self, reconnect_token: str | None = None) -> Player:
         async with self._lock:
@@ -275,8 +282,8 @@ class Game:
         bot.class_id = hero
         bot.name = f"Bot · {self.classes[hero]['name']}"[:18]
         bot.base_stats = dict(self.classes[hero]["baseStats"])
-        power = "spell_power" if bot.base_stats["spellPower"] > bot.base_stats["attackPower"] else "attack_power"
-        bot.lobby_upgrades = [u for u in self.upgrades if u["id"] in ("max_health", power, "armor")]
+        stats = bot_roles.lobby_stats(bot)
+        bot.lobby_upgrades = [u for u in self.upgrades if u["id"] in stats]
         bot.lobby_upgrade_points = 0
         rebuild_lobby_stats(bot)
         bot.think_at = 0
@@ -294,12 +301,16 @@ class Game:
                     player.name = name[:18]
             elif typ == "add_training_bot" and self.match_state == "lobby" and not player.spectator:
                 hero = msg.get("classId")
-                if not isinstance(hero, str) or (hero != "random" and hero not in self.classes):
+                role = msg.get("botRole", bot_roles.BALANCED)
+                if not bot_roles.allowed(self.classes, hero, role):
                     return
                 bot = self.add_player_locked(bot=True)
+                bot.bot_role = role
                 bot.random_class = hero == "random"
-                self._equip_bot_locked(bot, random.choice(tuple(self.classes)) if bot.random_class else hero)
+                self._equip_bot_locked(bot, bot_roles.roll(self.classes, role) if bot.random_class else hero)
                 self._update_countdown_locked()
+            elif typ == "set_bot_role" and self.match_state == "lobby" and self._is_present_locked(player) and not player.is_bot:
+                bot_roles.change(self, msg)
             elif typ == "remove_training_bot" and self.match_state == "lobby" and not player.spectator:
                 for bot in list(self.players.values()):
                     if bot.is_bot and ("botId" not in msg or msg["botId"] == bot.id):
@@ -601,7 +612,7 @@ class Game:
         for index, player in enumerate(active):
             player.rejoin_ticket = None if player.is_bot else new_ticket()
             if player.random_class:
-                self._equip_bot_locked(player, random.choice(tuple(self.classes)))
+                self._equip_bot_locked(player, bot_roles.roll(self.classes, player.bot_role))
             angle = index * math.tau / max(1, len(active))
             player.x = math.cos(angle) * radius
             player.z = math.sin(angle) * radius
@@ -960,15 +971,21 @@ class Game:
         # A trap can land after the wind-up ends but before its pending hits resolve.
         self._remove_warnings_locked(enemy.id)
 
-    def _stun_enemy_locked(self, source: Player, enemy: Enemy, ability_id: str, duration: float, now: float) -> None:
+    def _stun_enemy_locked(self, source: Player, enemy: Enemy, ability_id: str, duration: float, now: float) -> bool:
         if duration <= 0 or enemy.id not in self.enemies:
-            return
+            return False
+        # A resisted stun must leave both the cast and its pending ground hits intact.
+        if enemy.boss:
+            self._emit_locked({"type": "status", "sourceId": source.id, "targetId": enemy.id,
+                               "abilityId": ability_id, "status": "stun_immune"})
+            return False
         enemy.stun_until = max(enemy.stun_until, now + duration)
         self._interrupt_enemy_locked(enemy)
         self._upsert_active_effect_locked(enemy, source.id, ability_id, "debuff", duration, now)
         enemy.active_effects[-1]["stun"] = True
         self._emit_locked({"type": "status", "sourceId": source.id, "targetId": enemy.id,
                            "abilityId": ability_id, "status": "stunned", "duration": duration})
+        return True
 
     def _tick_enemies_locked(self, now: float, dt: float) -> None:
         # A travelling wave only threatens the part of its lane still ahead.
@@ -1341,7 +1358,8 @@ class Game:
                 source.x, source.z = effect["x"], effect["z"]
                 self._push_out_of_map_objects_locked(source)
                 self._clamp_actor_to_arena_locked(source)
-            geometry = {key: effect[key] for key in ("x", "z", "radius", "innerRadius", "fromX", "fromZ") if key in effect}
+            geometry = {key: effect[key] for key in ("x", "z", "radius", "innerRadius", "fromX", "fromZ", "cone")
+                        if key in effect}
             if "_front" not in effect:
                 self._emit_locked({"type": "ground_impact", "sourceId": source_id, "abilityId": ability,
                                    "school": effect["school"], **geometry})
@@ -1389,13 +1407,9 @@ class Game:
                 if ability == "enemy_withering_curse":
                     self._apply_curse_locked(player, dict(effect, damage=effect["damage"] * scale), now)
                     continue
-                mitigation = "armor" if effect["school"] == "physical" else "resistance"
                 if source and effect["school"] == "physical" and tactics.active(source, tactics.DISARM, now):
                     scale *= .7 if source.boss else 0
-                raw = self._mitigate(effect["damage"] * scale, player.stats.get(mitigation, 0))
-                damage = self._incoming_hit_locked(player, raw, now,
-                                                   heavy=source_id == "arena" or ability.startswith("boss_"),
-                                                   melee=source if ability in {"enemy_swing", "enemy_pierce"} else None)
+                damage = self._warning_damage_locked(player, effect, source, scale, now)
                 player.damage_taken += damage
                 if player.class_id == "warrior":
                     player.resource = min(player.stats["maxResource"], player.resource + damage * 0.35)
@@ -1426,6 +1440,15 @@ class Game:
                                "amount": round(damage, 1), "school": effect["school"], "abilityId": effect["abilityId"]})
             if enemy.hp <= 0:
                 self._kill_enemy_locked(enemy.id)
+
+    def _warning_damage_locked(self, player: Player, effect: dict, source: Enemy | None,
+                               scale: float, now: float) -> float:
+        mitigation = "armor" if effect["school"] == "physical" else "resistance"
+        ability = effect["abilityId"]
+        raw = self._mitigate(effect["damage"] * scale, player.stats.get(mitigation, 0))
+        return self._incoming_hit_locked(player, raw, now,
+                                         heavy=effect["sourceId"] == "arena" or ability.startswith("boss_"),
+                                         melee=source if ability in {"enemy_swing", "enemy_pierce"} else None)
 
     def _apply_curse_locked(self, target: Player, effect: dict, now: float) -> None:
         ability, source = effect["abilityId"], effect["sourceId"]
@@ -2835,6 +2858,7 @@ class Game:
             position["y"] = round(rock.get("height", rock["radius"]) * support, 2)
         return {
             "id": p.id, "name": p.name, "classId": p.class_id, "ready": p.ready, "isBot": p.is_bot,
+            **({"botRole": p.bot_role} if p.is_bot else {}),
             **({"randomClass": True} if p.random_class else {}),
             "nextWaveReady": p.next_wave_ready,
             **({"rejoinId": p.rejoin_ticket.split(".")[0]} if p.disconnected_at is not None and p.rejoin_ticket else {}),

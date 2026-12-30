@@ -1,4 +1,4 @@
-"""Boss attacks use ordinary circles, rings and swept lanes for both rendering and hits."""
+"""Boss attacks share circles, rings, cones and swept lanes between rendering and hits."""
 import math
 
 
@@ -7,29 +7,34 @@ def _cast(name, hint, radius, windup, power=1.6, school="fire", **options):
                 cooldown=5.9, shape="target") | options
 
 
+def _lethal(name, hint, radius, **options):
+    return _cast(name, "Lethal! " + hint, radius, 4, lethal=True, cooldown=9, **options)
+
+
 BOSS_ATTACKS = {
     "boss_rivet_drill": _cast("Rivet Drill", "Step off the drill track", 1.65, 1.85,
                               school="physical", shape="line", type="enemy_charge"),
     "boss_iron_jaws": _cast("Iron Jaws", "Slip outside the closing jaws", 1.25, 2, school="physical"),
-    "boss_prism_focus": _cast("Prism Focus", "Move away from the beam junction", 1.1, 2.1, school="arcane"),
-    "boss_glass_seeds": _cast("Glass Seeds", "Step sideways out of the shards", 2.3, 1.95, school="arcane"),
+    "boss_prism_focus": _cast("Flame Breath", "Step behind Cinderfang or leave the flame cone", 17, 2.3,
+                              shape="cone", halfAngle=.50),
+    "boss_glass_seeds": _cast("Scorching Pounce", "Move away from his landing spot", 3.2, 1.95, type="enemy_charge"),
     "boss_sluice_jet": _cast("Pressure Jet", "Cross the jet before the surge", 1.7, 1.8, travel=1.5),
     "boss_brass_bend": _cast("Brass Bend", "Take shelter in either hollow", 6.5, 2.1, innerRadius=3.35),
-    "boss_bell_toll": _cast("Bell Toll", "Run into the eye or past the outer ring", 8.5, 2.2, innerRadius=3.2),
+    "boss_bell_toll": _lethal("Bell Toll", "Stand inside the eye or beyond the ring", 11, innerRadius=4),
     "boss_slag_spill": _cast("Slag Spill", "Leave the center between the furnaces", 3.8, 2.15, 1.85),
-    "boss_ash_chorus": _cast("Ash Chorus", "Move off your mark, away from allies", 2.8, 2.05, school="shadow"),
-    "boss_hush": _cast("Hush", "Stay in the quiet center", 18, 2.5, innerRadius=5.8, school="shadow"),
+    "boss_ash_chorus": _cast("Flame Tornado", "Keep 4 m away from the marked hero", 4, 3.2, power=2.2),
+    "boss_hush": _cast("Wildfire", "Stay in the gap between the fires", 18, 2.5, innerRadius=5.8),
     "boss_rail_hammer": _cast("Rail Hammer", "Dodge across the rails", 1.5, 1.95, school="physical", travel=1.35),
     "boss_four_edges": _cast("Four Edges", "Back out of the blades", 1.25, 2, school="physical"),
-    "boss_spore_trail": _cast("Spore Trail", "Step off the winding trail", 2.5, 2, school="nature"),
-    "boss_split_caps": _cast("Split Caps", "Stand between the spores", 2.3, 2.2, school="nature"),
-    "boss_orbit": _cast("Orbital Lock", "Stand between the rings", 9, 2.25, school="arcane"),
-    "boss_satellites": _cast("Falling Satellites", "Run between the stars", 2.5, 2.05, school="arcane"),
-    "boss_spire_dive": _cast("Spire Dive", "Leave the landing zone", 4.3, 2.2, 1.85, type="enemy_charge"),
+    "boss_spore_trail": _cast("Burning Procession", "Stand between the waves of fire", 1.55, 2, travel=1.6),
+    "boss_split_caps": _cast("Chapel Bells", "Leave the center, then step back in", 2.5, 2.2),
+    "boss_orbit": _lethal("Orbital Lock", "Step sideways out of the runic beam", 3, school="arcane"),
+    "boss_satellites": _cast("Falling Sigils", "Run between the burning runes", 2.5, 2.05, school="arcane"),
+    "boss_spire_dive": _cast("Spire Dive", "Leave the landing zone to avoid knockback", 4.3, 2.2, 1.85, type="enemy_charge"),
     "boss_wing_wake": _cast("Wing Wake", "Sidestep the burning feathers", 1.35, 1.95, travel=1.45),
     "boss_sun_vents": _cast("Sun Vents", "Leave the vents before they burst", 3, 2.05, 1.85),
     "boss_crown_rays": _cast("Crown Rays", "Stand between the rays", 1.25, 2.1, 1.9),
-    "boss_cyan_heart": _cast("Cyan Heart", "Escape the core, then step back in", 4, 2.3, 2.05, "arcane"),
+    "boss_cyan_heart": _lethal("Cyan Heart", "Leave the heart. In phase 3, stop in the gap", 4.5, school="arcane"),
 }
 
 
@@ -55,31 +60,23 @@ def pattern(key, boss, mark, allies, cover):
                        distance * math.sin(turn + i * math.tau / count), **settings)
                 for i in range(count)]
 
-    if key in ("boss_rivet_drill", "boss_spire_dive"):
-        # A charge has exactly one landing point, even when it hits multiple players.
+    if key in ("boss_rivet_drill", "boss_spire_dive", "boss_glass_seeds", "boss_prism_focus"):
+        # The base charge or cone already contains the complete hit area.
         return [mark]
     if key == "boss_iron_jaws":
         return [spoke(angle + side * .56 + i * math.pi / 2, 7, 7, _delay=i * .65)
                 for i in range(phase) for side in (-1, 1)]
-    if key == "boss_prism_focus":
-        prisms = sorted(cover, key=lambda p: math.hypot(p["x"] - tx, p["z"] - tz))
-        return [circle(fromX=p["x"], fromZ=p["z"]) for p in prisms[:phase + 2]]
-    if key == "boss_glass_seeds":
-        seeds = [circle(i * 4.3 * math.cos(spin), i * 4.3 * math.sin(spin)) for i in range(-2, 3)]
-        if phase > 1:
-            seeds += [dict(x=-s["x"], z=-s["z"], _delay=.8) for s in seeds]
-        return seeds
     if key == "boss_sluice_jet":
         return [spoke(angle, 24, 24)] + ([spoke(angle + math.pi, 24, 24, i) for i in (-6, 6)] if phase > 1 else [])
     if key == "boss_brass_bend":
         return [circle(side * 4 * math.sin(angle), -side * 4 * math.cos(angle)) for side in (-1, 1)]
     if key == "boss_bell_toll":
-        return [circle(), dict(x=x, z=z, radius=5.8, innerRadius=2.4, _delay=.8)]
+        return [dict(x=x, z=z)]
     if key == "boss_slag_spill":
         return [circle()] + [circle(fromX=p["x"], fromZ=p["z"], radius=1.35, _delay=.5)
                              for p in cover if p["type"] == "furnace"][:phase]
     if key == "boss_ash_chorus":
-        return [circle()] + [dict(x=p.x, z=p.z, _delay=.35 * (i + 1)) for i, p in enumerate(allies[:4])]
+        return [dict(mark, markedPlayerId=boss.casting["targetId"])]
     if key == "boss_hush":
         return [circle()] + ([circle(innerRadius=0, radius=2.1)] if phase > 1 else [])
     if key == "boss_rail_hammer":
@@ -88,14 +85,12 @@ def pattern(key, boss, mark, allies, cover):
     if key == "boss_four_edges":
         return [spoke(spin + i * math.pi / 4, 8 + phase * 2, 8 + phase * 2) for i in range(4)]
     if key == "boss_spore_trail":
-        return [circle(i * 3.5 * math.cos(angle) - math.sin(i) * 2 * math.sin(angle),
-                       i * 3.5 * math.sin(angle) + math.sin(i) * 2 * math.cos(angle), _delay=.22 * abs(i))
-                for i in range(-3, 4)]
+        return [spoke(angle, 16, 16, i * 5.5, _delay=abs(i) * .3) for i in range(-phase, phase + 1)]
     if key == "boss_split_caps":
-        return [circle()] + orbit(5 + phase, 6, spin, _delay=.7)
+        return [circle()] + [circle(innerRadius=4 + i * 5, radius=7 + i * 5, _delay=1 + .75 * i)
+                             for i in range(phase)]
     if key == "boss_orbit":
-        return [circle(radius=2.6), circle(innerRadius=6),
-                circle(innerRadius=13, radius=16, _delay=.55)]
+        return [spoke(angle, 55, 55)]
     if key == "boss_satellites":
         stars = orbit(5, 5.9, spin)
         if phase > 1:
@@ -110,5 +105,9 @@ def pattern(key, boss, mark, allies, cover):
         return [dict(fromX=x, fromZ=z, x=x + 50 * math.cos(a), z=z + 50 * math.sin(a))
                 for a in (angle + i * math.tau / (5 + phase) for i in range(5 + phase))]
     if key == "boss_cyan_heart":
-        return [circle(), circle(innerRadius=4.8, radius=13 + phase, _delay=1.5)]
+        if phase == 3:
+            # A narrow refuge between the heart and its returning shockwave.
+            # Both surfaces are locked and drawn from the start of the cast.
+            return [circle(), circle(innerRadius=8, radius=16, _delay=1.6)]
+        return [circle()]
     raise ValueError(f"No raid geometry for {key}")

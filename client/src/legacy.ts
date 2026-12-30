@@ -9,7 +9,7 @@ export type LegacyState = {
   choices?: Record<string, { name: string; label: string }>; partySeats?: number;
 };
 type View = {
-  raid?: { cleared: number; stage: string };
+  raid?: { cleared: number; total: number; stage: string };
   matchState: string; wave: { state: string; number: number }; you: string; legacy?: LegacyState;
   players: Record<string, { name: string; spectator?: boolean; pendingUpgrades: unknown[] }>;
 };
@@ -343,7 +343,7 @@ export function renderLegacy(view: View) {
   const summary = node("legacySummary");
   summary.hidden = !["victory", "defeat"].includes(view.matchState);
   if (!summary.hidden && view.raid) {
-    summary.textContent = view.raid.cleared + " / 10 bosses defeated";
+    summary.textContent = view.raid.cleared + " / " + view.raid.total + " bosses defeated";
   } else if (!summary.hidden && me.spectator) {
     summary.textContent = "Waiting for the party to return to the lobby.";
   } else if (!summary.hidden) {

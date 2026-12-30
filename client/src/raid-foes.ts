@@ -1,7 +1,8 @@
 import type { TransformNode } from "@babylonjs/core";
 import type { Point, Sculpt } from "./sculpt";
-import { beetle, drone, gladiator, kiln, orrery } from "./raid-foes-forge";
-import { bloom, moth, witch, wisp } from "./raid-foes-garden";
+import { beetle, drone, gladiator, kiln } from "./raid-foes-forge";
+import { witch, wisp } from "./raid-foes-garden";
+import { cinderfang, wildfire, pyra, torvok } from "./raid-foes-embers";
 import { Rig, basalt, bone, brass, cyan, eyes, gem, gold, hoop, iron, magma, mirror, night,
   sides, sparks, step, sun, tau, vane, white } from "./raid-foes-rig";
 
@@ -55,13 +56,15 @@ function tidecoil(rig: Rig) {
       [-.323, .021, .326], [.126, .198, .155], [.19, .422, -.075], [0, .493, -.33]];
     const radii = [.134, .158, .205, .218, .238, .232, .186];
     b.tube(jade, spine, radii, 19, 4);
-    b.tube(mint, spine.map(([x, y, z], i) => [x, y, z - radii[i] * .87]), radii.map(r => r * .285), 10, 4);
+    b.tube(magma, spine.map(([x, y, z], i) => [x, y, z - radii[i] * .87]), radii.map(r => r * .322), 10, 4);
     for (let i = 1; i < spine.length - 1; i++) {
       const [x, y, z] = spine[i], start = spine[i - 1], end = spine[i + 1];
       const delta = (d: number): Point => [x + d * (end[0] - start[0]), y + d * (end[1] - start[1]), z + d * (end[2] - start[2])];
       b.tube(gold, [delta(-.042), delta(.042)], radii[i] * 1.146, 19);
       b.tube(brass, [delta(-.08), delta(-.029)], radii[i] * 1.128, 19);
       b.tube(sea, [[x, y, z + .118], [x, y + .087, z + .37], [x, y + .031, z + .575]], [.111, .059, .001]);
+      b.tube(magma, [[x, y + .142, z + .219], [x, y + .155, z + .361],
+        [x, y + .126, z + .519], [x, y + .204, z + .623]], [.035, .063, .031, .002]);
     }
   });
   rig.part("head", [0, 1.429, -.308], h => {
@@ -73,6 +76,8 @@ function tidecoil(rig: Rig) {
     for (const d of sides) {
       h.tube(gold, mirror(d, [[.117, .201, -.172], [.225, .371, -.017], [.177, .467, .198], [.299, .563, .333]]),
         [.093, .061, .043, .001], 11);
+      h.tube(magma, mirror(d, [[.177, .467, .198], [.299, .563, .333], [.287, .697, .382]]),
+        [.054, .069, .001]);
       h.tube(mint, mirror(d, [[.156, -.027, -.518], [.447, -.047, -.673], [.647, -.158, -.44], [.516, -.351, -.382],
         [.388, -.393, -.401]]), [.024, .023, .017, .011, .001], 8, 4);
       for (let i = 0; i < 3; i++) {
@@ -82,6 +87,7 @@ function tidecoil(rig: Rig) {
       }
     }
     gem(h, gold, [0, .219, -.302], .067, .163);
+    gem(h, magma, [0, .223, -.348], .041, .11);
   });
   for (const d of sides) rig.part(d + "-fin", [0, 1.067, .193], a => {
     for (let i = 0; i < 5; i++) {
@@ -90,7 +96,7 @@ function tidecoil(rig: Rig) {
       const root: Point = [d * .052, -.126, 0];
       vane(a, i % 2 ? sea : jade, [[root, root], [[d * .374, y * .355, .066], [d * .425, y * .361 - .228, .015]],
         [[tip[0] * .79, y * .817, .158], [tip[0] * .737, y * .785 - .164, .101]], [tip, tip]], .049);
-      a.tube(i % 2 ? mint : gold, [root, [d * .374, y * .355, .011], [tip[0] * .79, y * .817, .121], tip], [.036, .036, .018, .003]);
+      a.tube(i % 2 ? magma : gold, [root, [d * .374, y * .355, .011], [tip[0] * .79, y * .817, .121], tip], [.036, .036, .025, .003]);
     }
   }, (p, {t, load}) => {
     p.rotation.z = d * (.154 * Math.sin(t * 3.14) + load * .243);
@@ -345,19 +351,19 @@ export function sculptRaidEnemy(root: TransformNode, kind: string, size: number,
   const rig = new Rig(root, size, elite);
   switch (kind) {
     case "rivetmaw": beetle(rig, true); break;
-    case "velka": witch(rig, true); break;
+    case "velka": cinderfang(rig); break;
     case "tidecoil": tidecoil(rig); break;
     case "kilnheart": kiln(rig); break;
-    case "vesper": moth(rig); break;
+    case "vesper": wildfire(rig); break;
     case "azrak": gladiator(rig, true); break;
-    case "mycelia": bloom(rig); break;
-    case "the_orrery": orrery(rig); break;
+    case "mycelia": pyra(rig); break;
+    case "the_orrery": torvok(rig); break;
     case "brimwing": wyvern(rig); break;
     case "solkar": caldera(rig); break;
     case "coal_tick": beetle(rig, false); break;
     case "ash_hound": hound(rig); break;
     case "slag_guard": gladiator(rig, false); break;
-    case "glass_seer": witch(rig, false); break;
+    case "glass_seer": witch(rig); break;
     case "fume_wisp": wisp(rig); break;
     case "forge_drone": drone(rig); break;
     default: throw new Error("Missing Embervault model for " + kind);

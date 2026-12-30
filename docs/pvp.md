@@ -20,6 +20,8 @@ Before attribute upgrades, mages start with 210 mana, warlocks with 180, paladin
 
 Select **+ Bots** and switch between **Allies** and **Opponents**. Pick a class or select **Random** to roll an independent class for that bot at the start of every match, including rematches. The same class can appear more than once. Remove individuals with **×** or remove all bots with **Clear bots**. In free-for-all each bot fights alone. Large groups increase rendering and server load.
 
+Choose a role before adding a bot or change it in the roster. **Balanced** uses the usual class rotation. **Damage** invests in attack or spell damage and pressure. **Tank** advances and protects allies. **Healer** keeps distance and prioritizes wounded allies, switching to offense when alone. Tanks can be warriors, paladins, druids or death knights. Healers can be priests, shamans, paladins or druids. **Random** rolls a class that supports the chosen role. PvP bots spend their ten points on spells and attributes suited to their role.
+
 Bots use the same ten-point kits, resources, cooldowns and line-of-sight rules as other fighters. Priests, shamans, druids and paladins can help injured teammates or heal themselves. A cast or channel pauses automatic attacks.
 
 ## Combat and terrain
@@ -37,6 +39,7 @@ Click or tap an enemy portrait below the minimap to target a fighter, even off-s
 In Skyreach Highlands, Blade Gorge and Duskveil Abbey, scenery between you and the camera fades to a dotted pattern around your fighter. The terrain still blocks shots.
 
 - **Duskveil Abbey** supports both modes. A raised crypt blocks the direct path between teams. Use the four burning pillars as cover while flanking the crypt or breaking a spell's line of sight.
+- **Moonwake Temple** supports both modes. Use the ramps to take either of the two high terraces. The solid ground blocks shots across it. Stand inside the active ward to reduce incoming damage by 25%. Every 12 seconds the ward switches to the opposite terrace. The HUD shows the active side and time left.
 - **Skyreach Highlands** supports both modes. Four pillars form a square around the sun emblem on this floating island. The path between the gates gives ranged fighters a clear shot. To evade a spell, keep a pillar between you and the caster.
 - **Blade Gorge** is a team arena with four ramps, an elevated bridge and two support pillars. Take the ramps from the lower ends. The pillars, bridge deck and ramps block shots. Clear shots along or under the bridge still work. A living priest can resurrect fallen teammates unless they conceded.
 - **Tidevault** is a circular free-for-all island with six obelisks. Use the obelisks to interrupt a rival's cast or turn the corner to avoid ranged attacks.

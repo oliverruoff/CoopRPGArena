@@ -99,6 +99,12 @@ def danger_shapes(attack: dict, x: float, z: float, tx: float, tz: float, rotati
     shape = attack["shape"]
     if shape == "self":
         return [{"x": x, "z": z}]
+    if shape == "cone":
+        # Two outward unit normals clip a circular area to a sector. Send the
+        # same planes to the HUD and floor shader, including on impact.
+        direction = math.atan2(tz - z, tx - x)
+        left, right = direction + attack["halfAngle"], direction - attack["halfAngle"]
+        return [dict(x=x, z=z, cone=[-math.sin(left), math.cos(left), math.sin(right), -math.cos(right)])]
     if shape == "line":
         return [{"fromX": x, "fromZ": z, "x": tx, "z": tz}]
     if shape in {"cross", "star"}:
@@ -148,7 +154,7 @@ def sweep_segment(effect: dict, start: float, end: float) -> dict:
 
 
 def danger_clearance(effect: dict[str, Any], x: float, z: float) -> float:
-    """Signed distance to a circle, ring or capsule. Positive means safe."""
+    """Signed clearance of a circle, ring, cone or capsule. Positive means safe."""
     cx, cz = effect["x"], effect["z"]
     if "fromX" in effect:
         dx, dz = effect["fromX"] - cx, effect["fromZ"] - cz
@@ -158,6 +164,9 @@ def danger_clearance(effect: dict[str, Any], x: float, z: float) -> float:
         cz += dz * t
     distance = math.hypot(x - cx, z - cz)
     outer = distance - effect["radius"]
+    if "cone" in effect:
+        nx, nz, mx, mz = effect["cone"]
+        return max(outer, (x - cx) * nx + (z - cz) * nz, (x - cx) * mx + (z - cz) * mz)
     inner = effect.get("innerRadius", 0)
     return max(outer, inner - distance) if inner else outer
 

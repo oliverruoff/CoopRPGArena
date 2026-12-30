@@ -1,6 +1,6 @@
 import type { Point, Sculpt } from "./sculpt";
 import { Rig, basalt, bone, brass, cyan, eyes, gem, gold, hoop, iron, magma, mirror, night,
-  sides, sparks, steel, step, sun, swing, tau } from "./raid-foes-rig";
+  sides, steel, step, sun, swing, tau } from "./raid-foes-rig";
 
 const verdigris = "m#197176", shell = "m#25525f", lacquer = "m#953730";
 
@@ -276,58 +276,6 @@ export function gladiator(rig: Rig, boss: boolean) {
       }
     }, p => p.rotation.copyFrom(arm.rotation));
   }
-}
-
-export function orrery(rig: Rig) {
-  const azure = "g#578dff", enamel = "m#342774";
-  rig.part("body", [0, 1, 0], b => {
-    b.orb(azure, [0, 0, 0], [.399, .399, .399], undefined, 22);
-    for (const d of sides) {
-      b.tube(gold, [[0, d * .196, 0], [0, d * .372, 0], [0, d * .61, 0], [0, d * .746, 0]], [.39, .33, .081, .006], 20);
-      b.tube(enamel, [[0, d * .223, 0], [0, d * .346, 0], [0, d * .576, 0]], [.404, .357, .157], 20);
-      for (let i = 0; i < 7; i++) {
-        const a = i * tau / 7;
-        gem(b, cyan, [.362 * Math.sin(a), d * .33, .362 * Math.cos(a)], .037, .127);
-      }
-    }
-  });
-  rig.part("head", [0, 1, -.395], h => {
-    h.orb(enamel, [0, 0, 0], [.302, .205, .142]);
-    hoop(h, gold, [0, 0, -.09], .157, .032);
-    h.orb(cyan, [0, 0, -.096], [.153, .147, .11]);
-    gem(h, night, [0, 0, -.206], .047, .124);
-  });
-  for (let i = 0; i < 3; i++) {
-    const r = .583 + i * .17;
-    rig.part("orbit-" + i, [0, 1, 0], b => {
-      hoop(b, i === 1 ? steel : gold, [0, 0, 0], r, .034);
-      hoop(b, i === 1 ? cyan : azure, [0, 0, 0], r + .057, .008);
-      for (let j = 0; j < 12; j++) {
-        const a = j * tau / 12;
-        const radial = (k: number): Point => [k * Math.sin(a), k * Math.cos(a), 0];
-        if (j % 4) b.tube(gold, [radial(r - .031), radial(r + .079)], [.026, .009], 7, 1);
-        else {
-          b.orb(enamel, radial(r), [.092, .092, .092]);
-          b.orb(i === 2 ? sun : cyan, radial(r + .026), [.073, .073, .1]);
-          b.tube(gold, [radial(r + .036), radial(r + .234)], [.081, .002]);
-        }
-      }
-    }, (p, {t, load}) => {
-      const dir = i === 1 ? -1 : 1;
-      p.rotation.set(.63 * Math.sin(t * .75 + i * 2), i * 1.047 + .34 * t, dir * (t * .82 + load * 1.85));
-    });
-  }
-  sparks(rig, .873, 1.024, cyan);
-  rig.reveal(2, "satellites", [0, 1, 0], p => {
-    for (let i = 0; i < 3; i++) {
-      const a = i * tau / 3;
-      const point: Point = [Math.sin(a) * 1.175, 0, Math.cos(a) * 1.175];
-      p.orb(azure, point, [.134, .134, .134]);
-      hoop(p, gold, point, .162, .027, true);
-      gem(p, cyan, point, .075, .213);
-      hoop(p, azure, [0, 0, 0], 1.175, .012, true, a, a + .78);
-    }
-  }, (p, {t, load}) => p.rotation.set(.315 * Math.cos(t * 1.6), t * 1.2 + load * .9, .447));
 }
 
 export function drone(rig: Rig) {

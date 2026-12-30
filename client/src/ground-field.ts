@@ -1,6 +1,7 @@
 import { Mesh, RawTexture, Scene, ShaderMaterial, Texture, Vector3, Vector4, VertexData } from "@babylonjs/core";
 import { clipSightRay, type Obstacle } from "./sight";
 import type { PvpState } from "./pvp-mode";
+import { terraceSurface, type Terraces } from "./pvp-moonwake-surface";
 
 export type Point = { x: number; z: number };
 export type AimSurface = {
@@ -36,10 +37,27 @@ precision highp float;
 varying vec3 ground;
 uniform vec3 origin;
 uniform vec4 aim;
+uniform vec4 terrace;
+uniform float incline;
 uniform float reach, arena, clock, ready;
 uniform sampler2D limits;
 float stroke(float dist, float width){
   return 1.-smoothstep(.0,width,abs(dist));
+}
+bool clipFace(vec2 distances,inout vec2 span){
+  if(min(distances.x,distances.y)>0.) return false;
+  if(distances.x>0.) span.x=max(span.x, distances.x/(distances.x-distances.y));
+  else if(distances.y>0.) span.y=min(span.y,distances.x/(distances.x-distances.y));
+  return span.x<=span.y;
+}
+bool crossesTerrace(float center){
+  vec2 h=vec2(origin.y,ground.y)+1.15;
+  vec2 x=vec2(origin.x,ground.x);
+  vec2 z=vec2(origin.z,ground.z)-center;
+  vec2 span=vec2(0.,1.);
+  return clipFace(h-terrace.w,span)
+    && clipFace(h*incline+x-terrace.x,span) && clipFace(h*incline-x-terrace.x,span)
+    && clipFace(h*incline+z-terrace.y,span) && clipFace(h*incline-z-terrace.y,span);
 }
 void main(){
   vec2 p=ground.xz;
@@ -51,6 +69,7 @@ void main(){
   if(arena>0. && length(p)>arena) discard;
 
   bool blocked=false;
+  if(terrace.x>0.) blocked=crossesTerrace(terrace.z)||crossesTerrace(-terrace.z);
   if(arena<0.){
     // Blade Gorge has an upper deck and four sloped ramps above the floor.
     vec2 a=abs(p);
@@ -131,7 +150,7 @@ export function createGroundField(scene: Scene) {
   const limits = RawTexture.CreateRGBATexture(bytes, samples, 1, scene, false, false, Texture.NEAREST_SAMPLINGMODE);
   const material = new ShaderMaterial("ground-placement-ink", scene, { vertexSource, fragmentSource }, {
     attributes: ["position"],
-    uniforms: ["worldViewProjection", "origin", "aim", "reach", "arena", "clock", "ready"],
+    uniforms: ["worldViewProjection", "origin", "aim", "reach", "arena", "clock", "ready", "terrace", "incline"],
     samplers: ["limits"],
     needAlphaBlending: true,
   });
@@ -139,6 +158,7 @@ export function createGroundField(scene: Scene) {
   material.backFaceCulling = false;
   let mesh: Mesh | undefined;
   let previousBoundary: Point[] | undefined;
+  let previousTerraces: Terraces | undefined;
   let previousObstacles: Obstacle[] | undefined;
   let x = Infinity, z = Infinity, range = 0;
   return {
@@ -146,11 +166,16 @@ export function createGroundField(scene: Scene) {
     show(surface: AimSurface, reach: number, point: Point | null, radius: number, valid: boolean, ready: boolean) {
       const { origin, pvp, obstacles, arenaRadius } = surface;
       const boundary = pvp?.arena?.boundary;
-      if (!mesh || boundary !== previousBoundary) {
+      const t=pvp?.arena?.terraces;
+      if (!mesh || boundary !== previousBoundary || t!==previousTerraces) {
         mesh?.dispose();
-        mesh = makeSurface(scene, boundary);
+        mesh = t ? terraceSurface(scene,t,"ground-placement") : makeSurface(scene, boundary);
+        mesh.alphaIndex = -1;
         mesh.material = material;
         previousBoundary = boundary;
+        previousTerraces = t;
+        material.setVector4("terrace", t ? new Vector4(t.halfWidth,t.halfDepth,t.center,t.height) : Vector4.Zero());
+        material.setFloat("incline",t ? t.ramp/t.height : 0);
       }
       if (!mesh.isEnabled()) mesh.setEnabled(true);
       if (x !== origin.x || z !== origin.z || range !== reach || previousObstacles !== obstacles) {

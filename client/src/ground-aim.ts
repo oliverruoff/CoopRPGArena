@@ -2,6 +2,7 @@ import { Matrix, Scene } from "@babylonjs/core";
 import { createGroundField, type AimSurface, type Point } from "./ground-field";
 import { bindContact } from "./combat-input";
 import { pvpHeight } from "./pvp-terrain";
+import { terraceHit } from "./pvp-moonwake-surface";
 import { clipSightRay, type Obstacle } from "./sight";
 import type { PvpState } from "./pvp-mode";
 import "./ground-aim.css";
@@ -55,6 +56,8 @@ function invalidPosition(point: Point, surface: AimSurface, reach: number) {
   if (distance > reach) return failures.range;
   const from = pvp?.players[pvp.you].position.y ?? 0;
   const to = pvp ? pvpHeight(pvp, point.x, point.z) : 0;
+  const terraces=pvp?.arena?.terraces;
+  if(terraces && terraceHit(terraces,{...origin,y:from},{...point,y:to},1.15)<=1) return failures.sight;
   // Match PvPGame._has_los_locked where the deck separates the two floors.
   if ((from > 3.5) !== (to > 3.5)) {
     for (let i=1; i<20; i++) {
@@ -77,6 +80,10 @@ function onGround(scene: Scene, x: number, y: number, pvp?: PvpState): Point | n
   if (d.y >= -1e-5) return null;
   const floor = -o.y/d.y;
   let t = floor;
+  if (pvp?.arena?.terraces) {
+    const end={x:o.x+floor*d.x,y:0,z:o.z+floor*d.z};
+    t=floor*Math.min(1,terraceHit(pvp.arena.terraces,o,end));
+  }
   if (pvp?.arena?.boundary) {
     const deck = (5-o.y)/d.y;
     if (pvp.players[pvp.you].position.y > 2.2 && Math.abs(o.x+deck*d.x) <= 18 && Math.abs(o.z+deck*d.z) <= 4)

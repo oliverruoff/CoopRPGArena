@@ -224,6 +224,7 @@ def test_each_boss_rotates_locked_patterns_and_enters_phase_two(number, boss, fi
     assert not enemy.alerted and not enemy.casting and not game.ground_effects
     enemy.x, enemy.z, enemy.facing = 0, -8, 0
     game._tick_enemies_locked(now, .05)
+    assert not game._stun_enemy_locked(player, enemy, "warrior_charge", .9, now)
     assert enemy.casting["abilityId"] == first
     assert len(game.ground_effects) > 1
     assert all(zone["abilityId"] == first and zone["duration"] >= 1.8 for zone in game.ground_effects)
@@ -748,29 +749,83 @@ def test_only_arena_damage_can_kill_enemy_for_shared_xp_and_wave_clear():
     assert not game.enemies and not game.ground_effects and game.wave["state"] == "break"
 
 
-def test_stun_cancels_boss_meteors_and_blocks_attacks_until_expiry():
+def test_stun_cancels_regular_meteor_and_blocks_attacks_until_expiry():
     game, (player,) = party("paladin")
-    game._start_wave_locked(10)
-    boss, = (e for e in game.enemies.values() if e.boss)
+    enemy = game.spawn_enemy_locked("sorcerer", {"x": 1, "z": 0})
     player.resource = 100
-    player.x = player.z = boss.z = 0
-    boss.x = 1
-    boss.alerted = True
-    boss.threat[player.id] = 10
+    enemy.alerted = True
+    enemy.threat[player.id] = 10
     now = time.monotonic()
-    game._start_enemy_cast_locked(boss, player, "boss_triple_meteor", now)
-    assert boss.casting and len(game.ground_effects) > 1
-    game._finish_cast_locked(player, "paladin_hammer_of_justice", boss.id)
-    assert not boss.casting and not game.ground_effects
-    assert any(e["type"] == "cast_cancelled" and e["sourceId"] == boss.id for e in game.events)
-    assert boss.stun_until >= now + 2
-    assert game._enemy_dict(boss)["stunRemaining"] > 1.9
-    game._stun_enemy_locked(player, boss, "warrior_charge", .5, now + .1)
-    assert boss.stun_until >= now + 2
-    boss.attack_at = boss.special_attack_at = 0
-    game._tick_enemies_locked(boss.stun_until - .001, .01)
-    assert not boss.casting and (boss.x, boss.z) == (1, 0)
+    game._start_enemy_cast_locked(enemy, player, "enemy_small_meteor", now)
+    assert enemy.casting and game.ground_effects
+    game._finish_cast_locked(player, "paladin_hammer_of_justice", enemy.id)
+    assert not enemy.casting and not game.ground_effects
+    assert any(e["type"] == "cast_cancelled" and e["sourceId"] == enemy.id for e in game.events)
+    assert enemy.stun_until >= now + 2
+    assert game._enemy_dict(enemy)["stunRemaining"] > 1.9
+    game._stun_enemy_locked(player, enemy, "warrior_charge", .5, now + .1)
+    assert enemy.stun_until >= now + 2
+    enemy.attack_at = enemy.special_attack_at = 0
+    game._tick_enemies_locked(enemy.stun_until - .001, .01)
+    assert not enemy.casting and (enemy.x, enemy.z) == (1, 0)
     game._resolve_warnings_locked(now + 10)
     assert player.hp == player.stats["maxHealth"]
-    game._tick_enemies_locked(boss.stun_until + .001, .01)
-    assert boss.casting
+    game._tick_enemies_locked(enemy.stun_until + .001, .01)
+    assert enemy.casting
+
+
+@pytest.mark.parametrize("ability", [
+    "paladin_hammer_of_justice", "rogue_kidney_shot", "warrior_concussive_slam", "warrior_charge",
+    "hunter_snare_trap", "druid_maim", "druid_bear_bash", "mage_frost_nova",
+])
+def test_wave_boss_takes_damage_without_stun_or_losing_meteors(ability, monkeypatch):
+    now = 100.
+    monkeypatch.setattr(time, "monotonic", lambda: now)
+    game, (player,) = party(ability.split("_")[0])
+    game.wave["number"] = 10
+    player.resource = 100
+    player.shapeshift_form = game.abilities[ability].get("requiredForm")
+    boss = game.spawn_enemy_locked("arena_overlord", {"x": 8 if ability == "warrior_charge" else 2, "z": 0})
+    game._start_enemy_cast_locked(boss, player, "boss_triple_meteor", now)
+    deadline = boss.casting["endAt"]
+    warnings = [e["id"] for e in game.ground_effects]
+    assert len(warnings) == 3
+    if ability == "druid_bear_bash":
+        guard = game.spawn_enemy_locked("brute", {"x": -2, "z": 0})
+    game._finish_cast_locked(player, ability, boss.id)
+    if ability == "warrior_charge":
+        game._advance_charge_locked(player, .4)
+        assert not player.charge and game._distance(player, boss) == pytest.approx(1.45)
+    elif ability == "hunter_snare_trap":
+        game._tick_ground_effects_locked(now)
+    elif ability == "druid_bear_bash":
+        assert guard.hp < guard.max_health and guard.stun_until == now + 1.5
+    elif ability == "mage_frost_nova":
+        assert any(e["abilityId"] == ability and e["endAt"] == now + 3 for e in boss.active_effects)
+    assert boss.hp < boss.max_health and not boss.stun_until and not game._enemy_dict(boss)["stunRemaining"]
+    assert not any(e.get("stun") for e in boss.active_effects)
+    control = [e["status"] for e in game.events if e["type"] == "status" and e["targetId"] == boss.id
+               and e["status"] in ("stunned", "stun_immune")]
+    assert control == ([] if ability == "mage_frost_nova" else ["stun_immune"])
+    assert boss.casting and boss.casting["endAt"] == deadline
+    assert [e["id"] for e in game.ground_effects] == warnings
+    game._tick_enemies_locked(deadline, .05)
+    game._tick_ground_effects_locked(deadline)
+    assert len([e for e in game.events if e["type"] == "ground_impact" and e["sourceId"] == boss.id]) == 3
+    if ability != "warrior_charge":  # Charge moves the player away from the original impact.
+        assert player.hp < player.stats["maxHealth"]
+
+
+def test_boss_resists_fear_and_grip_stun_but_still_gets_pulled_and_damaged():
+    game, (warlock, knight) = party("warlock", "deathknight")
+    warlock.resource = knight.resource = 100
+    boss = game.spawn_enemy_locked("tidecaller", {"x": 8, "z": 0})
+    game._start_enemy_cast_locked(boss, knight, "boss_tidal_cross", time.monotonic())
+    game._finish_cast_locked(warlock, "warlock_fear", boss.id)
+    assert boss.casting and not boss.fear_until and not boss.stun_until
+    game._finish_cast_locked(knight, "deathknight_death_grip", boss.id)
+    assert game._distance(knight, boss) == pytest.approx(1.45)
+    assert boss.hp < boss.max_health and not boss.stun_until
+    assert boss.casting and game.ground_effects
+    assert [e["abilityId"] for e in game.events if e.get("status") == "stun_immune"] == [
+        "warlock_fear", "deathknight_death_grip"]

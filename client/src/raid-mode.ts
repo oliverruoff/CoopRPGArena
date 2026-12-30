@@ -1,16 +1,24 @@
 import { raidPortrait } from "./raid-portraits";
 import type { RaidLink } from "./raid-links";
 
-export const isRaidMode = /^\/raid\/?$/.test(location.pathname);
+import { inSpire, raidTitle, spireWings, wingOf } from "./raid-campaign";
+export { isRaidMode } from "./raid-campaign";
+export type SealStatus = {
+  count: number; total: number; name?: string; locked?: boolean; actor?: string;
+  duration?: number; x?: number; z?: number; progress?: number;
+};
 export type RaidState = {
+  seals?: SealStatus;
   links?: RaidLink[];
-  room: number; roomName: string; bossId: string; bossName: string;
+  room: number; total: number; roomName: string; bossId: string; bossName: string;
   stage: "trash" | "boss" | "gate" | "victory";
   pack: number; packs: number; objective: string; hint: string; cleared: number; reward?: string;
 };
 type Entry = { id: string; name: string };
 export type RaidChapter = Entry & {
-  boss: string; hint: string; phaseHint: string; guards: Entry[]; attacks: (Entry & { hint: string })[];
+  seal?: string; boss: string; hint: string; phaseHint: string;
+  guards: (Entry & { hint: string })[];
+  attacks: (Entry & { hint: string; lethal?: boolean; windup?: number })[];
 };
 
 
@@ -20,8 +28,36 @@ const element = (id: string) => document.getElementById(id)!;
 
 export function installRaid(send: (message: unknown) => void, stop: () => void, names: Record<string, string>) {
   document.body.classList.add("raidMode");
-  document.title = "Molten Core · Coop RPG Arena";
+  document.body.classList.toggle("spireMode", inSpire);
+  document.title = raidTitle + " · Coop RPG Arena";
+  const switcher = document.createElement("dialog");
+  switcher.id = "raidSelect";
+  switcher.setAttribute("aria-label", "Choose a raid");
+  switcher.innerHTML = `<header>Choose a raid<button aria-label="Close">×</button></header>
+    <div><a href="/raid" data-testid="select-core"><small>10 bosses · 3 seals</small><b>Molten Core</b>
+      <span>Descend into the caldera</span></a>
+    <a href="/raid?raid=spire" data-testid="select-spire"><small>15 bosses · 4 seals</small><b>Hollow Spire</b>
+      <span>Ascend the haunted city</span></a></div>
+    <p>Each raid has its own party. Choose before building your team.</p>`;
+  document.body.append(switcher);
+  const links = switcher.querySelectorAll("a");
+  for (const link of links) {
+    const dest = new URL(link.href);
+    const quality = new URLSearchParams(location.search).get("q");
+    if (quality) dest.searchParams.set("q", quality);
+    link.href = dest.href;
+  }
+  links[Number(inSpire)].setAttribute("aria-current", "page");
+  links[Number(inSpire)].onclick = e => { e.preventDefault(); switcher.close(); };
+  switcher.querySelector("button")!.onclick = () => switcher.close();
+  switcher.onclick = e => { if (e.target === switcher) switcher.close(); };
+  const button = document.querySelector<HTMLAnchorElement>(".modeNav [data-testid=raid-mode]")!;
+  button.setAttribute("aria-haspopup", "dialog");
+  button.setAttribute("aria-label", "Choose a raid");
+  button.title = "Choose a raid";
+  button.onclick = event => { event.preventDefault(); switcher.showModal(); };
   const guideButton = element("legacyButton");
+  guideButton.setAttribute("disabled", "");
   guideButton.innerHTML = book + "Raid guide";
   guideButton.dataset.testid = "raid-guide";
   element("lobby").insertAdjacentHTML("afterbegin", `<div class="raidSparks" aria-hidden="true">${
@@ -31,21 +67,24 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
     <i></i><span><b></b><small></small></span>${book}</button>`;
   element("hud").insertAdjacentHTML("beforeend", `<div id="raidGate" hidden>
     <small></small><div><button type="button" id="raidLoot">Choose relic</button>
+    <button type="button" id="raidQuench" data-testid="raid-quench" hidden></button>
     <button type="button" data-testid="raid-advance"></button></div></div>`);
   element("restart").insertAdjacentHTML("beforebegin", `<button type="button" id="raidRetry" data-testid="raid-retry" hidden></button>`);
   document.body.insertAdjacentHTML("beforeend", `<dialog id="raidGuide" aria-labelledby="raidGuideHeading">
-    <header><div><small>Raid guide</small><h2 id="raidGuideHeading">Molten Core</h2></div>
+    <header><div><small>Raid guide</small><h2 id="raidGuideHeading">${raidTitle}</h2></div>
       <span></span><button aria-label="Close raid guide">×</button></header>
     <nav aria-label="Chambers"></nav>
     <article aria-live="polite"></article>
-    <footer>Defeat the guards and their boss. Choose a relic, then take the north gate together.
-      <br>After a wipe, retry the current chamber.</footer>
+    <footer>Quench the seals in chambers ${inSpire ? "3, 6, 10 and 13" : "2, 5 and 8"}. Stand still while channeling.
+      <br>Red stripes kill on impact. Move out or interrupt the cast. Bosses are immune to stuns.</footer>
   </dialog>`);
   const dialog = element("raidGuide") as HTMLDialogElement;
   const route = dialog.querySelector("nav")!;
+  const article = dialog.querySelector("article")!;
   const gate = element("raidGate");
   const advance = gate.querySelector<HTMLButtonElement>("[data-testid=raid-advance]")!;
   const loot = element("raidLoot");
+  const quench = element("raidQuench") as HTMLButtonElement;
   const retry = element("raidRetry");
   const status = element("raidStatus");
   const compass = document.createElement("div");
@@ -53,35 +92,76 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
   compass.hidden = true;
   compass.setAttribute("aria-hidden", "true");
   element("hud").append(compass);
+  const swap = document.createElement("button");
+  swap.className = "chooseRaid";
+  swap.textContent = "Change raid";
+  swap.onclick = () => { dialog.close(); switcher.showModal(); };
+  dialog.querySelector("footer")!.append(swap);
   let chapter = 0;
   let guide: RaidChapter[] = [];
   let progress: RaidState;
   let signature = "";
   let match = "";
+  let watching = false;
 
-  function showChapter(index: number) {
-    const room = guide[index];
-    if (!room) return;
-    chapter = index;
+  // Live progress changes must not replace the reader's selection or focus.
+  function refreshGuideProgress() {
     route.querySelectorAll("button").forEach((el, i) => {
       el.setAttribute("aria-pressed", String(i === chapter));
       el.classList.toggle("cleared", i < progress.cleared);
       el.classList.toggle("current", i + 1 === progress.room && match === "running");
     });
+    swap.hidden = match !== "lobby" && !watching;
+    const seals = progress.seals?.total ?? 0;
     dialog.querySelector("header span")!.textContent = match === "lobby"
-      ? "10 bosses" : `${progress.cleared} / 10 cleared`;
+      ? `${guide.length} bosses · ${seals} seals` : `${progress.cleared} / ${guide.length} bosses  ·  ${progress.seals?.count ?? 0} / ${seals} seals`;
+  }
+
+  function showChapter(index: number) {
+    const room = guide[index];
+    if (!room) return;
+    chapter = index;
+    if (inSpire) route.dataset.wing = spireWings[wingOf(index+1)].name;
+    refreshGuideProgress();
     // Only the static, server-defined bestiary supplies the markup. No player strings.
-    dialog.querySelector("article")!.innerHTML = `
+    article.innerHTML = `
       <figure><div style='background:${raidPortrait(room.id)}'></div></figure>
       <div class="raidBrief">
-        <small>${num(index + 1)} &nbsp;·&nbsp; ${room.name}</small>
-        <h3>${room.boss}</h3>
+        <small>${num(index + 1)} &nbsp;·&nbsp; ${room.name}${room.seal ? "  ·  " + room.seal + " seal" : ""}</small>
+        <h3 tabindex="-1">${room.boss}</h3>
         <p>${room.hint}</p>
-        <dl>${room.attacks.map(a => `<div><dt>${a.name}</dt><dd>${a.hint}</dd></div>`).join("")}</dl>
+        <dl>${room.attacks.map(a => `<div class="${a.lethal ? "lethalStrike" : ""}">
+          <dt>${a.name}${a.lethal ? `<em>Lethal · ${a.windup}s</em>` : ""}</dt>
+          <dd>${a.hint.replace(/^Lethal! /, "")}</dd></div>`).join("")}</dl>
         <p class="raidPhase">${room.phaseHint}</p>
-        <div class="raidGuards">${room.guards.map(g =>
-          `<span><i style='background:${raidPortrait(g.id)}'></i>${g.name}</span>`).join("")}</div>
+        <div class="raidGuards" role="group" aria-label="Enemy tactics">${room.guards.map(g =>
+          `<button type="button" data-guard="${g.id}" aria-expanded="false" aria-controls="raidGuardInfo">
+            <i aria-hidden="true" style='background:${raidPortrait(g.id)}'></i>${g.name}</button>`).join("")}</div>
+        <section id="raidGuardInfo" aria-labelledby="raidGuardName" hidden>
+          <i aria-hidden="true"></i>
+          <div><h4 id="raidGuardName"></h4><button type="button">Back to boss</button></div>
+          <p></p>
+        </section>
       </div>`;
+    const guards = article.querySelectorAll<HTMLButtonElement>(".raidGuards button");
+    const info = element("raidGuardInfo");
+    function selectGuard(index: number) {
+      guards.forEach((button, i) => button.setAttribute("aria-expanded", String(i === index)));
+      const guard = room.guards[index];
+      info.hidden = !guard;
+      if (!guard) return;
+      info.querySelector("i")!.style.background = raidPortrait(guard.id);
+      element("raidGuardName").textContent = guard.name;
+      info.querySelector("p")!.textContent = guard.hint;
+      info.scrollIntoView({block: "nearest"});
+    }
+    guards.forEach((button, i) => {
+      button.onclick = () => selectGuard(button.getAttribute("aria-expanded") === "true" ? -1 : i);
+    });
+    info.querySelector("button")!.onclick = () => {
+      selectGuard(-1);
+      article.querySelector("h3")!.focus();
+    };
   }
   guideButton.onclick = status.onclick = () => {
     if (!guide.length || dialog.open) return;
@@ -97,32 +177,52 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
     if (node) showChapter(Number(node.dataset.index));
   };
   advance.onclick = () => send({type: "raid_advance"});
+  quench.onclick = () => {
+    stop();
+    send({type: "raid_quench", room: progress.room});
+  };
   loot.onclick = () => element("legacyRelicToggle").click();
   retry.onclick = () => send({type: "raid_retry"});
 
   function update(raid: RaidState, chapters: RaidChapter[] | undefined, state: string, spectator: boolean, dead: boolean) {
     if (chapters && !guide.length) {
       guide = chapters;
+      guideButton.removeAttribute("disabled");
       for (const room of guide) for (const a of room.attacks) names[a.id] = a.name;
       route.innerHTML = guide.map((room, i) =>
         `<button data-index="${i}" aria-label="${room.boss}" title="${room.name} · ${room.boss}">
           <i style='background:${raidPortrait(room.id)}'></i><b>${num(i + 1)}</b></button>`).join("");
     }
-    if (status.title !== raid.hint) status.title = raid.hint;
-    const key = [state, raid.room, raid.stage, raid.pack, spectator, dead].join("/");
+    const tooltip = raid.stage === "boss" ? "Open raid guide" : raid.hint;
+    if (status.title !== tooltip) status.title = tooltip;
+    const seal = raid.seals;
+    if (seal?.locked && !spectator && !dead) {
+      const remaining = (seal.duration || 0) * (1 - (seal.progress || 0));
+      const label = seal.actor ? `Hold still · ${remaining.toFixed(1)}s` : `Quench ${seal.name} seal`;
+      if (quench.textContent !== label) quench.textContent = label;
+      quench.disabled = !!seal.actor;
+      quench.style.setProperty("--quenched", (seal.progress || 0) * 100 + "%");
+    }
+    const key = [state, raid.room, raid.stage, raid.pack, spectator, dead, seal?.count, seal?.actor].join("/");
     if (key === signature) return;
     signature = key;
-    if (match !== state) dialog.close();
+    // The local picker is usable while the first socket snapshot is in flight.
+    if (match && match !== state) { dialog.close(); switcher.close(); }
     match = state;
+    watching = spectator;
     progress = raid;
-    if (dialog.open) showChapter(chapter);
+    if (dialog.open) refreshGuideProgress();
     status.querySelector("i")!.style.background = raidPortrait(raid.bossId);
     status.querySelector("b")!.textContent = `${num(raid.room)} · ${raid.roomName}`;
     status.querySelector("small")!.textContent = raid.objective;
     gate.hidden = state !== "running" || raid.stage !== "gate";
     if (!gate.hidden) {
-      advance.hidden = spectator || dead;
-      gate.querySelector("small")!.textContent = raid.bossName + " defeated" + (spectator ? "" : "  ·  +1 level");
+      advance.hidden = spectator || dead || !!seal?.locked;
+      quench.hidden = spectator || dead || !seal?.locked;
+      gate.querySelector("small")!.textContent = seal?.locked
+        ? `${raid.bossName} defeated · Seal ${seal.count + 1} of ${seal.total}`
+        : seal?.name ? `${seal.name} seal quenched · ${seal.count} / ${seal.total}`
+        : raid.bossName + " defeated" + (spectator ? "" : "  ·  +1 level");
       advance.textContent = raid.objective + "  →";
     }
     retry.hidden = state !== "defeat" || spectator;

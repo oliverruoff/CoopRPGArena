@@ -1,3 +1,4 @@
+import { spireNames, spireWings, wingOf } from "./raid-campaign";
 import { Color3, Constants, Mesh, ShaderMaterial, type TransformNode, VertexBuffer } from "@babylonjs/core";
 import { randomStream, vaults } from "./raid-terrain-floor";
 
@@ -45,12 +46,14 @@ void main() { gl_FragColor = light; }`;
 
 /** A single, depth-tested additive draw. Keep the floor open for hazard marks. */
 export function raidArrival(root: TransformNode, kind: string, size: number, lowSpec: boolean): void {
-  const room = bosses.indexOf(kind);
+  const spire = kind.startsWith("spire_");
+  const room = (spire ? spireNames : bosses).indexOf(kind);
   if (room < 0) return;
-  const scene = root.getScene(), final = kind === "solkar";
+  const scene = root.getScene(), final = kind === "solkar" || kind === "spire_stag";
   const random = randomStream(719 + room);
-  const jewel = tint(vaults[room].jewel), flame = tint(vaults[room].light), white = Color3.White();
-  const broad = ["rivetmaw", "azrak", "vesper", "mycelia", "brimwing"].includes(kind);
+  const palette = spire ? spireWings[wingOf(room + 1)] : vaults[room];
+  const jewel = tint(palette.jewel), flame = tint(palette.light), white = Color3.White();
+  const broad = ["rivetmaw", "velka", "azrak", "vesper", "the_orrery", "brimwing"].includes(kind);
   const radius = final ? 1.43 : broad ? 1.48 : 1.21;
 
   const positions: number[] = [], colors: number[] = [], motions: number[] = [], indices: number[] = [];

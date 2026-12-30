@@ -10,7 +10,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import bots
+from . import bot_roles, bots
+from . import pvp_moonwake as moonwake
 from .casting import stop_cast, swing_state
 from . import dark_classes as dark, tactics
 from .charge import Charge, HeroicLeap
@@ -27,10 +28,13 @@ PVP_ACTION_SLOTS = 11
 PREPARATION_SECONDS = 5.0
 PREPARATION_RAGE = 25  # One Shield Wall. The unused reserve expires at gate lift.
 FFA_RADIUS = 21.0
-ARENA_POOLS = {"teams": ("blade_ridge", "skyreach", "duskveil"), "ffa": ("tidevault", "skyreach", "duskveil")}
-ROUND_ARENAS = {"skyreach": "Skyreach Highlands", "tidevault": "Tidevault", "duskveil": "Duskveil Abbey"}
+ARENA_POOLS = {"teams": ("blade_ridge", "skyreach", "duskveil", "moonwake"),
+               "ffa": ("tidevault", "skyreach", "duskveil", "moonwake")}
+ROUND_ARENAS = {"skyreach": "Skyreach Highlands", "tidevault": "Tidevault", "duskveil": "Duskveil Abbey",
+                "moonwake": "Moonwake Temple"}
 # Each (x, z, radius) is shared by movement, ability rays, bots and the client.
 ARENA_COVER = {
+    "moonwake": moonwake.COVER,
     "blade_ridge": ((-8.0, 0.0, 1.4), (8.0, 0.0, 1.4)),
     "skyreach": tuple((x, z, 1.4) for x in (-7.0, 7.0) for z in (-7.0, 7.0)),
     "tidevault": tuple(
@@ -181,6 +185,7 @@ class PvPPlayer:
     wins: int = 0
     surrendered: bool = False
     is_bot: bool = False
+    bot_role: str = bot_roles.BALANCED
     random_class: bool = False
     think_at: float = 0
     jump_until: float = 0
@@ -381,7 +386,8 @@ class PvPGame:
                 self._update_countdown_locked()
             elif typ == "add_training_bot" and self.match_state == "lobby" and not player.spectator:
                 class_id = msg.get("classId", "warrior")
-                if not isinstance(class_id, str) or (class_id != "random" and class_id not in self.classes):
+                role = msg.get("botRole", bot_roles.BALANCED)
+                if not bot_roles.allowed(self.classes, class_id, role):
                     return
                 if self.mode == "ffa":
                     self._join_ffa_locked(player)
@@ -392,7 +398,10 @@ class PvPGame:
                 opposing = "red" if player.team == "blue" else "blue"
                 team = player.team if msg.get("side") == "ally" else opposing
                 name = "Training Bot" if "classId" not in msg else None
-                self._add_bot_locked(team, class_id, name, True)
+                self._add_bot_locked(team, class_id, name, True, role)
+            elif (typ == "set_bot_role" and self.match_state == "lobby" and not player.spectator
+                  and not player.is_bot and player.disconnected_at is None):
+                bot_roles.change(self, msg)
             elif typ == "remove_training_bot" and self.match_state == "lobby" and not player.spectator:
                 for bot in list(self.players.values()):
                     if bot.is_bot and ("botId" not in msg or msg["botId"] == bot.id):
@@ -447,7 +456,8 @@ class PvPGame:
                 and sum(choice.startswith("spell:") for choice in player.build) <= MAX_PVP_SPELLS)
 
     def _equip_kit_locked(self, player: PvPPlayer) -> None:
-        spells, stats = PVP_KITS[player.class_id]
+        kits = bot_roles.KITS[player.bot_role] if player.is_bot and player.bot_role != bot_roles.BALANCED else PVP_KITS
+        spells, stats = kits[player.class_id]
         player.build = [f"spell:{player.class_id}_{ability}" for ability in spells.split()]
         player.build.extend(f"stat:{stat}" for stat in stats.split())
         self._sync_loadout_locked(player)
@@ -581,7 +591,7 @@ class PvPGame:
             player.think_at = 0
             player.rejoin_ticket = None if player.is_bot else new_ticket()
             if player.random_class:
-                self._equip_bot_locked(player, random.choice(tuple(self.classes)))
+                self._equip_bot_locked(player, bot_roles.roll(self.classes, player.bot_role))
             self._preview_stats_locked(player)
             self._sync_loadout_locked(player)
             player.y = 0
@@ -778,12 +788,14 @@ class PvPGame:
 
     def _route_bot_locked(self, player: PvPPlayer, target: PvPPlayer, sight: bool) -> None:
         x, z = target.x, target.z
+        if self.selected_arena == "moonwake" and self._is_enemy_locked(player, target):
+            x, z = moonwake.approach(player, target, self._arena_elapsed(time.monotonic()))
         if not self.circular_arena and target.y > 4 and player.y < 4:
             # Approach a ramp from its foot before climbing onto the deck.
             x = 7 if player.x >= 0 else -7
             sign = 1 if player.z >= 0 else -1
             z = sign * (11 if player.y <= 0 and (abs(player.x - x) > 1.5 or abs(player.z) < 9.5) else 3)
-        elif not sight and player.y < 4:
+        elif (not sight or self.selected_arena == "moonwake") and player.y < 4:
             # Aim for the near tangent of the first obstructing pillar.
             dx, dz = x - player.x, z - player.z
             length = math.hypot(dx, dz) or 1
@@ -819,6 +831,10 @@ class PvPGame:
                     scale = (radius + .1) / dist
                     player.x = px + dx * scale
                     player.z = pz + dz * scale
+        if self.selected_arena == "moonwake":
+            # Every face slopes continuously to the floor. No underpass or drop.
+            player.y = moonwake.height(player.x, player.z)
+            return
         target_y = self._surface_height_locked(player.x, player.z, player.y)
         if previous_x is not None and previous_z is not None and target_y > player.y:
             horizontal_step = math.hypot(player.x - previous_x, player.z - previous_z)
@@ -889,6 +905,8 @@ class PvPGame:
         return closest
 
     def _surface_height_locked(self, x: float, z: float, current_y: float) -> float:
+        if self.selected_arena == "moonwake":
+            return moonwake.height(x, z)
         if self.circular_arena:
             return 0
         # Four central ramps.
@@ -1423,6 +1441,8 @@ class PvPGame:
                 tactics.frost_shield_slow(self, target, pet, now, True)
             elif not pet and tactics.melee_attack(self, source, ability_id):
                 tactics.frost_shield_slow(self, target, source, now, True)
+        if self.selected_arena == "moonwake" and moonwake.protected(target, self._arena_elapsed(now)):
+            damage *= 1 - moonwake.PROTECTION
         damage = tactics.absorb_frost(target, damage, now)
         absorbed = min(target.shield, damage)
         target.shield -= absorbed
@@ -1604,6 +1624,8 @@ class PvPGame:
     def _has_los_locked(self, a: PvPPlayer, b: PvPPlayer) -> bool:
         if self.selected_arena == "blade_ridge" and _bridge_blocks(a, b):
             return False
+        if self.selected_arena == "moonwake" and moonwake.blocks(a, b):
+            return False
         if a.y < 4 and b.y < 4:
             dx, dz = b.x - a.x, b.z - a.z
             length_sq = dx * dx + dz * dz
@@ -1623,6 +1645,9 @@ class PvPGame:
         snapshot = dict(self._broadcast_locked(), you=player_id, events=combat_events(self.events, player_id, 30))
         return self._personalize_locked(snapshot, player_id, include_static)
 
+    def _arena_elapsed(self, now: float) -> float:
+        return max(0.0, now - self.gates_open_at) if self.gates_open_at is not None else 0.0
+
     def _broadcast_locked(self) -> dict[str, Any]:
         now = time.monotonic()
         return {
@@ -1634,7 +1659,7 @@ class PvPGame:
             "mode": self.mode,
             "roundNumber": self.round_number,
             "rematchVotes": sorted(self.rematch_votes),
-            "elapsed": round(max(0, now - self.gates_open_at), 2) if self.gates_open_at else 0,
+            "elapsed": math.floor(self._arena_elapsed(now) * 100) / 100,
             "selectedArena": self.selected_arena,
             "arenaChoice": self.arena_choice,
             "maxTeamSize": MAX_TEAM_SIZE,
@@ -1678,6 +1703,7 @@ class PvPGame:
         return {
             "id": p.id, "name": p.name, "team": p.team, "classId": p.class_id, "ready": p.ready,
             "isBot": p.is_bot, "wins": p.wins, "surrendered": p.surrendered,
+            **({"botRole": p.bot_role} if p.is_bot else {}),
             **({"randomClass": True} if p.random_class else {}),
             **({"rejoinId": p.rejoin_ticket.split(".")[0]} if p.disconnected_at is not None and p.rejoin_ticket else {}),
             "spectator": p.spectator, "disconnected": p.disconnected_at is not None, "build": p.build,
@@ -1716,6 +1742,7 @@ class PvPGame:
                 "name": ROUND_ARENAS[self.selected_arena],
                 "radius": FFA_RADIUS,
                 "pillars": pillars,
+                **({"terraces": moonwake.terrain()} if self.selected_arena == "moonwake" else {}),
             }
         return {
             "id": "blade_ridge", "name": "Blade Gorge",
@@ -1765,17 +1792,19 @@ class PvPGame:
         player.name = (name or f"Bot · {self.classes[hero]['name']}")[:18]
         player.ability_slots.clear()
         self._equip_kit_locked(player)
+        self._preview_stats_locked(player)
 
-    def _add_bot_locked(self, team: str, class_id: str, name: str | None, ready: bool) -> PvPPlayer:
+    def _add_bot_locked(self, team: str, class_id: str, name: str | None, ready: bool,
+                        role: str = bot_roles.BALANCED) -> PvPPlayer:
         player = self.add_player_locked()
         player.team = player.id if self.mode == "ffa" else team if team in {"blue", "red"} else "red"
         player.is_bot = True
+        player.bot_role = role
         player.random_class = class_id == "random"
         if player.random_class:
-            self._equip_bot_locked(player, random.choice(tuple(self.classes)))
+            self._equip_bot_locked(player, bot_roles.roll(self.classes, role))
         else:
             self._equip_bot_locked(player, class_id if class_id in self.classes else "warrior", name)
-        self._preview_stats_locked(player)
         player.ready = ready
         self._update_countdown_locked()
         return player

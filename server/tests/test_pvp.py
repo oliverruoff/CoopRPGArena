@@ -663,10 +663,10 @@ def test_random_arena_draws_again_on_rematch_and_scopes_pool_to_mode():
         message(game, b, "rematch")
         game._start_match_locked()
         assert game.selected_arena == "blade_ridge" and a.x == -26
-        assert choose.call_count == 2 and choose.call_args.args[0] == ("blade_ridge", "skyreach", "duskveil")
+        assert choose.call_count == 2 and choose.call_args.args[0] == ("blade_ridge", "skyreach", "duskveil", "moonwake")
     with patch("app.pvp_game.random.choice", return_value="skyreach") as choose:
         ffa, _ = free_for_all(3, "random")
-        choose.assert_called_once_with(("tidevault", "skyreach", "duskveil"))
+        choose.assert_called_once_with(("tidevault", "skyreach", "duskveil", "moonwake"))
         assert ffa.selected_arena == "skyreach"
 
 

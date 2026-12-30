@@ -84,6 +84,9 @@
 }
 #app .hotbarValues[hidden] { display: none; }
 #hud #action .abilityName { bottom: 17px; }
+#hud #action .abilityName.condensed {
+  left:-15%; right:-15%; transform:scaleX(.77); letter-spacing:-.02em;
+}
 #hud #action button[data-ability-id]:not([data-ability-id=""])::before {
   box-shadow: inset 0 -29px 14px #020818cf, inset 0 1px 1px #fff3;
 }

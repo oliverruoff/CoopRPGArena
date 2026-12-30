@@ -33,16 +33,17 @@ export function vaultNoise(scene: Scene) {
   return texture;
 }
 
-const common = `
+export const common = `
 precision highp float;
 uniform sampler2D grain;
 uniform vec3 eye, focus, accent, lightTint, haze;
-uniform float time, gate, gateView, room;
+uniform float time, gate, gateView, room, phaseLight;
 varying vec3 p;
 const float pi=3.14159265;
 vec3 atmosphere(vec3 colour) {
   float dist=length(eye-p);
-  return mix(colour, haze*.61, smoothstep(25.,102.,dist)*.75);
+  vec3 smoke=mix(haze*.83,vec3(.113,.066,.094),smoothstep(1.,13.,p.y));
+  return mix(colour,smoke,smoothstep(21.,88.,dist)*.81);
 }
 float streak(vec2 q){
   return texture2D(grain,q).r;
@@ -83,13 +84,15 @@ uniform sampler2D masonry;
 void main(){
   vec2 q=p.xz;
   float r=length(q);
-  vec4 stone=texture2D(masonry,q/56.+.5);
   vec4 coarse=texture2D(grain,q*.122);
   vec4 grit=texture2D(grain,q*.395);
+  vec2 broken=q+(coarse.rg-.5)*.211+(grit.rg-.5)*.081;
+  vec4 stone=texture2D(masonry,broken/56.+.5);
   float height=.64*coarse.r+.36*grit.r;
   float fissure=(1.-smoothstep(.006,.043,coarse.b))*smoothstep(.38,.6,grit.r);
-  float grainy=(grit.a-.5)*.13+(coarse.a-.5)*.064;
-  vec3 rock=stone.rgb*(.61+height*.81+grainy-fissure*.26);
+  float grainy=(grit.a-.5)*.161+(coarse.a-.5)*.115;
+  float shale=streak(vec2(q.x*.082,(q.y+q.x*.46+coarse.g*.68)*.48));
+  vec3 rock=stone.rgb*(.49+height*.81+grainy-fissure*.31+shale*.24);
   // A low-angle specular lobe follows the camera across the dark stone.
   vec3 viewDir=normalize(eye-p);
   vec3 n=normalize(vec3(grit.g-.5,2.4,coarse.r-.5));
@@ -98,17 +101,19 @@ void main(){
   rock+=glimmer*(.014+.129*smoothstep(.35,.8,height))*mix(accent,vec3(.7,.78,1.),.68);
   rock+=accent*(.015+.05*coarse.g)*smoothstep(.45,.7,coarse.r);
   float ember=.8+.14*sin(time*1.7+coarse.g*8.)+.06*sin(time*3.1+q.x);
-  float edge=smoothstep(20.,28.,r)*ember;
+  float edge=smoothstep(21.-phaseLight*7.,28.,r)*ember;
   rock=rock*(1.-edge*.34)+vec3(.48,.102,.016)*edge*edge*(.47+height);
   float x=abs(p.x);
-  float duct=(1.-smoothstep(0.,2.55,abs(x-4.1)))*smoothstep(9.,13.,abs(p.z));
-  rock+=vec3(.136,.032,.006)*duct*ember;
   vec3 col=rock;
   if(stone.a<.998) {
     vec3 lava=magma(q*1.26,1.);
-    float exposure=room==10. && r<8. ? .58 : .84;
-    col=mix(lava*exposure,rock,stone.a);
+    vec3 vein=mix(vec3(.92,.178,.018),vec3(1.46,.65,.131),smoothstep(.15,.83,grit.r));
+    col=mix(mix(vein*ember,lava,.61),rock,stone.a);
+    col+=vec3(.47,.27,.055)*(1.-stone.a)*phaseLight*ember;
   }
+  // In the exposed core the cyan light bleeds into the rim of the caldera.
+  float aurora=smoothstep(.61,.97,phaseLight);
+  col+=accent*aurora*smoothstep(13.,25.,r)*(.08+.21*height)*ember;
   // An unbroken procession of turquoise arrows points to the unlocked door.
   vec2 towards=q-vec2(0.,22.);
   float center=length(towards);
@@ -125,7 +130,7 @@ void main(){
 
 export const lavaFragment = `${common}${flowing}
 void main() {
-  vec3 fire=magma(p.xz,1.);
+  vec3 fire=magma(p.xz,1.)*(1.+phaseLight*.33);
   float fog=smoothstep(32.,80.,length(p.xz));
   gl_FragColor=vec4(atmosphere(mix(fire, haze*1.09, fog*.92)),1.);
 }`;
@@ -158,7 +163,7 @@ void main(){
   gl_Position=worldViewProjection*vec4(p,1.);
 }`;
 
-export const forgeFragment=`${common}
+export const stoneHeader=`${common}
 varying vec3 norm;
 varying vec4 tint;
 uniform float outer;
@@ -178,11 +183,13 @@ void main() {
     float across=length(eye-p-axis*along)/max(.2,along);
     if(along>0. && along<1.035) fade=max(fade,1.-smoothstep(1.55,2.02,across));
     if(fade>.0 && fract(dot(floor(gl_FragCoord.xy),vec2(.75487767,.56984029)))<fade) discard;
-  }
+  }`;
+
+export const forgeFragment=`${stoneHeader}
   vec3 n=normalize(norm);
   if(dot(n,v)<0.)n=-n;
   float tag=tint.w;
-  vec2 q=abs(n.y)>.68 ? p.xz : vec2(p.x*.711+p.z*.703,p.y);
+  vec2 q=abs(n.y)>.68 ? p.xz : (abs(n.x)>abs(n.z) ? p.zy : p.xy);
   vec4 textureA=texture2D(grain,q*.119);
   vec4 textureB=texture2D(grain,q*.391);
   float edge=pow(1.-abs(dot(n,v)),2.);
@@ -201,13 +208,28 @@ void main() {
     col+=vec3(1.,.215,.053)*under*hot*(outside+.2);
     col+=shine*vec3(.9,.67,.41)*(.08+metal*.47)*variation;
     col+=vec3(.16,.063,.029)*metal*(edge+hot*variation);
+    if(tag<.5) {
+      // Folds of congealed basalt catch reflected light from below. Irregular
+      // fissures in the skin carry the same heat and motion as the floor.
+      vec2 layered=vec2(q.x*.081,(q.y+.13*q.x+textureA.g*.82+textureB.r*.25)*.46);
+      vec4 band=texture2D(grain,layered);
+      float strata=band.r*.74+band.g*.26;
+      float broken=(1.-smoothstep(.02,.076,textureA.b))*smoothstep(.39,.75,band.g);
+      float core=(1.-smoothstep(.17,.79,textureA.g))*(1.-smoothstep(1.,14.,p.y));
+      float slash=1.-smoothstep(.01,.06,band.b);
+      col*=.39+strata*1.02-.21*slash+textureB.a*.18;
+      col+=vec3(.17,.068,.018)*(strata-.4)*(1.-metal);
+      col+=vec3(1.23,.263,.028)*hot*core*(broken*1.76+slash*.14+.22);
+      col+=vec3(.33,.087,.022)*hot*pow(max(0.,-n.y),2.);
+    }
   }else if(tag<2.5){
-    col*=hot*(1.23+textureA.r*.22);
+    col*=hot*(1.23+textureA.r*.22+phaseLight*.34);
   }else if(tag<3.5){
     float facet=.5+.5*dot(n,normalize(vec3(-.66,.25,.58)));
     float veins=(1.-smoothstep(.01,.1,textureA.b))*.27;
     col=col*(.25+facet*.64+variation*.4)+edge*vec3(.48,.63,.77)+veins*accent;
     col+=.39*lightTint*pow(max(0.,n.y),5.)*hot;
+    col+=phaseLight*accent*(.14+.27*edge+.08*sin(time*2.7+.8*p.y));
   }else if(tag<4.5){
     // Falling sheets shear into long, fine incandescent ribbons.
     vec2 uv=vec2((p.x+p.z*.76)*.18,p.y*.019+time*.114);
@@ -219,9 +241,12 @@ void main() {
     col+=vec3(.37,.21,.023)*(1.-smoothstep(-1.6,.17,p.y));
   }else if(tag<5.5){
     col=mix(vec3(1.02,.16,.025),vec3(.28,1.5,1.24),gate)*hot;
-  }else{
+  }else if(tag<6.5){
     col*=.72+.24*sin(time*1.73+length(p));
     col+=edge*.32*lightTint;
+  }else{
+    float fire=streak(vec2(q.x*.23,q.y*.16-time*.43)+textureA.r*.11);
+    col=mix(vec3(.92,.084,.013),vec3(1.56,1.04,.36),smoothstep(.31,.77,fire));
   }
   gl_FragColor=vec4(atmosphere(col),1.);
 }`;
@@ -231,13 +256,8 @@ void main(){
   vec3 d=normalize(p-eye);
   vec2 q=d.xz/(1.35+d.y*.64);
   float cloud=streak(q*1.2+vec2(time*.004,-time*.003))*.74+streak(q*4.3-time*.006)*.26;
-  vec3 col=mix(haze*(.8+cloud*.62),vec3(.035,.024,.061),smoothstep(.03,.85,d.y));
-  col+=haze*cloud*cloud*.43;
-  if(room==8. || room==5. || room==9.) {
-    vec2 uv=q*188.;
-    float source=texture2D(grain,floor(uv)/256.).a;
-    col+=accent*step(.91,source)*(1.-smoothstep(.0,.21,length(fract(uv)-.5)));
-  }
+  vec3 col=mix(haze*(.82+cloud*.68),vec3(.051,.026,.057),smoothstep(.01,.58,d.y));
+  col+=haze*cloud*cloud*.36;
   gl_FragColor=vec4(col,1.);
 }`;
 

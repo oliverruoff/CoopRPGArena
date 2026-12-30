@@ -1,4 +1,4 @@
-import { Color3, MeshBuilder, Scene, ShaderMaterial, TransformNode, Vector2 } from "@babylonjs/core";
+import { Color3, MeshBuilder, Scene, ShaderMaterial, TransformNode, Vector2, Vector4 } from "@babylonjs/core";
 
 const palette: Record<string, [number, number, number]> = {
   physical: [255,173,68], fire: [255,71,16], frost: [75,213,255], nature: [108,247,83],
@@ -13,6 +13,7 @@ export type Danger = {
   fromX?: number;
   fromZ?: number;
   innerRadius?: number;
+  cone?: [number, number, number, number];
   duration?: number;
   travel?: number;
   remaining?: number;
@@ -20,6 +21,8 @@ export type Danger = {
   abilityId?: string;
   sourceId?: string;
   telegraph?: boolean;
+  lethal?: boolean;
+  markedPlayerId?: string;
 };
 
 const vertexSource = `
@@ -32,19 +35,22 @@ void main(){
   gl_Position = worldViewProjection * vec4(position,1.);
 }`;
 
-// A single draw covers circles, safe-centre annuli and round-ended lines.
+// A single draw covers circles, cones, safe-centre annuli and round-ended lines.
 // Distances use world units, matching the server's position-at-impact check.
 const fragmentSource = `
 precision highp float;
 varying vec2 p;
 uniform vec2 ends;
+uniform vec4 cone;
 uniform vec3 burstColor;
-uniform float radius, inner, progress, cold, impact, time;
+uniform float radius, inner, progress, cold, impact, time, lethal;
 void main(){
   float along = clamp(dot(p,ends)/max(.00001,dot(ends,ends)),0.,1.);
   float d = length(p - ends*along);
   float sdf = d-radius;
   if (inner>0.) sdf = max(sdf,inner-d);
+  bool fan = dot(cone.xy,cone.xy)>.5;
+  if(fan) sdf=max(sdf,max(dot(cone.xy,p),dot(cone.zw,p)));
   if(sdf>.08) discard;
   float edge = 1.-smoothstep(.0,.105,abs(sdf+.025));
   float wave = inner+(radius-inner)*progress;
@@ -57,6 +63,21 @@ void main(){
   vec3 color = mix(heat,light,max(edge,band*.85));
   if(cold>1.5) color = mix(vec3(.015,.65,1.),vec3(.8,1.,1.),max(edge,band*.85));
   float alpha = min(.99,.23+.08*stripes+.25*fill+.24*progress*progress+edge*.76+band*.32);
+  if(fan){
+    float tongue=pow(.5+.5*sin(d*2.-time*6.+flow*1.6),4.);
+    color=mix(color,vec3(1.,.51,.044),tongue*(1.-edge)*.6);
+    alpha=min(.99,alpha+.14+.12*tongue);
+  }
+  if(lethal>.5){
+    // Broad stripes distinguish a kill zone even without colour. Only the
+    // actual hit area is filled, so the hollow centre remains readable.
+    float hatch = smoothstep(.44,.55,fract((p.x+p.y)*.52-time*.53));
+    float rim = 1.-smoothstep(.055,.175,abs(sdf+.10));
+    vec3 warning = mix(vec3(.23,.008,.035),vec3(.99,.045,.045),.23+hatch*.48+progress*.27);
+    vec3 rimLight = cold>1.5 ? vec3(.34,1.,1.) : vec3(1.,.86,.55);
+    color = mix(warning,rimLight,max(rim,band*.94));
+    alpha = min(1.,.50+.10*hatch+.22*fill+.4*rim+.42*band);
+  }
   if(impact>.5){
     color = mix(burstColor, vec3(1.), clamp(.35*flow+edge*.7+band*.6,0.,1.));
     alpha = (1.-progress)*(.73+.24*flow);
@@ -84,25 +105,27 @@ export function dangerField(scene: Scene, id: string, zone: Danger, burst = fals
   mesh.refreshBoundingInfo();
   mesh.parent = root;
   mesh.isPickable = false;
-  mesh.position.y = burst ? 0.086 : 0.073;
-  mesh.alphaIndex = burst ? 2 : 1;
+  mesh.position.y = burst ? 0.086 : zone.lethal ? .081 : 0.073;
+  mesh.alphaIndex = zone.lethal ? 3 : burst ? 2 : 1;
   const shader = new ShaderMaterial(
     id + "-zone",
     scene,
     { vertexSource, fragmentSource },
     {
       attributes: ["position"],
-      uniforms: ["worldViewProjection", "ends", "radius", "inner", "progress", "time", "cold", "impact", "burstColor"],
+      uniforms: ["worldViewProjection", "ends", "cone", "radius", "inner", "progress", "time", "cold", "impact", "burstColor", "lethal"],
       needAlphaBlending: true,
     },
   );
   mesh.material = shader;
   shader
     .setVector2("ends", new Vector2(x, z))
+    .setVector4("cone", zone.cone ? new Vector4(...zone.cone) : Vector4.Zero())
     .setFloat("radius", zone.radius)
     .setFloat("inner", zone.innerRadius ?? 0)
     .setColor3("burstColor", Color3.FromInts(...strikeRGB(zone.school)))
     .setFloat("impact", burst ? 1 : 0)
+    .setFloat("lethal", zone.lethal ? 1 : 0)
     .setFloat("cold", zone.abilityId === "boss_cyan_heart" ? 2 : zone.school === "frost" || zone.school === "arcane" ? 1 : 0);
   root.position.set(zone.x, 0, zone.z);
   const start = performance.now() / 1000;
@@ -125,6 +148,10 @@ export function insideZone(zone: Danger, position: { x: number; z: number }) {
     dz = (zone.fromZ ?? zone.z) - zone.z;
   const x = position.x - zone.x,
     z = position.z - zone.z;
+  if (zone.cone) {
+    const [nx, nz, mx, mz] = zone.cone;
+    if (x * nx + z * nz > 0 || x * mx + z * mz > 0) return false;
+  }
   const t = Math.max(0, Math.min(1, (x * dx + z * dz) / (dx * dx + dz * dz || 1)));
   const d = Math.hypot(x - dx * t, z - dz * t);
   return d <= zone.radius && d >= (zone.innerRadius ?? 0);

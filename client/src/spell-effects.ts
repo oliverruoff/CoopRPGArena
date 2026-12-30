@@ -437,7 +437,7 @@ export function spellEffects(scene: Scene, small: boolean) {
       }
     });
   }
-// Paint from the server's frozen hit geometry, including the safe eye of a ring.
+  // Paint from the server's frozen hit geometry, including the safe eye of a ring.
   function strike(zone: Danger, color: number) {
     const {x, z, radius, innerRadius = 0, school, abilityId = ""} = zone;
     const dx = (zone.fromX ?? x) - x, dz = (zone.fromZ ?? z) - z;
@@ -449,6 +449,11 @@ export function spellEffects(scene: Scene, small: boolean) {
       school === "arcane" ? S.Star : school === "fire" ? S.Fire :
       school === "shadow" ? S.Smoke : S.Spark;
     const height = big ? 2.35 : 1.24;
+    // The negative sum of the two outward normals bisects the cone.
+    // Keep flames inside its edges, including when it faces across ±π.
+    const cone = zone.cone;
+    const aim = cone ? Math.atan2(-cone[1]-cone[3], -cone[0]-cone[2]) : 0;
+    const spread = cone ? Math.asin(sat(.5 * Math.hypot(cone[0]+cone[2], cone[1]+cone[3]))) : 0;
     if (school === "lightning") {
       const px = x + dx * .5 + innerRadius, pz = z + dz * .5;
       bolt(new V(px-.7, 9, pz+.5), new V(px, 0, pz), color, false, true);
@@ -460,6 +465,13 @@ export function spellEffects(scene: Scene, small: boolean) {
         if (abilityId === "enemy_volley") {
           ray(S.Arrow, new V(x+dx*.32,.7,z+dz*.32), new V(x,.15,z), .19, 0xfff6b6, flash);
         }
+      } else if (cone) {
+        for (let i=-3; i<=3; i++) {
+          const a = aim + i * spread * .3;
+          const reach = radius * (.26 + .7 * sat(t * 3.2));
+          ray(S.Fire, new V(x,1.12,z), new V(x+Math.cos(a)*reach,.25,z+Math.sin(a)*reach),
+            .9, color, flash);
+        }
       } else if (!innerRadius) {
         draw(S.Halo,x,.39,z,radius,1.35,color,flash*1.35);
         if (school === "physical") draw(S.Cut,x,.6,z,radius*.98,.71,color,fade*1.5,t*1.25-.8);
@@ -468,7 +480,8 @@ export function spellEffects(scene: Scene, small: boolean) {
         draw(S.Wave,x,.14,z,radius*(.5+.54*t),radius*(.5+.54*t),color,fade*1.3,0,true);
       }
       for (let i=0; i<count; i++) {
-        const a = i * 2.4 + (school === "arcane" || school === "shadow" ? t*1.46 : 0);
+        const a = cone ? aim + (rand(i + 73)*2 - 1)*spread
+          : i * 2.4 + (school === "arcane" || school === "shadow" ? t*1.46 : 0);
         const along = (i+.5)/count;
         const u = sat((t - rand(i+23)*.1)*1.12);
         const r = innerRadius + (radius-innerRadius)*(.17+.78*rand(i+8))*
