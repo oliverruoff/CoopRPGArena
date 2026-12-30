@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="spring"><stop stop-color="#4fdf77"/><stop offset=".7" stop-color="#036351"/><stop offset="1" stop-color="#041f28"/></radialGradient>
+    <linearGradient id="leaf" x2=".3" y2="1"><stop stop-color="#fbffad"/><stop offset="1" stop-color="#46e27a"/></linearGradient>
+  </defs>
+  <rect width="128" height="128" fill="url(#spring)"/>
+  <g stroke="#67ffd8" stroke-opacity=".35" stroke-width="3" fill="none">
+    <circle cx="64" cy="64" r="52"/><circle cx="64" cy="64" r="44"/>
+  </g>
+  <path d="M64 104C40 95 19 76 25 54 28 41 45 39 54 45L64 53l10-8c11-6 28-4 31 9 6 22-16 43-41 50Z" fill="url(#leaf)" stroke="#044333" stroke-width="6"/>
+  <path fill="#10ae72" d="M64 102C45 91 26 75 29 55 40 85 60 91 64 92c14-4 31-15 37-37 3 20-20 40-37 47Z"/>
+  <path fill="#115f40" d="M57 55h14v11h12v12H71v12H57V78H45V66h12Z"/>
+  <path fill="#fffada" d="M64 8 68 23 84 27 68 31 64 46 60 31 44 27 60 23ZM20 26l2 7 7 2-7 2-2 7-2-7-7-2 7-2zm83 52 3 9 9 3-9 3-3 9-3-9-9-3 9-3Z"/>
+</svg>

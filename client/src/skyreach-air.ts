@@ -6,7 +6,8 @@ import type { PvpState } from "./pvp-mode";
 // Route through the common effects bus and never leave a looping source behind.
 let windAt=0, hawkAt=0, waiting=false;
 export function skyreachAir(ctx:AudioContext|null, sound:Soundtrack|null, state:PvpState) {
-  if(!ctx||!sound||state.matchState!=="running"||state.arena?.id!=="skyreach"
+  const valley=state.mode==="battleground";
+  if(!ctx||!sound||state.matchState!=="running"||(!valley && state.arena?.id!=="skyreach")
     ||ctx.state!=="running"||document.hidden||!settings.master||!settings.effects){
     waiting=false;
     return;
@@ -36,6 +37,13 @@ export function skyreachAir(ctx:AudioContext|null, sound:Soundtrack|null, state:
     gust(2010,1840,1.7,.038,.24,1.86);
   }
   waiting=state.preparation>0;
+  if(valley && Math.abs(state.players[state.you]?.position.z)>148) {
+    if(now>=windAt) {
+      gust(114,72,5.1,.035,Math.sin(now),2.7);
+      windAt=now+3.4;
+    }
+    return;
+  }
   if(now>=windAt){
     gust(200+Math.random()*180,630,3.8,.054,Math.sin(now),1.2);
     gust(1260,660,3.4,.014,-Math.sin(now),.65);

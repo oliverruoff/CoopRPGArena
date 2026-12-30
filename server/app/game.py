@@ -83,6 +83,7 @@ class Player:
     facing: float = 0
     shield: float = 0
     shield_until: float = 0
+    shield_ability: str | None = None
     hots: list[dict[str, Any]] = field(default_factory=list)
     dots: list[dict[str, Any]] = field(default_factory=list)
     auras: list[dict[str, Any]] = field(default_factory=list)
@@ -396,6 +397,8 @@ class Game:
                 self._cycle_target_locked(player, bool(msg.get("ally")))
                 if player.target_id or player.ally_target_id:
                     player.suppress_auto_target = False
+            elif typ == "cancel_buff" and self.match_state == "running" and self._is_present_locked(player):
+                tactics.cancel_buff(self, player, msg.get("abilityId"), time.monotonic(), False)
             elif typ == "cast_ability" and self._is_present_locked(player):
                 ground = msg.get("groundPosition")
                 slot = msg.get("abilitySlot", 1)
@@ -1882,6 +1885,8 @@ class Game:
                     tactics.grant_frost_shield(self, player, amount, effect["duration"], now, False)
                     continue
                 for target in ally_targets:
+                    if amount >= target.shield:
+                        target.shield_ability = ability_id
                     target.shield = max(target.shield, amount)
                     target.shield_until = max(target.shield_until, now + effect.get("duration", 6))
                     self._upsert_active_effect_locked(target, player.id, ability_id, "buff", effect.get("duration", 6), now)

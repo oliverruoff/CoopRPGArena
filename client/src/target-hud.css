@@ -144,7 +144,7 @@
   68% { opacity: 1; }
   100% { transform: translate(-50%,calc(-50% - var(--orb) * .56)); opacity: 0; }
 }
-@media (max-width: 900px), (pointer: coarse) and (max-width: 1100px) {
+@media (max-width: 900px), (pointer: coarse) {
   #hud #target { --orb: 32px; }
   #hud .floatingNumber { font-size: 20px; }
   #hud .floatingNumber.critNumber { font-size: 29px; }

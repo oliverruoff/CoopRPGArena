@@ -10,7 +10,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import bot_roles, bots
+from . import bot_roles, bots, emberfall
+from . import emberfall_nav as nav
 from . import pvp_moonwake as moonwake
 from .casting import stop_cast, swing_state
 from . import dark_classes as dark, tactics
@@ -28,12 +29,14 @@ MAX_PVP_SPELLS = 6
 PREPARATION_SECONDS = 8.0
 PREPARATION_RAGE = 25  # One Shield Wall. The unused reserve expires at gate lift.
 FFA_RADIUS = 21.0
-ARENA_POOLS = {"teams": ("blade_ridge", "skyreach", "duskveil", "moonwake"),
+ARENA_POOLS = {"battleground": ("emberfall",),
+               "teams": ("blade_ridge", "skyreach", "duskveil", "moonwake"),
                "ffa": ("tidevault", "skyreach", "duskveil", "moonwake")}
 ROUND_ARENAS = {"skyreach": "Skyreach Highlands", "tidevault": "Tidevault", "duskveil": "Duskveil Abbey",
                 "moonwake": "Moonwake Temple"}
 # Each (x, z, radius) is shared by movement, ability rays, bots and the client.
 ARENA_COVER = {
+    "emberfall": (),
     "moonwake": moonwake.COVER,
     "blade_ridge": ((-8.0, 0.0, 1.4), (8.0, 0.0, 1.4)),
     "skyreach": tuple((x, z, 1.4) for x in (-7.0, 7.0) for z in (-7.0, 7.0)),
@@ -162,6 +165,7 @@ class PvPPlayer:
     casting: dict[str, Any] | None = None
     shield: float = 0
     shield_until: float = 0
+    shield_ability: str | None = None
     fear_until: float = 0
     fear_angle: float = 0
     stun_until: float = 0
@@ -178,6 +182,10 @@ class PvPPlayer:
     healing_done: float = 0
     damage_taken: float = 0
     kills: int = 0
+    honorable_kills: int = 0
+    honor: int = 0
+    flag_captures: int = 0
+    flag_returns: int = 0
     kill_streak: int = 0
     deaths: int = 0
     revives: int = 0
@@ -234,6 +242,7 @@ class PvPGame:
         self.gates_open_at: float | None = None
         self.winner: str | None = None
         self.mode = "teams"
+        self.bg: emberfall.Battleground | None = None
         self.arena_choice = "random"
         self.selected_arena = "blade_ridge"
         self.round_number = 0
@@ -293,6 +302,8 @@ class PvPGame:
             else:
                 player.charge = None
                 player.disconnected_at = time.monotonic()
+                if self.bg and self.match_state == "running":
+                    self.bg.drop(self, player, player.disconnected_at)
                 player.input = {}
                 player.direction = None
                 stop_cast(player, player.disconnected_at)
@@ -305,7 +316,7 @@ class PvPGame:
             player.team = player.id
 
     def _select_mode_locked(self, player: PvPPlayer, mode: str) -> None:
-        if mode not in ("teams", "ffa") or mode == self.mode:
+        if not isinstance(mode, str) or mode not in ARENA_POOLS or mode == self.mode:
             return
         if any(p.ready and not p.is_bot for p in self.players.values()):
             return
@@ -315,6 +326,7 @@ class PvPGame:
             self.players.pop(bot_id)
         for p in self.players.values():
             p.team = None
+            self._preview_stats_locked(p)
         if mode == "ffa":
             self._join_ffa_locked(player)
         self._update_countdown_locked()
@@ -326,12 +338,20 @@ class PvPGame:
             return
         # selected_arena is also the socket's geometry revision. Keep a concrete
         # preview in the lobby and roll once on the server at each match start.
-        self.arena_choice = choice
+        self.arena_choice = "emberfall" if self.mode == "battleground" else choice
         self.selected_arena = ARENA_POOLS[self.mode][0] if choice == "random" else choice
 
     @property
     def circular_arena(self) -> bool:
         return self.selected_arena in ROUND_ARENAS
+
+    @property
+    def max_team_size(self) -> int:
+        # A custom battleground can accommodate all connected humans on
+        # either side. The two quick-fill presets have their own fixed sizes.
+        if self.mode == "battleground":
+            return max(10, sum(not p.is_bot for p in self.players.values()))
+        return MAX_TEAM_SIZE
 
     @property
     def pillars(self) -> tuple[tuple[float, float, float], ...]:
@@ -370,9 +390,9 @@ class PvPGame:
                 player.team = None
                 player.ready = False
                 self._update_countdown_locked()
-            elif typ == "select_team" and self.match_state == "lobby" and self.mode == "teams":
+            elif typ == "select_team" and self.match_state == "lobby" and self.mode != "ffa":
                 team = msg.get("team")
-                if team in ("blue", "red") and (player.team == team or self._team_count_locked(team) < MAX_TEAM_SIZE):
+                if team in ("blue", "red") and (player.team == team or self._team_count_locked(team) < self.max_team_size):
                     player.team = team
                     player.ready = False
                     self._update_countdown_locked()
@@ -409,6 +429,8 @@ class PvPGame:
             elif typ == "ready" and self.match_state == "lobby" and not player.spectator:
                 player.ready = bool(msg.get("ready")) and self._valid_build_locked(player)
                 self._update_countdown_locked()
+            elif typ == "quick_fill" and self.match_state == "lobby" and self.mode == "battleground":
+                self._quick_fill_locked(player, msg.get("size"))
             elif typ == "add_training_bot" and self.match_state == "lobby" and not player.spectator:
                 class_id = msg.get("classId", "warrior")
                 role = msg.get("botRole", bot_roles.BALANCED)
@@ -417,7 +439,7 @@ class PvPGame:
                 if self.mode == "ffa":
                     self._join_ffa_locked(player)
                 elif not player.team:
-                    player.team = next((t for t in ("blue", "red") if self._team_count_locked(t) < MAX_TEAM_SIZE), None)
+                    player.team = next((t for t in ("blue", "red") if self._team_count_locked(t) < self.max_team_size), None)
                 if not player.team:
                     return
                 opposing = "red" if player.team == "blue" else "blue"
@@ -432,6 +454,15 @@ class PvPGame:
                     if bot.is_bot and ("botId" not in msg or msg["botId"] == bot.id):
                         self.players.pop(bot.id)
                 self._update_countdown_locked()
+            elif typ == "interact_flag" and self.bg and self.match_state == "running":
+                self.bg.interact(self, player, msg.get("team"), time.monotonic())
+            elif typ == "cancel_buff" and self.match_state == "running":
+                key, now = msg.get("abilityId"), time.monotonic()
+                flag = self.bg.carried(player) if self.bg else None
+                if flag and flag.buff == key:
+                    self.bg.drop(self, player, now)
+                else:
+                    tactics.cancel_buff(self, player, key, now, True)
             elif typ == "input" and self.match_state == "running" and not player.dead and not player.spectator:
                 now = time.monotonic()
                 if self.gates_open_at and now < self.gates_open_at:
@@ -457,7 +488,7 @@ class PvPGame:
                     self._cast_locked(player, msg.get("abilitySlot", 1), ground)
             elif typ == "set_ability_slot" and self.match_state in ("lobby", "running") and not player.spectator and type(msg.get("slot")) is int:
                 self._set_ability_slot_locked(player, msg.get("abilityId"), int(msg.get("slot", 1)))
-            elif typ == "surrender" and self.match_state == "running" and not player.spectator and not player.dead:
+            elif typ == "surrender" and self.match_state == "running" and not player.spectator and (not player.dead or self.bg):
                 player.surrendered = True
                 self._eliminate_locked(player)
                 self._check_winner_locked()
@@ -471,6 +502,27 @@ class PvPGame:
                     self._update_countdown_locked()
             elif typ == "restart_match" and self.match_state == "victory":
                 self._restart_lobby_locked()
+
+    def _quick_fill_locked(self, player, size):
+        if type(size) is not int or size not in (5, 10) or player.spectator or player.is_bot:
+            return
+        counts = {side: self._team_count_locked(side) for side in emberfall.TEAMS}
+        if max(counts.values()) > size:
+            return
+        if not player.team:
+            player.team = next((side for side in emberfall.TEAMS if counts[side] < size), None)
+            if not player.team:
+                return
+            counts[player.team] += 1
+        for bot in list(self.players.values()):
+            if bot.is_bot:
+                self.players.pop(bot.id)
+        for side in emberfall.TEAMS:
+            for slot in range(size - counts[side]):
+                # Guarantee some support without fixing a single class.
+                role = "healer" if slot < size // 5 else ("tank" if slot == size // 5 else "balanced")
+                self._add_bot_locked(side, "random", None, True, role)
+        self._update_countdown_locked()
 
     def _team_count_locked(self, team: str) -> int:
         return sum(1 for p in self.players.values() if p.team == team and not p.is_bot and not p.spectator and p.disconnected_at is None)
@@ -577,6 +629,8 @@ class PvPGame:
             # Always a percentage of base, never compounding with repeated picks.
             stats[stat] += base[stat] * (upgrade["value"] - 1) if upgrade["mode"] == "mult" else upgrade["value"]
         stats["moveSpeed"] = min(stats.get("moveSpeed", 5), 7.25)
+        if self.mode == "battleground":
+            stats["moveSpeed"] *= 7 / 5
         stats["cooldownReduction"] = min(stats.get("cooldownReduction", 0), 0.35)
         stats["castSpeed"] = min(stats.get("castSpeed", 1), 1.5)
         stats["resourceCostMultiplier"] = max(stats.get("resourceCostMultiplier", 1), 0.65)
@@ -599,6 +653,7 @@ class PvPGame:
             self.countdown_until = None
             return
         self.match_state = "running"
+        self.bg = emberfall.Battleground() if self.mode == "battleground" else None
         self.selected_arena = random.choice(ARENA_POOLS[self.mode]) if self.arena_choice == "random" else self.arena_choice
         self.countdown_until = None
         self.gates_open_at = time.monotonic() + PREPARATION_SECONDS
@@ -621,7 +676,15 @@ class PvPGame:
             self._preview_stats_locked(player)
             self._sync_loadout_locked(player)
             player.y = 0
-            if self.mode == "ffa":
+            if self.bg:
+                team = [p for p in active if p.team == player.team]
+                emberfall.spawn(self, player, team.index(player))
+                if player.is_bot:
+                    number = team.index(player)
+                    names = emberfall.CALLSIGNS[player.team]
+                    name = names[number] if number < len(names) else f"{names[number % len(names)]}{number + 1}"
+                    player.name = "Bot · " + name
+            elif self.mode == "ffa":
                 angle = index * math.tau / len(active)
                 player.x = 17 * math.cos(angle)
                 player.z = 17 * math.sin(angle)
@@ -651,6 +714,7 @@ class PvPGame:
             player.auto_attack_at = self.gates_open_at + player.stats.get("autoAttackInterval", 1.5)
             player.casting = None
             player.shield = 0
+            player.shield_ability = None
             player.dots.clear()
             player.hots.clear()
             player.stat_buffs.clear()
@@ -663,9 +727,11 @@ class PvPGame:
             player.charge = None
             player.damage_dealt = player.healing_done = player.damage_taken = 0
             player.kill_streak = player.kills = player.deaths = player.revives = 0
+            player.honorable_kills = player.honor = player.flag_captures = player.flag_returns = 0
 
     def _restart_lobby_locked(self) -> None:
         self.match_state = "lobby"
+        self.bg = None
         self.rematch_votes.clear()
         self.countdown_until = None
         self.winner = None
@@ -718,9 +784,16 @@ class PvPGame:
             for player in list(self.players.values()):
                 self._tick_player_locked(player, now, dt)
             self._tick_ground_effects_locked(now)
+            if self.bg:
+                self.bg.tick(self, now)
             self._check_winner_locked()
 
     def _tick_player_locked(self, player: PvPPlayer, now: float, dt: float) -> None:
+        if (self.bg and not player.spectator and not player.surrendered
+                and player.disconnected_at is not None and now - player.disconnected_at >= RECONNECT_SECONDS):
+            player.surrendered = True
+            self._eliminate_locked(player)
+            return
         if player.dead or player.spectator:
             return
         self._expire_buffs_locked(player, now)
@@ -835,6 +908,8 @@ class PvPGame:
         bots.steer(player, x - player.x, z - player.z)
 
     def _resolve_arena_position_locked(self, player: PvPPlayer, dt: float, previous_x: float | None = None, previous_z: float | None = None) -> None:
+        if self.selected_arena == "emberfall":
+            return nav.resolve(player, dt, previous_x, previous_z)
         if self.circular_arena:
             scale = FFA_RADIUS / max(FFA_RADIUS, math.hypot(player.x, player.z))
             player.x *= scale
@@ -931,6 +1006,8 @@ class PvPGame:
         return closest
 
     def _surface_height_locked(self, x: float, z: float, current_y: float) -> float:
+        if self.selected_arena == "emberfall":
+            return nav.surface(x, z, current_y)
         if self.selected_arena == "moonwake":
             return moonwake.height(x, z)
         if self.circular_arena:
@@ -1042,7 +1119,10 @@ class PvPGame:
             if coordinates is None:
                 return
             gx, gz = coordinates
-            inside = math.hypot(gx, gz) <= FFA_RADIUS if self.circular_arena else self._is_inside_arena_boundary_locked(gx, gz)
+            if self.bg:
+                inside = nav.inside(gx, gz)
+            else:
+                inside = math.hypot(gx, gz) <= FFA_RADIUS if self.circular_arena else self._is_inside_arena_boundary_locked(gx, gz)
             if not inside:
                 return self._reject_cast_locked(player, ability_id, "bounds")
             if math.hypot(gx - player.x, gz - player.z) > ability.get("range", 0) + 0.05:
@@ -1179,6 +1259,8 @@ class PvPGame:
             return tactics.apply(self, player, target, ability, now, True)
         for effect in ability.get("effects", []):
             self._apply_effect_locked(player, target, ability, effect, ground)
+        if self.bg and (emberfall.immune(player, now) or now < player.stealth_until):
+            self.bg.drop(self, player, now)
 
     def _apply_effect_locked(self, source: PvPPlayer, target: PvPPlayer | None, ability: dict[str, Any], effect: dict[str, Any], ground: dict[str, Any] | None) -> None:
         typ = effect.get("type")
@@ -1231,7 +1313,10 @@ class PvPGame:
                 source.x = victim.x - math.sin(victim.facing) * effect["behindDistance"]
                 source.z = victim.z - math.cos(victim.facing) * effect["behindDistance"]
                 source.y = victim.y
-                self._resolve_arena_position_locked(source, 0.1)
+                if self.bg:
+                    self._resolve_arena_position_locked(source, .1, victim.x, victim.z)
+                else:
+                    self._resolve_arena_position_locked(source, 0.1)
                 source.facing = math.atan2(victim.x - source.x, victim.z - source.z)
                 self._damage_locked(source, victim, amount, effect.get("school", "physical"), ability["id"])
         elif typ == "dot":
@@ -1293,6 +1378,7 @@ class PvPGame:
                 if ally.dead or (ally.shield > amount and time.monotonic() < ally.shield_until):
                     continue
                 ally.shield = amount
+                ally.shield_ability = ability["id"]
                 ally.shield_until = time.monotonic() + effect.get("duration", 6)
                 self._status_locked(source, ally, ability["id"], "buff", effect.get("duration", 6))
         elif typ in {"stat_buff", "auto_haste"}:
@@ -1456,6 +1542,11 @@ class PvPGame:
             if tactics.protected(target, now):
                 return
         raw *= tactics.damage_factor(self, source, ability_id)
+        if self.bg:
+            if tactics.active(source, emberfall.BERSERK, now):
+                raw *= 1.30
+            if tactics.active(target, emberfall.BERSERK, now):
+                raw *= 1.10
         mitigation = target.stats.get("armor" if school == "physical" else "resistance", 0)
         mark = .05 if tactics.active(target, tactics.MARK, now, source.id) else 0
         critical = random.random() < source.stats.get("critChance", 0) + mark
@@ -1478,6 +1569,8 @@ class PvPGame:
             target.shield_until = 0
             target.active_effects[:] = [e for e in target.active_effects if e["abilityId"] != "priest_barrier"]
         damage = min(target.hp, damage - absorbed)
+        if self.bg and damage > 0 and tactics.active(target, emberfall.RESTORATION, now):
+            tactics.cancel_buff(self, target, emberfall.RESTORATION, now, True)
         tactics.damaged(self, source, target, damage, ability_id, now, True)
         dark.shorten_siphon(target, damage, now)
         target.hp = max(0, target.hp - damage)
@@ -1507,9 +1600,30 @@ class PvPGame:
         target.battle.summons.clear()
         target.dots.clear()
         target.hots.clear()
+        if self.bg:
+            self.bg.drop(self, target, time.monotonic())
+            self.bg.routes.pop(target.id, None)
+            self.bg.trails.pop(target.id, None)
+            target.shield = target.shield_until = target.stealth_until = target.jump_until = 0
+            target.stun_until = target.slow_until = target.slow_percent = target.fear_until = 0
+            target.slow_expirations.clear()
+            target.shield_ability = target.shapeshift_form = None
+            target.target_id = target.ally_target_id = None
+            target.battle = tactics.Battle(serial=target.battle.serial)
+            target.bond = dark.Bond()
+            target.stat_buffs.clear()
+            target.active_effects.clear()
+            self._preview_stats_locked(target)
         event = {"type": "death", "sourceId": source.id if source else None, "targetId": target.id}
         if source and self._is_enemy_locked(source, target):
             source.kills += 1
+            if self.bg:
+                # Award nearby allies (including healers) credit, once per kill.
+                for ally in self.players.values():
+                    if (ally.team == source.team and not ally.dead and not ally.spectator and
+                            (ally is source or self._distance(ally, target) <= 45)):
+                        ally.honorable_kills += 1
+                        ally.honor += 2
             source.kill_streak += 1
             event.update(firstBlood=not self.first_blood, streak=source.kill_streak, killerClass=source.class_id)
             self.first_blood = True
@@ -1538,7 +1652,7 @@ class PvPGame:
         if tactics.protected(player, now):
             return
         for hot in list(player.hots):
-            if hot["abilityId"] == "mage_conjure_food":
+            if hot["abilityId"] in ("mage_conjure_food", emberfall.RESTORATION):
                 tick_roll(self, player, hot, now)
                 continue
             if now >= hot["endAt"]:
@@ -1630,16 +1744,33 @@ class PvPGame:
     def _check_winner_locked(self) -> None:
         if self.match_state != "running":
             return
-        sides = {p.team for p in self.players.values() if p.team and not p.spectator and not p.dead}
+        if self.bg:
+            now = time.monotonic()
+            sides = {side for side, score in self.bg.scores.items() if score >= emberfall.CAPTURES_TO_WIN}
+            if not sides:
+                # A wipe is temporary. Conceding or abandoning the last seat
+                # on a side is permanent, even when it happens between waves.
+                remaining = [p for p in self.players.values() if p.team and not p.spectator and not p.surrendered
+                             and (p.disconnected_at is None or now - p.disconnected_at < RECONNECT_SECONDS)]
+                sides = {p.team for p in remaining}
+                if len(sides) > 1 and not any(not p.is_bot for p in remaining):
+                    sides -= {p.team for p in self.players.values() if p.surrendered}
+        else:
+            sides = {p.team for p in self.players.values() if p.team and not p.spectator and not p.dead}
         if len(sides) > 1:
             return
+        if self.bg:
+            self.bg.finished_at = now
         self.match_state = "victory"
         self.winner = next(iter(sides), "draw")
         for p in self.players.values():
             if p.team == self.winner and not p.surrendered:
+                if self.bg:
+                    p.honor += 50
                 p.legacy.journal.pvp_wins += 1
                 self.profiles.save(p)
-        self.gates_open_at = None
+        if not self.bg:
+            self.gates_open_at = None
         self._emit_locked({"type": "match_end", "winner": self.winner})
 
     @staticmethod
@@ -1651,6 +1782,8 @@ class PvPGame:
         return math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2)
 
     def _has_los_locked(self, a: PvPPlayer, b: PvPPlayer) -> bool:
+        if self.selected_arena == "emberfall":
+            return not nav.blocks(a, b)
         if self.selected_arena == "blade_ridge" and _bridge_blocks(a, b):
             return False
         if self.selected_arena == "moonwake" and moonwake.blocks(a, b):
@@ -1675,6 +1808,8 @@ class PvPGame:
         return self._personalize_locked(snapshot, player_id, include_static)
 
     def _arena_elapsed(self, now: float) -> float:
+        if self.bg and self.bg.finished_at is not None:
+            now = self.bg.finished_at
         return max(0.0, now - self.gates_open_at) if self.gates_open_at is not None else 0.0
 
     def _broadcast_locked(self) -> dict[str, Any]:
@@ -1691,7 +1826,8 @@ class PvPGame:
             "elapsed": math.floor(self._arena_elapsed(now) * 100) / 100,
             "selectedArena": self.selected_arena,
             "arenaChoice": self.arena_choice,
-            "maxTeamSize": MAX_TEAM_SIZE,
+            "maxTeamSize": self.max_team_size,
+            **({"battleground": self.bg.snapshot(now, self._arena_elapsed(now))} if self.bg else {}),
             "buildPoints": BUILD_POINTS,
             "maxSpells": MAX_PVP_SPELLS,
             "players": {pid: self._player_dict_locked(p, now) for pid, p in self.players.items()},
@@ -1710,12 +1846,14 @@ class PvPGame:
                     continue
                 # Visibility is private. The broadcast's actor may also be sent to a different viewer.
                 actor = snapshot["players"][pid] = snapshot["players"][pid].copy()
-                if not self._has_los_locked(viewer, other):
+                if (self.bg and self._distance(viewer, other) > emberfall.VIEW_DISTANCE) or not self._has_los_locked(viewer, other):
                     actor["occluded"] = True
                 # Check the companion itself. A wolf in the open remains a
                 # target even when its hunter ducks behind a pillar.
                 if actor.get("summons"):
-                    blocked = {s.id for s in other.battle.summons if not self._has_los_locked(viewer, s)}
+                    blocked = {s.id for s in other.battle.summons
+                               if (self.bg and self._distance(viewer, s) > emberfall.VIEW_DISTANCE)
+                               or not self._has_los_locked(viewer, s)}
                     if blocked:
                         actor["summons"] = [s for s in actor["summons"] if s["id"] not in blocked]
                         actor["hiddenSummons"] = sorted(blocked)
@@ -1731,6 +1869,16 @@ class PvPGame:
 
     def _player_dict_locked(self, p: PvPPlayer, now: float) -> dict[str, Any]:
         known, slots = tactics.action_bar(p, self.form_skills)
+        effects = [{**e, "remaining": max(0, round(e["endAt"] - now, 1))} for e in p.active_effects] + p.bond.buffs(p.id)
+        summary = dict(damage=round(p.damage_dealt, 1), healing=round(p.healing_done, 1), kills=p.kills,
+                       deaths=p.deaths, revives=p.revives, taken=round(p.damage_taken, 1), biggestHit=round(p.biggest_hit, 1))
+        if self.bg:
+            summary.update(flagCaptures=p.flag_captures, flagReturns=p.flag_returns, honorableKills=p.honorable_kills, honor=p.honor)
+            flag = self.bg.carried(p)
+            if flag:
+                # Derive the permanent buff from the flag's single source of truth.
+                effects.append(dict(id=flag.buff, abilityId=flag.buff, sourceId=p.id, kind="buff",
+                                    duration=None, remaining=None, permanent=True, stacks=1))
         return {
             "id": p.id, "name": p.name, "team": p.team, "classId": p.class_id, "ready": p.ready,
             "isBot": p.is_bot, "wins": p.wins, "surrendered": p.surrendered,
@@ -1761,12 +1909,14 @@ class PvPGame:
             **p.bond.snapshot(), **tactics.summons(p, now),
             "feared": now < p.fear_until,
             "stealthed": now < p.stealth_until, "form": p.shapeshift_form,
-            "activeEffects": [{**e, "remaining": max(0, round(e["endAt"] - now, 1))} for e in p.active_effects] + p.bond.buffs(p.id),
-            "statsSummary": {"damage": round(p.damage_dealt, 1), "healing": round(p.healing_done, 1), "kills": p.kills, "deaths": p.deaths, "revives": p.revives, "taken": round(p.damage_taken, 1), "biggestHit": round(p.biggest_hit, 1)},
+            "activeEffects": effects,
+            "statsSummary": summary,
         }
 
     def _arena_dict(self) -> dict[str, Any]:
         pillars = [{"x": x, "z": z, "radius": r} for x, z, r in self.pillars]
+        if self.selected_arena == "emberfall":
+            return {"id": "emberfall", "name": "Emberfall Vale", "bounds": emberfall.BOUNDS, "pillars": []}
         if self.circular_arena:
             return {
                 "id": self.selected_arena,
@@ -1805,7 +1955,11 @@ class PvPGame:
                 self.gates_open_at = time.monotonic() - max(0, float(payload["seconds"]))
             elif action == "set_player_hp":
                 player = self.players[payload["playerId"]]
-                player.hp = max(0, float(payload["hp"])); player.dead = player.hp <= 0
+                player.hp = max(0, float(payload["hp"]))
+                if self.bg and player.hp <= 0:
+                    self._eliminate_locked(player)
+                else:
+                    player.dead = player.hp <= 0
             elif action == "set_player_resource":
                 player = self.players[payload["playerId"]]
                 player.resource = max(0, min(float(payload["resource"]), player.stats.get("maxResource", 100)))

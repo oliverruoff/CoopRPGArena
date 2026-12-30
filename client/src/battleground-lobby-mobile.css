@@ -1,0 +1,146 @@
+#lobby #pvpRosters { display: none; }
+
+/* Keep the lineups one tap away even while scrolling through spells. */
+@media (max-width: 920px), (pointer: coarse) and (max-width: 1080px) and (max-height: 540px) {
+  /* Filling teams and replacing the list of spells shouldn't move a touch
+     target under the user's finger. Roster return restores scroll explicitly. */
+  .pvpBattleground #lobby { overflow-anchor: none; }
+  .pvpBattleground #lobby .pvpUnifiedGrid {
+    display: flex;
+    align-items: stretch;
+    padding: 8px max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left));
+  }
+  .pvpBattleground #lobby .pvpBuild { width: 100%; max-height: none; box-sizing: border-box; padding: 8px 8px 0; }
+  .pvpBattleground #lobby .pvpTeamPanel { display: none; }
+  .pvpBattleground #lobby .pvpMobileTeams {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; margin-bottom: 8px;
+  }
+  .pvpBattleground #lobby .pvpMobileTeams [data-team=blue] { --scene: url(/art/emberfall-blue.svg); --tone: #062852; }
+  .pvpBattleground #lobby .pvpMobileTeams [data-team=red] { --scene: url(/art/emberfall-red.svg); --tone: #4a1018; }
+  .pvpBattleground #lobby .pvpMobileTeams [data-team] { display: grid; }
+  .pvpBattleground #lobby .pvpMobileTeams button {
+    min-height: clamp(56px,8dvh,80px); padding: 0 2px 5px; align-content: end;
+    background: linear-gradient(transparent 20%,var(--tone) 92%), var(--scene) center 41% / cover;
+    color: #fff; text-shadow: 0 1px 3px #000; border-color: #b7c8dd6e;
+  }
+  .pvpBattleground #lobby .pvpMobileTeams button.selected {
+    box-shadow: inset 0 0 0 1px #ffdc91; border-color: #ffdc91; color: #ffedc7;
+  }
+  .pvpBattleground #lobby #pvpQuickFill:not([hidden]) { margin-bottom: 8px; padding-bottom: 8px; }
+  .pvpBattleground #lobby .pvpBuildTop { gap: 6px; }
+  .pvpBattleground #lobby #playerName { font-size: 16px; }
+  .pvpBattleground #lobby :is(.pvpBuildTop, #pvpQuickFill, .pvpTabs) button { min-height: 42px; }
+  .pvpBattleground #lobby .pvpBuildControls {
+    position: sticky; z-index: 1; top: 0; background: #0c1a25;
+  }
+  .pvpBattleground #lobby #pvpChoices { max-height: none; overflow: visible; }
+  .pvpBattleground #lobby .pvpBuild footer {
+    position: sticky; bottom: 0; z-index: 2; background: #07141dfa;
+    display: grid; gap: 5px; grid-template-columns: 1fr 1fr 1.65fr;
+    margin-top: 6px; padding: 5px 0 max(6px,env(safe-area-inset-bottom));
+  }
+  .pvpBattleground #lobby #pvpRosters { display: block; }
+  .pvpBattleground #lobby .pvpBuild footer button { min-height: 44px; padding: 5px; }
+  .pvpBattleground #lobby #pvpHint { grid-column: 1/-1; grid-row: 1; }
+  .pvpBattleground #lobby #pvpReady { grid-column: 3; grid-row: 2; }
+
+  .pvpBattleground #lobby[data-rosters] .pvpUnifiedGrid {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; gap: 6px;
+  }
+  .pvpBattleground #lobby[data-rosters] .pvpBuild,
+  .pvpBattleground #lobby[data-rosters] .pvpTeamPanel.red { display: contents; }
+  .pvpBattleground #lobby[data-rosters] .pvpBuild > :not(footer),
+  .pvpBattleground #lobby[data-rosters] .pvpBuild #pvpQuickFill { display: none; }
+  .pvpBattleground #lobby[data-rosters] :is(.pvpTeamPanel.blue,#pvpRedPanel) {
+    display: flex; flex-direction: column; order: 0;
+  }
+  .pvpBattleground #lobby[data-rosters] #pvpRedPanel {
+    background: linear-gradient(145deg,#112431fa,#07131cf5 65%); border: 1px solid var(--pvp-edge);
+    border-top: 2px solid #e87a62; border-radius: 12px; padding: var(--team-pad); overflow: hidden;
+  }
+  .pvpBattleground #lobby[data-rosters] .pvpTeamPanel { --team-pad: 8px; }
+  .pvpBattleground #lobby[data-rosters] .pvpTeamBanner h2 { font-size: clamp(18px,5vw,25px); }
+  .pvpBattleground #lobby[data-rosters] .pvpTeamPanel button { min-height: 42px; padding-inline: 3px; margin-top: 6px; }
+  .pvpBattleground #lobby[data-rosters] :is(#pvpBlue,#pvpRed) { max-height: none; order: 1; }
+  .pvpBattleground #lobby[data-rosters] #pvpBench { order: 2; }
+  .pvpBattleground #lobby[data-rosters] .pvpRandomBot small { display: none; }
+  .pvpBattleground #lobby[data-rosters] .pvpRules { grid-column: 1/-1; margin-top: 4px; background: #07141de8; padding: 10px; }
+  .pvpBattleground #lobby[data-rosters] footer { grid-column: 1/-1; order: 4; }
+}
+
+@media (max-width: 380px) {
+  .pvpBattleground #lobby .pvpUnifiedGrid { padding: 5px 4px 0; }
+  .pvpBattleground #lobby .pvpBuild { padding: 5px 5px 0; }
+  .pvpBattleground #lobby .pvpMobileTeams { margin-bottom: 4px; }
+  .pvpBattleground #lobby .pvpMobileTeams button { min-height: 48px; }
+  .pvpBattleground #lobby #pvpQuickFill:not([hidden]) { margin-bottom: 5px; padding-bottom: 5px; }
+  .pvpBattleground #lobby #pvpClasses { margin-block: 5px; }
+  .pvpBattleground #lobby #pvpClasses button { padding: 3px 1px; }
+  .pvpBattleground #lobby #pvpClasses button > span { width: 29px; }
+  .pvpBattleground #lobby #pvpReady { font-size: 13px; }
+}
+@media (max-width: 380px) and (max-height: 600px) {
+  /* Keep a gap above the pinned footer even with a second line of status. */
+  .pvpBattleground #lobby .pvpUnifiedHeader { row-gap: 2px; padding-bottom: 4px; }
+  .pvpBattleground #lobby #pvpClasses button { min-height: 48px; }
+  .pvpBattleground #lobby #pvpClasses button > span { width: 26px; }
+  .pvpBattleground #lobby #pvpQuickFill:not([hidden]) { margin-bottom: 2px; padding-bottom: 2px; }
+}
+
+/* Short landscape phones have room for two columns above the action bar. */
+@media (min-width: 540px) and (max-width: 920px) and (max-height: 540px),
+       (pointer: coarse) and (min-width: 921px) and (max-width: 1080px) and (max-height: 540px) {
+  .pvpBattleground #lobby .pvpUnifiedHeader {
+    grid-template-columns: 1fr auto minmax(max-content,1fr) auto; grid-template-rows: 1fr;
+    min-height: 50px; padding: 0 max(7px,env(safe-area-inset-right)) 0 max(7px,env(safe-area-inset-left));
+    column-gap: 8px;
+  }
+  .pvpBattleground #lobby .pvpUnifiedHeader :is(img,.modeLong) { display: none; }
+  .pvpBattleground #lobby .pvpUnifiedHeader :is(.settingsButton,.modeNav) { grid-area: auto; }
+  .pvpBattleground #lobby .pvpUnifiedHeader .modeNav { gap: 10px; }
+  .pvpBattleground #lobby .pvpUnifiedHeader .pvpEyebrow { letter-spacing: .07em; font-size: 9px; }
+  .pvpBattleground #lobby .pvpUnifiedHeader h1 { font-size: clamp(16px,2.4vw,21px); }
+  .pvpBattleground #lobby .pvpBattleModes button { min-height: 36px; font-size: 12px; padding-inline: clamp(4px,1vw,10px); }
+  .pvpBattleground #lobby .pvpUnifiedGrid { max-width: 920px; padding-top: 5px; }
+  .pvpBattleground #lobby:not([data-rosters]) .pvpBuild {
+    display: grid; grid-template-columns: minmax(0,43fr) minmax(0,57fr); gap: 6px 12px; padding: 5px 7px 0;
+  }
+  .pvpBattleground #lobby .pvpMobileTeams { margin: 0; }
+  .pvpBattleground #lobby .pvpMobileTeams button { min-height: clamp(48px,16dvh,74px); font-size: clamp(11px,1.6vw,14px); }
+  .pvpBattleground #lobby #pvpQuickFill:not([hidden]) {
+    display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); grid-area: 2/1;
+    gap: 4px; border: 0; margin: 0; padding: 0;
+  }
+  .pvpBattleground #lobby #pvpQuickFill div {
+    display: flex; align-items: center; grid-column: 1/-1; justify-content: space-between;
+  }
+  .pvpBattleground #lobby #pvpQuickFill strong { font-size: clamp(14px,1.9vw,18px); white-space: nowrap; }
+  .pvpBattleground #lobby #pvpQuickFill small { font-size: clamp(9px,1.2vw,11px); text-align: right; }
+  .pvpBattleground #lobby .pvpName span { display: none; }
+  .pvpBattleground #lobby :is(.pvpBuildTop,#pvpQuickFill) button { padding: 5px; font-size: clamp(11px,1.5vw,13px); }
+  .pvpBattleground #lobby #pvpClasses { grid-area: 1/2/3/3; margin: 0; gap: 5px; }
+  .pvpBattleground #lobby #pvpClasses button {
+    grid-template-columns: minmax(0,1fr); align-content: center; justify-items: center; gap: 2px;
+    padding: 2px 0; text-align: center;
+  }
+  .pvpBattleground #lobby #pvpClasses button > span { width: clamp(26px,8.5dvh,40px); grid-row: auto; }
+  .pvpBattleground #lobby #pvpClasses button b { font-size: clamp(10px,1.6vw,13px); line-height: 1.05; }
+  .pvpBattleground #lobby #pvpClasses button small { display: none; }
+  .pvpBattleground #lobby .pvpBuild h2 { font-size: clamp(16px,2vw,20px); }
+  .pvpBattleground #lobby .pvpBuild > :is(.pvpBuildControls,#pvpChoices,footer) { grid-column: 1/-1; }
+  .pvpBattleground #lobby .pvpBuild footer { display: flex; margin-top: 0; }
+  .pvpBattleground #lobby .pvpBuild footer button { min-width: 18%; }
+  .pvpBattleground #lobby .pvpTabs { margin-block: 0 4px; }
+}
+
+@media (min-width: 540px) and (max-width: 660px) and (max-height: 540px) {
+  .pvpBattleground #lobby #profileButton::before { display: none; }
+}
+@media (min-width: 540px) and (max-width: 920px) and (max-height: 350px) {
+  .pvpBattleground #lobby .pvpUnifiedHeader { min-height: 48px; }
+  .pvpBattleground #lobby .pvpMobileTeams button { min-height: 48px; }
+  .pvpBattleground #lobby:not([data-rosters]) .pvpBuild { row-gap: 5px; }
+  .pvpBattleground #lobby :is(.pvpBuildTop,#pvpQuickFill,.pvpTabs) button { min-height: 40px; }
+  .pvpBattleground #lobby .pvpBuildControls { margin-top: 0; padding-top: 0; }
+  .pvpBattleground #lobby .pvpBuild footer { padding-block: 3px max(3px,env(safe-area-inset-bottom)); }
+}

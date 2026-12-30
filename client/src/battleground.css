@@ -1,0 +1,231 @@
+/* A third mode sits beside the existing arena choices on the same lobby. */
+@media (min-width: 741px) {
+  #lobby .pvpUnifiedHeader { grid-template-columns: 37px minmax(0,1fr) auto minmax(max-content,1fr) 37px; }
+}
+@media (min-width: 741px) and (max-width: 1070px) {
+  #lobby .pvpUnifiedHeader .modeNav { gap: 12px; }
+  #lobby .pvpUnifiedHeader .modeLong { display: none; }
+  #lobby .pvpBattleModes button { padding-inline: 8px; }
+}
+@media (max-width: 490px) {
+  #lobby .pvpUnifiedHeader { grid-template-columns: 1fr; grid-template-rows: 44px auto auto; row-gap: 4px; }
+  #lobby .pvpUnifiedHeader .settingsButton { grid-area:1/1; }
+  #lobby .pvpUnifiedHeader .pvpArenaTitle { grid-area:2/1; display:flex; align-items:center; justify-content:center; gap:10px; }
+  #lobby .pvpUnifiedHeader .pvpBattleModes { grid-area:3/1; }
+  #lobby .pvpUnifiedHeader .pvpArenaTitle .pvpEyebrow { font-size: 9px; }
+  #lobby .pvpUnifiedHeader .pvpBattleModes { width: 100%; box-sizing:border-box; }
+  #lobby .pvpUnifiedHeader .pvpBattleModes button { flex: 1; padding-inline: 5px; }
+}
+.pvpBattleground #lobby #pvpArena:disabled { filter: none; opacity: 1; color: #ffebc5; cursor: default; transform: none; }
+.pvpBattleground #lobby .pvpTeamPanel {
+  --team-pad: clamp(12px,1.4vw,24px);
+  --scene: url(/art/emberfall-blue.svg);
+  --banner-color: #9ed5ff;
+  padding: var(--team-pad);
+  overflow: hidden;
+}
+.pvpBattleground #lobby .pvpTeamPanel.red { --scene: url(/art/emberfall-red.svg); --banner-color: #ffb79b; }
+.pvpBattleground .pvpTeamBanner {
+  margin: calc(-1 * var(--team-pad)) calc(-1 * var(--team-pad)) 2px;
+  padding: clamp(46px,7vw,98px) var(--team-pad) 8px;
+  background: linear-gradient(0deg,#0d202f 0%, #06111ebf 33%, transparent 76%), var(--scene) center 40% / cover;
+  text-shadow: 0 2px 6px #000;
+}
+.pvpBattleground #lobby .pvpTeamBanner .pvpEyebrow { font-size: 10px; letter-spacing: .1em; color: #fff0d4; }
+.pvpBattleground #lobby .pvpTeamBanner h2 { color:var(--banner-color); margin: 3px 0 0; font-size: clamp(23px,2.1vw,30px); }
+.pvpBattleground #lobby .pvpTeamBanner h2 b { color: inherit; font: 600 15px system-ui; }
+.pvpBattleground #lobby :is(#pvpBlue,#pvpRed) { max-height: min(41dvh,440px); overflow-y: auto; scrollbar-width: thin; }
+.pvpBattleground #lobby .pvpPlayer { padding-block: 5px; }
+.pvpBattleground #lobby .pvpPlayer b { font-size: 12px; }
+.pvpBattleground #lobby :is(#pvpBlue,#pvpRed):has(.pvpPlayer:nth-child(7)) .pvpPlayer { padding-block: 4px; }
+.pvpBattleground #lobby :is(#pvpBlue,#pvpRed):has(.pvpPlayer:nth-child(7)) .pvpRandomBot small { display:none; }
+.pvpBattleground #lobby .pvpRules { margin-top: 16px; }
+#lobby #pvpQuickFill:not([hidden]) {
+  display: flex; align-items: center; gap: 7px; padding: 0 0 12px; margin-bottom: 12px;
+  border-bottom: 1px solid var(--pvp-edge);
+}
+#pvpQuickFill div { flex: 1; }
+#pvpQuickFill strong { color: #ffe4ad; font: 500 20px Georgia, serif; }
+#pvpQuickFill small { display:block; font-size:11px; color:var(--pvp-muted); }
+#pvpQuickFill [data-fill] {
+  background: linear-gradient(150deg,#6a4a2d,#35291f); color:#ffe2ab; border-color:#daa05294;
+  font-variant-numeric:tabular-nums;
+}
+@media (max-width: 1050px) {
+  .pvpBattleground #lobby .pvpTeamPanel { --team-pad:10px; }
+  .pvpBattleground #lobby .pvpTeamBanner .pvpEyebrow { letter-spacing:.04em; font-size:9px; }
+}
+@media (max-width: 540px) {
+  #lobby #pvpQuickFill:not([hidden]) { display: grid; grid-template-columns: repeat(3,1fr); gap:5px; }
+  #pvpQuickFill div { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  #pvpQuickFill strong { font-size:17px; }
+  #pvpQuickFill small { text-align:right; font-size:10px; }
+  #lobby #pvpQuickFill button { padding:5px; }
+  .pvpBattleground #lobby .pvpMobileTeams button { padding-inline:6px; }
+}
+
+/* North-up tactical map and the two interactable flag indicators. */
+#bgScore:not([hidden]) {
+  position:absolute; top:var(--hud-top); left:50%; transform:translateX(-50%); z-index:2;
+  display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  width:min(440px,47vw); border-radius:7px; border:1px solid #c49854;
+  box-shadow:0 2px 9px #0e080880, inset 0 0 0 1px #351c10;
+  overflow:hidden; background:#1b1617; color:#f9da97; text-shadow:0 1px 3px #01040b;
+}
+#bgScore > span { display:grid; justify-items:center; align-content:center; padding:0 7px; font:bold 17px/1 Georgia,serif; }
+#bgScore > span small { font:700 8px system-ui; letter-spacing:.08em; }
+#bgScore button {
+  display:flex; min-width:0; align-items:center; gap:6px; padding:5px 8px; height:46px;
+  background:linear-gradient(100deg,#11477a,#0b203b);
+  border:none; border-radius:0; color:#95dbff; font:500 15px Georgia,serif;
+  box-shadow:inset 0 1px 1px #ffffff42; text-align:left; text-shadow:inherit; transform:none;
+  pointer-events:auto;
+}
+#bgScore .red { flex-direction:row-reverse; text-align:right; background:linear-gradient(80deg,#380e1a,#7b2026); color:#ffb297; }
+#bgScore button:disabled { cursor:default; opacity:1; filter:none; pointer-events:none; }
+#bgScore button:enabled:hover { box-shadow:inset 0 0 0 1px #e8c680; }
+#bgScore button[data-state=resetting] img { opacity:.36; }
+#bgScore img { width:32px; border:1px solid #a48a56; border-radius:3px; }
+#bgScore button span { min-width:0; flex:1; }
+#bgScore button small {
+  display:block; color:#fff5da; margin-top:1px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden;
+  font:500 11px/1.2 system-ui,sans-serif;
+}
+#bgScore svg { width:14px; flex:none; filter: drop-shadow(0 1px 2px #000); }
+#bgScore strong { font:bold 26px/1 "Times New Roman",serif; color:white; }
+#bgHint:not(:empty), #bgInteract:not([hidden]) {
+  position:absolute; z-index:3; top:76%; left:50%; transform:translate(-50%,-50%); width:max-content;
+  max-width:76vw; text-align:center; text-shadow:0 1px 3px #000;
+  background:linear-gradient(90deg,transparent,#081622eb 12% 88%,transparent); color:#ffedc9;
+  padding:8px 36px; box-sizing:border-box; font:600 14px/1.3 system-ui,sans-serif;
+}
+#bgInteract:not([hidden]) {
+  display:flex; align-items:center; gap:9px; padding:9px 16px; border-radius:6px;
+  pointer-events:auto; background:linear-gradient(160deg,#392d22,#211a18);
+  border:1px solid #ffdc8d; box-shadow:0 1px 7px #3823089e, inset 0 1px 4px #ddb6685e;
+}
+#bgInteract kbd { border:1px solid #997a43; background:#18120d; border-radius:4px; padding:3px 6px; }
+.pvpBattleground #hud #target { top:calc(var(--hud-top) + 56px); }
+.pvpBattleground #hud #target.idle:not(.aiming) { display:none !important; }
+.pvpBattleground #hud #pvpMap {
+  width:clamp(110px, min(13vw,24dvh),177px); pointer-events:auto; cursor:zoom-in;
+  border:1px solid #c7a361; border-radius:6px; box-shadow:0 2px 6px #08080bbd; aspect-ratio:512 / 668;
+}
+.pvpBattleground #hud #pvpMap.expanded {
+  position:fixed; z-index:3; inset:50% auto auto 50%; transform:translate(-50%,-50%);
+  width:min(90vw,65dvh,512px); cursor:zoom-out; box-shadow:0 0 0 120vmax #030c1494,0 8px 22px #0009;
+}
+.pvpBattleground #hud #pvpSidebar:has(.expanded) { z-index:7; }
+.pvpBattleground #hud #pvpOpponents { gap:2px; }
+.pvpBattleground #hud #pvpOpponents button.carrier {
+  border-color:#ffca66; box-shadow:inset 0 0 0 1px #ffbd5b, inset 0 0 16px #fc792c78;
+}
+.pvpBattleground #hud #pvpOpponents button.carrier b::before { content:"⚑ "; color:#ffd978; }
+@media (min-width:901px) and (pointer:fine) {
+  .pvpBattleground #hud #party { max-height:calc(100dvh - 132px); }
+  .pvpBattleground #hud #pvpOpponents button {
+    width:136px; height:34px; grid-template-columns:26px minmax(0,1fr);
+    grid-template-rows:16px 10px; padding:3px 6px; font-size:11px; border-radius:6px;
+  }
+}
+@media (max-width:900px), (pointer:coarse) {
+  #bgScore:not([hidden]) { width:min(385px,48vw); }
+  #bgScore button { height:38px; gap:4px; padding:3px 6px; font-size:12px; }
+  #bgScore button small { font-size:9px; }
+  #bgScore strong { font-size:18px; }
+  #bgScore img { width:21px; }
+  #bgScore svg { width:10px; }
+  #bgScore > span { font-size:13px; padding-inline:4px; }
+  #bgScore > span small { font-size:7px; }
+  #bgInteract:not([hidden]), #bgHint:not(:empty) { font-size:11px; top:60%; }
+  #bgInteract kbd { display:none; }
+  .pvpBattleground #hud #target { top:calc(var(--hud-top) + 44px); }
+  .pvpBattleground #hud #pvpMap:not(.expanded) { width:min(23vw,13dvh,106px); }
+  .pvpBattleground #hud #pvpOpponents:has(button:nth-child(5)) { grid-template-columns:repeat(2,auto); }
+}
+@media (max-width:740px) and (orientation:portrait) {
+  .pvpBattleground #hud #wave { visibility:hidden; }
+  #bgScore:not([hidden]) {
+    right:calc(var(--hud-right) + 36px); left:auto; transform:none;
+    width:calc(100vw - var(--unit-width) - 60px);
+  }
+  #bgScore button { height:34px; padding:1px 4px; gap:2px; }
+  #bgScore > span, #bgScore img { display:none; }
+  #bgScore:not([hidden]) { grid-template-columns:1fr 1fr; }
+  #bgScore button b { font-size:10px; }
+  #bgScore button strong { font-size:15px; }
+  .pvpBattleground #hud #target { top:calc(var(--hud-top) + 39px); }
+}
+@media (max-width:900px) and (orientation:portrait) {
+  #bgInteract:not([hidden]), #bgHint:not(:empty) { top:67%; }
+  body.pvpUnified.pvpBattleground.mobilePortrait #hud #endMatch.canConcede {
+    top:calc(var(--hud-top) + 105px + min(30vw,17dvh,138px));
+  }
+}
+@media (max-width:360px) {
+  #bgScore svg { display:none; }
+  #bgScore button b { font-size:9px; white-space:nowrap; }
+  .pvpBattleground #lobby .pvpMobileTeams button { padding-inline:2px; font-size:11px; }
+}
+@media (max-width:740px) and (orientation:landscape) {
+  #bgScore img, #bgScore > span { display:none; }
+  #bgScore:not([hidden]) { grid-template-columns:1fr 1fr; width:36vw; }
+  .pvpBattleground #hud #wave { visibility:hidden; }
+}
+@media (max-height:520px) {
+  #bgHint:not(:empty), #bgInteract:not([hidden]) { top:66%; padding-block:5px; }
+}
+
+/* Sortable results. The header and names stay visible while scrolling. */
+.pvpBattleground #hud #end {
+  grid-template-columns:1fr 1fr; grid-template-rows:auto auto minmax(0,max-content) auto;
+  gap:clamp(5px,1.2dvh,15px) 12px; padding:2dvh 2vw;
+  background:radial-gradient(ellipse at 50% 30%, #2f1e1296, #0d0a11f7);
+}
+.pvpBattleground #end :is(#endTitle,#pvpWinner,#endScoreboard) { grid-column:1/-1; }
+.pvpBattleground #end #endTitle { font:500 clamp(23px,5.6dvh,58px)/1.12 Georgia,serif; color:#ffdea0; text-shadow:0 2px 5px #000; }
+.pvpBattleground #end #pvpWinner { text-align:center; font:600 clamp(12px,2dvh,18px)/1.2 system-ui; color:#fff3d4; }
+.pvpBattleground #end #pvpRematch { justify-self:end; }
+.pvpBattleground #hud #end #restart { justify-self:start; margin:0; background:#2c231f; border:1px solid #967242; color:#ffe4b2; }
+.pvpBattleground #hud #end :is(#pvpRematch,#restart) { border-radius:5px; padding:9px 12px; font:700 14px system-ui; }
+.pvpBattleground #hud #end #pvpRematch[hidden] + #restart { grid-column:1/-1; justify-self:center; }
+.pvpBattleground #hud #endScoreboard {
+  width:min(95vw,1320px); max-height:100%; min-height:0; box-sizing:border-box;
+  background:#160e0a; border:2px ridge #cd9a54; border-radius:6px;
+  box-shadow:0 8px 42px #05040499; scrollbar-color:#a47b43 #180d07; scrollbar-width:thin;
+}
+.bgTable {
+  width:100%; min-width:780px; border-spacing:0; border-collapse:separate; table-layout:fixed;
+  font:500 clamp(13px,1.16vw,17px)/1.2 Georgia,serif; font-variant-numeric: tabular-nums;
+  text-align:center; text-shadow:0 1px 2px #000;
+}
+.bgTable caption {
+  padding:6px; font:500 clamp(16px,1.45vw,22px) Georgia,serif;
+  background:linear-gradient(#412919,#22150d); color:#ffd464; border-bottom:2px ridge #b5884f;
+}
+.bgTable th { position:sticky; top:0; z-index:2; background:linear-gradient(#534d49,#332c2c); border-bottom:1px solid #957240; }
+.bgTable th:first-child { width:29%; z-index:3; }
+.bgTable th button {
+  width:100%; font:inherit; color:#fff2db; background:none; box-shadow:none; border:none;
+  padding:7px 4px; text-align:inherit; text-shadow:inherit; transform:none; text-wrap:balance;
+}
+.bgTable th[aria-sort]:not([aria-sort=none]) button, .bgTable th button:hover { color:#ffda8b; }
+.bgTable th[aria-sort=descending] button::after { content:" ▾"; }
+.bgTable th[aria-sort=ascending] button::after { content:" ▴"; }
+.pvpBattleground #hud #endScoreboard .bgTable :is(th,td):nth-child(3) { display:table-cell; }
+.bgTable :is(th,td):first-child {
+  position:sticky; left:0; padding-left:10px; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.bgTable td { background:var(--row); padding:2px 3px; border-bottom:1px solid var(--line); height:clamp(19px,2.5dvh,30px); }
+.bgTable .blue { --row:linear-gradient(#162f55,#0c213f); --line:#2c517c; color:#60d7ff; }
+.bgTable .red { --row:linear-gradient(#471528,#2c0714); --line:#702234; color:#ff7f82; }
+.bgTable tr.self, .bgTable tbody tr:hover { color:#fff6dd; }
+.bgTable .self td { box-shadow:inset 0 1px #dca765,inset 0 -1px #dca765; }
+.bgTable td img { width:clamp(16px,2.1dvh,24px); vertical-align:middle; border-radius:3px; }
+.bgTable td:first-child img { margin-right:8px; }
+@media (max-width:740px) {
+  .bgTable th:first-child { width:16%; }
+  .bgTable caption { text-align:left; }
+  .bgTable caption span { position:sticky; left:0; display:block; width:calc(95vw - 16px); text-align:center; }
+  .pvpBattleground #hud #end :is(#pvpRematch,#restart) { padding:7px 10px; font-size:12px; }
+}

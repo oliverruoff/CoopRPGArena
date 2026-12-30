@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="silk" x1="0" x2=".82" y1="0" y2="1">
+      <stop stop-color="#081854"/><stop offset=".23" stop-color="#1459db"/><stop offset=".45" stop-color="#0b3193"/><stop offset=".68" stop-color="#185de8"/><stop offset="1" stop-color="#051644"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".7" y2="1">
+      <stop stop-color="#a76420"/><stop offset=".36" stop-color="#ffed9f"/><stop offset=".58" stop-color="#ac651d"/><stop offset="1" stop-color="#ffe089"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" fill="url(#silk)"/>
+  <path d="M0 0h44L0 100zm128 128H75l53-76z" fill="#020928" opacity=".36"/>
+  <path d="M4 20 20 4h88l16 16v88l-16 16H20L4 108Z" fill="none" stroke="url(#gold)" stroke-width="6"/>
+  <path d="M11 46V23l12-12h25m32 0h25l12 12v23m0 36v23l-12 12H80m-32 0H23l-12-12V82" stroke="#ffe494" fill="none" stroke-width="2"/>
+  <path fill="#071849" d="m64 12 17 35 35 17-35 17-17 35-17-35-35-17 35-17Z"/>
+  <path fill="#fffdf3" fill-rule="evenodd" d="m64 17 15 32 32 15-32 15-15 32-15-32-32-15 32-15ZM64 50 53 64l11 14 11-14Z"/>
+  <path fill="#acd7ff" d="m64 17 15 32-15 1Zm47 47L79 79l-4-15Zm-47 47L49 79l15-1ZM17 64l32-15 4 15Z"/>
+</svg>

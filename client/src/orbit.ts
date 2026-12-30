@@ -17,8 +17,8 @@ export function installOrbit(
   runChanged: () => void,
   homeZoom = closestZoom,
 ) {
-  const home = camera.alpha;
-  const pitch = camera.beta;
+  const home = camera.alpha, defaultPitch = camera.beta;
+  let pitch = defaultPitch, start = home, touchMaxTilt = 1.1;
   const compass = document.querySelector<HTMLButtonElement>("#cameraReset")!;
   const needle = compass.querySelector("svg")!;
   const contacts = new Map<number, Contact>();
@@ -55,11 +55,11 @@ export function installOrbit(
   function reset(immediate = false) {
     cancel();
     // Take the short path home even after several full revolutions.
-    heading = camera.alpha - wrap(camera.alpha - home);
+    heading = camera.alpha - wrap(camera.alpha - start);
     tilt = pitch;
     zoom = homeZoom;
     if (immediate) {
-      camera.alpha = heading = home;
+      camera.alpha = heading = start;
       camera.beta = pitch;
       impact = 0;
       compass.hidden = true;
@@ -107,7 +107,7 @@ export function installOrbit(
     point.y = e.clientY;
     const halfTurn = mouse ? (right ? 440 : 610) : clamp(canvas.clientWidth * .65, 300, 610);
     heading += (e.pointerType === "pen" ? dx : -dx) * Math.PI / halfTurn;
-    tilt = clamp(tilt - dy * (right ? .0049 : .0035), .42, mouse ? desktopMaxTilt : 1.1);
+    tilt = clamp(tilt - dy * (right ? .0049 : .0035), .42, mouse ? desktopMaxTilt : touchMaxTilt);
     if (mouse) {
       camera.alpha = heading;
       camera.beta = tilt;
@@ -152,6 +152,13 @@ export function installOrbit(
   });
   return {
     reset, cancel,
+    battleground(active:boolean, south:boolean) {
+      pitch = active ? 1.29 : defaultPitch;
+      // The Vale starts below the usual touch horizon. A horizontal drag
+      // must leave that starting angle unchanged.
+      touchMaxTilt = active ? desktopMaxTilt : 1.1;
+      start = active && south ? home + Math.PI : home;
+    },
     get running() { return running; },
     get yaw() { return camera.alpha - home; },
     impact(strength: number, duration: number) {
@@ -181,12 +188,12 @@ export function installOrbit(
       const progress = (performance.now() - impactStart) / impactDuration;
       camera.radius = radius - (progress < 1 ? impact * Math.sin(progress * Math.PI) : 0);
       // Keep ground and apex in frame without feeding the leap into terrain smoothing.
-      terrainY += (floor - terrainY) * (immediate ? 1 : 1 - Math.exp(-dt * 9));
+      terrainY += (floor - terrainY) * (immediate || Math.abs(floor-terrainY)>5 ? 1 : 1 - Math.exp(-dt * 9));
       const closeUp = clamp((28 - radius) / 10, 0, 1);
       camera.target.y = terrainY + leapHeight * (.39 + .16 * closeUp);
       camera.radius += leapHeight * .49 * closeUp;
       const yaw = wrap(camera.alpha - home);
-      const hide = !active || (Math.abs(yaw) < .005 && Math.abs(camera.beta - pitch) < .005 && Math.abs(zoom - homeZoom) < .005);
+      const hide = !active || (Math.abs(wrap(camera.alpha-start)) < .005 && Math.abs(camera.beta - pitch) < .005 && Math.abs(zoom - homeZoom) < .005);
       if (compass.hidden !== hide) compass.hidden = hide;
       if (!hide) needle.style.transform = "rotate(" + yaw + "rad)";
     },

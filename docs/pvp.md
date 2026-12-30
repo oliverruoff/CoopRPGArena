@@ -1,8 +1,40 @@
-# PvP arena
+# PvP arena and battleground
 
 Open `/pvp` on the same server as your friends. Everyone shares one PvP lobby. Co-op matches continue independently. The PvP server ignores journal talents and co-op gear.
 
-## Starting a match
+## Emberfall Vale
+
+Select **Battleground** and join Team Blue (north) or Team Red (south). Pick a class and use **Quick build** or spend all ten points. **5 vs 5** and **10 vs 10** count humans, replace bots, and roll classes within roles. **Custom** lets you add and remove individual bots for uneven matches. Click **Ready for battle**. The first client load of the valley transfers about 15 MB.
+
+The map faces north. Click it to enlarge it. The dotted path leads through the lower tunnels. The upper entrances, ramps and balconies are separate levels. The camera follows your character, zooms in near walls and returns to your preferred distance outside. Press **Home** to face the opposing base.
+
+* Click the enemy flag, tap the prompt or press **T** within five units. Leave animal form, stealth or immunity first. Run to your stand while your own flag is there. Three captures win. Both flags reset 12 seconds after a point.
+* Right-click the flag buff to hand it off. Death, disconnect, stealth and immunity also drop it. A teammate can pick it up, an opponent can return it. The previous runner has a three-second lockout. Unclaimed flags return after 15 seconds.
+* Dead players revive at their team's graveyard in 30-second waves. **Speed** doubles movement speed for 10 seconds. **Restoration** restores up to 10% health and mana each second for 10 seconds and breaks on damage. **Berserking** increases damage dealt by 30% and damage received by 10% for a minute.
+* The scoreboard sorts by column. Killing blows count last hits. Kills include nearby team kills within 45 units. Match honor awards 2 per credited kill, 5 per return, 35 per team capture and 50 for a win. Only wins persist on profiles.
+
+Right-click a positive effect on your own frame to cancel it in any mode. Debuffs and other players' effects stay active.
+
+### Touch controls
+
+* In the lobby, switch between **Roster** and your build. In battle, move with the left stick. Drag the world to turn, pinch to zoom and tap the compass to reset the camera. Tap a spell with your other thumb. For ground spells, drag over the ground and release to cast.
+* Tap **Allies** or **Foes** to open a list and select a player. Swipe to scroll on short screens. Tap the same tab again to close it. The numbers show living fighters. Tap the top flag indicators to select a carrier.
+* Tap **Take** or **Return** near a flag. Tap your flag buff, then **Drop flag** to hand it off. Other removable buffs have a **Cancel buff** action. Tap the minimap for carrier names, distances, pickup timers and the option to concede.
+* Under **Settings → Battlefield display & stats**, turn on ally names, health bars, detailed enemy bars or healing numbers and inspect your attributes. **Ability details** shows the spells in your build. The match keeps running while these panels are open.
+* On narrow screens the final results split flags, kills, and damage and healing into tabs. Swipe through the players and tap a column header to sort.
+
+### Rebuilding the valley
+
+The packaged visuals and collision data work without the art tools. To change the landscape, edit the shared terrain and fortress geometry in `scripts/bake_emberfall_nav.py`, the prop kit in `scripts/emberfall_scenery.py` or the procedural surface materials in `scripts/emberfall_materials.py`. From the repository root, use a separate Python environment with NumPy, SciPy, Pillow, Numba and embreex installed.
+
+```sh
+python scripts/bake_emberfall_nav.py
+python scripts/bake_emberfall.py
+```
+
+Keep `server/app/game_data/emberfall.nav` and `client/public/emberfall/vale.bin` together when deploying geometry changes. The minimap is drawn in `client/src/battleground-map.ts`. Flags and power-ups are built at runtime in `client/src/emberfall-props.ts`. No external model or image archive is required.
+
+## Starting an arena match
 
 1. Choose **Teams** or **Free-for-all**. Tap **Random arena** to see the maps available for that mode. With the default random selection the server draws a map at the start of each round, including rematches. Select a map to keep it for every rematch. Both mode and map lock as soon as a human is ready. Changing modes clears teams and bots while retaining human talent builds.
 2. Join Blue or Red, or select **Enter arena** for free-for-all. Up to three human players can join each team. Free-for-all supports up to six human players. Bots occupy separate slots. Unassigned visitors watch the match.
@@ -50,7 +82,7 @@ Polymorph lasts six seconds and breaks on damage. It shares diminishing returns 
 
 Mages can use **Silence** to interrupt a cast or channel from up to 16 m away. It blocks all active skills for one second even if the target is idle. Rogues must land **Kick** during a cast or channel within 2.4 m to trigger the same lockout. A missed Kick still costs energy and starts its cooldown. Both skills deal zero damage. A silenced fighter can still move and auto-attack.
 
-The last surviving side wins. In free-for-all, every fighter is a separate side.
+In arenas the last surviving side wins. In free-for-all, every fighter is a separate side.
 
 ## Another round
 

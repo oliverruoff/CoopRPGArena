@@ -1,4 +1,33 @@
 type Position = { clientX: number; clientY: number };
+
+// Native clicks may be suppressed while another finger holds the stick.
+// Wait for release on scrollable lists, so swiping never selects a unit.
+export function bindTouchTap(root: HTMLElement, selector: string, tap: (item: HTMLElement) => void) {
+  let start: {item: HTMLElement; id: number; x: number; y: number} | undefined;
+  root.addEventListener("touchstart", event => {
+    const item = (event.target as Element).closest<HTMLElement>(selector);
+    const point = event.changedTouches[0];
+    if (item && point) start = {item, id: point.identifier, x: point.clientX, y: point.clientY};
+  }, {passive: true});
+  const finish = (event: TouchEvent) => {
+    if (!start) return;
+    for (const point of event.changedTouches) {
+      if (point.identifier !== start.id) continue;
+      const {item, x, y} = start;
+      if (event.type === "touchcancel" || Math.hypot(point.clientX - x, point.clientY - y) > 10) {
+        start = undefined;
+      } else if (event.type === "touchend") {
+        start = undefined;
+        if (event.cancelable) event.preventDefault();
+        if (root.contains(item)) tap(item);
+      }
+      break;
+    }
+  };
+  root.addEventListener("touchmove", finish, {passive: true});
+  root.addEventListener("touchcancel", finish, {passive: true});
+  root.addEventListener("touchend", finish, {passive: false});
+}
 type Contact = {
   enabled?: () => boolean;
   includeMouse?: boolean;

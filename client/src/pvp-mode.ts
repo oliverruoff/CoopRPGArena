@@ -5,6 +5,10 @@ import { availableAttribute } from "./pvp-builds";
 import { arenaKeys, keyHtml } from "./action-keys";
 import { abilityCastTime, abilityCooldown, abilityMetrics, formAbilityStats } from "./ability-values";
 import { wardZ, type Terraces } from "./pvp-moonwake-surface";
+import { installBattlegroundHud, type Battleground } from "./battleground-hud";
+import { bindTouchTap } from "./combat-input";
+import "./battleground-lobby-mobile.css";
+export { interactableFlag, type Battleground, type BattlegroundFlag, type BattlegroundPickup, type BattlegroundTeam } from "./battleground-hud";
 export const isPvpMode = location.pathname.startsWith("/pvp");
 
 type Send = (message: Record<string, unknown>) => void;
@@ -16,7 +20,11 @@ type Fighter = Visibility & {
   targetId: string | null; occluded?: boolean; stealthed: boolean; stunned: boolean; iceBlocked: boolean;
   wins: number; ready: boolean; isBot: boolean; randomClass?: boolean; botRole?: string; disconnected: boolean;
   spectator: boolean; dead: boolean; stats: Stats; position: {x:number; y:number; z:number};
-  statsSummary: { damage: number; healing: number; taken: number; kills: number; deaths: number; biggestHit: number };
+  surrendered?: boolean; form?: string | null; shield?: number;
+  statsSummary: {
+    damage: number; healing: number; taken: number; kills: number; deaths: number; biggestHit: number;
+    flagCaptures?: number; flagReturns?: number; honor?: number; honorableKills?: number;
+  };
 };
 type Attribute = { name: string; stat: string; mode: string; value: number };
 type Spell = {
@@ -29,7 +37,8 @@ export type PvpState = {
   legacy?: { tag: string | null; error: string };
   arenaChoice: keyof typeof arenaNames;
   arena?: { id: Exclude<keyof typeof arenaNames, "random">; radius:number; terraces?: Terraces; boundary?: {x:number; z:number}[]; pillars:{x:number; z:number; radius:number}[] };
-  players: Record<string,Fighter>; you: string; mode: "teams" | "ffa";
+  players: Record<string,Fighter>; you: string; mode: "teams" | "ffa" | "battleground";
+  battleground?: Battleground;
   classes: Record<string, {
     id: string; name: string; baseStats: Stats; resourceType: string;
     damageMultipliers?: { auto: number; ability: number }; arenaDamageMultiplier?: number;
@@ -43,10 +52,11 @@ export type PvpState = {
 
 let latest: PvpState;
 let renderLoadout: ReturnType<typeof installLoadout>;
+let renderBattleground: ReturnType<typeof installBattlegroundHud>;
 let playCountdown: (seconds: number) => void;
 const arenaNames = {
   random: "Random arena", blade_ridge: "Blade Gorge", tidevault: "Tidevault", skyreach: "Skyreach Highlands",
-  duskveil: "Duskveil Abbey", moonwake: "Moonwake Temple",
+  duskveil: "Duskveil Abbey", moonwake: "Moonwake Temple", emberfall: "Emberfall Vale",
 };
 const statLabels: Record<string,string> = {
   maxHealth:"Health", maxResource:"Resource", attackPower:"Attack Power", spellPower:"Spell Power",
@@ -120,12 +130,13 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, 
   lobby.innerHTML = `
     <header class="pvpUnifiedHeader">
       <img src="/favicon.svg" alt="">
-      <div class="pvpArenaTitle"><span class="pvpEyebrow">Arena · PvP</span>
+      <div class="pvpArenaTitle"><span class="pvpEyebrow" id="pvpCategory">Arena · PvP</span>
         <h1><button id="pvpArena" data-testid="pvp-choose-arena" aria-haspopup="dialog">Random arena</button></h1>
       </div>
       <div class="pvpBattleModes" role="group" aria-label="Battle mode">
         <button data-mode-choice="teams" data-testid="pvp-mode-teams">Teams</button>
         <button data-mode-choice="ffa" data-testid="pvp-mode-ffa">Free-for-all</button>
+        <button data-mode-choice="battleground" data-testid="pvp-mode-battleground">Battleground</button>
       </div>
       <button type="button" class="settingsButton" aria-label="Settings"></button>
     </header>
@@ -143,8 +154,10 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, 
     </dialog>
     <main class="pvpUnifiedGrid">
       <section class="pvpTeamPanel blue">
-        <span class="pvpEyebrow" id="pvpLeftBanner">Western gate</span>
-        <h2><span id="pvpLeftTeam">Blue Team</span> <b id="pvpBlueCount"></b></h2>
+        <header class="pvpTeamBanner">
+          <span class="pvpEyebrow" id="pvpLeftBanner">Western gate</span>
+          <h2><span id="pvpLeftTeam">Blue Team</span> <b id="pvpBlueCount"></b></h2>
+        </header>
         <div id="pvpBlue"></div>
         <button data-team="blue" data-testid="team-blue">Join Blue</button>
         <button data-join-ffa data-testid="pvp-join-ffa">Enter arena</button>
@@ -154,6 +167,12 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, 
         <div class="pvpMobileTeams" aria-label="Choose your team">
           <button data-team="blue">Join Blue</button><button data-team="red">Join Red</button>
           <button data-join-ffa>Enter arena</button>
+        </div>
+        <div id="pvpQuickFill" role="group" aria-label="Quick fill" hidden>
+          <div><strong>Quick fill</strong><small>Replaces bots with random classes</small></div>
+          <button data-fill="5" data-testid="pvp-fill-5">5 vs 5</button>
+          <button data-fill="10" data-testid="pvp-fill-10">10 vs 10</button>
+          <button id="pvpManual" data-testid="pvp-fill-custom">Custom</button>
         </div>
         <div class="pvpBuildTop">
           <label class="pvpName"><span class="pvpEyebrow">Gladiator</span><input id="playerName" aria-label="Gladiator name" maxlength="18" data-testid="pvp-name" disabled></label>
@@ -181,20 +200,24 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, 
         </div>
         <div id="pvpChoices"></div>
         <footer>
+          <button id="pvpRosters" data-testid="pvp-rosters" aria-controls="pvpBlue pvpRed" aria-expanded="false">Roster</button>
           <button id="manageBots" data-testid="pvp-add-bot" disabled>+ Bots</button>
           <span id="pvpHint"></span><button id="pvpReady" data-testid="pvp-ready">Ready</button>
         </footer>
       </section>
       <section class="pvpTeamPanel red">
         <div id="pvpRedPanel">
-          <span class="pvpEyebrow">Eastern gate</span><h2>Red Team <b id="pvpRedCount"></b></h2>
+          <header class="pvpTeamBanner">
+            <span class="pvpEyebrow" id="pvpRightBanner">Eastern gate</span>
+            <h2><span id="pvpRightTeam">Red Team</span> <b id="pvpRedCount"></b></h2>
+          </header>
           <div id="pvpRed"></div><button data-team="red" data-testid="team-red">Join Red</button>
         </div>
         <div class="pvpRules">
           <span class="pvpEyebrow">Battle rules</span>
           <p id="pvpRulesText"></p>
 
-          <p>Tab cycles enemies. Shift + Tab selects allies. Drag spells to move them.</p>
+          <p id="pvpControls">Tab cycles enemies. Shift + Tab selects allies. Drag spells to move them.</p>
           <p id="pvpLock"></p>
         </div>
       </section>
@@ -219,14 +242,9 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, 
     if (button?.dataset.id && !button.disabled) targetPlayer(button.dataset.id);
   };
   opponents.onclick = event => selectOpponent(event.target);
-  // A second finger can target while the first holds the movement stick.
-  // Leave single-finger touches to native clicks and scrolling long rosters.
-  opponents.addEventListener("touchstart", event => {
-    if (event.touches.length < 2) return;
-    event.preventDefault();
-    selectOpponent(event.target);
-  }, {passive: false});
+  bindTouchTap(opponents, "button", selectOpponent);
   el("endTitle").insertAdjacentHTML("afterend", '<div id="pvpWinner"></div>');
+  renderBattleground = installBattlegroundHud(send, targetPlayer);
   el("restart").insertAdjacentHTML("beforebegin", '<button id="pvpRematch" data-testid="pvp-rematch">Rematch</button>');
   btn("pvpRematch").onclick = () => send({type:"rematch"});
   el("endMatch").textContent = "Concede";
@@ -234,7 +252,7 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, 
   lobby.onclick = event => {
     const button = (event.target as HTMLElement).closest("button");
     if (!button || !latest) return;
-    const {team, class: classId, choice, tab, modeChoice, refund, arena} = button.dataset;
+    const {team, class: classId, choice, tab, modeChoice, refund, arena, fill} = button.dataset;
     if (arena) {
       send({type:"select_arena", arena});
       picker.close();
@@ -242,6 +260,7 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, 
     const me = latest.players[latest.you];
     if (modeChoice) send({type:"select_mode", mode:modeChoice});
     if (team) send({type:"select_team", team});
+    if (fill) send({type:"quick_fill", size:Number(fill)});
     if (button.hasAttribute("data-join-ffa")) send({type:"join_ffa"});
     if (classId) {
       send({type:"select_class", classId});
@@ -257,20 +276,33 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, 
       choices.scrollTop = 0;
       // On phones the lobby scrolls instead of the list. Keep the pinned
       // controls in place and reveal the new tab's first row.
-      const top = choices.getBoundingClientRect().top - lobby.querySelector<HTMLElement>(".pvpBuildControls")!.offsetHeight;
-      if (top < 0) lobby.scrollTop += top;
+      const controls = lobby.querySelector<HTMLElement>(".pvpBuildControls")!;
+      const top = choices.getBoundingClientRect().top - controls.offsetHeight;
+      if (top < 0 || (latest.mode === "battleground" && getComputedStyle(controls).position === "sticky")) lobby.scrollTop += top;
     }
     switch (button.id) {
       case "pvpArena": picker.showModal(); break;
       case "closeArenaPicker": picker.close(); break;
       case "pvpBench": send({type:"sit_out"}); break;
+      case "pvpRosters": showRosters(lobby, !lobby.hasAttribute("data-rosters")); break;
       case "pvpQuick": send({type:"quick_build"}); break;
+      case "pvpManual": btn("manageBots").click(); break;
       case "pvpReset": send({type:"reset_build"}); break;
       case "pvpReady": send({type:"ready", ready:!me.ready}); break;
       case "pvpStats": document.body.classList.toggle("pvpStatsOpen"); break;
       case "pvpStatsClose": document.body.classList.remove("pvpStatsOpen"); break;
     }
   };
+}
+
+function showRosters(lobby: HTMLElement, open: boolean) {
+  const returnTo = Number(lobby.dataset.rosters ?? 0);
+  if (open) lobby.dataset.rosters = String(lobby.scrollTop);
+  else delete lobby.dataset.rosters;
+  const button = btn("pvpRosters");
+  button.setAttribute("aria-expanded", String(open));
+  button.textContent = open ? "Back" : "Roster";
+  lobby.scrollTop = open ? 0 : returnTo;
 }
 
 function renderStats(state: PvpState, me: Fighter) {
@@ -365,6 +397,9 @@ export function renderPvpLobby(state: PvpState, send: Send) {
   const me = state.players[state.you];
   const lobby = el("lobby");
   const inLobby = state.matchState === "lobby";
+  const battleground = state.mode === "battleground";
+  if ((!inLobby || !battleground) && lobby.hasAttribute("data-rosters")) showRosters(lobby, false);
+  document.body.classList.toggle("pvpBattleground", battleground);
   const picker = el("arenaPicker") as HTMLDialogElement;
   lobby.style.display = inLobby ? "block" : "none";
   renderLoadout(state);
@@ -379,29 +414,54 @@ export function renderPvpLobby(state: PvpState, send: Send) {
   const players = Object.values(state.players).filter(p => !p.spectator && p.team);
   const locked = players.some(p => p.ready && !p.isBot);
   const full = players.filter(p => !p.isBot).length >= state.maxTeamSize * 2;
-  const card = (p: Fighter) => `<div class="pvpPlayer${p.id === me.id ? " me" : ""}">
-    <div><b>${p.randomClass ? "Training Bot" : escapeHtml(p.name)}</b><small>${p.randomClass ? "Random" : escapeHtml(state.classes[p.classId]?.name || "No class")}${p.wins ? " · " + p.wins + " wins" : ""}</small></div>
-    <em class="${p.ready ? "ready" : ""}">${p.isBot ? botRoleLabel(p.botRole) : p.ready ? "Ready" : "Picking"}</em></div>`;
+  const randomName = battleground ? "Random bot" : "Training Bot";
+  const randomClass = battleground ? "Rolls on start" : "Random";
+  const card = (p: Fighter) => {
+    const name = p.randomClass ? randomName : escapeHtml(p.name);
+    const hero = p.randomClass ? randomClass : escapeHtml(state.classes[p.classId]?.name || "No class");
+    const role = p.isBot ? botRoleLabel(p.botRole) : p.ready ? "Ready" : "Picking";
+    return `<div class="pvpPlayer${p.id === me.id ? " me" : ""}${p.randomClass ? " pvpRandomBot" : ""}">
+      <div><b>${name}</b><small>${hero}${p.wins ? " · " + p.wins + " wins" : ""}</small></div>
+      <em class="${p.ready ? "ready" : ""}">${role}</em></div>`;
+  };
   const blue = players.filter(p => p.team === "blue" || ffa);
   const red = players.filter(p => p.team === "red");
-  const choice = state.arenaChoice || "random";
-  if (locked && picker.open) picker.close();
-  btn("pvpArena").disabled = locked;
+  const choice = battleground ? "emberfall" : state.arenaChoice || "random";
+  if ((locked || battleground) && picker.open) picker.close();
+  btn("pvpArena").disabled = locked || battleground;
+  el("pvpCategory").textContent = battleground ? "Capture the flag" : "Arena · PvP";
   el("pvpArena").textContent = arenaNames[choice];
   picker.querySelectorAll<HTMLButtonElement>("[data-arena]").forEach(b => {
     b.hidden = b.dataset.arena === (ffa ? "blade_ridge" : "tidevault");
     b.setAttribute("aria-pressed", String(b.dataset.arena === choice));
   });
   picker.dataset.mode = state.mode;
-  el("pvpLeftTeam").textContent = ffa ? "Gladiators" : "Blue Team";
-  el("pvpLeftBanner").textContent = ffa ? "Free-for-all" : "Western gate";
+  el("pvpLeftTeam").textContent = battleground ? "Team Blue" : ffa ? "Gladiators" : "Blue Team";
+  el("pvpLeftBanner").textContent = battleground ? "Northern keep" : ffa ? "Free-for-all" : "Western gate";
+  el("pvpRightTeam").textContent = battleground ? "Team Red" : "Red Team";
+  el("pvpRightBanner").textContent = battleground ? "Southern keep" : "Eastern gate";
+  el("pvpQuickFill").hidden = !battleground;
+  if (battleground) {
+    const largestSide = Math.max(...[blue,red].map(side => side.filter(p => !p.isBot).length));
+    for (const b of lobby.querySelectorAll<HTMLButtonElement>("[data-fill]")) {
+      b.disabled = !!state.countdown || largestSide > Number(b.dataset.fill);
+      b.title = !me.team ? "Join the first open side and fill both teams" : "Fill both teams, including human players";
+    }
+  }
   const rule = ffa ? "Last fighter standing wins." : "Eliminate the other team.";
-  el("pvpRulesText").textContent = rule + (choice === "random"
+  el("pvpRulesText").textContent = battleground
+    ? "First to three captures wins. Bring their flag to your stand while your own flag is home."
+    : rule + (choice === "random"
     ? ` Each round draws from ${ffa ? "Tidevault" : "Blade Gorge"}, Skyreach Highlands, Duskveil Abbey and Moonwake Temple.`
     : choice === "moonwake" ? " Stand in the glowing ward for 25% less damage. It swaps high paths every 12s."
     : choice === "duskveil" ? " Circle the crypt to break sight or flank through the ruins."
     : choice === "blade_ridge" ? " Use the ramps and bridge to break line of sight." : " Take cover behind pillars to block spells.");
-  el("pvpLock").textContent = locked ? "Mode and arena locked while players are ready." : "Switching modes clears teams and bots. Builds carry over.";
+  el("pvpControls").textContent = battleground
+    ? matchMedia("(pointer:coarse)").matches
+      ? "Tap Take or Return near a flag. To pass it, tap your flag buff, then Drop flag. Tap the map to find the carriers."
+      : "Click a flag or press T nearby to take or return it. Right-click the flag buff to drop it."
+    : "Tab cycles enemies. Shift + Tab selects allies. Drag spells to move them.";
+  el("pvpLock").textContent = locked ? "Mode and map locked while players are ready." : "Switching modes clears teams and bots. Builds carry over.";
   el("pvpRedPanel").hidden = ffa;
   el("pvpBench").hidden = !me.team;
   markup("pvpBlue", blue.map(card).join(""));
@@ -414,9 +474,15 @@ export function renderPvpLobby(state: PvpState, send: Send) {
   });
   lobby.querySelectorAll<HTMLButtonElement>("[data-team]").forEach(b => {
     const selected = b.dataset.team === me.team;
+    const side = b.dataset.team === "blue" ? blue : red;
+    const teamName = b.dataset.team === "blue" ? "Team Blue" : "Team Red";
+    b.textContent = battleground ? b.closest(".pvpMobileTeams")
+      ? `${selected ? "✓ " : ""}${teamName} · ${side.length}`
+      : `${selected ? "Joined" : "Join"} ${teamName}`
+      : b.dataset.team === "blue" ? "Join Blue" : "Join Red";
     b.hidden = ffa;
     b.classList.toggle("selected", selected);
-    b.disabled = !selected && (b.dataset.team === "blue" ? blue : red).filter(p => !p.isBot).length >= state.maxTeamSize;
+    b.disabled = !selected && side.filter(p => !p.isBot).length >= state.maxTeamSize;
     b.setAttribute("aria-pressed", String(selected));
   });
   lobby.querySelectorAll<HTMLButtonElement>("[data-join-ffa]").forEach(b => {
@@ -474,8 +540,8 @@ function showCountdown(host: HTMLElement, remaining: number | null, lobby = fals
   playCountdown(start ? 0 : Number(value));
 }
 
-function renderOpponents(me: Fighter, fighters: Fighter[]) {
-  const opponents = me.spectator || me.dead ? [] : fighters.filter(p => p.team && p.team !== me.team);
+function renderOpponents(me: Fighter, fighters: Fighter[], bg?: Battleground) {
+  const opponents = me.spectator || (me.dead && !bg) ? [] : fighters.filter(p => p.team && p.team !== me.team);
   // Keep the buttons in roster order, including disabled slots for vanished
   // fighters, so a change of state cannot move a different enemy under a tap.
   markup("pvpOpponents", opponents.map(p => `
@@ -487,7 +553,8 @@ function renderOpponents(me: Fighter, fighters: Fighter[]) {
   opponents.forEach((opponent, index) => {
     const frame = frames[index] as HTMLButtonElement;
     const status = opponent.dead ? "Down" : concealedFrom(opponent, me.id) ? "Hidden" : "";
-    frame.toggleAttribute("disabled", !!status);
+    frame.toggleAttribute("disabled", me.dead || !!status);
+    frame.classList.toggle("carrier", !!bg?.flags.some(flag => flag.carrierId === opponent.id));
     frame.setAttribute("aria-pressed", String(!status && me.targetId === opponent.id));
     const bar = frame.querySelector("span")!;
     if (bar.textContent !== status) bar.textContent = status;
@@ -505,7 +572,7 @@ export function renderPvpRound(state: PvpState, yaw = 0) {
   let alert = "";
   el("pvpSidebar").hidden = state.matchState !== "running";
   if (state.matchState === "running") {
-    drawMap(state, me, alive, yaw);
+    if (!state.battleground) drawMap(state, me, alive, yaw);
     const ward=el("pvpWard");
     const t=state.arena?.terraces;
     ward.hidden=!t;
@@ -517,7 +584,7 @@ export function renderPvpRound(state: PvpState, yaw = 0) {
       ward.classList.toggle("changing",until<=3);
       ward.textContent=`${active ? "−"+Math.round(t.protection*100)+"%" : z>0 ? "N ward" : "S ward"} · ${until}s`;
     }
-    renderOpponents(me, fighters);
+    renderOpponents(me, fighters, state.battleground);
     const count = ffa ? `${alive.length} standing` : `Blue ${alive.filter(p => p.team === "blue").length} · Red ${alive.filter(p => p.team === "red").length}`;
     if (!state.preparation && !me.dead) {
       if (me.iceBlocked) alert = "Ice Block";
@@ -526,18 +593,21 @@ export function renderPvpRound(state: PvpState, yaw = 0) {
       else if (frostNovaRemaining(me)) alert = "Frozen · You can still attack and cast";
     }
     const mode = me.spectator ? "Watching" : me.dead ? "Down" : "Round " + state.roundNumber;
-    el("wave").textContent = `${mode} · ${count} · ${Math.floor(state.elapsed ?? 0)}s`;
-    el("level").textContent = ffa ? "Free-for-all" : me.team === "blue" ? "Blue Team" : "Red Team";
+    if (!state.battleground) {
+      el("wave").textContent = `${mode} · ${count} · ${Math.floor(state.elapsed ?? 0)}s`;
+      el("level").textContent = ffa ? "Free-for-all" : me.team === "blue" ? "Blue Team" : "Red Team";
+    }
   }
   // Don't replay the gate call on a late reconnect to a fight already in progress.
   showCountdown(el("arenaCountdown"), state.matchState === "running" && state.elapsed < 1 ? state.preparation : null,
     false, state.arena ? arenaNames[state.arena.id] : "", me.classId === "warrior");
   warning.textContent = alert;
+  renderBattleground(state, yaw);
   if (state.matchState !== "victory") return;
   const draw = state.winner === "draw";
   const winner = ffa ? state.players[state.winner || ""]?.name : state.winner === "blue" ? "Blue Team" : "Red Team";
   el("endTitle").textContent = draw ? "Draw" : me.spectator ? "Round over" : state.winner === me.team ? "Victory" : "Defeat";
-  el("pvpWinner").textContent = draw ? "No survivors" : `${winner} won round ${state.roundNumber}`;
+  if (!state.battleground) el("pvpWinner").textContent = draw ? "No survivors" : `${winner} won round ${state.roundNumber}`;
   const voters = fighters.filter(p => !p.isBot && !p.disconnected);
   btn("pvpRematch").hidden = me.spectator;
   btn("pvpRematch").textContent = `${state.rematchVotes.includes(me.id) ? "Cancel rematch" : "Rematch"} · ${state.rematchVotes.length}/${voters.length}`;
@@ -548,6 +618,7 @@ function drawMap(state: PvpState, me: Fighter, alive: Fighter[], yaw: number) {
   const canvas = el("pvpMap") as HTMLCanvasElement;
   const ctx = canvas.getContext("2d");
   if (!arena || !ctx) return;
+  if (canvas.width !== 360) { canvas.width = 360; canvas.height = 270; }
   const sin = Math.sin(yaw), cos = Math.cos(yaw);
   const extent = arena.boundary?.reduce((max, p) => Math.max(max, Math.abs(p.z * cos - p.x * sin)), 0);
   const scale = extent ? Math.min(5.6, 126 / extent) : 5.85;

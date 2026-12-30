@@ -270,6 +270,55 @@ def cancel_ice_block(game, player, now, pvp):
         player.active_effects[:] = [e for e in player.active_effects if e["abilityId"] != ICE_BLOCK]
 
 
+def cancel_buff(game, player, key, now, pvp):
+    """Only remove a positive effect currently on the requesting actor.
+
+    An ability such as Frost Shield can also produce a *negative* effect with
+    the same ID. Check kind on both lookup and removal and never touch dots.
+    """
+    if not isinstance(key, str) or player.dead or player.spectator or player.disconnected_at is not None:
+        return
+    if player.bond.presence and key == f"deathknight_{player.bond.presence}_presence":
+        player.bond.presence = None
+        return
+    if not any(e["kind"] == "buff" and e["abilityId"] == key and
+               (e.get("permanent") or (e.get("endAt") or 0) > now) for e in player.active_effects):
+        return
+    player.active_effects[:] = [e for e in player.active_effects if e["kind"] != "buff" or e["abilityId"] != key]
+    player.hots[:] = [h for h in player.hots if h["abilityId"] != key]
+    if player.shield_ability == key:
+        player.shield = player.shield_until = 0
+        player.shield_ability = None
+    if key == ICE_BLOCK and pvp:
+        player.stun_until = max((e["endAt"] for e in player.active_effects if e.get("stun")), default=0)
+    if key == "rogue_vanish":
+        player.stealth_until = 0
+    if key == "hunter_adrenaline" and not pvp:
+        player.auto_attack_haste_until = 0
+        player.auto_attack_haste_multiplier = 1
+    if any(e["type"] == "aura_damage" for e in game.abilities.get(key, {}).get("effects", [])):
+        if not pvp:
+            player.auras[:] = [a for a in player.auras if a["abilityId"] != key]
+        game.ground_effects[:] = [e for e in game.ground_effects
+                                  if e.get("sourceId") != player.id or e.get("abilityId") != key]
+    old_health = player.stats["maxHealth"]
+    if player.shapeshift_form and key == f"druid_{player.shapeshift_form}_form":
+        if pvp:
+            player.shapeshift_form = None
+        else:
+            game._clear_shapeshift_locked(player)
+    if pvp:
+        player.stat_buffs[:] = [b for b in player.stat_buffs if b["abilityId"] != key]
+        game._rebuild_stats_locked(player)
+    else:
+        for buff in list(player.stat_buffs):
+            if buff["abilityId"] == key:
+                if "stat" in buff:
+                    player.stats[buff["stat"]] /= buff["multiplier"]
+                player.stat_buffs.remove(buff)
+    cap_resources(player, old_health)
+
+
 def control_duration(target, key, duration, now):
     if active(target, CYCLONE, now) or target.shield > 10000:
         return 0
@@ -622,7 +671,7 @@ def tick_summons(game, player, now, dt, pvp):
         valid = [e for e in candidates if e.hp > 0 and target_distance(player, e) < 23
                  and target_distance(pet, e) < 23 and can_see(game, pet, e, pvp)]
         if pet.kind == "ghoul":
-            # Spread the horde among nearby victims; keep each ghoul's target between ticks.
+            # Spread the pack among nearby victims; keep each ghoul's target between ticks.
             target = next((e for e in valid if pet.target_id == e.id), None)
             if not target and valid:
                 target = valid[pet.slot % len(valid)]
@@ -645,10 +694,14 @@ def tick_summons(game, player, now, dt, pvp):
             else:
                 x = target.x + math.sin(orbit) * (1.2 + radius)
                 z = target.z + math.cos(orbit) * (1.2 + radius)
+        if pvp and game.bg and not target:
+            x, z = game.bg.follow_owner(game, player, pet, x, z)
         dist = math.hypot(x - pet.x, z - pet.z)
         if dist > .12:
             pet.facing = math.atan2(x - pet.x, z - pet.z)
             speed = 5.2 if pet.kind in {"image", "ghoul"} else 7
+            if pvp and game.bg and not target:
+                speed = max(speed, player.stats["moveSpeed"] * 1.15)
             dark.displace(game, pet, pet.facing, min(dist, dt * speed * (1 - pet.slow_percent)), pvp)
         if pvp:
             game._resolve_arena_position_locked(pet, dt, pet.x, pet.z)

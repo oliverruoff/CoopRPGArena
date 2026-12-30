@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="ash"><stop stop-color="#c83143"/><stop offset=".7" stop-color="#56152a"/><stop offset="1" stop-color="#270f24"/></radialGradient>
+    <linearGradient id="gold"><stop stop-color="#b8753c"/><stop offset=".36" stop-color="#fff5c3"/><stop offset="1" stop-color="#b5763d"/></linearGradient>
+  </defs>
+  <rect width="128" height="128" fill="url(#ash)"/>
+  <path fill="#301732" stroke="#ffe4a8" stroke-width="6" d="M36 23h56C95 55 69 55 69 64s26 11 23 41H36C33 75 59 73 59 64S33 55 36 23Z"/>
+  <path fill="#ffac59" d="M43 32h42C83 50 65 48 65 65v18L84 98H44l19-15V65C63 48 45 50 43 32Z"/>
+  <path fill="url(#gold)" d="M24 13h80v13H24zm0 89h80v13H24Z"/>
+</svg>

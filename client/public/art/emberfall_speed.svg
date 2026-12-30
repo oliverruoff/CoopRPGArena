@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="wind"><stop stop-color="#03ace3"/><stop offset=".64" stop-color="#134a94"/><stop offset="1" stop-color="#05163d"/></radialGradient>
+    <linearGradient id="wing" x2=".55" y2="1"><stop stop-color="#8ae5ff"/><stop offset=".52" stop-color="#ffffff"/><stop offset="1" stop-color="#45cbe7"/></linearGradient>
+  </defs>
+  <rect width="128" height="128" fill="url(#wind)"/>
+  <path fill="#64eeff" opacity=".6" d="M0 89 98 0 0 78zm0 18 98-78L0 114zm33 21 95-76v8l-93 68zM0 48 73 0h18L0 63z"/>
+  <path fill="url(#wing)" stroke-linejoin="round" stroke="#062857" stroke-width="5" d="m12 96 24-19C42 37 74 42 119 11c-8 26-31 34-51 45l39-10c-12 23-39 21-52 28l30 1C74 89 55 87 42 87l-19 22z"/>
+  <path fill="#157dc7" d="m37 86 13-27 56-34-50 38-3 5 35-12-41 22z"/>
+  <path fill="#fff6ae" d="m37 13 4 14 13 3-13 4-4 14-4-14-14-4 14-3zm57 63 3 12 12 3-12 3-3 12-3-12-11-3 11-3z"/>
+</svg>

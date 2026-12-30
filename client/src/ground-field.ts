@@ -1,5 +1,6 @@
 import { Mesh, RawTexture, Scene, ShaderMaterial, Texture, Vector3, Vector4, VertexData } from "@babylonjs/core";
 import { clipSightRay, type Obstacle } from "./sight";
+import { emberfallSurface } from "./emberfall-surface";
 import type { PvpState } from "./pvp-mode";
 import { terraceSurface, type Terraces } from "./pvp-moonwake-surface";
 
@@ -161,15 +162,21 @@ export function createGroundField(scene: Scene) {
   let previousTerraces: Terraces | undefined;
   let previousObstacles: Obstacle[] | undefined;
   let x = Infinity, z = Infinity, range = 0;
+  let fieldX=0,fieldZ=0,fieldY=0,fieldRange=-1;
   return {
     hide() { mesh?.setEnabled(false); },
     show(surface: AimSurface, reach: number, point: Point | null, radius: number, valid: boolean, ready: boolean) {
       const { origin, pvp, obstacles, arenaRadius } = surface;
       const boundary = pvp?.arena?.boundary;
       const t=pvp?.arena?.terraces;
-      if (!mesh || boundary !== previousBoundary || t!==previousTerraces) {
+      const valley=pvp?.mode==="battleground";
+      const y = pvp?.players[pvp.you].position.y ?? 0;
+      if (!mesh || boundary !== previousBoundary || t!==previousTerraces ||
+          fieldRange!==(valley?reach:0) || valley && Math.hypot(fieldX-origin.x,fieldY-y,fieldZ-origin.z)>5) {
         mesh?.dispose();
-        mesh = t ? terraceSurface(scene,t,"ground-placement") : makeSurface(scene, boundary);
+        fieldX=origin.x; fieldZ=origin.z; fieldY=y; fieldRange=valley?reach:0;
+        mesh = valley ? emberfallSurface.groundMesh(scene,fieldX,y,fieldZ,reach+14)
+          : t ? terraceSurface(scene,t,"ground-placement") : makeSurface(scene, boundary);
         mesh.alphaIndex = -1;
         mesh.material = material;
         previousBoundary = boundary;
@@ -190,10 +197,9 @@ export function createGroundField(scene: Scene) {
         }
         limits.update(bytes);
       }
-      const y = pvp?.players[pvp.you].position.y ?? 0;
       material.setVector3("origin", caster.set(x, y, z))
         .setVector4("aim", cursor.set(point?.x ?? 0, point?.z ?? 0, point ? radius : -1, valid ? 1 : 0))
-        .setFloat("arena", boundary ? -1 : arenaRadius)
+        .setFloat("arena", valley ? 0 : boundary ? -1 : arenaRadius)
         .setFloat("reach", reach)
         .setFloat("ready", ready ? 1 : 0)
         .setFloat("clock", (performance.now() / 1000) % 200);

@@ -1,0 +1,109 @@
+.bgResultViews { display:none; }
+
+/* Keep the result and navigation visible while the roster scrolls. */
+@media (max-width:930px), (max-height:520px) {
+  .pvpBattleground #hud #end {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-rows:auto auto minmax(0,max-content) auto;
+    padding:max(7px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right))
+            max(7px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+    gap:clamp(4px,1.1dvh,10px) 8px;
+    background:radial-gradient(ellipse at 50% 30%, #2f1e12df, #0d0a11fc);
+    -webkit-text-size-adjust:100%;
+  }
+  .pvpBattleground #hud #end #endTitle {
+    font-size:clamp(21px,4.7dvh,36px);
+  }
+  .pvpBattleground #hud #end #pvpWinner {
+    font-size:clamp(12px,1.7dvh,14px);
+    line-height:1.28;
+    text-wrap:balance;
+  }
+  .pvpBattleground #hud #end :is(#pvpRematch,#restart) {
+    min-height:44px;
+    width:min(100%,190px);
+    padding:5px 6px;
+    font-size:13px;
+    line-height:1.2;
+    touch-action:manipulation;
+  }
+  .pvpBattleground #hud #end #endScoreboard {
+    width:min(100%,1320px);
+    overflow:auto;
+    overscroll-behavior:contain;
+    touch-action:pan-y;
+    container:results / inline-size;
+  }
+  .pvpBattleground #hud #end .bgTable {
+    min-width:0;
+    font-size:14px;
+  }
+  .bgTable caption span { width:auto; }
+  .bgTable th:first-child { width:20%; }
+  .bgTable th button {
+    min-height:40px;
+    padding:4px 1px 5px;
+    font:600 12px/1.1 system-ui,sans-serif;
+  }
+  .bgTable th button::after {
+    position:absolute;
+    left:50%;
+    bottom:0;
+    font-size:10px;
+    line-height:9px;
+    transform:translateX(-50%);
+  }
+  .bgTable td { height:clamp(21px,3.2dvh,30px); }
+  .bgTable td:first-child img { margin-right:5px; }
+  .bgTable :is(th,td):first-child {
+    padding-left:6px;
+    white-space:normal;
+    overflow-wrap:anywhere;
+  }
+}
+
+@media (max-height:520px) {
+  .pvpBattleground #hud #end .bgTable caption { display:none; }
+}
+
+/* A landscape phone with a notch can have far less table space than its
+   viewport suggests. Switch views based on the actual available width. */
+@container results (max-width:690px) {
+  .bgResultViews {
+    --tabs:40px;
+    position:sticky;
+    z-index:4;
+    top:0;
+    display:grid;
+    height:var(--tabs);
+    grid-template-columns:1fr 1fr 1.8fr;
+    background:linear-gradient(#423026,#1a1210);
+  }
+  .bgResultViews button {
+    color:#e7ceb1;
+    background:transparent;
+    box-shadow:none;
+    border:0;
+    border-bottom:2px solid #6d4c32;
+    border-radius:0;
+    font:600 clamp(12px,3.45cqw,14px)/1.15 system-ui,sans-serif;
+    padding:2px;
+    transform:none;
+  }
+  .bgResultViews button[aria-pressed=true] {
+    border-color:#ffd881;
+    color:#ffdf8d;
+    background:linear-gradient(#513824,#735334);
+  }
+  .bgTable caption { display:none; }
+  .bgTable th { top:40px; }
+  .bgTable th:first-child { width:35%; }
+  .bgTable th button span { display:none; }
+  .bgTable th button::before { content:attr(data-short); }
+  .bgTable th button { font-size:clamp(11px,3.45cqw,13px); }
+  .pvpBattleground #hud #end #endScoreboard .bgTable:not([data-view=flags]) [data-group=flags],
+  .pvpBattleground #hud #end #endScoreboard .bgTable:not([data-view=combat]) [data-group=combat],
+  .pvpBattleground #hud #end #endScoreboard .bgTable:not([data-view=output]) [data-group=output] {
+    display:none;
+  }
+}

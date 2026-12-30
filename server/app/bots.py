@@ -4,7 +4,7 @@ import random
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from . import bot_roles, tactics
+from . import bot_roles, tactics, emberfall_bots
 from .encounters import danger_clearance, in_danger
 
 HEALING = {
@@ -139,11 +139,16 @@ def patient(game, bot, pvp, now):
         threshold = HEAL_THRESHOLD if len(friends) > 1 else .56
     elif bot.bot_role == "tank":
         friends, threshold = [bot], .4
-    friends = [p for p in friends if fraction(p) < threshold and not tactics.protected(p, now)]
+    bg = getattr(game, "bg", None) if pvp else None
+    if bg:
+        friends = [p for p in friends if game._distance(bot, p) <= 23]
+    friends = [p for p in friends if fraction(p) < (.94 if bg and bg.carried(p) else threshold)
+               and not tactics.protected(p, now)]
     # Spread heals when another healer has already committed a cast.
     pending = {p.casting["targetId"] for p in game.players.values() if p.casting
                and (not pvp or p.team == bot.team) and game.abilities[p.casting["abilityId"]]["targetType"] == "ally"}
-    return min(friends, key=lambda p: fraction(p) + .24 * (p.id in pending) + .002 * game._distance(bot, p),
+    return min(friends, key=lambda p: fraction(p) + .24 * (p.id in pending) + .002 * game._distance(bot, p)
+               - (.27 if bg and bg.carried(p) else 0),
                default=None)
 
 
@@ -450,7 +455,8 @@ def role_priority(game, bot, foe, pvp):
 def drive(game, bot, now, pvp):
     if bot.charge or now < bot.think_at:
         return
-    bot.think_at = now + (.16 if not pvp or len(game.players) > 6 else 0)
+    bg = getattr(game, "bg", None) if pvp else None
+    bot.think_at = now + (.09 if bg else .16 if not pvp or len(game.players) > 6 else 0)
     if pvp:
         if now < max(bot.stun_until, bot.fear_until, game.gates_open_at or 0):
             steer(bot, 0, 0)
@@ -482,15 +488,26 @@ def drive(game, bot, now, pvp):
     def sight(target):
         return tactics.can_see(game, bot, target, pvp)
 
+    order = None
+    if bg:
+        healer = bot.class_id in HEALING and bot.bot_role not in ("damage", "tank")
+        order = emberfall_bots.orders(game, bot, now, healer)
     target_distance = game._distance if pvp else game._target_distance
     if pvp:
         foes = [p for p in game.players.values() if game._is_enemy_locked(bot, p)
-                and not p.dead and tactics.visible(bot, p, now) and not tactics.protected(p, now)]
+                and not p.dead and (not bg or target_distance(bot, p) <= 28)
+                and tactics.visible(bot, p, now) and not tactics.protected(p, now)]
     else:
         foes = [e for e in game.enemies.values() if e.hp > 0 and not tactics.protected(e, now)]
 
     def score(foe):
         priority = role_priority(game, bot, foe, pvp) + (3 if foe.id == bot.target_id else 0)
+        if bg:
+            if bg.carried(foe):
+                priority += 16
+            target = game.players.get(foe.target_id)
+            if target and bg.carried(target):
+                priority += 7
         if pvp and foe.shield > 10000:
             # Switch focus away from Ice Block / Divine Shield in team fights.
             priority -= 30
@@ -504,12 +521,14 @@ def drive(game, bot, now, pvp):
     bot.target_id = enemy.id if enemy else None
     hurt = patient(game, bot, pvp, now)
     bot.ally_target_id = hurt.id if hurt else None
-    cover = healer_cover(game, bot, foes, hurt, now) if pvp and bot.bot_role == "healer" and not frozen else None
+    cover = healer_cover(game, bot, foes, hurt, now) if pvp and not bg and bot.bot_role == "healer" and not frozen else None
     if (not cover and bot.bot_role != bot_roles.BALANCED and not hurt and now >= bot.global_cooldown_until
             and protect(game, bot, enemy, now, pvp)):
         return
     goal = hurt or enemy
     if goal is None:
+        if order and not frozen:
+            steer(bot, *emberfall_bots.advance(game, bot, order))
         return
     distance = game._distance(bot, goal) if hurt else target_distance(bot, goal)
     visible = sight(goal)
@@ -529,7 +548,10 @@ def drive(game, bot, now, pvp):
         reach = 1.65
     elif not pvp and bot.bot_role == "damage" and bot.class_id in RANGED:
         reach = 12
-    if cover:
+    if order:
+        if not frozen:
+            steer(bot, *emberfall_bots.advance(game, bot, order, goal, visible and distance <= reach))
+    elif cover:
         if game._distance(bot, cover) > .3:
             game._route_bot_locked(bot, cover, False)
         if not hurt:
@@ -559,7 +581,9 @@ def drive(game, bot, now, pvp):
         ability = game.abilities[key]
         if not game._ability_form_allowed_locked(bot, ability):
             continue
-        if (frozen or cover) and tactics.requires_movement(bot, ability):
+        if order and order.carrier and name in ("divine_shield", "vanish", "ice_block"):
+            continue
+        if (frozen or cover or order and order.committed) and tactics.requires_movement(bot, ability):
             continue
         if bot.resource < tactics.ability_cost(bot, ability):
             continue

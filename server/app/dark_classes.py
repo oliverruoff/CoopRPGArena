@@ -154,7 +154,7 @@ def tick_demon(game, player, now, pvp, dt=.05):
 
     gap = game._distance(pet, player)
     x, z = formation(player, imp)
-    if target and visible(target) and target_distance(player, target) <= reach + 9:
+    if target and target_distance(player, target) <= reach + 9 and visible(target):
         # Keep formation until the firing line would fall outside attack range.
         dx, dz = x - target.x, z - target.z
         radius = 0 if pvp else target.hit_radius
@@ -165,6 +165,8 @@ def tick_demon(game, player, now, pvp, dt=.05):
     if math.hypot(x-player.x, z-player.z) < spacing:
         a = math.atan2(target.x-player.x, target.z-player.z) if target else player.facing
         x, z = player.x + math.sin(a)*spacing, player.z + math.cos(a)*spacing
+    if pvp and game.bg and (not target or target_distance(player, target) > reach + 9):
+        x, z = game.bg.follow_owner(game, player, pet, x, z)
     dx, dz = x - pet.x, z - pet.z
     distance = math.hypot(dx, dz)
     # Rest within a loose formation. Let the owner take the first few steps,
@@ -174,6 +176,8 @@ def tick_demon(game, player, now, pvp, dt=.05):
         pet.facing = math.atan2(dx, dz)
         top = 6.7 if imp else 5.9
         speed = min(top + max(0, gap-3)*.65, 10, math.sqrt(25 * distance))
+        if pvp and game.bg and gap > 3:
+            speed = max(speed, player.stats["moveSpeed"] * 1.1)
         pet.speed += (speed-pet.speed) * (1-math.exp(-dt*(6 if imp else 4.8)))
         step = min(distance, dt * pet.speed)
         displace(game, pet, pet.facing, step, pvp)

@@ -13,7 +13,7 @@ Der Starter baut das Spiel und öffnet Port 8088. Verwendet die LAN-Adresse des 
 | Modus | Beispiel mit fiktiver Host-IP |
 | --- | --- |
 | Koop für 1–6 | `http://192.168.1.23:8088/` |
-| Teams oder jeder gegen jeden | `http://192.168.1.23:8088/pvp` |
+| Arena oder Schlachtfeld | `http://192.168.1.23:8088/pvp` |
 
 Jeder Server hat eine Koop-Gruppe und eine unabhängige PvP-Lobby. Der LAN-Start lauscht auf allen Netzwerkschnittstellen, nutzt unverschlüsseltes HTTP und hat kein Raumkennwort. Nutzt ihn in einem vertrauten Netzwerk. Für eine Runde übers Internet braucht ihr einen privaten Zugang oder einen abgesicherten HTTPS-Proxy mit WebSocket-Unterstützung.
 
@@ -122,6 +122,12 @@ Für den Gerätewechsel schließt ihr die alte Lobby. Öffnet am anderen Gerät 
 Nach insgesamt 1, 5 und 15 geschafften Wellen bekommt ihr je einen Talentpunkt. Ihr könnt die drei Punkte in der Lobby neu verteilen. Im PvP haben Talente und Relikte keine Wirkung.
 
 ## PvP und schnelle Hilfe
+
+Wählt **Battleground → Team Blue oder Team Red** und danach eine Klasse. Mit **Quick build** verteilt ihr eure Punkte automatisch. **5 vs 5** oder **10 vs 10** ergänzt beide Teams um zufällige Bots. Über **Custom** stellt ihr auch ungleich große Teams zusammen. Klickt auf **Ready for battle**.
+
+In **Emberfall Vale** führt der gepunktete Weg auf der vergrößerbaren Karte durch beide Tunnel. Nehmt die gegnerische Flagge per Klick oder **T** und lauft zum eigenen Flaggenstand. Die eigene Flagge muss dort stehen. Drei Punkte gewinnen die Partie.
+
+Per Rechtsklick auf das Flaggensymbol am eigenen Porträt legt ihr sie ab. Ein Mitspieler kann sie sofort übernehmen, ein Gegner kann sie zurückschicken. Ihr könnt auch andere eigene Buffs per Rechtsklick beenden. Nach dem Tod kehrt ihr mit der nächsten Wiederbelebungswelle am Friedhof zurück.
 
 - Unter **Random arena** könnt ihr euch vor dem Bereitmachen auf eine Karte einigen. Sonst zieht der Server vor jeder Runde eine zufällige Karte. **Skyreach Highlands** bietet in beiden Modi vier Säulen als Deckung. Bei **Teams** bis 3 gegen 3 gibt es außerdem die Brücke von Blade Gorge, bei **Free-for-all** für zwei bis sechs Spieler die Insel Tidevault.
 - In **Duskveil Abbey** könnt ihr in beiden Modi hinter der Gruft und den vier Feuersäulen Deckung suchen.

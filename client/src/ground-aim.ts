@@ -1,4 +1,5 @@
-import { Matrix, Scene } from "@babylonjs/core";
+import { Matrix, Scene, Vector3 } from "@babylonjs/core";
+import { emberfallSurface } from "./emberfall-surface";
 import { createGroundField, type AimSurface, type Point } from "./ground-field";
 import { bindContact } from "./combat-input";
 import { pvpHeight } from "./pvp-terrain";
@@ -36,6 +37,7 @@ export const failures: Record<string, string> = {
 };
 
 function outside(point: Point, surface: AimSurface) {
+  if(surface.pvp?.mode==="battleground") return false;
   const edge = surface.pvp?.arena?.boundary;
   const { x, z } = point;
   if (!edge) return Math.hypot(x, z) > surface.arenaRadius;
@@ -49,13 +51,21 @@ function outside(point: Point, surface: AimSurface) {
 }
 
 // Recheck the exact pointer ray independently of the field's angular samples.
-function invalidPosition(point: Point, surface: AimSurface, reach: number) {
+type Hit = Point & {y?: number};
+function invalidPosition(point: Hit, surface: AimSurface, reach: number) {
   if (outside(point, surface)) return failures.bounds;
   const { origin, pvp, obstacles } = surface;
   const dx = point.x-origin.x, dz = point.z-origin.z;
   const distance = Math.hypot(dx, dz);
   if (distance > reach) return failures.range;
   const from = pvp?.players[pvp.you].position.y ?? 0;
+  if(pvp?.mode==="battleground") {
+    // Match the server's 1.35 m sight line across ramps and tunnel floors.
+    const start = new Vector3(origin.x, from + 1.35, origin.z);
+    const ray = new Vector3(dx, (point.y ?? from) - from, dz);
+    const length = ray.length();
+    return length > .05 && emberfallSurface.trace(start,ray.normalize(),length) < length - .05 ? failures.sight : "";
+  }
   const to = pvp ? pvpHeight(pvp, point.x, point.z) : 0;
   const terraces=pvp?.arena?.terraces;
   if(terraces && terraceHit(terraces,{...origin,y:from},{...point,y:to},1.15)<=1) return failures.sight;
@@ -75,9 +85,13 @@ function invalidPosition(point: Point, surface: AimSurface, reach: number) {
 }
 
 const identity = Matrix.Identity();
-function onGround(scene: Scene, x: number, y: number, pvp?: PvpState): Point | null {
+function onGround(scene: Scene, x: number, y: number, pvp?: PvpState): Hit | null {
   // Analytic ray intersections keep aiming independent of the number of scene meshes.
   const { origin: o, direction: d } = scene.createPickingRay(x, y, identity, scene.activeCamera);
+  if (pvp?.mode==="battleground") {
+    const distance=emberfallSurface.trace(o,d,84,true);
+    return distance<84 ? {x:o.x+d.x*distance,y:o.y+d.y*distance,z:o.z+d.z*distance} : null;
+  }
   if (d.y >= -1e-5) return null;
   const floor = -o.y/d.y;
   let t = floor;
@@ -167,7 +181,7 @@ export function installGroundAim(
       return;
     }
     sent = now;
-    commit(slot, point);
+    commit(slot, {x:point.x,z:point.z});
   }
 
   function begin(spell: Spell, slot: number) {

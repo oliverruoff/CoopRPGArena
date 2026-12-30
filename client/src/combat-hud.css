@@ -290,7 +290,7 @@
 #hud #waveIntro.survival small { color: var(--sand); vertical-align: middle; }
 #hud #waveIntro.survival strong { margin: 3px 0; color: #fff8e6; }
 #waveIntro.survival span { font: 600 13px/1.2 system-ui, sans-serif; color: #ebebf4; }
-@media (max-width: 900px), (pointer: coarse) and (max-width: 1100px) {
+@media (max-width: 900px), (pointer: coarse) {
   #hud #wave.survival { height: 35px; padding: 3px 6px 5px; column-gap: 4px; }
   #wave.survival svg { width: 13px; }
   #wave.survival time { font-size: 15px; padding-right: 0; }
@@ -670,7 +670,7 @@ body:not(.pvpUnified) #hud #target.idle { display: none !important; }
 #hud #castName { font: 700 11px/1 system-ui, sans-serif; color: #fff; text-shadow: 0 1px 3px #000; }
 
 /* Smaller screens keep the two upper corners while the central lane stays free. */
-@media (max-width: 900px), (pointer: coarse) and (max-width: 1100px) {
+@media (max-width: 900px), (pointer: coarse) {
   #hud { --unit-width: clamp(134px, 40vw, 174px); --hud-gap: 7px; --skill-gap: 5px; }
   #hud #party { max-height: min(44dvh, calc(100dvh - 180px)); gap: 4px; }
   #hud .partyFrame, #hud .partyFrame.self {
@@ -794,7 +794,7 @@ body:not(.pvpUnified) #hud #target.idle { display: none !important; }
 
 /* Thumb controls. Group the learned skills above the right thumb and leave the
    left edge open so a second finger can cast while the joystick stays held. */
-@media (max-width: 900px) and (orientation: portrait), (pointer: coarse) and (max-width: 1100px) {
+@media (max-width: 900px) and (orientation: portrait), (pointer: coarse) {
   #hud { --stick: clamp(78px, 21vw, 94px); }
   /* The layout viewport can stay taller than the visible play area on phones. */
   body.pvpUnified #hud {
@@ -893,7 +893,7 @@ body:not(.pvpUnified) #hud #target.idle { display: none !important; }
   /* Match the left-to-right lobby order even when only some slots are used. */
   .pvpUnified #hud #action { flex-direction: row; justify-content: flex-end; }
 }
-@media (pointer: coarse) and (orientation: landscape) and (max-width: 1100px) {
+@media (pointer: coarse) and (orientation: landscape) {
   #hud { --skill-size: clamp(40px, (100vw - 325px) / 11, 51px); --skill-gap: 4px; }
   #hud #party {
     max-height: calc(100dvh - var(--stick) - var(--hud-top) - var(--hud-bottom) - 16px);
@@ -1002,13 +1002,13 @@ body:not(.pvpUnified) #hud #target.idle { display: none !important; }
 #hud #cameraReset svg { display: block; width: 100%; pointer-events: none; }
 #hud #cameraReset:is(:hover, :focus-visible) { border-color: #ffe6af; }
 #hud #cameraReset[hidden] { display: none; }
-@media (max-width: 900px) and (orientation: portrait), (pointer: coarse) and (max-width: 1100px) {
+@media (max-width: 900px) and (orientation: portrait), (pointer: coarse) {
   #hud #cameraReset {
     left: calc(var(--hud-left) + var(--stick) + 12px);
     bottom: calc(var(--hud-bottom) + 6px);
   }
 }
-@media (pointer: coarse) and (orientation: landscape) and (max-width: 1100px) {
+@media (pointer: coarse) and (orientation: landscape) {
   #hud #cameraReset {
     left: var(--hud-left);
     bottom: calc(var(--hud-bottom) + var(--stick) + 12px);
