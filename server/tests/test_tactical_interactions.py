@@ -4,6 +4,7 @@ import time
 import pytest
 
 from app import tactics
+from app.charge import Charge
 from app.game import Game
 from app.pvp_game import PvPGame
 
@@ -39,14 +40,13 @@ def arena(monkeypatch):
     return game, add, cast, stamp
 
 
-@pytest.mark.parametrize("pvp", [False, True])
-def test_execute_requires_strictly_less_than_35_percent_before_spending_rage(arena, pvp):
+@pytest.fixture(params=[False, True], ids=["pve", "pvp"])
+def execute_match(arena, request):
     key = "warrior_execute"
-    if pvp:
+    if request.param:
         game, add, _, _ = arena
         warrior, victim = add("warrior"), add("mage", "red")
         victim.stats["maxHealth"] = 1000
-        use = game._cast_locked
     else:
         game = Game()
         warrior = game.add_player_locked()
@@ -56,18 +56,103 @@ def test_execute_requires_strictly_less_than_35_percent_before_spending_rage(are
         warrior.x = warrior.z = 0
         victim = game.spawn_enemy_locked("brute", {"x": 1, "z": 0})
         victim.max_health = 1000
-        use = game._cast_ability_locked
     warrior.abilities, warrior.ability_slots = [key], {key: 1}
     warrior.resource, warrior.target_id = 80, victim.id
+    return game, warrior, victim
+
+
+def test_execute_requires_strictly_less_than_35_percent_before_spending_rage(execute_match):
+    game, warrior, victim = execute_match
+    key = "warrior_execute"
+    use = game._cast_locked if isinstance(game, PvPGame) else game._cast_ability_locked
     for health in [1000, 351, 350]:
         victim.hp = health
+        assert game._snapshot_locked(warrior.id)["players"][warrior.id]["executeReady"] is False
         use(warrior, 1, None)
         assert victim.hp == health and warrior.resource == 80
         assert not warrior.global_cooldown_until and key not in warrior.cooldowns
     victim.hp = 349
+    assert game._snapshot_locked(warrior.id)["players"][warrior.id]["executeReady"] is True
     use(warrior, 1, None)
     assert victim.hp < 349 and warrior.resource < 80
     assert warrior.global_cooldown_until and key in warrior.cooldowns
+    assert game._snapshot_locked(warrior.id)["players"][warrior.id]["executeReady"] is False
+
+
+def test_execute_ready_uses_exact_cost_cooldowns_and_selected_target(execute_match):
+    game, warrior, victim = execute_match
+    now = time.monotonic()
+
+    def snapshot():
+        return game._snapshot_locked(warrior.id)["players"][warrior.id]
+
+    warrior.stats["resourceCostMultiplier"] = .8
+    victim.hp = 349.999
+    warrior.resource = 23.999
+    assert snapshot()["executeReady"] is False
+    warrior.resource = 24
+    warrior.target_id = None
+    assert snapshot()["executeReady"] is False and warrior.target_id is None
+    warrior.target_id = victim.id
+    warrior.global_cooldown_until = now + .001
+    assert snapshot()["executeReady"] is False
+    warrior.global_cooldown_until = now
+    warrior.cooldowns[tactics.EXECUTE] = now + .001
+    assert snapshot()["executeReady"] is False
+    warrior.cooldowns[tactics.EXECUTE] = now
+    warrior.casting = dict(abilityId="warrior_strike", endAt=now + 1, duration=1)
+    assert snapshot()["executeReady"] is False
+    warrior.casting = None
+    warrior.charge = Charge(victim.id, 1, 1)
+    assert snapshot()["executeReady"] is False
+    warrior.charge = None
+    victim.x = 2.401
+    assert snapshot()["executeReady"] is False
+    victim.x = 2.4
+    assert snapshot()["executeReady"] is True
+    if isinstance(game, PvPGame):
+        warrior.x, victim.x = 6, 8
+        warrior.z = victim.z = 8.1  # Across the edge of a Skyreach pillar.
+    else:
+        game.map_objects.append(dict(x=1, z=0, radius=.3, blocksSight=True))
+    assert snapshot()["executeReady"] is False
+    warrior.abilities.clear()
+    warrior.ability_slots.clear()
+    assert "executeReady" not in snapshot()
+
+
+def test_pvp_execute_ready_respects_gates_control_stealth_and_hostile_pets(arena):
+    game, add, _, stamp = arena
+    warrior, foe = add("warrior"), add("hunter", "red")
+    warrior.abilities, warrior.ability_slots = [tactics.EXECUTE], {tactics.EXECUTE: 7}
+    warrior.resource, warrior.target_id, foe.hp = 50, foe.id, 1
+
+    def ready():
+        return game._player_dict_locked(warrior, stamp[0])["executeReady"]
+
+    game.gates_open_at = stamp[0] + 1
+    assert not ready()
+    stamp[0] += 1
+    assert ready()
+    warrior.stun_until = stamp[0] + 1
+    assert not ready()
+    stamp[0] += 1
+    tactics.status(game, foe, warrior, tactics.DISARM, 1, stamp[0], True, "debuff")
+    assert not ready()
+    stamp[0] += 1
+    assert ready()
+    foe.stealth_until = stamp[0] + 1
+    assert not ready()
+    tactics.summon(game, foe, "hunter_call_wolf", stamp[0], True)
+    pet = foe.battle.summons[0]
+    warrior.target_id, pet.x, pet.z = pet.id, 1, 0
+    assert not ready()
+    pet.hp = 1
+    assert ready()
+    foe.team = warrior.team
+    assert not ready()
+    foe.team, pet.end = "red", stamp[0]
+    assert not ready()
 
 
 def test_frost_shield_and_barrier_have_independent_absorption_and_expiry(arena):

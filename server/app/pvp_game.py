@@ -992,7 +992,7 @@ class PvPGame:
             if not self._has_los_locked(player, point):
                 return self._reject_cast_locked(player, ability_id, "sight")
             ground_position = {"x": gx, "z": gz}
-        target = self._ability_target_locked(player, ability)
+        target = self._ability_target_locked(player, ability, now)
         if ability["targetType"] == "enemy" and not target:
             pet = tactics.find_pet(self, player, player.target_id, now)
             if pet:
@@ -1047,12 +1047,12 @@ class PvPGame:
         else:
             self._finish_cast_locked(player, ability_id, target_id, ground_position, False)
 
-    def _ability_target_locked(self, player: PvPPlayer, ability: dict[str, Any]) -> PvPPlayer | None:
+    def _ability_target_locked(self, player: PvPPlayer, ability: dict[str, Any], now: float) -> PvPPlayer | None:
         if ability["targetType"] == "self":
             return player
         if ability["targetType"] == "enemy":
             target = self.players.get(player.target_id or "")
-            return target if target and self._is_enemy_locked(player, target) and not target.dead and tactics.visible(player, target, time.monotonic()) else None
+            return target if target and self._is_enemy_locked(player, target) and not target.dead and tactics.visible(player, target, now) else None
         if ability["targetType"] == "ally":
             target = self.players.get(player.ally_target_id or "") or player
             return target if target.team == player.team else player
@@ -1664,6 +1664,7 @@ class PvPGame:
             "resourceType": self.classes.get(p.class_id or "", {}).get("resourceType"), "dead": p.dead,
             "targetId": p.target_id, "allyTargetId": p.ally_target_id,
             **tactics.shield_snapshot(p, now),
+            **tactics.execute_snapshot(self, p, now, pvp=True),
             "autoAttack": swing_state(p, now),
             "iceBlocked": p.class_id == "mage" and bool(tactics.active(p, tactics.ICE_BLOCK, now)),
             "sprinting": any(e["abilityId"] == "rogue_sprint" for e in p.active_effects),

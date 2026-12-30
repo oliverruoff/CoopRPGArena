@@ -24,7 +24,7 @@ Turn on **ArcHUD** in the gear menu to see your own health on the left of your f
 
 Bear Form grants Bear Bash, which stuns nearby enemies within 3 m for 1.5 seconds. Cat Form grants Maim, a 2-second stun on one target within 2.2 m. Both come with the form for free and use the Moonfire key or the first open slot if you skipped Moonfire. Changing forms keeps their cooldowns running.
 
-Warriors can use Execute only below 35% target health. A priest can cast Barrier on an ally or themselves. Frost Shield protects only the mage and slows melee attackers by 25% for 2.5 seconds. The blue shield icon next to your health shows how much damage you can still absorb.
+Warriors can use Execute only below 35% target health. The action button glows gold when your selected enemy is in reach, you have enough rage and the strike is ready. A priest can cast Barrier on an ally or themselves. Frost Shield protects only the mage and slows melee attackers by 25% for 2.5 seconds. The blue shield icon next to your health shows how much damage you can still absorb.
 
 Move with WASD, jump with Space and press Tab to cycle opponents. Shift + Tab selects allies. Select a character directly by clicking or tapping. The action bar uses 1–4, Q, E, R, F, G, C and V. Drag abilities between slots to change the order. The minimap shows your position in gold, allies in blue and visible opponents in red. A white ring identifies your target.
 

@@ -53,7 +53,7 @@ type Vec = { x: number; z: number; y?: number };
 type CastState = { name?: string; hint?: string; abilityId: string; targetId: string | null; duration: number; remaining: number; progress: number };
 type AutoAttackState = { remaining: number; interval: number; progress: number };
 type ActiveEffect = { id: string; abilityId: string; sourceId: string; kind: "buff" | "debuff"; duration: number | null; remaining: number | null; permanent: boolean; stacks: number };
-type PlayerState = { isBot?: boolean; randomClass?: boolean; team?: string | null; summons?: Summon[]; occluded?: boolean; leapTime?:number; petPosition?:Vec; petFacing?:number; presence?:string; pet?:string; feared?:boolean; stunRemaining?: number; damageDealt?: number; waveDamage?: number; charging?: boolean; nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; xpToNextLevel?: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
+type PlayerState = { executeReady?: boolean; isBot?: boolean; randomClass?: boolean; team?: string | null; summons?: Summon[]; occluded?: boolean; leapTime?:number; petPosition?:Vec; petFacing?:number; presence?:string; pet?:string; feared?:boolean; stunRemaining?: number; damageDealt?: number; waveDamage?: number; charging?: boolean; nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; xpToNextLevel?: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
 type EnemyState = { feared?:boolean; stunRemaining?: number; elite?: boolean; phase?: number; targetId?: string; id: string; type: string; name: string; hp: number; maxHealth: number; position: Vec; boss: boolean; alerted?: boolean; facing?: number; activeEffects?: ActiveEffect[]; casting?: CastState | null };
 type MapObject = { id: string; type: string; x: number; z: number; radius?: number; width?: number; depth?: number; blocksSight?: boolean; variant?: number; rotation?: number };
 type GroundEffect = Danger & { id: string; type: string; sourceId?: string; abilityId?: string; x: number; z: number; radius: number; remaining?: number; totemType?: string };
@@ -689,6 +689,7 @@ function targetPartyPlayer(playerId: string) {
   optimisticAllyTargetId = enemyPlayer ? null : playerId;
   if (me) {
     me.allyTargetId = enemyPlayer ? null : playerId;
+    if (me.targetId !== playerId) me.executeReady = false;
     me.targetId = enemyPlayer ? playerId : null;
   }
   markSelectedPartyFrame(playerId);
@@ -1394,9 +1395,13 @@ function renderUi() {
     const ability = abilityId ? state.abilities[abilityId] : undefined;
     const resourceShortfall = ability ? abilityResourceShortfall(me, ability) : 0;
     const lacksResource = resourceShortfall > 0;
-    const executeLocked = abilityId === "warrior_execute" && !!me.targetId && !!target &&
-      target.hp / Math.max(1, target.maxHealth) >= .35;
-    btn.classList.toggle("executeLocked", executeLocked);
+    const execute = abilityId === "warrior_execute";
+    // The server checks exact HP and rage before rounding the HUD values.
+    const executeReady = execute && !!me.targetId && !!me.executeReady;
+    btn.classList.toggle("executeReady", executeReady);
+    btn.classList.toggle("executeLocked", execute && !executeReady);
+    if (execute) btn.setAttribute("aria-disabled", String(!executeReady));
+    else if (btn.hasAttribute("aria-disabled")) btn.removeAttribute("aria-disabled");
     const revert = !!ability && returnsToDruid(me, ability);
     const iconId = revert ? "druid_return" : abilityId || "";
     if (btn.dataset.icon !== iconId) {
@@ -1412,7 +1417,12 @@ function renderUi() {
     const returning = abilityId === "warlock_demonic_circle" && summoned?.length;
     btn.classList.toggle("bondActive", Boolean(summoned?.length || (me.presence && abilityId === `deathknight_${me.presence}_presence`) ||
       (me.pet && abilityId === `warlock_summon_${me.pet}`)));
-    const hint = executeLocked ? castFailures.execute : lacksResource ? `${formatResourceAmount(resourceShortfall)} more ${resourceLabel(ability?.resourceCost?.type || me.resourceType)} required` : "";
+    let hint = lacksResource ? `${formatResourceAmount(resourceShortfall)} more ${resourceLabel(ability?.resourceCost?.type || me.resourceType)} required` : "";
+    if (execute) {
+      if (executeReady) hint = "Execute ready";
+      else if (!me.targetId || !target || target.hp / target.maxHealth >= .35) hint = castFailures.execute;
+      else if (!hint && !shownCooldown) hint = "Execute unavailable";
+    }
 
     const label = releaseIce ? "Cancel" : revert ? "Druid Form" : returning ? "Return" : ability?.name || "Empty";
     if (btn.title !== hint) btn.title = hint;

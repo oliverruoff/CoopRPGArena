@@ -546,7 +546,6 @@ body:not(.pvpUnified) #hud #target.idle { display: none !important; }
 }
 #hud #action button[data-ability-id=""] .abilityKey { inset: 0; border: 0; }
 #hud #action button.insufficientResource { filter: saturate(.4); }
-#hud #action button.executeLocked { filter: saturate(.2) brightness(.6); }
 #hud #action button.insufficientResource::after {
   content: "";
   position: absolute;
@@ -628,6 +627,38 @@ body:not(.pvpUnified) #hud #target.idle { display: none !important; }
 #hud #action .cooldownOverlay { background: #02101da6; }
 #hud #action button.globalCooldown { filter: saturate(.75); }
 #hud #action button.insufficientResource { border-color: #5387cf; }
+#hud #action button.executeLocked {
+  border-color: #647284;
+  filter: grayscale(.95) brightness(.64);
+}
+#hud #action button.executeLocked:not(.onCooldown)::after {
+  content: "";
+  position: absolute;
+  inset: 3px 3px auto auto;
+  width: 14px;
+  height: 14px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8V5a4 4 0 0 1 8 0v3' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Crect x='1' y='6' width='14' height='10' rx='2' fill='%23fff'/%3E%3Cpath d='M8 9v4' stroke='%23091520' stroke-width='2'/%3E%3C/svg%3E") center/contain no-repeat;
+  filter: drop-shadow(0 1px 2px #000);
+}
+#hud #action button.executeReady {
+  border-color: #fff3a7;
+  box-shadow: 0 0 0 2px #ffae24, 0 0 12px 3px #ff5b15, inset 0 0 6px #ffb82a;
+}
+#hud #action button.executeReady::after {
+  content: "";
+  position: absolute;
+  inset: 3px 2px auto auto;
+  width: 16px;
+  height: 16px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 1l7 5 7-5M1 8l7 5 7-5' fill='none' stroke='%23fff489' stroke-width='3'/%3E%3C/svg%3E") center/contain no-repeat;
+  filter: drop-shadow(0 1px 1px #681708) drop-shadow(0 0 3px #ff6300);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #hud #action button.executeReady { animation: executePulse .7s ease-in-out infinite alternate; }
+  @keyframes executePulse {
+    to { box-shadow: 0 0 0 2px #fff3a7, 0 0 17px 4px #ff4210, inset 0 0 8px #ffc660; }
+  }
+}
 #hud #cast {
   bottom: calc(100% + 12px);
   width: min(248px, 54vw);

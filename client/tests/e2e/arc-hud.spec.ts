@@ -26,39 +26,30 @@ async function checkArcs(page: Page, resource: string) {
   await expect(arcs).toHaveAttribute("data-resource", resource);
   await expect(page.getByTestId("cast-bar")).toHaveCount(1);
   await expect(arcs.locator("[data-meter]")).toHaveCount(2);
+  await expect(arcs.locator("span, text")).toHaveCount(0);
+  await expect(arcs).not.toContainText(/\d/);
   for (const meter of ["health", "resource"]) {
     const path = arcs.locator('path[data-meter="' + meter + '"]');
-    const label = arcs.getByTestId("arc-hud-" + meter);
     await expect(path).toHaveAttribute("pathLength", "100");
     await expect(path).toBeVisible();
-    await expect(label).toBeInViewport({ratio: 0.99});
-    await expect(label).toHaveText(/^\d+\/\d+$/);
     // Read both HUDs in one frame, even when resources regenerate between snapshots.
     const readSnapshot = () => path.evaluate((node, meter) => {
       const id = meter === "health" ? "hp" : "res";
       const bar = document.getElementById(id)!;
-      const label = document.querySelector('[data-testid="arc-hud-' + meter + '"]')!;
       const path = node as SVGPathElement;
       const mid = path.getPointAtLength(path.getTotalLength() / 2).matrixTransform(path.getScreenCTM()!);
-      const rect = label.getBoundingClientRect();
-      const through = (x: number, y: number) => {
-        const hit = document.elementFromPoint(x, y);
-        return !!hit && !hit.closest("#arcHud");
-      };
+      const hit = document.elementFromPoint(mid.x, mid.y);
       return {
-        label: label.textContent,
-        expected: document.getElementById(id + "Label")!.textContent!.match(/\d+\/\d+$/)?.[0],
         offset: parseFloat(path.getAttribute("stroke-dashoffset") ?? ""),
         percent: parseFloat(bar.style.width),
         correctSide: meter === "health" ? mid.x < innerWidth / 2 : mid.x > innerWidth / 2,
-        clickThrough: through(mid.x, mid.y) && through(rect.x + rect.width / 2, rect.y + rect.height / 2),
+        clickThrough: !!hit && !hit.closest("#arcHud"),
       };
     }, meter);
     // The fixed HUD updates less frequently than the projected arcs.
     await expect(async () => {
       const snapshot = await readSnapshot();
-      expect(snapshot.label).toBe(snapshot.expected);
-    expect(snapshot.correctSide).toBe(true);
+      expect(snapshot.correctSide).toBe(true);
       expect(snapshot.offset).toBeCloseTo(100 - snapshot.percent, 1);
       expect(snapshot.clickThrough).toBe(true);
     }).toPass({timeout: 3000});
@@ -104,8 +95,14 @@ test("ArcHUD can be enabled and disabled mid-wave and tracks partial health and 
   const playerId = Object.keys(players)[0];
   await debug("set_player_hp", {playerId, hp: 51});
   await debug("set_player_resource", {playerId, resource: 30});
-  await expect(page.getByTestId("arc-hud-health")).toHaveText("51/" + Math.round(players[playerId].maxHealth));
-  await expect(page.getByTestId("arc-hud-resource")).toHaveText(/^[3-9]\d\//);
+  const offset = async (meter: string) => {
+    const path = arcs.locator('path[data-meter="' + meter + '"]');
+    return parseFloat(await path.getAttribute("stroke-dashoffset") ?? "");
+  };
+  await expect.poll(() => offset("health")).toBeCloseTo(100 - 100 * 51 / players[playerId].maxHealth, 1);
+  // Mana regenerates while the wave is paused, so allow it to rise from 30.
+  await expect.poll(() => offset("resource")).toBeGreaterThan(50);
+  expect(await offset("resource")).toBeLessThan(100);
   await checkArcs(page, "mana");
   await toggleArcs(page, false);
   await expect(arcs).toBeHidden();

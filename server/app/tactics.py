@@ -11,6 +11,7 @@ from .inputs import ground_coordinates
 
 REFLECT = "warrior_spell_reflection"
 INTERVENE = "warrior_intervene"
+EXECUTE = "warrior_execute"
 MARK = "hunter_hunters_mark"
 FLAY = "priest_mind_flay"
 EMBRACE = "priest_vampiric_embrace"
@@ -33,7 +34,7 @@ BREAKABLE = {BLIND, SHEEP}
 ROOTS = {"hunter_snare_trap", "mage_frost_nova", WILD}
 CONTROL = {SHEEP, BLIND, CYCLONE, SUCCUBUS, "warlock_fear"}
 WEAPONS = {
-    "warrior_strike", "warrior_execute", "warrior_taunting_blow", "warrior_whirlwind",
+    "warrior_strike", EXECUTE, "warrior_taunting_blow", "warrior_whirlwind",
     "warrior_concussive_slam", "hunter_power_shot", "hunter_quick_shot", "hunter_multishot",
     "hunter_explosive_shot", "hunter_arrow_barrage", "hunter_raptor_strike", "rogue_backstep",
     "rogue_eviscerate", "rogue_blade_flurry", "rogue_kidney_shot", "rogue_fan_of_knives",
@@ -121,10 +122,41 @@ def shield_snapshot(player, now):
 
 
 def execute_allowed(ability, target):
-    if ability["id"] != "warrior_execute":
+    if ability["id"] != EXECUTE:
         return True
     maximum = target.max_health if hasattr(target, "max_health") else target.stats["maxHealth"]
     return 0 < target.hp / max(1, maximum) < ability["effects"][0]["executeThreshold"]
+
+
+def execute_snapshot(game, player, now, pvp):
+    if player.class_id != "warrior" or EXECUTE not in (player.ability_slots if pvp else player.abilities):
+        return {}
+    return {"executeReady": _execute_ready(game, player, now, pvp)}
+
+
+def _execute_ready(game, player, now, pvp):
+    """Check only the selected target, without auto-targeting or rounding HUD values."""
+    if (game.match_state != "running" or not player.target_id or player.dead or player.spectator
+            or player.disconnected_at is not None or player.casting or player.charge
+            or now < player.global_cooldown_until or now < player.cooldowns.get(EXECUTE, 0)):
+        return False
+    ability = game.abilities[EXECUTE]
+    if player.resource < ability_cost(player, ability):
+        return False
+    if pvp:
+        if now < max(game.gates_open_at or 0, player.stun_until, player.fear_until) or active(player, DISARM, now):
+            return False
+        target = game._ability_target_locked(player, ability, now)
+        if target is None:
+            target = find_pet(game, player, player.target_id, now)
+        elif target.shield > 10000 or protected(target, now):
+            return False
+    else:
+        target = game.enemies.get(player.target_id)
+        if target and protected(target, now):
+            return False
+    return (target is not None and execute_allowed(ability, target)
+            and game._distance(player, target) <= ability["range"] and can_see(game, player, target, pvp))
 
 
 def visible(player, target, now):

@@ -2842,6 +2842,7 @@ class Game:
             "autoAttack": self._auto_attack_dict(p, now),
             "pendingUpgradeCount": p.pending_upgrade_count, "pendingUpgrades": p.pending_upgrades, "stats": p.stats, "baseStats": p.base_stats,
             **tactics.shield_snapshot(p, now),
+            **tactics.execute_snapshot(self, p, now, pvp=False),
             "casting": self._casting_dict(p.casting, now),
             "stealthed": self._is_stealthed_locked(p, now),
             "stealthRemaining": max(0, round(p.stealth_until - now, 1)),

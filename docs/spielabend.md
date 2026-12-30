@@ -35,7 +35,7 @@ Lasst beim Angreifen den Daumen auf dem Stick. Mit dem zweiten Finger könnt ihr
 
 ## In der Arena
 
-Über das Zahnrad könnt ihr **ArcHUD** einschalten. Links neben eurer Figur seht ihr die Lebenspunkte, rechts die Klassenressource. Unter jedem Bogen stehen aktueller Wert und Maximum. Der Zauberbalken bleibt an seiner gewohnten Stelle. ArcHUD ist anfangs ausgeschaltet. Euer Browser speichert die Einstellung gemeinsam für Koop und PvP.
+Über das Zahnrad könnt ihr **ArcHUD** einschalten. Zwei schmale Bögen zeigen links neben eurer Figur eure Lebenspunkte und rechts die Klassenressource. Die Zahlen und der Zauberbalken bleiben an ihrer gewohnten Stelle. ArcHUD ist anfangs ausgeschaltet. Euer Browser speichert die Einstellung gemeinsam für Koop und PvP.
 
 Während ihr zaubert oder kanalisiert, pausieren eure automatischen Angriffe. Weiße Zahlen zeigen eigene automatische Treffer, gelbe eure Fähigkeiten, rote erlittenen Schaden und grüne Heilung. Euer Ziel hat ein eigenes Porträt. Darunter zeigen grün und rot umrandete Symbole die verbleibende Zeit von Stärkungen und Schwächungen. Der graue Teil des Symbols verschwindet im Uhrzeigersinn.
 
@@ -81,7 +81,7 @@ Mit **Bear Bash** betäubt ihr in Bärengestalt Gegner im Umkreis von 3 m für 1
 
 **Barrier** schützt euch oder einen Verbündeten sechs Sekunden lang vor 52 Schaden plus 90 % eurer Zaubermacht. **Frost Shield** schützt nur den Magier, absorbiert sechs Sekunden lang 35 Schaden plus 60 % der Zaubermacht und verlangsamt Nahkampfangreifer für 2,5 Sekunden um 25 %. Die Zahl am Lebensbalken zeigt die verbleibende Absorption. **Ice Block** könnt ihr nach der globalen Abklingzeit mit derselben Taste vorzeitig beenden.
 
-Als Krieger könnt ihr **Execute** erst einsetzen, wenn das Ziel weniger als 35 % seiner maximalen Lebenspunkte hat.
+Als Krieger könnt ihr **Execute** erst einsetzen, wenn das Ziel weniger als 35 % seiner maximalen Lebenspunkte hat. Die Taste leuchtet auf, sobald ihr genug Wut habt, das Ziel in Sicht und Nahkampfreichweite ist und ihr zuschlagen könnt.
 
 ## Die späteren Wellen
 
