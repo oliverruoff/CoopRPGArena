@@ -4,6 +4,7 @@ import time
 from collections import Counter
 
 from . import tactics
+from .legacy import ProfileStore
 from .naxx_attacks import ATTACKS, pattern
 from .naxx_data import (
     ANUB, FAERLINA, GOTHIK, GLUTH, GROBBULUS, HEIGAN, KEL, LOATHEB, MAEXXNA,
@@ -46,8 +47,8 @@ class NaxxGame(NaxxEffects, RaidExpedition):
     push_attacks = ("boss_nx_impale", "nx_bash", "nx_knock")
     ending = "The four wings are sealed. Kel'Thuzad has fallen."
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, store: ProfileStore | None = None):
+        super().__init__(store)
         self.constants["pveHealthPerAlly"]["regular"] = .6
         for unit, name in RIDER_NAMES.items():
             self.bosses[unit] = dict(self.bosses[MOGRAINE], id=unit, name=name,

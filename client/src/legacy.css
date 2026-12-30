@@ -55,7 +55,7 @@
   cursor: pointer;
   pointer-events: auto;
 }
-#profileButton::before {
+#profileButton::before, #settingsProfile::before {
   content: "";
   width: 14px;
   height: 14px;
@@ -179,7 +179,7 @@
 #legacyProgress progress::-webkit-progress-bar { background: #233948; }
 #legacyProgress progress::-webkit-progress-value { background: var(--jade); }
 #legacyProgress progress::-moz-progress-bar { background: var(--jade); }
-#legacyDialog nav { display: flex; margin: 0 0 19px; border-bottom: 1px solid var(--edge); }
+#legacyDialog nav:not([hidden]) { display: flex; margin: 0 0 19px; border-bottom: 1px solid var(--edge); }
 #legacyDialog nav button {
   flex: 1;
   border: 0;

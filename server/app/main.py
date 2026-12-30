@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .game import Game, game
 from .inputs import combat_events
+from .legacy import profiles
 from .pvp_game import PvPGame, pvp_game
 from .raid import RaidGame
 from .spire import SpireGame
@@ -181,11 +182,11 @@ class Connections:
 
 cooperative = Connections(game)
 competitive = Connections(pvp_game)
-raid_game = RaidGame()
+raid_game = RaidGame(profiles)
 raiding = Connections(raid_game)
-spire_game = SpireGame()
+spire_game = SpireGame(profiles)
 spire = Connections(spire_game)
-naxx_game = NaxxGame()
+naxx_game = NaxxGame(profiles)
 naxx = Connections(naxx_game)
 raid_worlds = {"spire": spire_game, "naxx": naxx_game}
 raid_parties = {"spire": spire, "naxx": naxx}

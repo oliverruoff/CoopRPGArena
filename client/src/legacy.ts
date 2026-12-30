@@ -140,6 +140,23 @@ export function receiveProfile(view: View, data: ProfileData | null | undefined)
   }
 }
 
+export function openProfile() {
+  openJournal(true);
+}
+
+function openJournal(profile: boolean) {
+  if (!lastView?.legacy) return;
+  tab = profile || lastView.legacy.error ? "profile" : "mastery";
+  confirmLogout = false;
+  const dialog = node<HTMLDialogElement>("legacyDialog");
+  const profileOnly = arena || !!lastView.raid || lastView.matchState !== "lobby";
+  node("legacyTitle").textContent = profileOnly ? "Player profile" : "Hero journal";
+  dialog.querySelector("nav")!.hidden = profileOnly;
+  drawJournal(lastView.legacy);
+  dialog.showModal();
+  dialog.scrollTop = 0;
+}
+
 export function installLegacy(dispatch: typeof send, pvp = false) {
   send = dispatch;
   arena = pvp;
@@ -160,19 +177,9 @@ export function installLegacy(dispatch: typeof send, pvp = false) {
       <div id="legacyBody"></div>
     </dialog>`);
   const dialog = node<HTMLDialogElement>("legacyDialog");
-  function open(profile: boolean) {
-    if (!lastView?.legacy) return;
-    tab = profile || lastView.legacy.error ? "profile" : "mastery";
-    confirmLogout = false;
-    drawJournal(lastView.legacy);
-    dialog.showModal();
-  }
-  if (arena) {
-    node("legacyTitle").textContent = "Player profile";
-    dialog.querySelector("nav")!.remove();
-  } else node("legacyButton").onclick = () => open(false);
+  if (!arena) node("legacyButton").onclick = () => openJournal(false);
   const token = node("profileButton");
-  if (token) token.onclick = () => open(true);
+  if (token) token.onclick = openProfile;
   dialog.addEventListener("close", () => { node("legacyBody").replaceChildren(); });
   dialog.addEventListener("keydown", event => {
     if (event.key === "Enter" && (event.target as HTMLElement).id === "legacyImport") {
@@ -284,18 +291,18 @@ function achievements(j: LegacyState) {
 function account(j: LegacyState) {
   const hasKey = j.tag && key.startsWith(j.tag + "-");
   const secret = hasKey ? `
-    <p>Keep this token private. Anyone with it can access your profile. Copy it before signing out, then use it in either lobby on this server.</p>
+    <p>Keep this token private. Anyone with it can access your profile. Use it in any mode on this server.</p>
     <div class="legacyField"><input id="legacySecret" aria-label="Profile token" type="password" placeholder="••••••••••••••••" readonly autocomplete="off" spellcheck="false"><button data-reveal>Show token</button><button data-copy>Copy</button></div>` : "";
   if (j.tag) return `
     <h3>Profile · ${j.tag}</h3>
     <p>Your profile updates automatically with your name, journal, builds, settings and PvP wins. Relics last one run.</p>
     ${secret}
     ${storageError ? "<p>Browser storage unavailable. Copy your key now to return later.</p>" : tabOnly ? "<p>Only this tab remembers your key. Copy it before closing this tab.</p>" : ""}
-    <footer>${confirmLogout ? "Have you saved your token?" : "Playing on a shared device?"}
-    <button data-logout>${confirmLogout ? "Confirm sign out" : "Sign out"}</button></footer>
+    ${lastView?.matchState === "lobby" ? `<footer>${confirmLogout ? "Have you saved your token?" : "Playing on a shared device?"}
+    <button data-logout>${confirmLogout ? "Confirm sign out" : "Sign out"}</button></footer>` : "<p>Return to the lobby to sign out or switch profiles.</p>"}
     ${j.error ? '<button data-save>Retry saving</button>' : ""}`;
   return `<div class="profileOptions">
-    <section><h3>One token for co-op and PvP</h3>
+    <section><h3>One token for all modes</h3>
     <p>Save your name, journal, PvP wins, builds, hotkeys and settings on this server. This browser will remember your token.</p>
     ${key ? '<p>This browser remembers another profile. A second key will only stay in this tab.</p><button data-retry>Retry sign in</button>' : ""}
     <button data-create>Create profile &amp; get token</button></section>
@@ -367,15 +374,16 @@ export function renderLegacy(view: View) {
   if (view.matchState === "lobby" && lastView && lastView.matchState !== "lobby" && !j.tag && key) resumeLegacy();
 
   const dialog = node<HTMLDialogElement>("legacyDialog");
-  if (view.matchState !== "lobby") dialog.close();
-  else {
-    const token = node("profileButton");
-    if (token) {
-      token.dataset.status = j.error ? "error" : j.tag ? "saved" : "guest";
-      token.title = j.error || (j.tag ? "Manage saved profile" : "Get a token or sign in");
-    }
-    if (dialog.open) drawJournal(j);
+  if (lastView?.matchState !== view.matchState) dialog.close();
+  // Party changes and combat updates must not erase a partially entered token.
+  if (dialog.open && (tab !== "profile" || j.tag !== lastView?.legacy?.tag || j.error !== lastView?.legacy?.error)) {
+    drawJournal(j);
   }
+  for (const token of document.querySelectorAll<HTMLElement>("#profileButton, #settingsProfile")) {
+    token.dataset.status = j.error ? "error" : j.tag ? "saved" : "guest";
+    token.title = j.error || (j.tag ? "Manage saved profile" : "Get a token or sign in");
+  }
+  node("settingsProfileStatus").textContent = j.error ? "Check profile" : j.tag ? "Saved profile" : "Create or restore";
   if (arena) {
     lastView = view;
     return;

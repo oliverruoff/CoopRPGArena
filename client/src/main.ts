@@ -41,7 +41,7 @@ import { techniques, smooth, type Action } from "./techniques";
 import { createHero, poseHero } from "./heroes";
 import { makePlinth } from "./hero-stage";
 import { createSanctum, regions, type Region } from "./sanctum";
-import { installLegacy, receiveProfile, renderLegacy, resumeLegacy, updatePlayerName, type LegacyState } from "./legacy";
+import { installLegacy, openProfile, receiveProfile, renderLegacy, resumeLegacy, updatePlayerName, type LegacyState } from "./legacy";
 import { savedName, syncPreferences, type ProfileData } from "./profile-data";
 import { companionMeshes, type Summon } from "./companions";
 import { sigil, concealedFrom, frostNovaRemaining, silenceRemaining } from "./special-spells";
@@ -49,7 +49,7 @@ import { updateEncounter, type Wave } from "./battle-ui";
 import { botRoleLabel, installBotPicker } from "./bot-picker";
 import { installRejoin } from "./rejoin";
 import { Soundtrack, type Sample } from "./soundtrack";
-import { settings, installSettings, mobileGraphics } from "./settings";
+import { settings, installSettings, mobileGraphics, type EndMatchVote } from "./settings";
 import { installArcHud } from "./arc-hud";
 import { allyBarHeight, toggleAllyHealthBars, updateAllyHealthBar } from "./ally-health";
 import { FrameBudget } from "./frame-budget";
@@ -86,7 +86,7 @@ type ClassData = { id: string; name: string; description: string; resourceType: 
 type Ability = { pveLevel?: number; formSkill?: boolean; id: string; name: string; classId: string; slot: number; targetType: string; cooldown: number; resourceCost?: { type: string; amount: number }; castTime?: number; range?: number; requiredForm?: string; description?: string; effects?: Array<{ type: string; amount?: number; percent?: number; school?: string; scaling?: { stat: string; coefficient: number }; duration?: number; tickInterval?: number; slowPercent?: number; angle?: number; radius?: number; multiplier?: number; add?: number; stat?: string; center?: string; behindDistance?: number; stopDistance?: number; stunDuration?: number; form?: string; statMultipliers?: Record<string, number>; statAdds?: Record<string, number> }> };
 type CombatEvent = Partial<Danger> & { action?: string; team?: string; kind?:string; y?:number; firstBlood?:boolean; streak?:number; killerClass?:string; id: number; type: string; sourceId?: string; targetId?: string; abilityId?: string; castTime?: number; duration?: number; amount?: number; mana?: number; school?: string; status?: string; critical?: boolean; x?: number; z?: number; radius?: number };
 type MatchStats = { name: string; classId: string | null; spectator: boolean; level: number; damageDealt: number; healingDone: number; damageTaken: number; kills: number; deaths: number; biggestHit: number };
-type Snapshot = { raid?: RaidState; raidGuide?: RaidChapter[]; mode?: string; arenaRadius?: number; enemyVision?: {range: number; halfAngle: number}; legacy?: LegacyState; type: string; you: string; reconnectToken?: string; matchState: string; countdown: number | null; players: Record<string, PlayerState>; enemies: Record<string, EnemyState>; mapObjects: MapObject[]; mapRevision?: number; groundEffects?: GroundEffect[]; wave: Wave & { zone?: Region }; abilities: Record<string, Ability>; classes: Record<string, ClassData>; upgrades: Upgrade[]; events: CombatEvent[]; matchStats: Record<string, MatchStats> };
+type Snapshot = { endMatchVote?: EndMatchVote; raid?: RaidState; raidGuide?: RaidChapter[]; mode?: string; arenaRadius?: number; enemyVision?: {range: number; halfAngle: number}; legacy?: LegacyState; type: string; you: string; reconnectToken?: string; matchState: string; countdown: number | null; players: Record<string, PlayerState>; enemies: Record<string, EnemyState>; mapObjects: MapObject[]; mapRevision?: number; groundEffects?: GroundEffect[]; wave: Wave & { zone?: Region }; abilities: Record<string, Ability>; classes: Record<string, ClassData>; upgrades: Upgrade[]; events: CombatEvent[]; matchStats: Record<string, MatchStats> };
 type IncomingSnapshot = Omit<Snapshot, "mapObjects" | "abilities" | "classes" | "upgrades" | "matchStats"> & { mapObjects?: MapObject[]; abilities?: Record<string, Ability>; classes?: Record<string, ClassData>; upgrades?: Upgrade[]; matchStats?: Record<string, MatchStats>; reconnectToken?: string; profileData?: ProfileData | null };
 
 const classInfo: Record<string, { name: string; description: string; stats: string[] }> = {
@@ -239,7 +239,7 @@ root.innerHTML = `
     <div id="party" data-testid="party"></div>
     <div id="target" data-testid="target-frame"><span class="targetPortrait" role="img"></span><div class="targetSummary">No target</div><div class="targetHealth"></div><div class="targetResource enemyResource" data-testid="target-resource-bar" hidden></div><div id="targetEffects"></div></div>
     <div id="wave" data-testid="wave-counter">Wave 0</div>
-    <button id="endMatch" data-testid="end-match-button">End Game</button>
+    <button id="endMatch" data-testid="end-match-button">End game…</button>
     <div id="bars">
       <div id="selfEffects" data-testid="self-effects"></div>
       <div data-testid="player-level" id="level">Level 1</div>
@@ -692,7 +692,7 @@ function connect() {
     text("connection", "Connected");
     reconnectDelay = 1000;
     const name = savedName();
-    const signingIn = !isRaidMode && resumeLegacy();
+    const signingIn = resumeLegacy();
     if (!signingIn && name && (!state || state.matchState === "lobby")) send({ type: "set_name", name });
     flushSendQueue();
   });
@@ -717,7 +717,7 @@ function connect() {
     const incomingHasStatic = incoming.mapObjects !== undefined;
     state = mergeSnapshot(incoming);
     emberfall?.prepare(state as unknown as PvpState);
-    if (!isRaidMode) receiveProfile(state, incoming.profileData);
+    receiveProfile(state, incoming.profileData);
     if (!previousState) {
       window.dispatchEvent(new Event("sunfall:connected"));
       scene.onAfterRenderObservable.addOnce(() => window.dispatchEvent(new Event("sunfall:frame")));
@@ -875,10 +875,7 @@ document.querySelector<HTMLButtonElement>("#endMatch")!.addEventListener("click"
     if (window.confirm("Concede this round? You cannot be revived after conceding.")) send({type:"surrender"});
     return;
   }
-  if (!window.confirm("End the current game and return everyone to the lobby?")) return;
-  unlockAudio();
-  playUiClickSound();
-  send({ type: "restart_match" });
+  openSettings();
 });
 const partyPanel = document.querySelector<HTMLElement>("#party")!;
 bindTouchTap(partyPanel, ".effectIcon, .partyFrame", frame => {
@@ -1233,12 +1230,23 @@ function stopMovement() {
   if(!raidCinematic && state?.matchState==="running") send({type:"input",movement:input});
 }
 window.addEventListener("blur",stopMovement);
-const settingsDialog = installSettings(()=>{
-  lighting.apply();
-  soundtrack?.mix(settings.music,settings.effects,settings.voice,settings.master);
-  if (!settings.adaptive) adaptResolution(false);
-  applyResolution();
-},()=>{orbit.cancel();stopMovement();unlockAudio();playUiClickSound();}, () => syncPreferences(send));
+const { dialog: settingsDialog, open: openSettings, updateVote } = installSettings({
+  apply() {
+    lighting.apply();
+    soundtrack?.mix(settings.music, settings.effects, settings.voice, settings.master);
+    if (!settings.adaptive) adaptResolution(false);
+    applyResolution();
+  },
+  opened() {
+    orbit.cancel();
+    stopMovement();
+    unlockAudio();
+    playUiClickSound();
+  },
+  syncProfile: () => syncPreferences(send),
+  openProfile,
+  vote: vote => send({ type: "vote_end_match", vote }),
+});
 setInterval(() => {
   if ((input.up || input.down || input.left || input.right || orbit.running) &&
       ws?.readyState === WebSocket.OPEN && state?.matchState === "running" &&
@@ -1455,6 +1463,7 @@ function renderUi() {
   const mobilePortrait = syncResponsiveMode();
   const touchControls = mobilePortrait || window.matchMedia("(pointer: coarse)").matches;
   const me = state.players[state.you];
+  updateVote(state.endMatchVote);
   if (settingsDialog.open) {
     updateSpellBook(me);
     bgDisplay.hidden = !touchControls || state.mode !== "battleground" || state.matchState !== "running" || !!me?.spectator;

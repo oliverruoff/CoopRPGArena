@@ -35,8 +35,7 @@ def defeat_pack(raid, hero):
         raid._damage_enemy_locked(hero, enemy, 100000, "physical", 1, "auto_attack")
 
 
-@pytest.mark.asyncio
-async def test_lobby_guide_is_static_and_profile_keys_never_access_coop():
+def test_lobby_guide_is_static():
     raid = RaidGame()
     hero = raid.add_player_locked()
     snapshot = raid._snapshot_locked(hero.id)
@@ -59,9 +58,7 @@ async def test_lobby_guide_is_static_and_profile_keys_never_access_coop():
         assert all(attack["name"] and attack["hint"] for attack in row["attacks"])
     incremental = raid._snapshot_locked(hero.id, include_static=False)
     assert "raidGuide" not in incremental and incremental["raid"] == snapshot["raid"]
-    for action in ("create_profile", "load_profile", "save_profile"):
-        await raid.handle_message(hero.id, dict(type=action, key="deadbeef-" + "0" * 48))
-    assert not hero.legacy.digest and raid.profiles._db is None
+    assert raid.profiles._db is None
 
 
 @pytest.mark.asyncio

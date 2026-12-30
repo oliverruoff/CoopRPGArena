@@ -7,6 +7,7 @@ from collections import Counter
 
 from . import tactics
 from .game import Enemy, Player
+from .legacy import ProfileStore
 from .molten_effects import MoltenEffects
 from .molten_guards import (
     ANCIENT, BOND_RANGE, COMPANIONS, DESTROYER, ELITE, FIRELORD, FIRESWORN, FLAMEWAKER, GIANT, HEALER, PRIEST,
@@ -28,8 +29,8 @@ class MoltenEncounters(MoltenEffects):
     _submerged: Enemy | None = None
     _opening_pending = False
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, store: ProfileStore | None = None):
+        super().__init__(store)
         self.constants["pveHealthPerAlly"]["regular"] = .60
         self._reset_guards_locked()
         for room, row in zip(self.rooms, self._guide):

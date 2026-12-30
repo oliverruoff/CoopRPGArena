@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import bot_roles, bots, emberfall
+from . import bot_roles, bots, emberfall, end_match
 from . import emberfall_nav as nav
 from . import pvp_moonwake as moonwake
 from .casting import stop_cast, swing_state
@@ -137,6 +137,7 @@ class PvPPlayer:
     team: str | None = None
     class_id: str | None = None
     ready: bool = False
+    end_match_vote: bool = False
     spectator: bool = False
     disconnected_at: float | None = None
     build: list[str] = field(default_factory=list)
@@ -308,6 +309,9 @@ class PvPGame:
                 player.direction = None
                 stop_cast(player, player.disconnected_at)
                 self.rematch_votes.discard(player_id)
+                player.end_match_vote = False
+                if self.match_state == "running" and end_match.unanimous(self.players):
+                    self._restart_lobby_locked()
 
     def _join_ffa_locked(self, player: PvPPlayer) -> None:
         # A unique side per fighter reuses the established friendly-fire,
@@ -370,8 +374,9 @@ class PvPGame:
                     self.profiles.save(player)
             elif typ == "save_preferences":
                 self.profiles.update_preferences(player, msg.get("preferences"), self.classes)
-            elif typ in PROFILE_ACTIONS and self.match_state == "lobby" and player.disconnected_at is None:
-                if self.profiles.handle(player, msg, self.classes, f"Gladiator {player.id.split('_')[-1]}"):
+            elif typ in PROFILE_ACTIONS and player.disconnected_at is None:
+                if self.profiles.handle(player, msg, self.classes, f"Gladiator {player.id.split('_')[-1]}",
+                                        in_lobby=self.match_state == "lobby"):
                     if typ == "logout_profile":
                         player.build.clear()
                         player.abilities.clear()
@@ -488,6 +493,9 @@ class PvPGame:
                     self._cast_locked(player, msg.get("abilitySlot", 1), ground)
             elif typ == "set_ability_slot" and self.match_state in ("lobby", "running") and not player.spectator and type(msg.get("slot")) is int:
                 self._set_ability_slot_locked(player, msg.get("abilityId"), int(msg.get("slot", 1)))
+            elif typ == "vote_end_match" and self.match_state == "running":
+                if end_match.vote(self.players, player, msg.get("vote")):
+                    self._restart_lobby_locked()
             elif typ == "surrender" and self.match_state == "running" and not player.spectator and (not player.dead or self.bg):
                 player.surrendered = True
                 self._eliminate_locked(player)
@@ -744,6 +752,7 @@ class PvPGame:
             player.rejoin_ticket = None
             player.spectator = False
             player.ready = player.is_bot
+            player.end_match_vote = False
             player.dead = False
             self._sync_loadout_locked(player)
             player.battle = tactics.Battle()
@@ -1835,6 +1844,8 @@ class PvPGame:
         }
 
     def _personalize_locked(self, snapshot: dict, player_id: str | None, include_static: bool) -> dict:
+        if self.match_state == "running":
+            snapshot["endMatchVote"] = end_match.snapshot(self.players, player_id)
         snapshot["reconnectToken"] = self.players[player_id].reconnect_token if player_id in self.players else None
         viewer = self.players.get(player_id)
         if viewer:

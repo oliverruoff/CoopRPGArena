@@ -5,6 +5,10 @@ import pytest
 
 from app.game import Game
 from app.legacy import TALENTS
+from app.naxx import NaxxGame
+from app.pvp_game import PvPGame
+from app.raid import RaidGame
+from app.spire import SpireGame
 
 
 KEY = "ab1234cd-" + "7a" * 24
@@ -96,10 +100,12 @@ async def test_mastery_rebuilds_blessings_and_never_stacks(database):
     preview = dict(p.stats)
     game._start_match_locked()
     await game.handle_message(p.id, {"type": "toggle_talent", "talent": "heart"})
+    assert not database.exists()
     await game.handle_message(p.id, {"type": "load_profile", "key": KEY})
     assert p.stats == preview
     assert len(p.legacy.journal.talents) == 3
-    assert not database.exists()
+    assert p.legacy.error and not p.legacy.digest
+    game.profiles.db().close()
 
 
 @pytest.mark.asyncio
@@ -253,8 +259,6 @@ async def test_manual_restart_does_not_promote_more_than_six_heroes(database):
 
 @pytest.mark.asyncio
 async def test_old_journal_key_can_add_arena_settings_without_losing_progress(database):
-    from app.pvp_game import PvPGame
-
     arena = PvPGame()
     digest = hashlib.sha256(KEY.encode()).hexdigest()
     original = {"name": "Eira", "waves": 7, "feats": ["first"], "talents": ["heart"]}
@@ -279,8 +283,6 @@ async def test_old_journal_key_can_add_arena_settings_without_losing_progress(da
 
 @pytest.mark.asyncio
 async def test_one_token_preserves_pve_progress_and_pvp_wins_across_restarts(database):
-    from app.pvp_game import PvPGame
-
     game = Game()
     hero = await adventurer(game)
     hero.legacy.journal.waves = 5
@@ -323,9 +325,93 @@ async def test_one_token_preserves_pve_progress_and_pvp_wins_across_restarts(dat
 
 
 @pytest.mark.asyncio
-async def test_browser_data_cannot_inject_progress_or_malformed_presets(database):
-    from app.pvp_game import PvPGame
+@pytest.mark.parametrize("kind", [RaidGame, NaxxGame, SpireGame])
+async def test_raid_shares_profile_and_builds_but_not_mastery_or_relics(database, kind):
+    game = Game()
+    hero = await adventurer(game)
+    hero.legacy.journal.waves = 5
+    await game.handle_message(hero.id, {"type": "toggle_talent", "talent": "heart"})
+    prefs = {"settings": {"music": 35}, "builds": {
+        "mage": [{"name": "Fire", "build": ["spell:mage_fireball"], "abilitySlots": {"mage_fireball": 4}}]
+    }}
+    await game.handle_message(hero.id, {"type": "create_profile", "key": KEY, "preferences": prefs})
+    raid = kind(game.profiles)
+    player = await adventurer(raid)
+    await raid.handle_message(player.id, {"type": "load_profile", "key": KEY})
+    assert "another tab" in player.legacy.error
+    await game.remove_player(hero.id)
+    await raid.handle_message(player.id, {"type": "load_profile", "key": KEY})
+    assert player.legacy.digest and player.legacy.journal.preferences == prefs
+    await raid.handle_message(player.id, {"type": "toggle_talent", "talent": "heart"})
+    assert player.stats == player.base_stats and player.legacy.journal.talents == ["heart"]
 
+    raid._start_match_locked()
+    await raid.debug_action("raid_room", {"stage": "gate"})
+    offer = player.legacy.run.offers[0]
+    await raid.handle_message(player.id, {"type": "equip_relic", "offer": offer["offer"]})
+    assert player.legacy.run.waves == 1 and player.legacy.run.equipped == offer
+    await raid.handle_message(player.id, {"type": "set_name", "name": "Eira"})
+    edited = {**prefs, "settings": {"music": 15}}
+    await raid.handle_message(player.id, {"type": "save_preferences", "preferences": edited})
+    await raid.handle_message(player.id, {"type": "restart_match"})
+    await raid.remove_player(player.id)
+
+    arena = PvPGame(game.profiles)
+    fighter = await adventurer(arena)
+    await arena.handle_message(fighter.id, {"type": "load_profile", "key": KEY})
+    journal = fighter.legacy.journal
+    assert fighter.name == "Eira" and journal.preferences == edited
+    assert journal.waves == 5 and not journal.bosses and journal.talents == ["heart"]
+    assert not journal.feats and not journal.collection
+    game.profiles.db().close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", [Game, RaidGame, PvPGame])
+async def test_mid_match_profile_actions_preserve_combat_and_rejoin(database, kind):
+    game = kind()
+    owner, guest = await adventurer(game), await adventurer(game)
+    if kind is PvPGame:
+        for fighter, team in ((owner, "blue"), (guest, "red")):
+            fighter.team = team
+            await game.handle_message(fighter.id, {"type": "quick_build"})
+            fighter.ready = True
+    game._start_match_locked()
+    assert game.match_state == "running"
+    if kind is Game:
+        clear(game)
+    elif kind is RaidGame:
+        await game.debug_action("raid_room", {"stage": "gate"})
+    if kind is not PvPGame:
+        offer = guest.legacy.run.offers[0]
+        await game.handle_message(guest.id, {"type": "equip_relic", "offer": offer["offer"]})
+    guest.hp -= 10
+    before = (guest.hp, guest.stats.copy(), guest.ability_slots.copy(), guest.ready, guest.legacy.run.equipped)
+    prefs = {"settings": {"voice": 50}, "builds": {}}
+    await game.handle_message(owner.id, {"type": "create_profile", "key": KEY, "preferences": prefs})
+    assert owner.legacy.digest and owner.legacy.journal.waves == int(kind is Game)
+    await game.handle_message(owner.id, {"type": "logout_profile"})
+    assert owner.legacy.digest
+    await game.remove_player(owner.id)
+    assert await game.add_player(owner.reconnect_token) is owner
+    assert owner.legacy.digest and owner.legacy.journal.preferences == prefs
+
+    other = Game(game.profiles)
+    saved = await adventurer(other)
+    saved.legacy.journal.waves = 5
+    await other.handle_message(saved.id, {"type": "toggle_talent", "talent": "heart"})
+    other_key = "def09876-" + "bc" * 24
+    await other.handle_message(saved.id, {"type": "create_profile", "key": other_key})
+    await other.remove_player(saved.id)
+    await game.handle_message(guest.id, {"type": "load_profile", "key": other_key})
+    assert guest.legacy.digest and guest.legacy.journal.talents == ["heart"]
+    assert game.match_state == "running"
+    assert (guest.hp, guest.stats, guest.ability_slots, guest.ready, guest.legacy.run.equipped) == before
+    game.profiles.db().close()
+
+
+@pytest.mark.asyncio
+async def test_browser_data_cannot_inject_progress_or_malformed_presets(database):
     game = PvPGame()
     player = await game.add_player()
     preferences = {"builds": {}, "settings": {"music": 35}}

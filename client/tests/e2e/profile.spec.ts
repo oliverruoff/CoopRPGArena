@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { skipRaidIntro } from "./raid-intro";
 
 const api = process.env.ARENA_TEST_API ?? "http://127.0.0.1:8000";
 test.beforeEach(async ({ request }) => {
@@ -17,6 +18,66 @@ async function createToken(page: Page) {
   await page.keyboard.press("Escape");
   return token;
 }
+
+test("a desktop token restores builds through settings during a mobile raid", async ({ page, browser, request }) => {
+  test.setTimeout(75_000);
+  await request.post(api + "/debug/raid/action", { data: { action: "reset_match" } });
+  await page.goto("/pvp?q=low");
+  await page.getByTestId("pvp-name").fill("Iris");
+  await page.getByTestId("pvp-class-mage").click();
+  await page.getByTestId("pvp-quick-build").click();
+  await expect(page.locator("#pvpPointsUsed")).toHaveText("10");
+  await page.getByTestId("pvp-builds").click();
+  await page.getByTestId("pvp-build-name").fill("Frost");
+  await page.getByTestId("pvp-save-build").click();
+  await page.keyboard.press("Escape");
+  await page.locator("#lobby .settingsButton").click();
+  await page.getByTestId("settings-profile").click();
+  await page.locator("[data-create]").click();
+  await page.locator("[data-reveal]").click();
+  const token = await page.locator("#legacySecret").inputValue();
+  expect(token).toMatch(/^[a-f0-9]{8}-[a-f0-9]{48}$/);
+  await page.close();
+
+  const phone = await browser.newPage({ isMobile: true, hasTouch: true, viewport: { width: 375, height: 780 } });
+  try {
+    await phone.goto("/raid?q=low");
+    await phone.getByTestId("class-mage").tap();
+    await phone.locator("#quickBlessings").tap();
+    await phone.getByTestId("ready-button").tap();
+    await skipRaidIntro(phone, true);
+    await phone.locator("#hud .settingsButton").tap();
+    await phone.getByTestId("settings-profile").tap();
+    await expect(phone.locator("#legacyDialog nav")).toBeHidden();
+    await phone.locator("#legacyImport").fill(token);
+    await phone.locator("[data-restore]").tap();
+    await expect(phone.locator("#legacyStatus")).toHaveText("Saved profile");
+    await expect(phone.locator("[data-logout]")).toHaveCount(0);
+    await phone.locator("[data-reveal]").tap();
+    expect(await phone.locator("#legacySecret").inputValue()).toBe(token);
+    await phone.locator("#legacyDialog [data-close]").tap();
+    await phone.getByTestId("vote-end-match").tap();
+    await expect(phone.getByTestId("player-name-input")).toHaveValue("Iris");
+    await expect(phone.locator("#gameSettings")).toBeHidden();
+    await phone.locator("#lobby .settingsButton").tap();
+    await expect(phone.getByTestId("settings-profile")).toHaveAttribute("data-status", "saved");
+    await expect(phone.getByTestId("vote-end-match")).toBeHidden();
+    await phone.locator("#setting-arcHud").check();
+    await phone.goto("/pvp?q=low");
+    await expect(phone.getByTestId("pvp-name")).toHaveValue("Iris");
+    await expect(phone.locator("#setting-arcHud")).toBeChecked();
+    await phone.getByTestId("pvp-class-mage").tap();
+    for (const mode of ["teams", "ffa", "battleground"]) {
+      await phone.getByTestId("pvp-mode-" + mode).tap();
+      await expect(phone.getByTestId("pvp-mode-" + mode)).toHaveAttribute("aria-pressed", "true");
+      await phone.getByTestId("pvp-builds").tap();
+      await phone.getByRole("button", { name: "Load Frost" }).tap();
+      await expect(phone.locator("#pvpPointsUsed")).toHaveText("10");
+      await phone.locator("#pvpReset").tap();
+      await expect(phone.locator("#pvpPointsUsed")).toHaveText("0");
+    }
+  } finally { await phone.close(); }
+});
 
 test("a guest name survives a reload and a mode switch in a name-only cookie", async ({page, context}) => {
   await page.goto("/pvp");

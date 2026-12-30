@@ -44,12 +44,31 @@ try {
   /* Ephemeral storage is fine for a guest. */
 }
 
-export function installSettings(apply: () => void, opened: () => void, syncProfile: () => void) {
+export type EndMatchVote = { count: number; required: number; voted: boolean; canVote: boolean };
+
+type SettingsActions = {
+  apply: () => void;
+  opened: () => void;
+  syncProfile: () => void;
+  openProfile: () => void;
+  vote: (value: boolean) => void;
+};
+
+export function installSettings({ apply, opened, syncProfile, openProfile, vote }: SettingsActions) {
   const dialog = document.createElement("dialog");
   dialog.id = "gameSettings";
+  dialog.setAttribute("aria-labelledby", "gameSettingsTitle");
   const controls = { master: "Master volume", music: isRaidMode ? "Raid music" : "Battle music", effects: "Sound effects", voice: isRaidMode ? "Raid narrator" : "Arena announcer", scale: "Render resolution" };
   dialog.innerHTML = `<form method="dialog"><button aria-label="Close settings">×</button></form>
-    <h2>Game settings</h2>
+    <h2 id="gameSettingsTitle">Game settings</h2>
+    <button id="settingsProfile" data-testid="settings-profile" aria-haspopup="dialog">
+      Token <span id="settingsProfileStatus"></span>
+    </button>
+    <section id="endVote" hidden>
+      <button data-testid="vote-end-match" aria-describedby="voteHint"></button>
+      <span data-testid="end-match-votes" role="status"></span>
+      <p id="voteHint"></p>
+    </section>
     <details class="spellBook" hidden>
       <summary>Ability details</summary>
       <p>Orange shows damage per target before defenses and critical hits. Blue shows resource cost. The action bar rounds both values. A plus separates the hit from damage per tick. ↻ means damage per tick only.</p>
@@ -74,6 +93,36 @@ export function installSettings(apply: () => void, opened: () => void, syncProfi
     <p>For ground spells, aim at green ground. Press Esc or tap the spell again to cancel. Avoid red stripes, including any inside a ring.</p>
     <small>Online matches continue while settings are open.</small>`;
   document.body.append(dialog);
+  dialog.querySelector<HTMLButtonElement>("#settingsProfile")!.onclick = openProfile;
+  const endVote = dialog.querySelector<HTMLElement>("#endVote")!;
+  const button = endVote.querySelector("button")!;
+  const status = endVote.querySelector("span")!;
+  const hint = endVote.querySelector("p")!;
+  const gear = document.querySelector<HTMLButtonElement>("#hud .settingsButton")!;
+  let lastVote: EndMatchVote | undefined;
+  button.onclick = () => {
+    if (lastVote?.canVote) vote(!lastVote.voted);
+  };
+  function updateVote(next?: EndMatchVote) {
+    if (lastVote?.count === next?.count && lastVote?.required === next?.required &&
+        lastVote?.voted === next?.voted && lastVote?.canVote === next?.canVote) return;
+    if (lastVote && !next) dialog.close();
+    lastVote = next;
+    endVote.hidden = !next?.canVote;
+    if (next?.canVote && next.count) {
+      gear.dataset.votes = next.count + "/" + next.required;
+      gear.title = "Vote to end game · " + gear.dataset.votes;
+    } else {
+      delete gear.dataset.votes;
+      gear.removeAttribute("title");
+    }
+    if (!next?.canVote) return;
+    button.textContent = next.voted ? "Withdraw vote" : "End game";
+    status.textContent = next.count + "/" + next.required + " voted";
+    hint.textContent = next.required === 1
+      ? "End this game and return to the lobby immediately."
+      : "Everyone returns to the lobby when all connected players agree.";
+  }
   refreshControls = () => {
     for (const id of Object.keys(settings) as (keyof typeof settings)[]) {
       const el = dialog.querySelector<HTMLInputElement>("#setting-" + id)!;
@@ -87,11 +136,13 @@ export function installSettings(apply: () => void, opened: () => void, syncProfi
     apply();
   };
   dialog.addEventListener("change", () => { if (guestSettings) syncProfile(); });
+  function open() {
+    opened();
+    dialog.showModal();
+    dialog.scrollTop = 0;
+  }
   document.addEventListener("click", (event) => {
-    if ((event.target as Element).closest(".settingsButton")) {
-      opened();
-      dialog.showModal();
-    }
+    if ((event.target as Element).closest(".settingsButton")) open();
   });
   dialog.addEventListener("input", (event) => {
     const el = event.target as HTMLInputElement;
@@ -111,5 +162,5 @@ export function installSettings(apply: () => void, opened: () => void, syncProfi
     }
     apply();
   });
-  return dialog;
+  return { dialog, open, updateVote };
 }

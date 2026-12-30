@@ -76,7 +76,7 @@ class Legacy:
             self.journal.feats.append(feat)
             self.run.feats.append(feat)
 
-    def clear_wave(self, player: Player, number: int, boss: bool, party_size: int, abilities: dict) -> None:
+    def _record_wave(self, player: Player, number: int, boss: bool, party_size: int) -> None:
         j = self.journal
         old_points = j.points
         j.waves += 1
@@ -84,7 +84,6 @@ class Legacy:
         j.bosses += int(boss)
         if number >= 3 and player.class_id and player.class_id not in j.classes:
             j.classes.append(player.class_id)
-        self.run.waves += 1
         self.run.points += j.points - old_points
         for feat, earned in (
             ("first", True),
@@ -100,6 +99,10 @@ class Legacy:
             if earned:
                 self.unlock(feat)
 
+    def clear_wave(self, player: Player, number: int, boss: bool, party_size: int, abilities: dict) -> None:
+        self.run.waves += 1
+        if player.mastery_enabled:
+            self._record_wave(player, number, boss, party_size)
         if number == 1 or number % 5 == 3 or boss:
             tier = min(3, 1 + number // 5)
             pool = list(RELICS)
@@ -125,6 +128,8 @@ class Legacy:
         _apply_relic(player, item)
         self.run.equipped = item
         self.run.offers = []
+        if not player.mastery_enabled:
+            return True
         if item["id"] not in self.journal.collection:
             self.journal.collection.append(item["id"])
         if len(self.journal.collection) == len(RELICS):
@@ -165,7 +170,8 @@ def rebuild_lobby_stats(player: Player) -> None:
     player.stats = dict(player.base_stats)
     if not player.stats:
         return
-    bonuses = [TALENTS[t] for t in player.legacy.journal.talents] + player.lobby_upgrades
+    talents = player.legacy.journal.talents if player.mastery_enabled else []
+    bonuses = [TALENTS[t] for t in talents] + player.lobby_upgrades
     for bonus in bonuses:
         stat, value = bonus["stat"], bonus["value"]
         previous = player.stats.get(stat, 0)
@@ -236,10 +242,12 @@ class ProfileStore:
         legacy.journal.preferences = data
         self.save(player)
 
-    def handle(self, player: Player | PvPPlayer, msg: dict, classes: dict, default_name: str) -> bool:
+    def handle(self, player: Player | PvPPlayer, msg: dict, classes: dict, default_name: str, *, in_lobby: bool) -> bool:
         """Return true only when the lobby needs to refresh the player's identity."""
         legacy = player.legacy
         action = msg["type"]
+        if action == "logout_profile" and not in_lobby:
+            return False
         if action in ("save_profile", "logout_profile"):
             if not legacy.digest:
                 return False
@@ -285,7 +293,8 @@ class ProfileStore:
             legacy.error = "Could not open the profile. Try again."
             return False
         legacy.digest, legacy.tag, legacy.error = digest, key[:8], ""
-        return True
+        # A mid-match sign-in changes the profile, never combat stats or readiness.
+        return in_lobby
 
     def save(self, player: Player | PvPPlayer) -> None:
         legacy = player.legacy
@@ -302,6 +311,6 @@ class ProfileStore:
             legacy.error = "Progress is in memory only. Save again before leaving."
 
 
-# The two game modes run on one event loop. Share both the SQLite connection
+# All game modes run on one event loop. Share both the SQLite connection
 # (also in memory during tests) and the check for an already active player.
 profiles = ProfileStore()

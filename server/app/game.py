@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import bot_roles, bots
+from . import bot_roles, bots, end_match
 from .casting import stop_cast, swing_clock, swing_state
 from .encounters import (
     INTRO_WAVES, MAX_ENEMIES, REINFORCEMENT_INTERVAL, SURVIVAL_SECONDS, Survival,
@@ -40,6 +40,7 @@ class Player:
     class_id: str | None = None
     ready: bool = False
     next_wave_ready: bool = False
+    end_match_vote: bool = False
     spectator: bool = False
     disconnected_at: float | None = None
     reconnect_token: str = field(default_factory=secrets.token_urlsafe)
@@ -104,6 +105,7 @@ class Player:
     kill_streak: int = 0
     deaths: int = 0
     biggest_hit: float = 0
+    mastery_enabled: bool = True
     legacy: Legacy = field(default_factory=Legacy)
 
 
@@ -157,6 +159,7 @@ class Enemy:
 
 class Game:
     manual_pulls = False
+    mastery_enabled = True
 
     def __init__(self, store: ProfileStore | None = None) -> None:
         self.constants = load_json("constants.json")
@@ -240,7 +243,8 @@ class Game:
         if self.match_state == "lobby" and not bot and not self._open_seats_locked():
             raise ValueError("Lobby is full")
         self._player_seq += 1
-        player = Player(id=f"player_{self._player_seq}", name=f"Player {self._player_seq}", is_bot=bot)
+        player = Player(id=f"player_{self._player_seq}", name=f"Player {self._player_seq}", is_bot=bot,
+                        mastery_enabled=self.mastery_enabled)
         if self.match_state != "lobby":
             player.spectator = True
             player.was_active = False
@@ -276,8 +280,11 @@ class Game:
                 player.direction = None
                 stop_cast(player, time.monotonic())
                 player.next_wave_ready = False
+                player.end_match_vote = False
                 player.disconnected_at = time.monotonic()
                 self.no_active_players_since = empty_since(self.players.values())
+                if self.match_state == "running" and end_match.unanimous(self.players):
+                    self._restart_to_lobby_locked(keep_connected_spectators=False)
 
     def _is_present_locked(self, player: Player) -> bool:
         return not player.spectator and player.disconnected_at is None
@@ -330,19 +337,21 @@ class Game:
                 player.was_active = True
                 player.ready = False
                 self._update_countdown_locked()
-            elif (typ in (*PROFILE_ACTIONS, "toggle_talent")
-                  and self.match_state == "lobby" and player.disconnected_at is None):
+            elif typ in (*PROFILE_ACTIONS, "toggle_talent") and player.disconnected_at is None:
                 if typ == "toggle_talent":
+                    if self.match_state != "lobby" or not player.mastery_enabled:
+                        return
                     if not player.legacy.journal.toggle(msg.get("talent")):
                         return
                     self.profiles.save(player)
-                elif not self.profiles.handle(player, msg, self.classes, f"Player {player.id.split('_')[-1]}"):
+                elif not self.profiles.handle(player, msg, self.classes, f"Player {player.id.split('_')[-1]}",
+                                              in_lobby=self.match_state == "lobby"):
                     return
                 rebuild_lobby_stats(player)
                 player.ready = False
                 self._update_countdown_locked()
             elif typ == "equip_relic" and self.match_state == "running" and self._is_present_locked(player):
-                if player.legacy.equip(player, msg.get("offer")):
+                if player.legacy.equip(player, msg.get("offer")) and player.mastery_enabled:
                     self.profiles.save(player)
             elif typ == "select_class" and self.match_state == "lobby" and not player.spectator:
                 class_id = msg.get("classId")
@@ -422,8 +431,12 @@ class Game:
                     self._update_countdown_locked()
             elif typ == "reset_lobby_upgrades" and self.match_state == "lobby" and self._is_present_locked(player):
                 self._reset_lobby_upgrades_locked(player)
-            elif typ == "restart_match" and self.match_state in {"running", "defeat", "victory"} and self._is_present_locked(player):
-                self._restart_to_lobby_locked(keep_connected_spectators=self.match_state != "running")
+            elif typ in ("vote_end_match", "restart_match") and self.match_state == "running":
+                # The old End Game button also counts as a single vote.
+                if end_match.vote(self.players, player, True if typ == "restart_match" else msg.get("vote")):
+                    self._restart_to_lobby_locked(keep_connected_spectators=False)
+            elif typ == "restart_match" and self.match_state in {"defeat", "victory"} and self._is_present_locked(player):
+                self._restart_to_lobby_locked()
 
     def _set_ability_slot_locked(self, player: Player, ability_id: str | None, slot: int) -> None:
         if ability_id and ability_id == self.form_skills.get(player.shapeshift_form):
@@ -472,6 +485,7 @@ class Game:
             player.spectator = False
             player.was_active = True
             player.next_wave_ready = False
+            player.end_match_vote = False
             if not player.random_class:
                 player.class_id = None
             player.ready = False
@@ -2612,7 +2626,8 @@ class Game:
         players = [p for p in self.players.values() if self._is_present_locked(p)]
         for player in players:
             player.legacy.clear_wave(player, self.wave["number"], self._boss_slain, len(players), self.abilities)
-            self.profiles.save(player)
+            if player.mastery_enabled:
+                self.profiles.save(player)
         self._boss_slain = False
 
     def _heal_survivors_for_wave_clear_locked(self) -> None:
@@ -2798,6 +2813,8 @@ class Game:
         active = [p for p in self.players.values() if self._is_present_locked(p)]
         if active and all(p.dead for p in active):
             self.match_state = "defeat"
+            for player in active:
+                player.end_match_vote = False  # A raid can retry without returning to the lobby.
             self.wave["state"] = "failed"
             self.match_stats = self._compute_match_stats_locked()
         if self.match_state in {"defeat", "victory"} and not any(not p.is_bot for p in active):
@@ -2862,6 +2879,8 @@ class Game:
         }
 
     def _personalize_locked(self, snapshot: dict, player_id: str | None, include_static: bool) -> dict:
+        if self.match_state == "running":
+            snapshot["endMatchVote"] = end_match.snapshot(self.players, player_id)
         if self.match_state == "running" and self.wave["state"] == "break":
             votes, required = self._break_votes_locked()
             viewer = self.players.get(player_id)
@@ -3018,7 +3037,7 @@ class Game:
                 self.players.clear(); self.enemies.clear(); self.ground_effects.clear(); self.match_state = "lobby"; self.wave = {"number": 0, "state": "lobby", "aliveEnemies": 0}; self.countdown_until = None
                 self.no_active_players_since = None
             elif action == "add_bot":
-                player = self.add_player_locked()
+                player = self.add_player_locked(bot=True)
                 class_id = payload.get("classId", "warrior")
                 if class_id in self.classes:
                     player.class_id = class_id

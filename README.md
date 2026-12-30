@@ -23,15 +23,19 @@ Jeder neue **Raid** beginnt mit einem einminütigen Intro auf Englisch mit Unter
 
 **Allein zum Aufwärmen?** Öffne PvP, füge über **+ Training Bot** einen Gegner hinzu und wähle **Quick build**. Mit **Ready for battle** beginnt der Countdown.
 
-## Ein Profil für Koop und PvP
+## Ein Profil für Koop, Raids und PvP
 
-Dein Browser merkt sich den eingegebenen Namen für ein Jahr per Cookie. Für einen Gerätewechsel öffnest du in der Koop- oder PvP-Lobby **Token** neben dem Namen.
+Dein Browser merkt sich den eingegebenen Namen für ein Jahr per Cookie. Unter **Settings → Token** kannst du in jedem Modus ein Profil erstellen oder laden, auch während einer Partie. In der Koop- und PvP-Lobby findest du **Token** zusätzlich neben deinem Namen.
 
 1. Wähle **Create profile & get token**. Das Spiel übernimmt deinen aktuellen Fortschritt, die Einstellungen und deine unter **My builds** gespeicherten PvP-Builds samt Tastenbelegung.
 2. Sichere den Token über **Copy**. Wer ihn kennt, kann dein Profil nutzen. Ein vorhandener Wiederherstellungsschlüssel aus dem Journal funktioniert weiterhin.
-3. Schließe die bisherige Lobby. Öffne am anderen Gerät denselben Spielserver und gib den Token unter **Token → Restore** ein. Dein Name, das Koop-Journal, die Builds, PvP-Siege und Einstellungen werden geladen. Wähle deine Klasse und lade den gewünschten Build über **My builds**.
+3. Schließe die bisherige Lobby. Öffne am anderen Gerät denselben Spielserver und gib den Token unter **Settings → Token → Restore** ein. Dein Name, das Koop-Journal, die Builds, PvP-Siege und Einstellungen werden geladen. Wähle deine Klasse und lade den gewünschten Build über **My builds**.
 
-Ein Profil kann jeweils in einer Sitzung aktiv sein. Die Rückkehr in einen laufenden Kampf erfolgt weiterhin über **Rejoin as …** im ursprünglichen Browser.
+Ein Profil kann jeweils in einer Sitzung aktiv sein. Abmelden kannst du dich in der Lobby. Die Rückkehr in einen laufenden Kampf erfolgt weiterhin über **Rejoin as …** im ursprünglichen Browser.
+
+## Eine Partie gemeinsam beenden
+
+Öffne am PC oder Handy das Zahnrad und wähle **End game**. Das Zahnrad zeigt den Stand der Abstimmung. Bis alle zugestimmt haben, kannst du deine Stimme mit **Withdraw vote** zurücknehmen. Sobald alle verbundenen Mitspieler zugestimmt haben, kommt ihr ohne Sieger zurück in die Lobby. Bots und Zuschauer zählen nicht mit. Spielst du allein, kehrst du sofort zurück.
 
 ## Koop
 
@@ -56,7 +60,7 @@ Du hast zehn Punkte. Wähle bis zu sechs Fähigkeiten und investiere den Rest in
 
 Zieh deine Zaubersymbole schon in der Lobby auf die gewünschten Tasten. Auf dem Handy kannst du zum Tauschen auch zwei Plätze nacheinander antippen. Die Belegung bleibt bei einer Revanche erhalten.
 
-Unter **My builds** speicherst du für jede Klasse mehrere Kombinationen aus Zaubern, Attributen und Tastenbelegung. Als Gast findest du sie im selben Browser wieder, mit einem Profil auf jedem Gerät am selben Spielserver.
+Unter **My builds** speicherst du für jede Klasse mehrere Kombinationen aus Zaubern, Attributen und Tastenbelegung. Teams, Free-for-all und Battleground teilen sich diese Liste. Als Gast findest du sie im selben Browser wieder, mit einem Profil auf jedem Gerät am selben Spielserver.
 
 In den acht Sekunden vor dem Öffnen der Käfige kannst du Schutzzauber wirken, Fallen legen und Begleiter beschwören. Bei „FIGHT!“ kannst du dich bewegen und Gegner treffen. Krieger erhalten für die Vorbereitung 25 Wut. Ungenutzte Wut verfällt beim Start.
 

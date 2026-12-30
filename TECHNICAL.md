@@ -61,6 +61,7 @@ Full snapshots include the static class and ability data used for damage and cos
 |---|---|
 | `you` | The requesting player's ID |
 | `matchState` | `"lobby"` / `"running"` / `"victory"` / `"defeat"` |
+| `endMatchVote` | During a running game, `count` and `required` for connected human players plus the viewer's `voted` and `canVote` flags |
 | `players` | All player positions, HP, resources, levels, abilities, cooldowns, casting state, shields, auras, hots |
 | `enemies` | All enemy positions, HP, threat tables, alert status, stun/slow states, DoTs |
 | `wave` | Wave number, state (`"active"` / `"break"` / `"spawning"`), alive count, next wave timer |
@@ -87,7 +88,8 @@ Full snapshots include the static class and ability data used for damage and cos
 | `cycle_target` | `ally: bool` | Tab-cycle enemies, Shift+Tab cycle allies |
 | `cast_ability` | `abilitySlot` | Cast spell in slot 1–7 |
 | `choose_upgrade` | `upgradeId` | Level-up choice |
-| `restart_match` | — | Restart after victory/defeat |
+| `vote_end_match` | `vote` (boolean) | Vote to end a running game or withdraw the vote. All connected human participants must agree. |
+| `restart_match` | — | Return after victory/defeat. During a running PvE game this counts as one vote to end. |
 
 #### Server → Client
 

@@ -113,11 +113,13 @@ Ab Welle 51 kehren die Formationen aus Welle 16 bis 50 in fester Reihenfolge wie
 
 **Verbindung weg oder versehentlich zurückgegangen?** Öffnet dieselbe Spieladresse im selben Tab erneut. Der Browser verbindet euch automatisch. Habt ihr den Tab geschlossen, könnt ihr im selben Browserprofil über **Rejoin as …** eure Figur übernehmen. Wählt dafür wieder denselben Spielmodus.
 
-Solange andere Spieler in der laufenden Runde sind, bleibt euer Platz reserviert. Wenn der letzte Spieler die Verbindung verliert, bleiben 30 Sekunden zur Rückkehr. Zuschauer und Trainingsbots zählen dabei nicht mit. Im PvP bleibt eure Figur angreifbar, während die anderen weiterspielen. **End game** beendet die Koop-Runde für alle.
+Solange andere Spieler in der laufenden Runde sind, bleibt euer Platz reserviert. Wenn der letzte Spieler die Verbindung verliert, bleiben 30 Sekunden zur Rückkehr. Zuschauer und Trainingsbots zählen dabei nicht mit. Im PvP bleibt eure Figur angreifbar, während die anderen weiterspielen.
 
-Euer Anzeigename bleibt per Cookie im Browser. Öffnet in der Koop- oder PvP-Lobby **Token → Create profile & get token**, bevor ihr die Seite verlasst. Das geht auch nach eurer ersten Niederlage. Kopiert den Token über **Copy** und verwahrt ihn privat. Wer ihn kennt, kann das Profil nutzen.
+Wählt am Handy oder PC **Settings → End game**, um die Partie vorzeitig zu beenden. Wenn alle verbundenen Spieler zugestimmt haben, kehrt ihr gemeinsam in die Lobby zurück. Bots und Zuschauer stimmen nicht mit.
 
-Für den Gerätewechsel schließt ihr die alte Lobby. Öffnet am anderen Gerät denselben Server und gebt den Token unter **Token → Restore** ein. Vorhandene Wiederherstellungsschlüssel aus dem Journal bleiben gültig. Das Profil enthält Name, Koop-Fortschritt, PvP-Siege, gespeicherte Builds mit Tastenbelegung und Einstellungen. Pro Profil ist eine Sitzung gleichzeitig möglich.
+Euer Anzeigename bleibt per Cookie im Browser. Öffnet auf dem Gerät mit euren gespeicherten Builds **Settings → Token → Create profile & get token**. Das geht in jedem Modus, auch während einer Partie. Kopiert den Token über **Copy** und verwahrt ihn privat. Wer ihn kennt, kann das Profil nutzen.
+
+Für den Gerätewechsel schließt ihr die alte Lobby. Öffnet am anderen Gerät denselben Server und gebt den Token unter **Settings → Token → Restore** ein. Vorhandene Wiederherstellungsschlüssel aus dem Journal bleiben gültig. Das Profil enthält Name, Koop-Fortschritt, PvP-Siege, gespeicherte Builds mit Tastenbelegung und Einstellungen. Pro Profil ist eine Sitzung gleichzeitig möglich.
 
 Nach insgesamt 1, 5 und 15 geschafften Wellen bekommt ihr je einen Talentpunkt. Ihr könnt die drei Punkte in der Lobby neu verteilen. Im PvP haben Talente und Relikte keine Wirkung.
 

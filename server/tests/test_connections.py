@@ -364,7 +364,7 @@ async def test_shared_frame_keeps_pillar_visibility_specific_to_each_viewer():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("kind", [Game, PvPGame])
+@pytest.mark.parametrize("kind", [Game, PvPGame, main.RaidGame, main.SpireGame, main.NaxxGame])
 async def test_saved_builds_only_travel_to_owner_at_sign_in(kind, monkeypatch):
     monkeypatch.setenv("GAME_PROFILE_DB", ":memory:")
     world = kind()

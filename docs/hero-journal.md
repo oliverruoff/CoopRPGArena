@@ -1,10 +1,10 @@
 # Hero journal
 
-Open **Token** next to your name in the co-op or arena lobby. You can play immediately as a guest. The browser remembers an entered name in a cookie for one year. To keep your progress, choose **Create profile & get token** before leaving. You can do this after your first run. In co-op you can also get there via **Journal → Profile**.
+Open **Settings → Token** in any lobby or during a match, including raids. You can play immediately as a guest. The browser remembers an entered name in a cookie for one year. To keep your progress, choose **Create profile & get token** before leaving. In co-op you can also get there via **Journal → Profile**.
 
 The browser remembers a private profile token for this site. Use **Show token** or **Copy** and keep a copy somewhere private. Anyone with the token can use the profile. An existing journal recovery key still works.
 
-The profile keeps your display name, co-op journal, PvP wins, named PvP builds, their hotkeys and game settings. Creating a profile copies your local builds. Older journals also import builds from the browser that remembers their key on first sign-in. Signing out restores the guest library and settings on that device.
+The profile keeps your display name, co-op journal, PvP wins, named PvP builds, their hotkeys and game settings. Creating a profile copies your local builds. Older journals also import builds from the browser that remembers their key on first sign-in. Sign out in the lobby to restore the guest library and settings on that device. Raid relics stay in the current run. Raids do not use co-op mastery talents or advance the co-op journal.
 
 If the browser already remembers a different profile, a second key is kept in the current tab only. Copy that key before closing the tab so you can restore the second profile later.
 

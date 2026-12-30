@@ -8,6 +8,7 @@ from typing import Any
 from . import bots, tactics
 from .encounters import in_danger
 from .game import Enemy, Game, Player
+from .legacy import ProfileStore
 from .raid_attacks import BOSS_ATTACKS, pattern
 from .raid_data import CHAMBERS, Chamber
 from .molten_guards import GUARDS, GUARD_ATTACKS, GUARD_HINTS, HEALER, MoltenGuards
@@ -28,6 +29,8 @@ BOSS_SPECIAL_MIN_HEALTH = .48
 
 class RaidExpedition(Game):
     """Party, checkpoints, guide, warnings and rewards shared with Hollow Spire."""
+    # Share profiles, but keep co-op talents and journal progress out of raids.
+    mastery_enabled = False
     manual_pulls = True
     heal_between_rooms = True
     ritual_type = SealRitual
@@ -41,10 +44,8 @@ class RaidExpedition(Game):
     extra_guards = True
     boss_z = 14
 
-    def __init__(self) -> None:
-        super().__init__()
-        # Raid relics belong to this party's run, never to the co-op profile database.
-        self.profiles.path = ":memory:"
+    def __init__(self, store: ProfileStore | None = None) -> None:
+        super().__init__(store)
         self.bosses = {room.boss: room.boss_stats() for room in self.rooms}
         self.enemies_data = self.guards.copy()
         self.enemy_attacks.update(self.guard_attacks)
@@ -623,8 +624,6 @@ class RaidExpedition(Game):
 
     async def handle_message(self, player_id: str, msg: dict[str, Any]) -> None:
         kind = msg.get("type")
-        if kind in ("create_profile", "load_profile", "save_profile", "logout_profile", "toggle_talent"):
-            return
         if kind == "cast_ability" and self.match_state != "running":
             return
         if kind not in ("raid_advance", "raid_quench", "raid_retry", "raid_pull"):
