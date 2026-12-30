@@ -8,7 +8,12 @@ Arena damage uses a multiplier of 0.64 before shield absorption, a further 20% r
 
 In both modes, Frost Nova freezes enemies within 6 m for three seconds. Blessing of Might lasts five minutes. Chain Lightning takes 1.5 seconds to cast and Thunderstorm interrupts attacks on knockback.
 
-Hunters and rogues have separate multipliers on the full hit including power scaling. PvP applies 0.85 to automatic attacks and 0.95 to class abilities, including periodic damage. These apply once, in addition to the arena multiplier. [Co-op](server/app/game_data/constants.json) uses 0.925 and 0.975 respectively.
+Hunters and rogues apply these multipliers once to the full hit, including power scaling. Ability modifiers also apply to periodic damage. The arena-wide multiplier still applies in PvP.
+
+| Class | [Co-op](server/app/game_data/constants.json) auto | Co-op abilities | [PvP](server/app/game_data/pvp_balance.json) auto | PvP abilities |
+| --- | ---: | ---: | ---: | ---: |
+| Hunter | 0.999 | 0.975 | 0.918 | 0.95 |
+| Rogue | 0.925 | 0.975 | 0.85 | 0.95 |
 
 Barrier absorbs 52 + 0.9 × spell power for six seconds. Frost Shield absorbs 35 + 0.6 × spell power for six seconds and slows melee attackers by 25% for 2.5 seconds, including the hit that breaks it. The two shields expire independently and Frost Shield absorbs first. Execute requires strictly less than 35% target health. Bear Bash stuns within 3 m for 1.5 seconds every 16 seconds. Maim stuns one target within 2.2 m for two seconds every 14 seconds. Both druid attacks cost 12 mana and come with the form.
 

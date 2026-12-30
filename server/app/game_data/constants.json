@@ -12,7 +12,7 @@
   "pveArenaDamageMultiplier": 2.4,
   "pveEliteDamageMultiplier": 1.25,
   "pveClassDamage": {
-    "hunter": {"auto": 0.925, "ability": 0.975},
+    "hunter": {"auto": 0.999, "ability": 0.975},
     "rogue": {"auto": 0.925, "ability": 0.975}
   },
   "pveWands": {

@@ -35,18 +35,23 @@ def fight(request, hero):
     return game, attacker, target
 
 
-@pytest.mark.parametrize("hero", ["hunter", "rogue", "warrior"])
-def test_auto_scales_base_and_power_once_including_crits(fight, hero):
+@pytest.mark.parametrize("hero,coop_factor,arena_factor", [
+    ("hunter", .925 * 1.08, .85 * 1.08),
+    ("rogue", .925, .85),
+    ("warrior", 1, 1),
+])
+@pytest.mark.parametrize("critical", [False, True])
+def test_auto_scales_base_and_power_once_including_crits(fight, hero, coop_factor, arena_factor, critical):
     game, actor, target = fight
-    actor.stats.update(critChance=1, critMultiplier=2)
+    actor.stats.update(critChance=int(critical), critMultiplier=2)
     pvp = isinstance(game, PvPGame)
     if pvp:
         game._tick_player_locked(actor, time.monotonic(), .05)
     else:
         game._tick_players_locked(time.monotonic(), .05)
-    factor = 1 if hero == "warrior" else (.85 if pvp else .925)
+    factor = arena_factor * .64 if pvp else coop_factor
     raw = actor.stats["autoAttackDamage"] + 40 * .35
-    assert 1000 - target.hp == pytest.approx(raw * 2 * factor * (.64 if pvp else 1))
+    assert 1000 - target.hp == pytest.approx(raw * (2 if critical else 1) * factor)
 
 
 @pytest.mark.parametrize("hero,key", [
@@ -89,7 +94,7 @@ def test_blade_flurry_keeps_ability_id_for_class_damage():
     assert before - enemy.hp == pytest.approx((6 + 40 * .16) * .975)
 
 
-@pytest.mark.parametrize("key,factor", [("auto_attack", .85), ("hunter_power_shot", .95)])
+@pytest.mark.parametrize("key,factor", [("auto_attack", .918), ("hunter_power_shot", .95)])
 def test_pvp_attacks_on_summons_use_same_damage_factors(key, factor):
     game = PvPGame()
     actor = game.add_player_locked()
