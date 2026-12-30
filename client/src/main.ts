@@ -32,6 +32,7 @@ import { installBotPicker } from "./bot-picker";
 import { installRejoin } from "./rejoin";
 import { Soundtrack, type Sample } from "./soundtrack";
 import { settings, installSettings, mobileGraphics } from "./settings";
+import { installArcHud } from "./arc-hud";
 import { FrameBudget } from "./frame-budget";
 import { tree, rock, groundedShadows } from "./grove";
 import { createParticles } from "./particles";
@@ -779,6 +780,7 @@ document.querySelector<HTMLElement>("#party")!.addEventListener("pointerdown", (
 
 document.querySelector("#nextWave")!.addEventListener("click",()=>send({type:"next_wave_ready",ready:!state?.players[state.you]?.nextWaveReady}));
 const hud = document.querySelector<HTMLElement>("#hud")!;
+const arcHud = installArcHud(document.getElementById("overhead")!);
 hud.addEventListener("pointerover", (event) => {
   const icon = (event.target as HTMLElement).closest<HTMLElement>(".effectIcon");
   if (icon && event.pointerType !== "touch") showEffectTooltip(icon);
@@ -3633,7 +3635,7 @@ function rememberCoverMeshes(root: TransformNode) {
 }
 
 function updateOverheadUi() {
-  if (!state) return;
+  if (!state) return arcHud.hide();
   resetNameplates();
   const me = state.players[state.you];
   const hero = meshes.get(state.you);
@@ -3641,9 +3643,11 @@ function updateOverheadUi() {
     // Reserve the local hero's projected body before stacking nearby health bars.
     const bottom = projectToScreen(hero.position);
     const top = projectToScreen(hero.position.add(new Vector3(0,playerNameHeight(me),0)));
+    if (settings.arcHud && state.matchState === "running") arcHud.show(me, bottom, top);
+    else arcHud.hide();
     bottom.y += me.form ? 28 : 15;
     placeNameplate(bottom,bottom.y-top.y+7);
-  }
+  } else arcHud.hide();
   const isPvpOpponent = (player: PlayerState | undefined) => Boolean(isPvpMode && player && me && (player as any).team && (player as any).team !== (me as any).team);
   const mirrors=new Set<string>();
   for (const id of playerNameLabels.keys()) {

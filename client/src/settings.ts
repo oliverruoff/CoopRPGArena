@@ -10,6 +10,7 @@ const defaults = {
   scale: 100,
   adaptive: true,
   shake: !matchMedia("(prefers-reduced-motion: reduce)").matches,
+  arcHud: false,
 };
 export const settings = { ...defaults };
 try {
@@ -22,6 +23,7 @@ try {
   if (typeof saved.lighting === "boolean") settings.lighting = saved.lighting;
   if (typeof saved.adaptive === "boolean") settings.adaptive = saved.adaptive;
   if (typeof saved.shake === "boolean") settings.shake = saved.shake;
+  if (typeof saved.arcHud === "boolean") settings.arcHud = saved.arcHud;
 } catch {
   /* Ephemeral storage is fine for a guest. */
 }
@@ -42,7 +44,9 @@ export function installSettings(apply: () => void, opened: () => void) {
     <label><input id="setting-shadows" type="checkbox" ${settings.shadows ? "checked" : ""}> Dynamic shadows</label>
     <label><input id="setting-lighting" type="checkbox" ${settings.lighting ? "checked" : ""}> Spell lighting & glow</label>
     <label><input id="setting-shake" type="checkbox" ${settings.shake ? "checked" : ""}> Camera shake</label>
-    <h3>Controls</h3><p>WASD to move · Space to jump · Tab to target enemies · Shift + Tab for allies · 1–9, 0, V for skills. Q, E, R, F, G, C also trigger 5–0. X, T, B, H cover extra co-op slots. Drag skills to swap slots.</p>
+    <label><input id="setting-arcHud" type="checkbox" aria-label="ArcHUD" aria-describedby="arcHudDescription" ${settings.arcHud ? "checked" : ""}> ArcHUD<br>
+      <small id="arcHudDescription">Show your health and resource as arcs around your hero.</small></label>
+    <h3>Controls</h3><p>WASD to move · Space to jump · Tab to target enemies · Shift + Tab for allies · 1–9, 0, V for skills. Q, E, R, F, G, C also trigger 5–0. X, T, B, H, N cover extra co-op slots. Drag skills to swap slots.</p>
     <p>Drag the arena or use the arrow keys to turn and tilt. Pinch or scroll to zoom. Tap the compass or press Home to reset.</p>
     <p>Stand still to cast or channel. Moving or jumping interrupts the spell. Instant skills work while moving.</p>
     <p>For ground spells, aim at green ground. Press Esc or tap the spell again to cancel. Avoid red stripes, including any inside a ring.</p>
@@ -63,6 +67,7 @@ export function installSettings(apply: () => void, opened: () => void) {
     } else if (el.id === "setting-adaptive") settings.adaptive = el.checked;
     else if (el.id === "setting-shadows") settings.shadows = el.checked;
     else if (el.id === "setting-lighting") settings.lighting = el.checked;
+    else if (el.id === "setting-arcHud") settings.arcHud = el.checked;
     else settings.shake = el.checked;
     try {
       localStorage.setItem(key, JSON.stringify(settings));

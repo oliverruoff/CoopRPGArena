@@ -20,6 +20,8 @@ Bots use the same ten-point kits, resources, cooldowns and line-of-sight rules a
 
 ## Combat and terrain
 
+Turn on **ArcHUD** in the gear menu to see your own health on the left of your fighter and your resource on the right. The usual cast bar stays in place. This optional display starts off and your browser remembers the setting for both modes.
+
 Bear Form grants Bear Bash, which stuns nearby enemies within 3 m for 1.5 seconds. Cat Form grants Maim, a 2-second stun on one target within 2.2 m. Both come with the form for free and use the Moonfire key or the first open slot if you skipped Moonfire. Changing forms keeps their cooldowns running.
 
 Warriors can use Execute only below 35% target health. A priest can cast Barrier on an ally or themselves. Frost Shield protects only the mage and slows melee attackers by 25% for 2.5 seconds. The blue shield icon next to your health shows how much damage you can still absorb.

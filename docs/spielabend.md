@@ -35,6 +35,8 @@ Lasst beim Angreifen den Daumen auf dem Stick. Mit dem zweiten Finger könnt ihr
 
 ## In der Arena
 
+Über das Zahnrad könnt ihr **ArcHUD** einschalten. Links neben eurer Figur seht ihr die Lebenspunkte, rechts die Klassenressource. Unter jedem Bogen stehen aktueller Wert und Maximum. Der Zauberbalken bleibt an seiner gewohnten Stelle. ArcHUD ist anfangs ausgeschaltet. Euer Browser speichert die Einstellung gemeinsam für Koop und PvP.
+
 Während ihr zaubert oder kanalisiert, pausieren eure automatischen Angriffe. Weiße Zahlen zeigen eigene automatische Treffer, gelbe eure Fähigkeiten, rote erlittenen Schaden und grüne Heilung. Euer Ziel hat ein eigenes Porträt. Darunter zeigen grün und rot umrandete Symbole die verbleibende Zeit von Stärkungen und Schwächungen. Der graue Teil des Symbols verschwindet im Uhrzeigersinn.
 
 Im Koop könnt ihr pro Runde bis Stufe 60 aufsteigen. Ab Stufe 10 könnt ihr die beiden zuletzt hinzugefügten Fähigkeiten eurer Klasse wählen. Pro Attribut könnt ihr beim Aufstieg acht Punkte investieren. Im PvP bleiben alle Fähigkeiten beim Erstellen des Builds verfügbar.
