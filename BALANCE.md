@@ -2,11 +2,13 @@
 
 ## PvP tuning
 
-[PvP overrides](server/app/game_data/pvp_balance.json) apply to the server's arena copies of class stats and spells, including the values sent to clients. Co-op progression stays separate. A ten-point build can include up to six spells. The opening five seconds allow preparation, with movement and damage locked. A warrior gets 25 temporary rage for this window. Spending it costs a normal cooldown and any leftover reserve expires when the gates lift.
+[PvP overrides](server/app/game_data/pvp_balance.json) apply to the server's arena copies of class stats and spells, including the values sent to clients. Co-op progression stays separate. A ten-point build can include up to six spells. The opening eight seconds allow preparation, with movement and damage locked. A warrior gets 25 temporary rage for this window. Spending it costs a normal cooldown and any leftover reserve expires when the gates lift.
 
 Arena damage uses a multiplier of 0.64 before shield absorption, a further 20% reduction from 0.80. This applies to attacks against players and summons. Plague Presence derives its damage from the reduced hit. Death Pact costs 12% of maximum health over eight seconds in the arena. Mages start with 210 mana and Polymorph lasts up to six seconds. Lay on Hands is unavailable.
 
 Frost Nova deals 16 base damage in co-op or 20 in PvP, plus 35% of spell power. It roots enemies within 6 m for three seconds. They can still attack, finish casts and start new spells. Blink and Hand of Freedom can break the root in PvP.
+
+Mage Silence (16 m, 15 mana, 15s cooldown) interrupts casts and channels and blocks new casts for one second, even against an idle target. Rogue Kick (2.4 m, 10 energy, 10s cooldown) applies that same lockout only on a successful interrupt. Both are instant, deal no damage and leave player movement and auto-attacks available. A mistimed Kick still spends energy and starts its cooldown.
 
 Blessing of Might lasts five minutes. Chain Lightning takes 1.5 seconds to cast and Thunderstorm interrupts attacks on knockback.
 

@@ -1,5 +1,8 @@
 """Server-controlled party members. All actions use the player's actual slots and resources."""
 import math
+import random
+from dataclasses import dataclass
+from typing import NamedTuple
 
 from . import bot_roles, tactics
 from .encounters import danger_clearance, in_danger
@@ -10,6 +13,7 @@ HEALING = {
     "druid": ("rejuvenation", "wild_growth"),
     "shaman": ("healing_wave", "riptide", "healing_stream_totem"),
 }
+HEAL_THRESHOLD = .94
 RANGED = {"mage", "priest", "warlock", "hunter", "shaman", "druid"}
 PVP_RANGE = {"mage": 18, "priest": 16, "warlock": 14, "shaman": 15}
 PVP_PREPARATION = {"warlock": "warlock_summon_imp"}
@@ -27,6 +31,20 @@ ATTACKS = {
     "warlock": ("summon_imp", "corruption", "immolate", "soul_harvest", "shadow_bolt"),
 }
 DIRECTIONS = [(math.cos(i * math.pi / 6), math.sin(i * math.pi / 6)) for i in range(12)]
+
+
+class CoverSpot(NamedTuple):
+    x: float
+    y: float
+    z: float
+
+
+@dataclass
+class CoverPlan:
+    react_at: float = 0
+    retry_at: float = 0
+    until: float = 0
+    spot: CoverSpot | None = None
 
 
 def fraction(actor):
@@ -114,11 +132,11 @@ def patient(game, bot, pvp, now):
         return None
     # Save mana and global cooldowns for attacks instead of healing every
     # scratch in duels. A paladin in particular needs to reach melee first.
-    threshold = (.45 if bot.class_id == "paladin" else .80) if pvp else .94
+    threshold = (.45 if bot.class_id == "paladin" else .80) if pvp else HEAL_THRESHOLD
     friends = allies(game, bot, pvp)
     if bot.bot_role == "healer":
         # A healer left alone (including FFA) must leave room for offense.
-        threshold = .94 if len(friends) > 1 else .56
+        threshold = HEAL_THRESHOLD if len(friends) > 1 else .56
     elif bot.bot_role == "tank":
         friends, threshold = [bot], .4
     friends = [p for p in friends if fraction(p) < threshold and not tactics.protected(p, now)]
@@ -127,6 +145,84 @@ def patient(game, bot, pvp, now):
                and (not pvp or p.team == bot.team) and game.abilities[p.casting["abilityId"]]["targetType"] == "ally"}
     return min(friends, key=lambda p: fraction(p) + .24 * (p.id in pending) + .002 * game._distance(bot, p),
                default=None)
+
+
+def healer_cover(game, bot, foes, hurt, now):
+    """Break focus briefly. Commit to one spot so a flanking opponent can catch up."""
+    plan = bot.cover
+    if now >= plan.until:
+        plan.spot = None
+    if not plan.spot and now < plan.retry_at:
+        return None
+
+    reach = game.abilities[bot.class_id + "_" + HEALING[bot.class_id][0]]["range"]
+    anchor = hurt if hurt is not bot else None
+    if anchor and (game._distance(bot, anchor) > reach or not game._has_los_locked(bot, anchor)):
+        # Getting a teammate back in healing range takes precedence over hiding.
+        plan.spot = None
+        plan.react_at = 0
+        return None
+    if not anchor:
+        anchor = min((p for p in allies(game, bot, True) if p is not bot),
+                     key=lambda p: fraction(p) + .01 * game._distance(bot, p), default=None)
+
+    def healing_penalty(spot):
+        if not anchor:
+            return 0
+        if game._distance(spot, anchor) > reach:
+            return math.inf
+        if game._has_los_locked(spot, anchor):
+            return 0
+        # A healthy teammate fighting right beside the shooter may be screened
+        # by the same pillar. Accept that only until they need a heal.
+        return 12 if fraction(anchor) >= HEAL_THRESHOLD else math.inf
+
+    if plan.spot:
+        if math.isinf(healing_penalty(plan.spot)):
+            plan.spot = None
+        return plan.spot
+
+    attackers = [p for p in foes if p.disconnected_at is None
+                 and (p.target_id == bot.id or (p.casting and p.casting.get("targetId") == bot.id))
+                 and game._distance(bot, p) <= (20 if p.class_id in RANGED else 4)
+                 and game._has_los_locked(bot, p)]
+    if not attackers or bot.y >= 3.8:
+        plan.react_at = 0
+        return None
+    if not plan.react_at:
+        plan.react_at = now + random.uniform(.45, 1.05)
+    if now < plan.react_at:
+        return None
+    plan.react_at = 0
+    plan.retry_at = now + 2.5
+    if random.random() < .18:
+        return None
+
+    # Break ranged fire first, even if a melee fighter is already in pursuit.
+    ranged = [p for p in attackers if p.class_id in RANGED]
+    plan.spot = cover_spot(game, bot, ranged or attackers, healing_penalty)
+    if plan.spot:
+        plan.until = now + 3
+        plan.retry_at = plan.until + random.uniform(2.5, 4)
+    return plan.spot
+
+
+def cover_spot(game, bot, attackers, healing_penalty):
+    """Sample outside the collision radius using the same sight test as combat."""
+    destination = None
+    best = math.inf
+    for px, pz, radius in game.pillars:
+        for dx, dz in DIRECTIONS:
+            x, z = px + dx * (radius + .65), pz + dz * (radius + .65)
+            spot = CoverSpot(x, game._surface_height_locked(x, z, bot.y), z)
+            distance = game._distance(bot, spot)
+            if distance > 12:
+                continue
+            exposed = sum(game._has_los_locked(p, spot) for p in attackers)
+            score = distance + 7 * exposed + healing_penalty(spot)
+            if exposed < len(attackers) and score < best:
+                best, destination = score, spot
+    return destination
 
 
 def presence(role):
@@ -377,7 +473,7 @@ def drive(game, bot, now, pvp):
         target = game.players.get(bot.casting.get("targetId")) if pvp else None
         if bot.bot_role == "healer" and game.abilities[bot.casting["abilityId"]]["targetType"] == "enemy":
             urgent = patient(game, bot, pvp, now)
-            if not urgent or fraction(urgent) >= .4:
+            if not urgent or ((not pvp or urgent is bot) and fraction(urgent) >= .4):
                 return
         elif frozen or not target or bot.class_id != "hunter" or game._distance(bot, target) <= 9:
             return
@@ -405,7 +501,8 @@ def drive(game, bot, now, pvp):
     bot.target_id = enemy.id if enemy else None
     hurt = patient(game, bot, pvp, now)
     bot.ally_target_id = hurt.id if hurt else None
-    if (bot.bot_role != bot_roles.BALANCED and not hurt and now >= bot.global_cooldown_until
+    cover = healer_cover(game, bot, foes, hurt, now) if pvp and bot.bot_role == "healer" and not frozen else None
+    if (not cover and bot.bot_role != bot_roles.BALANCED and not hurt and now >= bot.global_cooldown_until
             and protect(game, bot, enemy, now, pvp)):
         return
     goal = hurt or enemy
@@ -429,7 +526,12 @@ def drive(game, bot, now, pvp):
         reach = 1.65
     elif not pvp and bot.bot_role == "damage" and bot.class_id in RANGED:
         reach = 12
-    if not frozen and (distance > reach or not visible):
+    if cover:
+        if game._distance(bot, cover) > .3:
+            game._route_bot_locked(bot, cover, False)
+        if not hurt:
+            return
+    elif not frozen and (distance > reach or not visible):
         if pvp:
             game._route_bot_locked(bot, goal, visible)
         else:
@@ -453,7 +555,7 @@ def drive(game, bot, now, pvp):
         ability = game.abilities[key]
         if not game._ability_form_allowed_locked(bot, ability):
             continue
-        if frozen and tactics.requires_movement(bot, ability):
+        if (frozen or cover) and tactics.requires_movement(bot, ability):
             continue
         if bot.resource < tactics.ability_cost(bot, ability):
             continue
@@ -467,7 +569,9 @@ def drive(game, bot, now, pvp):
                 "divine_storm", "consecration", "holy_nova", "starfall"):
             continue
         if ability.get("castTime"):
-            if bot.input and not hurt:
+            # Keep moving between instant self-heals. Always stop for teammates
+            # or a critical self-heal, and never interrupt a heal to take cover.
+            if bot.input and (not hurt or (cover and hurt is bot and fraction(bot) >= .3)):
                 continue
             steer(bot, 0, 0)
         ground = {"x": goal.x, "z": goal.z} if ability["targetType"] == "ground" else None

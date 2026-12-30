@@ -40,6 +40,91 @@ def arena(monkeypatch):
     return game, add, cast, stamp
 
 
+@pytest.mark.parametrize("interrupt", [tactics.SILENCE, tactics.KICK])
+@pytest.mark.parametrize("spell", ["mage_fireball", "mage_arcane_missiles", tactics.FLAY])
+def test_interrupt_cancels_cast_or_channel_and_locks_instant_skills_for_one_second(arena, interrupt, spell):
+    game, add, cast, stamp = arena
+    caster = add(game.abilities[interrupt]["classId"])
+    foe = add(game.abilities[spell]["classId"], "red")
+    instant = tactics.FROST_SHIELD if foe.class_id == "mage" else "priest_barrier"
+    foe.ability_slots = {spell: 1, instant: 2}
+    foe.resource = foe.stats["maxResource"]
+    foe.target_id = caster.id
+    game._cast_locked(foe, 1, None)
+    assert foe.casting
+    stamp[0] += .2
+    before = foe.hp, foe.resource
+    cast(caster, interrupt, foe)
+    assert not foe.casting and not foe.stun_until
+    assert tactics.active(foe, interrupt, stamp[0])["endAt"] == stamp[0] + 1
+    assert any(e["type"] == "cast_cancelled" and e["status"] == "silenced" and e["abilityId"] == spell
+               for e in game.events)
+    end = stamp[0] + 1
+    stamp[0] = end - .001
+    game._cast_locked(foe, 2, None)
+    assert game.events[-1]["status"] == "silenced"
+    assert (foe.hp, foe.resource) == before and instant not in foe.cooldowns
+    stamp[0] = end
+    game._cast_locked(foe, 2, None)
+    assert instant in foe.cooldowns
+    game._tick_player_locked(foe, end + 4, .05)
+    assert caster.hp == caster.stats["maxHealth"]
+
+
+@pytest.mark.parametrize("interrupt", [tactics.SILENCE, tactics.KICK])
+def test_idle_target_can_auto_attack_but_only_silence_blocks_new_casts(arena, interrupt):
+    game, add, cast, stamp = arena
+    caster, foe = add(game.abilities[interrupt]["classId"]), add("mage", "red")
+    cast(caster, interrupt, foe)
+    assert foe.hp == foe.stats["maxHealth"] and interrupt in caster.cooldowns
+    assert tactics.silenced(foe, stamp[0]) == (interrupt == tactics.SILENCE)
+    foe.target_id, foe.auto_attack_at = caster.id, 0
+    game._tick_player_locked(foe, stamp[0], .05)
+    assert caster.hp < caster.stats["maxHealth"]
+    foe.resource, foe.ability_slots = 100, {"mage_fireball": 1}
+    game._cast_locked(foe, 1, None)
+    assert bool(foe.casting) == (interrupt == tactics.KICK)
+
+
+def test_spell_reflection_returns_silence(arena):
+    game, add, cast, stamp = arena
+    mage, warrior = add("mage"), add("warrior", "red")
+    cast(warrior, tactics.REFLECT, warrior)
+    cast(mage, tactics.SILENCE, warrior)
+    assert tactics.silenced(mage, stamp[0]) and not tactics.silenced(warrior, stamp[0])
+
+
+@pytest.mark.parametrize("interrupt", [tactics.SILENCE, tactics.KICK])
+@pytest.mark.parametrize("casting", [False, True])
+def test_pve_interrupt_removes_warning_and_delays_next_spell_without_spending_its_cooldown(arena, interrupt, casting):
+    _, _, _, stamp = arena
+    game = Game()
+    player = game.add_player_locked()
+    player.class_id = game.abilities[interrupt]["classId"]
+    game._start_match_locked()
+    game.map_objects.clear()
+    player.x = player.z = 0
+    game._give_xp_locked(player, 100)
+    game._choose_upgrade_locked(player, "learn:" + interrupt)
+    enemy = game.spawn_enemy_locked("bellwing", {"x": 1, "z": 0})
+    ally = game.spawn_enemy_locked("brute", {"x": 2, "z": 0})
+    ally.hp -= 10
+    enemy.special_attack_at = 0
+    game.wave["number"] = 5
+    player.target_id = enemy.id
+    if casting:
+        game._start_enemy_cast_locked(enemy, player, "enemy_bolt", stamp[0])
+        assert game.ground_effects
+    game._cast_ability_locked(player, player.ability_slots[interrupt])
+    assert enemy.hp == enemy.max_health and not enemy.stun_until
+    assert not enemy.casting and not game.ground_effects
+    game._tick_enemy_special_locked(enemy, stamp[0] + .99)
+    if casting or interrupt == tactics.SILENCE:
+        assert not enemy.casting and enemy.special_attack_at == 0
+        game._tick_enemy_special_locked(enemy, stamp[0] + 1)
+    assert enemy.casting["abilityId"] == "enemy_chime"
+
+
 @pytest.fixture(params=[False, True], ids=["pve", "pvp"])
 def execute_match(arena, request):
     key = "warrior_execute"
@@ -52,6 +137,8 @@ def execute_match(arena, request):
         warrior = game.add_player_locked()
         warrior.class_id = "warrior"
         game._start_match_locked()
+        # Match the PvP fixture. A critical hit can refund more rage than Execute costs.
+        warrior.stats["critChance"] = 0
         game.map_objects.clear()
         warrior.x = warrior.z = 0
         victim = game.spawn_enemy_locked("brute", {"x": 1, "z": 0})

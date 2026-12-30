@@ -1,20 +1,8 @@
 import { arenaKeys } from "./action-keys";
 import { sigil } from "./spell-icons";
 import type { PvpState } from "./pvp-mode";
+import { readPresets, writePresets, type Preset } from "./profile-data";
 import "./pvp-builds.css";
-
-type Preset = { name: string; build: string[]; abilitySlots: Record<string, number> };
-
-function readPresets(key: string): Preset[] {
-  try {
-    const data = JSON.parse(localStorage.getItem(key) || "[]");
-    if (Array.isArray(data)) return data.filter(p =>
-      typeof p?.name === "string" && p.name.trim() && p.name.length <= 32 &&
-      Array.isArray(p.build) && p.build.every((c: unknown) => typeof c === "string") &&
-      p.abilitySlots && typeof p.abilitySlots === "object" && !Array.isArray(p.abilitySlots));
-  } catch { /* Missing or unusable storage should never block the lobby. */ }
-  return [];
-}
 
 export function availableAttribute(state: PvpState, classId: string, id: string) {
   const stat = state.attributes[id];
@@ -41,7 +29,7 @@ export function installSavedBuilds(lobby: HTMLElement, send: (msg: Record<string
   panel.setAttribute("aria-labelledby", "pvpBuildTitle");
   panel.innerHTML = `
     <header><h2 id="pvpBuildTitle"></h2><button aria-label="Close saved builds">×</button></header>
-    <p>Save your spells, attributes and hotkeys in this browser.</p>
+    <p></p>
     <form>
       <input maxlength="32" autocomplete="off" placeholder="Build name" aria-label="Build name" data-testid="pvp-build-name">
       <button data-testid="pvp-save-build">Save</button>
@@ -57,11 +45,14 @@ export function installSavedBuilds(lobby: HTMLElement, send: (msg: Record<string
   panel.querySelector<HTMLButtonElement>("header button")!.onclick = () => panel.close();
   let state: PvpState;
   let classId = "";
-  const key = () => "sunfall-pvp-builds-v1-" + classId;
 
   function write(presets: Preset[], message: string) {
+    if (state.legacy?.tag && presets.length > 100) {
+      status.textContent = "This class has 100 builds. Replace or delete a build first.";
+      return;
+    }
     try {
-      localStorage.setItem(key(), JSON.stringify(presets));
+      writePresets(classId, presets, send);
     } catch {
       status.textContent = "Could not save changes. Check browser storage.";
       return;
@@ -72,7 +63,10 @@ export function installSavedBuilds(lobby: HTMLElement, send: (msg: Record<string
   }
 
   function refresh() {
-    const presets = readPresets(key());
+    const presets = readPresets(classId);
+    panel.querySelector("p")!.textContent = state.legacy?.tag
+      ? "Your profile saves spells, attributes and hotkeys across devices."
+      : "Builds stay in this browser. Create a profile under Token to take them with you.";
     list.replaceChildren();
     status.textContent = presets.length ? "" : "No saved builds for this class yet.";
     for (const preset of presets) {
@@ -129,7 +123,7 @@ export function installSavedBuilds(lobby: HTMLElement, send: (msg: Record<string
     const name = input.value.trim();
     const {build, abilitySlots} = state.players[state.you];
     if (!name || !build.length) return;
-    const presets = readPresets(key());
+    const presets = readPresets(classId);
     const others = presets.filter(p => p.name.toLowerCase() !== name.toLowerCase());
     if (others.length !== presets.length && !window.confirm(`Replace “${name}” with your current build?`)) return;
     write([{name, build, abilitySlots}, ...others], `Saved “${name}”.`);
@@ -141,14 +135,20 @@ export function installSavedBuilds(lobby: HTMLElement, send: (msg: Record<string
     panel.showModal();
   };
   window.addEventListener("storage", event => {
-    if (panel.open && (event.key === key() || event.key === null)) refresh();
+    if (panel.open && !state.legacy?.tag && (event.key?.endsWith("-" + classId) || event.key === null)) refresh();
   });
   return (view: PvpState) => {
+    const profileChanged = state?.legacy?.tag !== view.legacy?.tag;
+    const errorChanged = state?.legacy?.error !== view.legacy?.error;
     state = view;
     const me = view.players[view.you];
     const disabled = view.matchState !== "lobby" || !me?.classId || me.spectator;
     if (trigger.disabled !== disabled) trigger.disabled = disabled;
-    if (panel.open && (trigger.disabled || me.classId !== classId)) panel.close();
+    if (panel.open && (trigger.disabled || me.classId !== classId || profileChanged)) panel.close();
+    if (panel.open && errorChanged && state.legacy?.tag && state.legacy.error) {
+      refresh();
+      status.textContent = state.legacy.error;
+    }
     classId = me?.classId;
     if (panel.open && input.disabled !== !me.build.length) updateSave();
   };

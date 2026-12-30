@@ -51,13 +51,14 @@ type AudioTrace = {
   decoded: string[];
   played: { name: string; at: number; end: number }[];
   finished: string[];
+  countdown: string[];
 };
 
 async function observeClips(page: Page) {
   // Observe actual buffers from the browser's decoder, leaving the audio pipeline intact.
   await page.addInitScript(() => {
     const urls = new WeakMap<object, string>();
-    const trace: AudioTrace = { decoded: [], played: [], finished: [] };
+    const trace: AudioTrace = { decoded: [], played: [], finished: [], countdown: [] };
     Object.assign(window, { voiceTrace: trace });
     const read = Response.prototype.arrayBuffer;
     Response.prototype.arrayBuffer = async function() {
@@ -76,6 +77,11 @@ async function observeClips(page: Page) {
     AudioBufferSourceNode.prototype.start = function(...args) {
       const name = this.buffer && urls.get(this.buffer);
       const at = args[0] ?? this.context.currentTime;
+      // The whoosh uses a short slice of the one-second procedural noise buffer.
+      if (this.buffer?.duration === 1 && args[2] != null && !this.loop) {
+        const beat = document.querySelector("#arenaCountdown b") ?? document.querySelector("#pvpCountdown b");
+        if (beat) trace.countdown.push(beat.textContent!);
+      }
       if (name) {
         trace.played.push({ name, at, end: at + this.buffer!.duration });
         this.addEventListener("ended", () => trace.finished.push(name), { once: true });
@@ -85,6 +91,37 @@ async function observeClips(page: Page) {
   });
   return () => page.evaluate(() => (window as typeof window & { voiceTrace: AudioTrace }).voiceTrace);
 }
+
+test("PvP centers both countdowns, sweeps once per digit and calls Fight at gate lift", async ({page, request}) => {
+  await request.post(api + "/pvp/action", {data: {action: "reset_match"}});
+  const trace = await observeClips(page);
+  await page.emulateMedia({reducedMotion: "reduce"});
+  await page.goto("/pvp");
+  await page.getByTestId("pvp-choose-arena").click();
+  await page.getByTestId("pvp-arena-blade_ridge").click();
+  await page.getByTestId("pvp-add-bot").click();
+  await page.getByTestId("add-warrior").click();
+  await page.getByTestId("bots-done").click();
+  await page.getByTestId("pvp-class-mage").click();
+  await page.getByTestId("pvp-quick-build").click();
+  await expect.poll(async () => (await trace()).decoded).toContain("pvp-fight");
+  await page.getByTestId("pvp-ready").click();
+  for (const id of ["pvp-countdown", "arena-countdown"]) {
+    const digit = page.getByTestId(id).locator("b");
+    await expect(digit).toHaveText(/^\d$/, {timeout: 10000});
+    expect(await digit.evaluate(node => {
+      const {x, y, width, height} = node.getBoundingClientRect();
+      const size = parseFloat(getComputedStyle(node).fontSize);
+      return Math.abs(x + width / 2 - innerWidth / 2) < 2 && Math.abs(y + height / 2 - innerHeight / 2) < 2
+        && size > innerHeight / 4 && height > size;
+    })).toBe(true);
+  }
+  await expect.poll(async () => (await trace()).finished, {timeout: 14000}).toContain("pvp-fight");
+  const heard = await trace();
+  expect(heard.countdown).toEqual(["3", "2", "1", "8", "7", "6", "5", "4", "3", "2", "1"]);
+  expect(heard.played.map(clip => clip.name)).toEqual(["pvp-fight"]);
+  await expect(page.getByTestId("arena-countdown")).toBeEmpty();
+});
 
 async function startRun(page: Page, request: APIRequestContext, classId: string) {
   const debug = async (action: string, payload = {}) => {

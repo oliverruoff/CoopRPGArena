@@ -127,6 +127,24 @@ export class Soundtrack {
     this.current = next;
   }
 
+  countdown(seconds: number) {
+    if (seconds === 0) return this.announcer?.fight();
+    const ctx = this.ctx, now = ctx.currentTime;
+    if (!this.effectsOn || document.hidden || ctx.state !== "running") return;
+    // The sweep peaks as the numeral lands, then falls away before the next beat.
+    const air = ctx.createBufferSource(), sweep = ctx.createBiquadFilter(), gain = ctx.createGain();
+    air.buffer = this.noise;
+    sweep.type = "bandpass";
+    sweep.frequency.setValueAtTime(380, now);
+    sweep.frequency.exponentialRampToValueAtTime(seconds === 1 ? 2700 : 2100, now + .11);
+    sweep.frequency.exponentialRampToValueAtTime(160, now + .39);
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(.32, now + .12);
+    gain.gain.exponentialRampToValueAtTime(.0001, now + .43);
+    air.connect(sweep).connect(gain).connect(this.effects);
+    air.start(now, Math.random() * .5, .44);
+  }
+
   play(name: Sample, volume: number, rate = 1, delay = 0, pan = 0, group: string = name) {
     const ctx = this.ctx, now = ctx.currentTime;
     if (!this.effectsOn || document.hidden || ctx.state !== "running") return true;

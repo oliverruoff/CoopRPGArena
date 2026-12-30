@@ -115,6 +115,8 @@ const art: Record<string, [string,string]> = {
   mage_dragons_breath: [red,shape("M3 5L20 12L37 7L31 17L47 28L38 35L25 25L29 37L9 51L14 29L6 24L15 21Z")+dot(24,18,3,red,1)+at(flame,46,43,.63,140)],
   mage_polymorph: [pink,shape("M9 26Q3 14 19 13Q23 3 33 9Q44 3 48 14Q62 14 55 27Q65 37 51 39Q48 53 34 50Q18 57 14 43Q0 41 9 26Z")+shape("M10 25L24 27Q32 21 40 27L54 25L43 34Q31 60 21 34Z",ink)+mirror(dot(26,32,2.4,light,0))+spark],
   mage_mirror_image: [frost,mirror(at(hood,16,27,.56))+at(hood,32,36,.82)],
+  mage_silence: [purple,shape("M5 31Q22 15 32 22Q42 15 59 31Q32 61 5 31Z")+line("M8 31Q32 36 56 31",ink,4)+line("M12 52L52 9",ink,11)+line("M12 52L52 9",frost,6)],
+  rogue_kick: [amber,at(hit,49,21,.48)+shape("M5 24L28 30L36 18L47 20L45 31L37 39L33 51L6 44Z")+shape("M14 24L22 26L21 48L12 46Z",gem)+line("M34 51L38 39L45 31L48 21",ink,4)],
   rogue_backstep: [purple,shape("M12 44Q12 8 41 11V4L59 17L40 30V21Q22 19 12 44Z",gem)+at(dagger,33,38,.78,66)],
   rogue_poisoned_blades: [green,at(dagger,26,28,.88,-38)+at(dagger,38,28,.88,38)+at(drop,32,41,.59)],
   rogue_kidney_shot: [amber,at(hit,42,23,.81)+at(fist,27,33,.86,51)],

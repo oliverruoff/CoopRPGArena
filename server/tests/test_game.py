@@ -1473,7 +1473,7 @@ def test_mage_can_learn_every_spell_with_a_unique_action_slot():
         game._choose_upgrade_locked(mage, f"learn:{ability_id}")
     assigned_slots = [mage.ability_slots.get(ability_id, game.abilities[ability_id]["slot"]) for ability_id in mage.abilities]
     assert set(mage.abilities) == {key for key, a in game.abilities.items() if a["classId"] == "mage"}
-    assert sorted(assigned_slots) == list(range(1, 17))
+    assert sorted(assigned_slots) == list(range(1, 18))
 
 
 def test_execute_bonus_and_heroic_leap_mechanics():

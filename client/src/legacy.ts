@@ -1,14 +1,16 @@
 import "./legacy.css";
+import { browserData, rememberName, syncPreferences, useProfile, type ProfileData } from "./profile-data";
 
 type Relic = { id: string; offer: string; name: string; label: string; color: string; tier: number };
 export type LegacyState = {
-  tag: string | null; error: string; waves: number; best: number; bosses: number;
+  tag: string | null; error: string; waves: number; best: number; bosses: number; pvpWins: number;
   talents: string[]; points: number; runWaves: number; runPoints: number; runFeats: string[];
   equipped: Relic | null; offers: Relic[];
   feats?: string[]; classes?: string[]; collection?: string[]; thresholds?: number[];
   choices?: Record<string, { name: string; label: string }>; partySeats?: number;
 };
 type View = {
+  classes: Record<string, unknown>;
   raid?: { cleared: number; total: number; stage: string };
   matchState: string; wave: { state: string; number: number }; you: string; legacy?: LegacyState;
   players: Record<string, { name: string; spectator?: boolean; pendingUpgrades: unknown[] }>;
@@ -47,7 +49,8 @@ function icon(id: string) {
 }
 
 const storage = "cooprpg.journal.v1";
-let send: (msg: Record<string, string>) => void;
+let send: (msg: Record<string, unknown>) => void;
+let arena = false;
 let key = "";
 let candidate = "";
 let pendingCreation = "";
@@ -91,7 +94,8 @@ function remember(value: string) {
 
 function authenticate(value: string, create = false) {
   candidate = value;
-  send({ type: create ? "create_profile" : "load_profile", key: value });
+  if (create && lastView) send({ type: "create_profile", key: value, preferences: browserData(lastView.classes) });
+  else send({ type: "load_profile", key: value });
 }
 
 export function resumeLegacy() {
@@ -101,10 +105,44 @@ export function resumeLegacy() {
     storageError = true;
   }
   if (pendingCreation || key) authenticate(pendingCreation || key);
+  return Boolean(pendingCreation || key);
 }
 
-export function installLegacy(dispatch: typeof send) {
+export function updatePlayerName(value: string) {
+  const name = value.trim().slice(0, 18);
+  if (!tabOnly) rememberName(name);
+  if (name) send({ type: "set_name", name });
+}
+
+// The server sends these private fields only on login or reconnect. Process
+// them before the renderer coalesces multiple snapshots into the next paint.
+export function receiveProfile(view: View, data: ProfileData | null | undefined) {
+  const j = view.legacy;
+  if (!j || !view.players[view.you]) return;
+  if (j.tag && data !== undefined) {
+    const verified = [pendingCreation, candidate].find(k => k.startsWith(j.tag + "-"));
+    const migrate = key === verified && !j.error;
+    if (verified) remember(verified);
+    candidate = pendingCreation = "";
+    if (!tabOnly) rememberName(view.players[view.you].name);
+    // For an older journal, only import private builds from the browser that
+    // already remembered the key. A manual restore must not import a guest's library.
+    useProfile(data ?? (migrate ? browserData(view.classes) : { builds: {}, settings: {} }));
+    if (!data && !j.error) syncPreferences(send);
+  } else if (!j.tag && signingOut && view.matchState === "lobby" && !j.error) {
+    if (!tabOnly) rememberName("");
+    remember("");
+    useProfile(null);
+    signingOut = confirmLogout = false;
+  } else if (!j.tag && j.error) {
+    // A reconnect may have lost its seat and failed to sign back in.
+    useProfile(null);
+  }
+}
+
+export function installLegacy(dispatch: typeof send, pvp = false) {
   send = dispatch;
+  arena = pvp;
   document.body.insertAdjacentHTML("beforeend", `
     <dialog id="legacyDialog" aria-labelledby="legacyTitle">
       <header>
@@ -122,21 +160,26 @@ export function installLegacy(dispatch: typeof send) {
       <div id="legacyBody"></div>
     </dialog>`);
   const dialog = node<HTMLDialogElement>("legacyDialog");
-  node("ready").insertAdjacentHTML("beforebegin", '<button id="joinParty" data-testid="join-party" hidden>Join party</button>');
-  node("joinParty").onclick = () => send({ type: "join_party" });
-  const level = node("level");
-  level.insertAdjacentHTML("beforebegin", '<div id="legacyLevel"><button id="legacyRelicToggle" hidden></button></div>');
-  node("legacyLevel").prepend(level);
-  node("hud").insertAdjacentHTML("beforeend", '<aside id="legacyLoot" hidden aria-label="Relic chest"></aside>');
-  node("restart").insertAdjacentHTML("beforebegin", '<div id="legacySummary" hidden></div>');
-  node("legacyButton").onclick = () => {
+  function open(profile: boolean) {
     if (!lastView?.legacy) return;
-    tab = lastView.legacy.error ? "profile" : "mastery";
+    tab = profile || lastView.legacy.error ? "profile" : "mastery";
     confirmLogout = false;
     drawJournal(lastView.legacy);
     dialog.showModal();
-  };
+  }
+  if (arena) {
+    node("legacyTitle").textContent = "Player profile";
+    dialog.querySelector("nav")!.remove();
+  } else node("legacyButton").onclick = () => open(false);
+  const token = node("profileButton");
+  if (token) token.onclick = () => open(true);
   dialog.addEventListener("close", () => { node("legacyBody").replaceChildren(); });
+  dialog.addEventListener("keydown", event => {
+    if (event.key === "Enter" && (event.target as HTMLElement).id === "legacyImport") {
+      event.preventDefault();
+      dialog.querySelector<HTMLButtonElement>("[data-restore]")?.click();
+    }
+  });
   dialog.addEventListener("click", event => {
     const button = (event.target as Element).closest("button");
     const j = lastView?.legacy;
@@ -161,7 +204,7 @@ export function installLegacy(dispatch: typeof send) {
       const field = node<HTMLInputElement>("legacySecret");
       field.type = field.type === "password" ? "text" : "password";
       field.value = field.type === "text" ? key : "";
-      button.textContent = field.type === "text" ? "Hide key" : "Show key";
+      button.textContent = field.type === "text" ? "Hide token" : "Show token";
       if (field.type === "text") field.select();
     }
     if ("copy" in action) {
@@ -187,6 +230,14 @@ export function installLegacy(dispatch: typeof send) {
       }
     }
   });
+  if (arena) return;
+  node("ready").insertAdjacentHTML("beforebegin", '<button id="joinParty" data-testid="join-party" hidden>Join party</button>');
+  node("joinParty").onclick = () => send({ type: "join_party" });
+  const level = node("level");
+  level.insertAdjacentHTML("beforebegin", '<div id="legacyLevel"><button id="legacyRelicToggle" hidden></button></div>');
+  node("legacyLevel").prepend(level);
+  node("hud").insertAdjacentHTML("beforeend", '<aside id="legacyLoot" hidden aria-label="Relic chest"></aside>');
+  node("restart").insertAdjacentHTML("beforebegin", '<div id="legacySummary" hidden></div>');
   node("legacyRelicToggle").onclick = () => {
     lootOpen = !lootOpen;
     node("legacyLoot").hidden = !lootOpen;
@@ -233,23 +284,25 @@ function achievements(j: LegacyState) {
 function account(j: LegacyState) {
   const hasKey = j.tag && key.startsWith(j.tag + "-");
   const secret = hasKey ? `
-    <p>Keep this key private. Anyone with it can access the profile. Save a copy before signing out or clearing browser data.</p>
-    <div class="legacyField"><input id="legacySecret" aria-label="Recovery key" type="password" placeholder="••••••••••••••••" readonly autocomplete="off"><button data-reveal>Show key</button><button data-copy>Copy</button></div>` : "";
+    <p>Keep this token private. Anyone with it can access your profile. Copy it before signing out, then use it in either lobby on this server.</p>
+    <div class="legacyField"><input id="legacySecret" aria-label="Profile token" type="password" placeholder="••••••••••••••••" readonly autocomplete="off" spellcheck="false"><button data-reveal>Show token</button><button data-copy>Copy</button></div>` : "";
   if (j.tag) return `
     <h3>Profile · ${j.tag}</h3>
-    <p>Wave clears, feats and talents save automatically on this server. Relics last one run.</p>
+    <p>Your profile updates automatically with your name, journal, builds, settings and PvP wins. Relics last one run.</p>
     ${secret}
     ${storageError ? "<p>Browser storage unavailable. Copy your key now to return later.</p>" : tabOnly ? "<p>Only this tab remembers your key. Copy it before closing this tab.</p>" : ""}
-    <footer>${confirmLogout ? "Have you saved your key?" : "Playing on a shared device?"}
+    <footer>${confirmLogout ? "Have you saved your token?" : "Playing on a shared device?"}
     <button data-logout>${confirmLogout ? "Confirm sign out" : "Sign out"}</button></footer>
     ${j.error ? '<button data-save>Retry saving</button>' : ""}`;
-  return `<h3>Keep your progress</h3>
-    <p>Create a profile with your current progress. This browser will remember your key. Use it on another device to pick up where you left off.</p>
+  return `<div class="profileOptions">
+    <section><h3>One token for co-op and PvP</h3>
+    <p>Save your name, journal, PvP wins, builds, hotkeys and settings on this server. This browser will remember your token.</p>
     ${key ? '<p>This browser remembers another profile. A second key will only stay in this tab.</p><button data-retry>Retry sign in</button>' : ""}
-    <button data-create>Create profile</button>
-    <h3>Returning hero</h3>
-    <p>Restoring a profile replaces this guest session.</p>
-    <div class="legacyField"><input aria-label="Enter recovery key" id="legacyImport" type="password" autocomplete="off" placeholder="Recovery key" maxlength="64"><button data-restore>Restore</button></div>`;
+    <button data-create>Create profile &amp; get token</button></section>
+    <section><h3>Sign in with a token</h3>
+    <p>Restoring replaces this guest session. Your existing recovery key works here.</p>
+    <div class="legacyField"><input aria-label="Enter profile token" id="legacyImport" type="password" autocomplete="off" placeholder="Paste token" maxlength="64"><button data-restore>Restore</button></div>
+    </section></div>`;
 }
 
 function drawJournal(j: LegacyState) {
@@ -259,7 +312,8 @@ function drawJournal(j: LegacyState) {
   node("legacyStatus").textContent = j.tag ? "Saved profile" : "Guest hero";
   node("legacyProgress").innerHTML = `
     <div>Rank ${1 + Math.floor(j.waves / 5)}<span>${5 - j.waves % 5} to rank up</span></div>
-    <div>Waves <b>${j.waves}</b></div><div>Best <b>${j.best}</b></div><div>Bosses <b>${j.bosses}</b></div>
+    <div>Waves <b>${j.waves}</b></div><div>Best <b>${j.best}</b></div>
+    <div>${tab === "profile" ? "PvP wins" : "Bosses"} <b>${tab === "profile" ? j.pvpWins : j.bosses}</b></div>
     <progress max="5" value="${j.waves % 5}" aria-label="Rank progress"></progress>`;
   node("legacyDialog").querySelectorAll<HTMLButtonElement>("nav button").forEach(button => {
     button.setAttribute("aria-pressed", String(button.dataset.page === tab));
@@ -310,26 +364,23 @@ export function renderLegacy(view: View) {
   const signature = JSON.stringify([j, view.matchState, view.wave.state, view.raid?.stage, me.pendingUpgrades.length, me.spectator]);
   if (signature === lastSignature) return;
   lastSignature = signature;
-  const previous = lastView?.legacy;
-  const verified = j.tag && [pendingCreation, candidate].find(k => k.startsWith(j.tag + "-"));
-  if (verified) {
-    remember(verified);
-    candidate = "";
-    pendingCreation = "";
-  }
-  if (!j.tag && previous?.tag && view.matchState === "lobby" && !j.error && signingOut) {
-    remember("");
-    signingOut = false;
-    confirmLogout = false;
-  }
-  if (j.tag !== previous?.tag && view.matchState === "lobby" && document.activeElement !== node("playerName")) {
-    node<HTMLInputElement>("playerName").value = me.name;
-  }
   if (view.matchState === "lobby" && lastView && lastView.matchState !== "lobby" && !j.tag && key) resumeLegacy();
 
   const dialog = node<HTMLDialogElement>("legacyDialog");
   if (view.matchState !== "lobby") dialog.close();
   else {
+    const token = node("profileButton");
+    if (token) {
+      token.dataset.status = j.error ? "error" : j.tag ? "saved" : "guest";
+      token.title = j.error || (j.tag ? "Manage saved profile" : "Get a token or sign in");
+    }
+    if (dialog.open) drawJournal(j);
+  }
+  if (arena) {
+    lastView = view;
+    return;
+  }
+  if (view.matchState === "lobby") {
     const join = node<HTMLButtonElement>("joinParty");
     join.hidden = !me.spectator;
     join.disabled = !j.partySeats;
@@ -337,7 +388,6 @@ export function renderLegacy(view: View) {
     if (!view.raid) {
       node("legacyButton").innerHTML = `${icon("book")} Journal${j.points > j.talents.length ? `<b>${j.points - j.talents.length}</b>` : j.error ? "<b>!</b>" : ""}`;
     }
-    if (dialog.open) drawJournal(j);
   }
   drawLoot(view, j);
   const summary = node("legacySummary");

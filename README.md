@@ -19,6 +19,16 @@
 
 **Allein zum Aufwärmen?** Öffne PvP, füge über **+ Training Bot** einen Gegner hinzu und wähle **Quick build**. Mit **Ready for battle** beginnt der Countdown.
 
+## Ein Profil für Koop und PvP
+
+Dein Browser merkt sich den eingegebenen Namen für ein Jahr per Cookie. Für einen Gerätewechsel öffnest du in der Koop- oder PvP-Lobby **Token** neben dem Namen.
+
+1. Wähle **Create profile & get token**. Das Spiel übernimmt deinen aktuellen Fortschritt, die Einstellungen und deine unter **My builds** gespeicherten PvP-Builds samt Tastenbelegung.
+2. Sichere den Token über **Copy**. Wer ihn kennt, kann dein Profil nutzen. Ein vorhandener Wiederherstellungsschlüssel aus dem Journal funktioniert weiterhin.
+3. Schließe die bisherige Lobby. Öffne am anderen Gerät denselben Spielserver und gib den Token unter **Token → Restore** ein. Dein Name, das Koop-Journal, die Builds, PvP-Siege und Einstellungen werden geladen. Wähle deine Klasse und lade den gewünschten Build über **My builds**.
+
+Ein Profil kann jeweils in einer Sitzung aktiv sein. Die Rückkehr in einen laufenden Kampf erfolgt weiterhin über **Rejoin as …** im ursprünglichen Browser.
+
 ## Koop
 
 ![Fünf Helden kämpfen in Welle 15 gegen Vael, den Sturmdrachen](media/raid.gif)
@@ -42,9 +52,9 @@ Du hast zehn Punkte. Wähle bis zu sechs Fähigkeiten und investiere den Rest in
 
 Zieh deine Zaubersymbole schon in der Lobby auf die gewünschten Tasten. Auf dem Handy kannst du zum Tauschen auch zwei Plätze nacheinander antippen. Die Belegung bleibt bei einer Revanche erhalten.
 
-Unter **My builds** speicherst du für jede Klasse mehrere Kombinationen aus Zaubern, Attributen und Tastenbelegung. Wähle beim nächsten Mal dieselbe Klasse und tippe auf den gespeicherten Build. Die Builds bleiben in diesem Browser unter derselben Spieladresse verfügbar.
+Unter **My builds** speicherst du für jede Klasse mehrere Kombinationen aus Zaubern, Attributen und Tastenbelegung. Als Gast findest du sie im selben Browser wieder, mit einem Profil auf jedem Gerät am selben Spielserver.
 
-In den fünf Sekunden vor dem Öffnen der Käfige kannst du Schutzzauber wirken, Fallen legen und Begleiter beschwören. Bewegung und Treffer sind erst ab dem Start möglich. Krieger erhalten für die Vorbereitung 25 Wut. Ungenutzte Wut verfällt beim Start.
+In den acht Sekunden vor dem Öffnen der Käfige kannst du Schutzzauber wirken, Fallen legen und Begleiter beschwören. Bei „FIGHT!“ kannst du dich bewegen und Gegner treffen. Krieger erhalten für die Vorbereitung 25 Wut. Ungenutzte Wut verfällt beim Start.
 
 ![Duskveil Abbey vor dem Öffnen der Käfige im 3 gegen 3](media/duskveil.jpg)
 
@@ -121,7 +131,7 @@ Bleib für Zauber mit Wirkzeit und Kanalisierungen stehen. Sofortfähigkeiten ka
 
 ## Nach der Runde
 
-Im Koop findest du unter **Journal → Profile** deine Erfolge, Relikte und deine beste Welle. Als Gast kannst du dort auch nach einer Niederlage noch ein Profil erstellen. Bewahre deinen Wiederherstellungsschlüssel privat auf.
+Im Koop findest du im **Journal** deine Erfolge, Relikte und deine beste Welle. Als Gast kannst du auch nach einer Niederlage unter **Journal → Profile** noch ein Profil erstellen, solange du die Lobby offen hast.
 
 [Zum Spieleabend](docs/spielabend.md) · [PvP-Regeln](docs/pvp.md) · [Eigenes Spiel hosten](DEVELOPMENT.md#host-a-game-night)
 

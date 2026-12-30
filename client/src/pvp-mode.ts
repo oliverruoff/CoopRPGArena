@@ -1,4 +1,4 @@
-import { concealedFrom, frostNovaRemaining, sigil, type Visibility } from "./special-spells";
+import { concealedFrom, frostNovaRemaining, silenceRemaining, sigil, type Visibility } from "./special-spells";
 import { botRoleLabel } from "./bot-picker";
 import { installLoadout } from "./pvp-loadout";
 import { availableAttribute } from "./pvp-builds";
@@ -26,6 +26,7 @@ type Spell = {
   range: number; cooldown: number; castTime: number; resourceCost: { amount: number; type: string };
 };
 export type PvpState = {
+  legacy?: { tag: string | null; error: string };
   arenaChoice: keyof typeof arenaNames;
   arena?: { id: Exclude<keyof typeof arenaNames, "random">; radius:number; terraces?: Terraces; boundary?: {x:number; z:number}[]; pillars:{x:number; z:number; radius:number}[] };
   players: Record<string,Fighter>; you: string; mode: "teams" | "ffa";
@@ -42,6 +43,7 @@ export type PvpState = {
 
 let latest: PvpState;
 let renderLoadout: ReturnType<typeof installLoadout>;
+let playCountdown: (seconds: number) => void;
 const arenaNames = {
   random: "Random arena", blade_ridge: "Blade Gorge", tidevault: "Tidevault", skyreach: "Skyreach Highlands",
   duskveil: "Duskveil Abbey", moonwake: "Moonwake Temple",
@@ -107,7 +109,8 @@ export function adaptPvpSnapshot(raw: any, previous: any) {
     wave:{ number:raw.roundNumber, state:"active", aliveEnemies:0, nextWaveIn:raw.preparation } };
 }
 
-export function installPvpLobby(send: Send, targetPlayer: (id: string) => void) {
+export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, cue: (seconds: number) => void) {
+  playCountdown = cue;
   document.body.classList.add("pvpUnified");
   const lobby = el("lobby");
   // The first snapshot supplies team membership and the bot button's action.
@@ -153,7 +156,8 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void) 
           <button data-join-ffa>Enter arena</button>
         </div>
         <div class="pvpBuildTop">
-          <label class="pvpName"><span class="pvpEyebrow">Gladiator</span><input id="playerName" maxlength="18" data-testid="pvp-name"></label>
+          <label class="pvpName"><span class="pvpEyebrow">Gladiator</span><input id="playerName" aria-label="Gladiator name" maxlength="18" data-testid="pvp-name" disabled></label>
+          <button id="profileButton" type="button" data-testid="profile-button" aria-haspopup="dialog">Token</button>
           <button id="pvpStats" type="button" data-testid="pvp-live-stats">Live Stats</button>
         </div>
         <div id="pvpClasses" class="pvpClassGrid"></div>
@@ -202,7 +206,7 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void) 
   lobby.dataset.pvpTab = "spells";
   renderLoadout = installLoadout(lobby, send);
   el("hud").insertAdjacentHTML("beforeend", `
-    <div id="arenaCountdown" role="status"></div><div id="pvpWarning" role="status"></div>
+    <div id="arenaCountdown" role="status" data-testid="arena-countdown"></div><div id="pvpWarning" role="status"></div>
     <div id="pvpSidebar" hidden>
       <canvas id="pvpMap" width="360" height="270" aria-label="Arena map with allies and visible opponents"></canvas>
       <div id="pvpWard" hidden title="Stand in the glowing circle to take 25% less damage. It swaps terraces every 12 seconds."></div>
@@ -266,7 +270,6 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void) 
       case "pvpStatsClose": document.body.classList.remove("pvpStatsOpen"); break;
     }
   };
-  (el("playerName") as HTMLInputElement).onchange = event => send({type:"set_name", name:(event.target as HTMLInputElement).value});
 }
 
 function renderStats(state: PvpState, me: Fighter) {
@@ -437,6 +440,7 @@ export function renderPvpLobby(state: PvpState, send: Send) {
     : me.ready ? "Waiting for rivals…" : "Ready to fight";
   showCountdown(el("pvpCountdown"), state.countdown, true);
   const input = el("playerName") as HTMLInputElement;
+  input.disabled = false;
   if (document.activeElement !== input && input.value !== me.name) input.value = me.name;
 }
 
@@ -466,6 +470,7 @@ function showCountdown(host: HTMLElement, remaining: number | null, lobby = fals
     if (e.target === beat) beat.remove();
   });
   host.append(beat);
+  playCountdown(start ? 0 : Number(value));
 }
 
 function renderOpponents(me: Fighter, fighters: Fighter[]) {
@@ -516,13 +521,15 @@ export function renderPvpRound(state: PvpState, yaw = 0) {
     if (!state.preparation && !me.dead) {
       if (me.iceBlocked) alert = "Ice Block";
       else if (me.stunned) alert = "Immobilized";
+      else if (silenceRemaining(me)) alert = "Silenced · Cannot cast";
       else if (frostNovaRemaining(me)) alert = "Frozen · You can still attack and cast";
     }
     const mode = me.spectator ? "Watching" : me.dead ? "Down" : "Round " + state.roundNumber;
     el("wave").textContent = `${mode} · ${count} · ${Math.floor(state.elapsed ?? 0)}s`;
     el("level").textContent = ffa ? "Free-for-all" : me.team === "blue" ? "Blue Team" : "Red Team";
   }
-  showCountdown(el("arenaCountdown"), state.matchState === "running" ? state.preparation : null,
+  // Don't replay the gate call on a late reconnect to a fight already in progress.
+  showCountdown(el("arenaCountdown"), state.matchState === "running" && state.elapsed < 1 ? state.preparation : null,
     false, state.arena ? arenaNames[state.arena.id] : "", me.classId === "warrior");
   warning.textContent = alert;
   if (state.matchState !== "victory") return;

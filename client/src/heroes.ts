@@ -903,6 +903,7 @@ export function poseHero(
                 : 0.12 - 0.22 * release);
   chest.rotation.y = (lobby ? 0.109 : 0) - step * move * 0.145 * (1 - weight) + weight * turn;
   chest.rotation.z = step * move * 0.03 + weight * (cut ? side * (0.16 - release * 0.32) : 0);
+  if (motion === "kick") chest.rotation.x += weight * (.24 + .16 * release);
   if (ritual) {
     chest.position.z = force * weight * (.09 * wind - .24 * push + .05 * recoil);
     chest.rotation.x = -bend + weight * force * (-.62 + .44 * wind - .56 * push + .17 * recoil);
@@ -1096,6 +1097,13 @@ export function poseHero(
     knee.rotation.x = -2 * half;
     foot.rotation.x = -pitch + 2 * half - 0.19 * lift - tuck * (lead ? .15 : .65);
     foot.rotation.y = -d * (0.236 - 0.15 * move);
+    if (motion === "kick" && d === 1) {
+      // Lift the knee, extend into contact and tuck again before planting.
+      const reach = release * (1 - smooth((p - contact) / .31));
+      leg.rotation.x += weight * (1.35 + .38 * reach - leg.rotation.x);
+      knee.rotation.x += weight * (-1.6 + 1.45 * reach - knee.rotation.x);
+      foot.rotation.x += weight * (-.55 - foot.rotation.x);
+    }
   }
 }
 

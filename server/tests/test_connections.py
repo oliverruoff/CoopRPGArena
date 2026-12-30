@@ -361,3 +361,33 @@ async def test_shared_frame_keeps_pillar_visibility_specific_to_each_viewer():
     finally:
         await hub.shutdown()
         await asyncio.gather(*tasks)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", [Game, PvPGame])
+async def test_saved_builds_only_travel_to_owner_at_sign_in(kind, monkeypatch):
+    monkeypatch.setenv("GAME_PROFILE_DB", ":memory:")
+    world = kind()
+    hub = main.Connections(world)
+    owner, peer = Socket(), Socket()
+    tasks = [asyncio.create_task(hub.serve(s)) for s in (owner, peer)]
+    try:
+        pid = (await owner.next_frame())["you"]
+        await peer.next_frame()
+        key = "1234abcd-" + "7a" * 24
+        prefs = {"settings": {"music": 55}, "builds": {
+            "mage": [{"name": "Private preset", "build": ["spell:mage_fireball"], "abilitySlots": {"mage_fireball": 4}}]
+        }}
+        await world.handle_message(pid, {"type": "create_profile", "key": key, "preferences": prefs})
+        hub.notify()
+        mine, theirs = await owner.next_frame(), await peer.next_frame()
+        assert mine["profileData"] == prefs
+        assert key not in str(mine)
+        assert "Private preset" not in str(theirs) and key[:8] not in str(theirs)
+        assert "Private preset" not in str(await world.snapshot())
+        hub.notify()
+        assert "profileData" not in await owner.next_frame()
+    finally:
+        await hub.shutdown()
+        await asyncio.gather(*tasks)
+        world.profiles.db().close()

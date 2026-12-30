@@ -20,6 +20,8 @@ SHEEP = "mage_polymorph"
 ICE_BLOCK = "mage_ice_block"
 FROST_NOVA = "mage_frost_nova"
 FROST_SHIELD = "mage_frost_shield"
+SILENCE = "mage_silence"
+KICK = "rogue_kick"
 BLIND = "rogue_blind"
 DISARM = "rogue_dismantle"
 CYCLONE = "druid_cyclone"
@@ -100,6 +102,10 @@ def frozen(actor, now):
     return bool(active(actor, FROST_NOVA, now))
 
 
+def silenced(actor, now):
+    return any(e["abilityId"] in (SILENCE, KICK) and e["endAt"] > now for e in actor.active_effects)
+
+
 def requires_movement(player, ability):
     # Blink breaks the root. Placing a circle is stationary, returning is not.
     if ability["id"] == CIRCLE:
@@ -159,7 +165,8 @@ def _execute_ready(game, player, now, pvp):
     if player.resource < ability_cost(player, ability):
         return False
     if pvp:
-        if now < max(game.gates_open_at or 0, player.stun_until, player.fear_until) or active(player, DISARM, now):
+        if (now < max(game.gates_open_at or 0, player.stun_until, player.fear_until)
+                or active(player, DISARM, now) or silenced(player, now)):
             return False
         target = game._ability_target_locked(player, ability, now)
         if target is None:
@@ -419,7 +426,7 @@ def intercept(game, target, now):
 def direct_spell(ability):
     if ability.get("targetType") != "enemy":
         return False
-    return ability["id"] in {SHEEP, CYCLONE, "warlock_fear", "warlock_soul_harvest", "warlock_siphon_life",
+    return ability["id"] in {SILENCE, SHEEP, CYCLONE, "warlock_fear", "warlock_soul_harvest", "warlock_siphon_life",
                              "shaman_chain_lightning", "deathknight_death_grip"} or any(
         e.get("school") not in {None, "physical", "poison"} and e["type"] != "backstep"
         for e in ability["effects"])
@@ -774,7 +781,20 @@ def circle(game, player, now, pvp):
 
 def apply(game, source, target, ability, now, pvp):
     key = ability["id"]
-    if key in SUMMON:
+    if key in (SILENCE, KICK):
+        effect = ability["effects"][0]
+        # A finished windup can still await its next server tick. Don't undo
+        # it, or confuse an ongoing dash with a cast.
+        casting = target.casting and now < target.casting["endAt"]
+        if (effect.get("requiresCast") and not casting) or protected(target, now) or (pvp and target.shield > 10000):
+            return
+        if casting:
+            if pvp:
+                game._interrupt_attack_locked(target, now, "silenced")
+            else:
+                game._interrupt_enemy_locked(target, "silenced")
+        status(game, source, target, key, effect["duration"], now, pvp, "debuff")
+    elif key in SUMMON:
         summon(game, source, key, now, pvp)
     elif key in {REFLECT, EMBRACE}:
         status(game, source, source, key, ability["effects"][0]["duration"], now, pvp)
@@ -835,5 +855,7 @@ def reflect(game, caster, victim, ability, now):
             dark.apply(game, victim, [caster], ability["id"], e, amount, now, True)
         elif ability["id"] in {SHEEP, CYCLONE}:
             game._stun_locked(victim, caster, ability["id"], ability["effects"][0]["duration"])
+        elif ability["id"] == SILENCE:
+            apply(game, victim, caster, ability, now, True)
         elif e["type"] == "slow":
             game._apply_effect_locked(victim, caster, ability, e, None)

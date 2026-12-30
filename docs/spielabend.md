@@ -43,14 +43,14 @@ Im Koop könnt ihr pro Runde bis Stufe 60 aufsteigen. Ab Stufe 10 könnt ihr die
 
 Ab Welle 5 begegnet ihr dem **Bellwing**. Die türkisfarbene Motte heilt mit **Mending Chime** einen verwundeten Gegner um bis zu 65 Lebenspunkte. Ihr habt vier Sekunden zum Unterbrechen. Frühestens zehn Sekunden nach Beginn des Zaubers kann die Motte erneut heilen.
 
-Im Koop kündigt der Sprecher unter anderem Wellen, Bosse, gefallene Helden und Wiederbelebungen an. Unter **Zahnrad → Arena announcer** stellt jeder die Lautstärke für sich ein. Bei 0 % bleiben nur Musik und Spieleffekte. Im PvP gibt es keine Ansagen.
+Im Koop kündigt der Sprecher unter anderem Wellen, Bosse, gefallene Helden und Wiederbelebungen an. Im PvP ruft er beim Öffnen der Käfige „FIGHT!“. Unter **Zahnrad → Arena announcer** stellt jeder die Lautstärke für sich ein. Den Ton bei jeder Zahl des PvP-Countdowns regelt ihr unter **Sound effects**.
 
 Fällt ein Held im Kampf unter 10 % Leben, ruft der Sprecher beispielsweise „Warrior needs healing!“. Bleibt derselbe Held nach dem Hilferuf mindestens 0,65 Sekunden über 30 %, folgt „Warrior saved!“. Bei mehreren Helden in Gefahr hört ihr einen gemeinsamen Ruf. Zwischen Hilferufen liegen mindestens 8 Sekunden, für dieselbe Klasse mindestens 20 Sekunden. Ein Wiederbeleben zählt als eigener Moment. Ansagen zu vier schnellen Abschüssen oder zum letzten Stück des Bosskampfs kommen nur in Sprechpausen.
 
 Ein gelber Kegel zeigt, wohin ein Gegner auf Patrouille schaut. Hinter Bäumen könnt ihr euch verstecken. Über Steine sehen Gegner hinweg. Verfolgt ein Gegner jemanden, verschwindet sein Kegel. Er erscheint wieder, sobald der Gegner sein letztes Ziel verliert, etwa durch **Vanish**. Gestreifte Flächen markieren, wo der nächste Angriff einschlägt.
 
 1. Ohne gewähltes Gegnerziel trifft eine gezielte Angriffsfähigkeit den nächsten erreichbaren Gegner mit freier Sicht. Ein bewusst gewähltes lebendes Ziel bleibt ausgewählt. Im Koop könnt ihr über Steine hinweg zaubern und schießen. Springt mit der Leertaste oder **Jump** auf einen Stein und lauft auf der anderen Seite herunter. Bäume versperren weiterhin Weg und Sicht.
-2. Bewegt euch mit WASD. Tab wechselt das gegnerische Ziel, Umschalt+Tab das verbündete. Ihr könnt auch eine Figur oder einen Gruppenrahmen anklicken. Das Kürzel oben links am Zauber zeigt seine Taste. Nutzt **1–9**, **0** und **V**. Statt 5 bis 0 gehen auch **Q, E, R, F, G, C**. Im Koop sind die Plätze 12 bis 16 mit **X, T, B, H, N** belegt. Mit der Maus könnt ihr Fähigkeiten umsortieren. Am Handy nutzt ihr den Stick und tippt auf Ziel und Fähigkeit.
+2. Bewegt euch mit WASD. Tab wechselt das gegnerische Ziel, Umschalt+Tab das verbündete. Ihr könnt auch eine Figur oder einen Gruppenrahmen anklicken. Das Kürzel oben links am Zauber zeigt seine Taste. Nutzt **1–9**, **0** und **V**. Statt 5 bis 0 gehen auch **Q, E, R, F, G, C**. Im Koop sind die Plätze 12 bis 17 mit **X, T, B, H, N, M** belegt. Mit der Maus könnt ihr Fähigkeiten umsortieren. Am Handy nutzt ihr den Stick und tippt auf Ziel und Fähigkeit.
 3. **Bodenzauber** wie Arrow Barrage zeigen alle erreichbaren Stellen in Grün. Der Leuchtring zeigt, was ihr trefft. Klickt oder lasst den Finger auf einer gültigen Stelle los. Bei Rot seht ihr oben den Grund und könnt das Ziel korrigieren. Mit Esc, Rechtsklick oder erneutem Tippen auf die Fähigkeit brecht ihr ab.
 4. Achtet auf die Füße eurer Figur. Verlasst rot gestreifte Flächen, bevor der Countdown endet. Beim ersten Boss in Welle 5 weicht ihr dem Kreuz am besten diagonal aus. Unter dem Bossnamen steht, wie ihr den nächsten Spezialangriff übersteht.
 5. Nach einem Stufenaufstieg gibt es eine neue Fähigkeit oder bessere Werte. Über **Spend upgrade** holt ihr die Auswahl zurück. Verteilt die Punkte vor der Reliktwahl. Ein neues Relikt ersetzt das bisherige für diese Runde.
@@ -83,6 +83,8 @@ Als Druide seht ihr auf der Aktionsleiste die Fähigkeiten eurer aktuellen Gesta
 
 Mit **Bear Bash** betäubt ihr in Bärengestalt Gegner im Umkreis von 3 m für 1,5 Sekunden. In Katzengestalt betäubt **Maim** ein Nahkampfziel für 2 Sekunden. Beide Fähigkeiten erscheinen automatisch auf der Taste von **Moonfire** oder auf dem ersten freien Platz.
 
+Als Magier unterbrecht ihr mit **Silence** den aktuellen Zauber und sperrt weitere Zauber für eine Sekunde, auch wenn euer Ziel gerade nicht zaubert. Als Schurke müsst ihr mit **Kick** im Nahkampf einen laufenden Zauber treffen, damit dieselbe Sperre greift. Beide Fähigkeiten unterbrechen auch kanalisierte Zauber und verursachen keinen Schaden.
+
 **Barrier** schützt euch oder einen Verbündeten sechs Sekunden lang vor 52 Schaden plus 90 % eurer Zaubermacht. **Frost Shield** schützt nur den Magier, absorbiert sechs Sekunden lang 35 Schaden plus 60 % der Zaubermacht und verlangsamt Nahkampfangreifer für 2,5 Sekunden um 25 %. Die Zahl am Lebensbalken zeigt die verbleibende Absorption. **Ice Block** könnt ihr nach der globalen Abklingzeit mit derselben Taste vorzeitig beenden.
 
 Als Krieger könnt ihr **Execute** erst einsetzen, wenn das Ziel weniger als 35 % seiner maximalen Lebenspunkte hat. Die Taste leuchtet auf, sobald ihr genug Wut habt, das Ziel in Sicht und Nahkampfreichweite ist und ihr zuschlagen könnt.
@@ -111,7 +113,9 @@ Ab Welle 51 kehren die Formationen aus Welle 16 bis 50 in fester Reihenfolge wie
 
 Solange andere Spieler in der laufenden Runde sind, bleibt euer Platz reserviert. Wenn der letzte Spieler die Verbindung verliert, bleiben 30 Sekunden zur Rückkehr. Zuschauer und Trainingsbots zählen dabei nicht mit. Im PvP bleibt eure Figur angreifbar, während die anderen weiterspielen. **End game** beendet die Koop-Runde für alle.
 
-Vor dem Schließen des Tabs in der Lobby **Journal → Profile → Create profile** wählen. Das geht auch nach eurer ersten Niederlage. Kopiert den Wiederherstellungsschlüssel über **Show key** oder **Copy** und verwahrt ihn privat. Wer den Schlüssel kennt, kann das Profil nutzen. Mit **Restore** könnt ihr es auf demselben Server wiederherstellen. Der Anzeigename allein reicht dafür nicht.
+Euer Anzeigename bleibt per Cookie im Browser. Öffnet in der Koop- oder PvP-Lobby **Token → Create profile & get token**, bevor ihr die Seite verlasst. Das geht auch nach eurer ersten Niederlage. Kopiert den Token über **Copy** und verwahrt ihn privat. Wer ihn kennt, kann das Profil nutzen.
+
+Für den Gerätewechsel schließt ihr die alte Lobby. Öffnet am anderen Gerät denselben Server und gebt den Token unter **Token → Restore** ein. Vorhandene Wiederherstellungsschlüssel aus dem Journal bleiben gültig. Das Profil enthält Name, Koop-Fortschritt, PvP-Siege, gespeicherte Builds mit Tastenbelegung und Einstellungen. Pro Profil ist eine Sitzung gleichzeitig möglich.
 
 Nach insgesamt 1, 5 und 15 geschafften Wellen bekommt ihr je einen Talentpunkt. Ihr könnt die drei Punkte in der Lobby neu verteilen. Im PvP haben Talente und Relikte keine Wirkung.
 
@@ -119,7 +123,8 @@ Nach insgesamt 1, 5 und 15 geschafften Wellen bekommt ihr je einen Talentpunkt. 
 
 - Unter **Random arena** könnt ihr euch vor dem Bereitmachen auf eine Karte einigen. Sonst zieht der Server vor jeder Runde eine zufällige Karte. **Skyreach Highlands** bietet in beiden Modi vier Säulen als Deckung. Bei **Teams** bis 3 gegen 3 gibt es außerdem die Brücke von Blade Gorge, bei **Free-for-all** für zwei bis sechs Spieler die Insel Tidevault.
 - In **Duskveil Abbey** könnt ihr in beiden Modi hinter der Gruft und den vier Feuersäulen Deckung suchen.
-- Verteilt zehn Punkte auf bis zu sechs Zauber und eure Attribute oder nutzt **Quick build**. Zieht die Zauber in der Lobby auf die gewünschten Plätze oder tippt zum Tauschen zwei Plätze an. Im Käfig habt ihr fünf Sekunden für Schutzzauber, Fallen und Beschwörungen. Erst danach könnt ihr euch bewegen und Gegner treffen.
+- Verteilt zehn Punkte auf bis zu sechs Zauber und eure Attribute oder nutzt **Quick build**. Zieht die Zauber in der Lobby auf die gewünschten Plätze oder tippt zum Tauschen zwei Plätze an. Im Käfig habt ihr acht Sekunden für Schutzzauber, Fallen und Beschwörungen. Erst danach könnt ihr euch bewegen und Gegner treffen.
+- **Silence** unterbricht einen laufenden Zauber und sperrt auch ein gerade untätiges Ziel für eine Sekunde. **Kick** wirkt im Nahkampf und sperrt das Ziel nur nach erfolgreicher Unterbrechung für eine Sekunde. Beide verursachen keinen Schaden.
 - In **+ Bots** wählt ihr unter **Allies** eure Mitstreiter und unter **Opponents** die Gegner aus allen zehn Klassen. **Random** würfelt für jeden ausgewählten Bot bei jeder Partie neu, auch bei **Rematch**. Im Einzelkampf sind alle anderen Gegner. Für eine Revanche stimmen alle mit **Rematch** ab.
 - **Gegner sichtbar, Zauber blockiert?** Die Kamera kann über Hindernisse hinwegsehen. Für Angriffe zählt die Sichtlinie eurer Figur. Rampen und Säulen bleiben undurchsichtig.
 - **Es ruckelt?** Im Zahnrad-Menü die automatische Auflösung aktivieren. Für einfachere Grafik hängt `?q=low` an die Spieladresse. Musik und Effekte haben getrennte Regler.

@@ -20,12 +20,12 @@ from . import dark_classes as dark, tactics
 from .charge import Charge, HeroicLeap
 from .food import collect_roll, conjure_rolls, tick_roll
 from .inputs import combat_events, ground_coordinates, input_direction, is_moving, movement_keys, movement_vector
-from .legacy import Legacy, ProfileStore, Run, rebuild_lobby_stats
+from .legacy import PROFILE_ACTIONS, Legacy, ProfileStore, Run, profiles, rebuild_lobby_stats
 from .reconnect import RECONNECT_SECONDS, empty_since, new_ticket, returning_player
 
 
 DATA_DIR = Path(__file__).parent / "game_data"
-MAX_ABILITY_SLOTS = 16
+MAX_ABILITY_SLOTS = 17
 MAX_PARTY_SIZE = 6
 
 
@@ -155,7 +155,7 @@ class Enemy:
 class Game:
     manual_pulls = False
 
-    def __init__(self) -> None:
+    def __init__(self, store: ProfileStore | None = None) -> None:
         self.constants = load_json("constants.json")
         self.classes = load_json("classes.json")
         for hero, factors in self.constants["pveClassDamage"].items():
@@ -174,9 +174,10 @@ class Game:
         self.waves_data = load_json("waves.json")
         self.bosses = load_json("bosses.json")
         self.upgrades = load_json("upgrades.json")
-        self.profiles = ProfileStore()
+        self.profiles = store or ProfileStore()
         self._boss_slain = False
         self.players: dict[str, Player] = {}
+        self.profiles.rosters.append(self.players)
         self.enemies: dict[str, Enemy] = {}
         self.first_blood = False
         self._leader_id = None
@@ -297,8 +298,11 @@ class Game:
             typ = msg.get("type")
             if typ == "set_name":
                 name = str(msg.get("name", "")).strip()
-                if name:
+                if name and player.name != name[:18]:
                     player.name = name[:18]
+                    self.profiles.save(player)
+            elif typ == "save_preferences":
+                self.profiles.update_preferences(player, msg.get("preferences"), self.classes)
             elif typ == "add_training_bot" and self.match_state == "lobby" and not player.spectator:
                 hero = msg.get("classId")
                 role = msg.get("botRole", bot_roles.BALANCED)
@@ -323,24 +327,13 @@ class Game:
                 player.was_active = True
                 player.ready = False
                 self._update_countdown_locked()
-            elif (typ in ("create_profile", "load_profile", "logout_profile", "save_profile", "toggle_talent")
+            elif (typ in (*PROFILE_ACTIONS, "toggle_talent")
                   and self.match_state == "lobby" and player.disconnected_at is None):
                 if typ == "toggle_talent":
                     if not player.legacy.journal.toggle(msg.get("talent")):
                         return
                     self.profiles.save(player)
-                elif typ == "save_profile":
-                    self.profiles.save(player)
-                    return
-                elif typ == "logout_profile":
-                    if not player.legacy.digest:
-                        return
-                    self.profiles.save(player)
-                    if player.legacy.error:
-                        return
-                    player.legacy = Legacy()
-                    player.name = f"Player {player.id.split('_')[-1]}"
-                elif not self.profiles.authenticate(player, msg.get("key"), typ == "create_profile", list(self.players.values())):
+                elif not self.profiles.handle(player, msg, self.classes, f"Player {player.id.split('_')[-1]}"):
                     return
                 rebuild_lobby_stats(player)
                 player.ready = False
@@ -1055,7 +1048,8 @@ class Game:
             elif now >= enemy.attack_at:
                 data = self.bosses[enemy.type] if enemy.boss else self.enemies_data[enemy.type]
                 self._start_enemy_cast_locked(enemy, target, data.get("basic", "enemy_swing"), now)
-                enemy.attack_at = max(enemy.attack_at, now + enemy.attack_interval)
+                if enemy.casting:
+                    enemy.attack_at = max(enemy.attack_at, now + enemy.attack_interval)
 
     def _pursue_locked(self, enemy: Enemy, target: Player, now: float, dt: float, hazards: tuple[dict, ...] = ()) -> None:
         self._advance_enemy_locked(enemy, target.x, target.z, now, dt, hazards=hazards)
@@ -1157,6 +1151,8 @@ class Game:
         if self.enemy_attacks[ability].get("type") == "enemy_charge" and tactics.frozen(enemy, now):
             return
         self._start_enemy_cast_locked(enemy, target, ability, now)
+        if not enemy.casting:
+            return
         enemy.last_special = ability
         enemy.rotation_index += 1
         enemy.special_attack_at = now + self.enemy_attacks[ability]["cooldown"] * (0.74 if enemy.phase == 2 else 1)
@@ -1190,12 +1186,14 @@ class Game:
         if self._line_of_sight_blocked_locked(enemy.x, enemy.z, target.x, target.z):
             return
         self._start_enemy_cast_locked(enemy, target, ability, now)
+        if not enemy.casting:
+            return
         enemy.rotation_index += 1
         pace = 1 if ability == "enemy_chime" else max(0.72, 1 - max(0, self.wave["number"] - 10) * 0.015)
         enemy.special_attack_at = now + attack["cooldown"] * pace
 
     def _start_enemy_cast_locked(self, enemy: Enemy, target: Player | Enemy, ability_id: str, now: float) -> None:
-        if now < enemy.stun_until:
+        if now < enemy.stun_until or tactics.silenced(enemy, now):
             return
         attack = self.enemy_attacks[ability_id]
         if attack.get("school") == "physical" and not enemy.boss and tactics.active(enemy, tactics.DISARM, now):
@@ -1768,7 +1766,7 @@ class Game:
             player.global_cooldown_until = now + self.constants["globalCooldown"] * (1 - cdr)
         if ability_id != "warrior_charge":
             self._emit_locked({"type": "cast_complete", "sourceId": player.id, "targetId": getattr(target, "id", None), "abilityId": ability_id})
-        if ability["effects"][0]["type"] == "tactical":
+        if ability["effects"][0]["type"] in ("tactical", "silence"):
             return tactics.apply(self, player, target, ability, now, False)
         if ability_id == "paladin_blessing_of_might":
             stats = {e["stat"]: e["multiplier"] for e in ability["effects"]}
@@ -3004,4 +3002,4 @@ class Game:
         self.events = self.events[-50:]
 
 
-game = Game()
+game = Game(profiles)

@@ -22,6 +22,20 @@ def arena(monkeypatch):
     return game, caster, enemy, clock
 
 
+@pytest.mark.asyncio
+async def test_eight_seconds_of_preparation_before_gate_lift(arena):
+    game, caster, _, clock = arena
+    for remaining in range(8, 0, -1):
+        state = game._snapshot_locked(caster.id)
+        assert state["preparation"] == remaining and state["elapsed"] == 0
+        await game.handle_message(caster.id, {"type": "input", "movement": {"right": True}})
+        assert not caster.input
+        clock.now += 1
+    assert game._snapshot_locked(caster.id)["preparation"] == 0
+    await game.handle_message(caster.id, {"type": "input", "movement": {"right": True}})
+    assert caster.input["right"]
+
+
 @pytest.mark.parametrize("spend", [False, True])
 def test_warrior_can_spend_temporary_rage_but_cannot_bank_it(arena, spend):
     game, warrior, enemy, clock = arena
@@ -82,7 +96,7 @@ def test_no_mobility_or_hostile_channels_before_the_gate(arena, spell):
 
 def test_ground_spell_can_be_placed_but_only_damages_when_gate_opens(arena):
     game, caster, enemy, clock = arena
-    clock.now += 2
+    clock.now = game.gates_open_at - 3
     caster.ability_slots = {"hunter_arrow_barrage": 1}
     game._cast_locked(caster, 1, {"x": 1, "z": 0})
     assert game.ground_effects and caster.cooldowns

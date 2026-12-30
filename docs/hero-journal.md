@@ -1,12 +1,14 @@
 # Hero journal
 
-Open **Journal** in the co-op lobby. You can play immediately as a guest. To keep your current achievements and mastery, choose **Profile → Create profile** before leaving. You can do this after your first run.
+Open **Token** next to your name in the co-op or arena lobby. You can play immediately as a guest. The browser remembers an entered name in a cookie for one year. To keep your progress, choose **Create profile & get token** before leaving. You can do this after your first run. In co-op you can also get there via **Journal → Profile**.
 
-The browser remembers a private recovery key for this site. Use **Show key** or **Copy** and keep a copy somewhere private. Anyone with the key can use the profile. A display name alone cannot restore access.
+The browser remembers a private profile token for this site. Use **Show token** or **Copy** and keep a copy somewhere private. Anyone with the token can use the profile. An existing journal recovery key still works.
+
+The profile keeps your display name, co-op journal, PvP wins, named PvP builds, their hotkeys and game settings. Creating a profile copies your local builds. Older journals also import builds from the browser that remembers their key on first sign-in. Signing out restores the guest library and settings on that device.
 
 If the browser already remembers a different profile, a second key is kept in the current tab only. Copy that key before closing the tab so you can restore the second profile later.
 
-To move devices, sign out in the original lobby, then choose **Journal → Profile → Restore** on the same game server. Restoring replaces the current guest session. One profile can play in one session at a time. If you lose your connection during combat, reopen the same tab or choose **Rejoin as …** in the same browser profile and game mode. Your place stays available while others keep playing. The match closes 30 seconds after the last player disconnects.
+To move devices, close the original lobby or sign out, then paste the token under **Token → Restore** on the same game server. Restoring replaces the current guest session. One profile can play in one session at a time. If you lose your connection during combat, reopen the same tab or choose **Rejoin as …** in the same browser profile and game mode. Your place stays available while others keep playing. The match closes 30 seconds after the last player disconnects.
 
 Joining during a run puts you in spectator mode. When the party returns to the lobby after a wipe, choose **Join party** to claim a free seat. Up to six heroes can fight together. You can manage your journal in the lobby even while waiting for a seat.
 

@@ -1,3 +1,4 @@
+import hashlib
 import json
 
 import pytest
@@ -248,3 +249,96 @@ async def test_manual_restart_does_not_promote_more_than_six_heroes(database):
     assert sum(not p.spectator for p in game.players.values()) == 6
     assert spectators[-1].spectator
     assert not database.exists()
+
+
+@pytest.mark.asyncio
+async def test_old_journal_key_can_add_arena_settings_without_losing_progress(database):
+    from app.pvp_game import PvPGame
+
+    arena = PvPGame()
+    digest = hashlib.sha256(KEY.encode()).hexdigest()
+    original = {"name": "Eira", "waves": 7, "feats": ["first"], "talents": ["heart"]}
+    with arena.profiles.db() as db:
+        db.execute("INSERT INTO profiles VALUES (?,?)", (digest, json.dumps(original)))
+    fighter = await arena.add_player()
+    await arena.handle_message(fighter.id, {"type": "load_profile", "key": KEY})
+    assert fighter.name == "Eira" and fighter.wins == 0
+    assert fighter.legacy.journal.preferences is None
+    prefs = {"settings": {"master": 35}, "builds": {}}
+    await arena.handle_message(fighter.id, {"type": "save_preferences", "preferences": prefs})
+    await arena.handle_message(fighter.id, {"type": "logout_profile"})
+
+    game = Game(arena.profiles)
+    hero = await adventurer(game)
+    await game.handle_message(hero.id, {"type": "load_profile", "key": KEY})
+    journal = hero.legacy.journal
+    assert journal.preferences == prefs and journal.waves == 7
+    assert journal.talents == ["heart"] and journal.feats == ["first"]
+    game.profiles.db().close()
+
+
+@pytest.mark.asyncio
+async def test_one_token_preserves_pve_progress_and_pvp_wins_across_restarts(database):
+    from app.pvp_game import PvPGame
+
+    game = Game()
+    hero = await adventurer(game)
+    hero.legacy.journal.waves = 5
+    await game.handle_message(hero.id, {"type": "toggle_talent", "talent": "heart"})
+    await game.handle_message(hero.id, {"type": "set_name", "name": "Eira"})
+    await game.handle_message(hero.id, {"type": "create_profile", "key": KEY})
+    arena = PvPGame(game.profiles)
+    fighter = await arena.add_player()
+    await arena.handle_message(fighter.id, {"type": "select_class", "classId": "mage"})
+    base = dict(fighter.stats)
+    await arena.handle_message(fighter.id, {"type": "load_profile", "key": KEY})
+    assert not fighter.legacy.digest and "another tab" in fighter.legacy.error
+    await game.remove_player(hero.id)
+    await arena.handle_message(fighter.id, {"type": "load_profile", "key": KEY})
+    assert fighter.name == "Eira" and fighter.legacy.journal.talents == ["heart"]
+    assert fighter.stats == base  # Mastery never enters the arena.
+    await arena.handle_message(fighter.id, {"type": "set_name", "name": "Eira II"})
+    prefs = {
+        "settings": {"master": 35, "arcHud": True},
+        "builds": {"mage": [{"name": "Frost", "build": ["spell:mage_frostbolt", "stat:armor"],
+                             "abilitySlots": {"mage_frostbolt": 11}}]},
+    }
+    await arena.handle_message(fighter.id, {"type": "save_preferences", "preferences": prefs})
+    assert not fighter.legacy.error
+    fighter.team = "blue"
+    arena.match_state = "running"
+    arena._check_winner_locked()
+    assert fighter.wins == 1
+    arena.profiles.db().close()
+
+    restarted = Game()
+    player = await adventurer(restarted)
+    await restarted.handle_message(player.id, {"type": "load_profile", "key": KEY})
+    assert player.name == "Eira II"
+    assert player.legacy.journal.pvp_wins == 1
+    assert player.legacy.journal.waves == 5 and player.legacy.journal.talents == ["heart"]
+    assert player.legacy.journal.preferences == prefs
+    assert player.stats["maxHealth"] == pytest.approx(player.base_stats["maxHealth"] * 1.02)
+    restarted.profiles.db().close()
+
+
+@pytest.mark.asyncio
+async def test_browser_data_cannot_inject_progress_or_malformed_presets(database):
+    from app.pvp_game import PvPGame
+
+    game = PvPGame()
+    player = await game.add_player()
+    preferences = {"builds": {}, "settings": {"music": 35}}
+    await game.handle_message(player.id, {"type": "create_profile", "key": KEY, "preferences": preferences,
+                                          "wins": 999, "waves": 999})
+    assert player.legacy.digest
+    for bad in (None, [], {"waves": 5}, {**preferences, "pvp_wins": 99},
+                {**preferences, "settings": {"music": 101}},
+                {**preferences, "builds": {"fake": []}},
+                {**preferences, "builds": {"mage": [{"name": "a", "build": ["spell:a"], "abilitySlots": {"a": 0}}]}}):
+        await game.handle_message(player.id, {"type": "save_preferences", "preferences": bad})
+        assert player.legacy.error and player.legacy.journal.preferences == preferences
+    assert player.wins == player.legacy.journal.waves == 0
+    await game.handle_message(player.id, {"type": "logout_profile"})
+    assert not player.legacy.digest and player.legacy.journal.preferences is None
+    game.profiles.db().close()

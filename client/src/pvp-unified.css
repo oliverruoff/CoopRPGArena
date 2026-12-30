@@ -256,6 +256,7 @@ body.pvpUnified #lobby {
   user-select: none;
   overflow: hidden;
 }
+#pvpCountdown { background: radial-gradient(circle, #040d19bd, transparent min(47vmin, 440px)); }
 #arenaCountdown:empty { display: none; }
 .arenaBeat {
   position: relative;
@@ -265,15 +266,34 @@ body.pvpUnified #lobby {
   animation: arenaStrike .98s both;
   filter: drop-shadow(0 .022em .01em #260c03) drop-shadow(0 0 .06em #ff710078);
 }
-.arenaBeat small {
-  font: bold clamp(14px, 3vmin, 30px) Georgia, serif;
-  color: #fff3cc;
-  letter-spacing: .16em;
-  text-transform: uppercase;
+.arenaBeat small, .arenaBeat em {
+  position: absolute;
+  white-space: nowrap;
   text-shadow: 0 2px 6px black;
+  padding: .18em 1.6em;
+  background: linear-gradient(90deg, transparent, #06141ee0 12% 88%, transparent);
+}
+.arenaBeat small {
+  bottom: 82%;
+  font: bold clamp(13px, 2.8vmin, 28px) Georgia, serif;
+  color: #fff3cc;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.arenaBeat em {
+  top: 82%;
+  color: #b6ede5;
+  font: 600 clamp(11px, 2vmin, 18px)/1.2 system-ui,sans-serif;
 }
 .arenaBeat b {
-  background: linear-gradient(#fffde5 14%, #ffdc72 40%, #ffac28 53%, #c34a08 78%, #fff8ac 95%);
+  /* Lining figures share a baseline. Leave room for descenders on fallback
+     fonts too, since the text gradient only paints inside this box. */
+  font-family: "Times New Roman", Times, serif;
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1.3;
+  padding-inline: .04em;
+  background: linear-gradient(#fffde5 25%, #ffdc72 43%, #ffac28 54%, #c34a08 69%, #fff8ac 78%);
+  -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   -webkit-text-stroke: max(1px, .009em) #fff1ad;
@@ -288,38 +308,6 @@ body.pvpUnified #lobby {
   clip-path: polygon(0 50%, 78% 39%, 90% 0, 100% 50%, 90% 100%, 78% 61%);
 }
 .arenaBeat::after { left: calc(100% + .08em); transform: scaleX(-1); }
-/* Leave the player's feet and ground targeting reticle clear during setup. */
-#arenaCountdown .arenaBeat:not(.arenaFight) {
-  position: absolute;
-  top: 26%;
-  padding: 6px 15px;
-  gap: 2px 12px;
-  grid-template-columns: auto 1fr;
-  background: linear-gradient(90deg, transparent, #06141ee8 9% 91%, transparent);
-  font-size: clamp(32px, 5vmin, 56px);
-  filter: none;
-  animation: none;
-}
-#arenaCountdown .arenaBeat:not(.arenaFight) b {
-  grid-column: 1;
-  grid-row: 1 / span 2;
-  animation: arenaPulse .26s ease-out;
-}
-#arenaCountdown .arenaBeat small {
-  font-size: clamp(12px, 1.8vmin, 21px);
-  letter-spacing: .08em;
-}
-#arenaCountdown .arenaBeat em {
-  color: #b6ede5;
-  font: 600 clamp(10px, 1.35vmin, 14px)/1.2 system-ui,sans-serif;
-}
-@media (max-width: 470px) and (orientation: portrait) {
-  #arenaCountdown .arenaBeat:not(.arenaFight) { top: max(26%, calc(var(--hud-top) + 145px + min(17.25vw, 69px))); }
-}
-@keyframes arenaPulse { from { transform: scale(1.2); } to { transform: scale(1); } }
-@media (prefers-reduced-motion: reduce) {
-  #arenaCountdown .arenaBeat:not(.arenaFight) b { animation: none; }
-}
 .arenaFight { font-size: min(16vmin, 156px); animation-duration: .72s; }
 @keyframes arenaStrike {
   0% { opacity: 0; transform: scale(1.65) translateY(-8%); }

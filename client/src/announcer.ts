@@ -10,7 +10,7 @@ type EventCall = typeof events[number];
 const classes = ["warrior","mage","hunter","priest","paladin","druid","shaman","rogue","deathknight","warlock"];
 const ranks = ["spree","dominating","unstoppable","godlike","legendary"];
 type ArenaCall = `pvp-${string}`;
-export const arenaCalls = ["first-blood", ...classes, ...ranks].map((name): ArenaCall => `pvp-${name}`);
+export const arenaCalls = ["fight", "first-blood", ...classes, ...ranks].map((name): ArenaCall => `pvp-${name}`);
 export type Call = EventCall | CommentaryCall | ArenaCall;
 
 export function transitions(before: Fight | null, after: Fight): EventCall[] {
@@ -162,6 +162,12 @@ export class Announcer {
     }
     this.pending.sort((a, b) => priority[b.name] - priority[a.name]);
     this.pending.length = Math.min(2, this.pending.length);
+    this.playNext();
+  }
+
+  fight() {
+    if (!this.enabled || document.hidden) return;
+    this.arenaQueue.push({ clips: ["pvp-fight"], rank: 0, expires: performance.now() + 700 });
     this.playNext();
   }
 

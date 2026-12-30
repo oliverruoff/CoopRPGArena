@@ -7,8 +7,8 @@ Open `/pvp` on the same server as your friends. Everyone shares one PvP lobby. C
 1. Choose **Teams** or **Free-for-all**. Tap **Random arena** to see the maps available for that mode. With the default random selection the server draws a map at the start of each round, including rematches. Select a map to keep it for every rematch. Both mode and map lock as soon as a human is ready. Changing modes clears teams and bots while retaining human talent builds.
 2. Join Blue or Red, or select **Enter arena** for free-for-all. Up to three human players can join each team. Free-for-all supports up to six human players. Bots occupy separate slots. Unassigned visitors watch the match.
 3. Pick one of ten classes. Spend all ten points on up to six spells and put the rest into attributes. **Quick build** equips six spells and spends four points on attributes. Click an equipped spell to remove it or use the minus button beside an attribute to refund one point. Percentage boosts use the base value, so two health upgrades add 16% in total.
-4. Drag a selected spell icon to a slot in the lobby. Tap two slots in sequence to swap them. The arena and rematches use the same assignments. Open **My builds**, enter a name and choose **Save** to keep your spells, attributes and hotkeys. Return to the same class in the same browser at the same address and tap a saved build to load it. Save under the same name to update it.
-5. Ready up. Once all participants are ready and there are at least two opposing sides, the three-second countdown starts. You then have five seconds to cast buffs, summon pets or place traps in your cage. Costs and cooldowns apply. Warriors can spend 25 temporary rage before the gates open.
+4. Drag a selected spell icon to a slot in the lobby. Tap two slots in sequence to swap them. The arena and rematches use the same assignments. Open **My builds**, enter a name and choose **Save** to keep your spells, attributes and hotkeys. Return to that class and tap a saved build to load it. Save under the same name to update it. Guest builds stay in this browser. Use **Token** beside your name to [save or restore a profile](hero-journal.md) across devices.
+5. Ready up. Once all participants are ready and there are at least two opposing sides, the three-second countdown starts. You then have eight seconds to cast buffs, summon pets or place traps in your cage. Costs and cooldowns apply. Warriors can spend 25 temporary rage before the gates open. The announcer calls **Fight!** as the gates lift.
 
 Spell cards and the action bar show damage (**DMG**) in orange and resource costs in blue. Both reflect your current stats. Damage includes class modifiers and the 0.64 arena multiplier before target defenses and critical hits.
 
@@ -23,6 +23,8 @@ Select **+ Bots** and switch between **Allies** and **Opponents**. Pick a class 
 Choose a role before adding a bot or change it in the roster. **Balanced** uses the usual class rotation. **Damage** invests in attack or spell damage and pressure. **Tank** advances and protects allies. **Healer** keeps distance and prioritizes wounded allies, switching to offense when alone. Tanks can be warriors, paladins, druids or death knights. Healers can be priests, shamans, paladins or druids. **Random** rolls a class that supports the chosen role. PvP bots spend their ten points on spells and attributes suited to their role.
 
 Bots use the same ten-point kits, resources, cooldowns and line-of-sight rules as other fighters. Priests, shamans, druids and paladins can help injured teammates or heal themselves. A cast or channel pauses automatic attacks.
+
+When focused, healer bots try to put a pillar between themselves and their attackers. They react after a short delay and can miss the opportunity. They commit to one position briefly, so moving around the pillar can expose them again. If a wounded ally needs help, the healer will leave cover to reach them.
 
 ## Combat and terrain
 
@@ -46,10 +48,12 @@ In Skyreach Highlands, Blade Gorge and Duskveil Abbey, scenery between you and t
 
 Polymorph lasts six seconds and breaks on damage. It shares diminishing returns with Blind, Cyclone and fear effects. The second effect within eight seconds lasts half as long. Further attempts fail until eight seconds have passed since the last successful one. Thunderstorm interrupts attacks and casts when it knocks enemies back.
 
+Mages can use **Silence** to interrupt a cast or channel from up to 16 m away. It blocks all active skills for one second even if the target is idle. Rogues must land **Kick** during a cast or channel within 2.4 m to trigger the same lockout. A missed Kick still costs energy and starts its cooldown. Both skills deal zero damage. A silenced fighter can still move and auto-attack.
+
 The last surviving side wins. In free-for-all, every fighter is a separate side.
 
 ## Another round
 
-**Rematch** starts another countdown once all connected human fighters agree. Builds and hotkeys carry over. Damage, deaths, cooldowns and active effects reset. **Back to Lobby** returns everyone to the selection screen. Wins appear beside players in the lobby and last for the current session.
+**Rematch** starts another countdown once all connected human fighters agree. Builds and hotkeys carry over. Damage, deaths, cooldowns and active effects reset. **Back to Lobby** returns everyone to the selection screen. Wins appear beside players in the lobby. Profiles keep wins across sessions.
 
 If you lose the connection, reconnect in the same browser tab within ten seconds. Your character stays vulnerable in the arena. After the grace period the server eliminates disconnected fighters. Late joiners spectate until the lobby reopens.

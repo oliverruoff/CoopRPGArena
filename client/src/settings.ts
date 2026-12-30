@@ -13,6 +13,20 @@ const defaults = {
   arcHud: false,
 };
 export const settings = { ...defaults };
+let guestSettings: typeof settings | undefined;
+let refreshControls: () => void;
+
+export function useProfileSettings(saved: Partial<typeof settings> | null) {
+  if (saved) {
+    guestSettings ??= { ...settings };
+    Object.assign(settings, defaults, saved);
+  } else {
+    if (!guestSettings) return;
+    Object.assign(settings, guestSettings);
+    guestSettings = undefined;
+  }
+  refreshControls();
+}
 try {
   const saved = JSON.parse(localStorage.getItem(key) || "{}");
   for (const name of ["master", "music", "effects", "voice", "scale"] as const) {
@@ -28,7 +42,7 @@ try {
   /* Ephemeral storage is fine for a guest. */
 }
 
-export function installSettings(apply: () => void, opened: () => void) {
+export function installSettings(apply: () => void, opened: () => void, syncProfile: () => void) {
   const dialog = document.createElement("dialog");
   dialog.id = "gameSettings";
   const controls = { master: "Master volume", music: "Battle music", effects: "Sound effects", voice: "Arena announcer", scale: "Render resolution" };
@@ -51,12 +65,25 @@ export function installSettings(apply: () => void, opened: () => void) {
     <label><input id="setting-shake" type="checkbox" ${settings.shake ? "checked" : ""}> Camera shake</label>
     <label><input id="setting-arcHud" type="checkbox" aria-label="ArcHUD" aria-describedby="arcHudDescription" ${settings.arcHud ? "checked" : ""}> ArcHUD<br>
       <small id="arcHudDescription">Show your health and resource as arcs around your hero.</small></label>
-    <h3>Controls</h3><p>WASD to move · Space to jump · Tab to target enemies · Shift + Tab for allies · 1–9, 0, V for skills. Q, E, R, F, G, C also trigger 5–0. X, T, B, H, N cover extra co-op slots. Drag skills to swap slots.</p>
+    <h3>Controls</h3><p>WASD to move · Space to jump · Tab to target enemies · Shift + Tab for allies · 1–9, 0, V for skills. Q, E, R, F, G, C also trigger 5–0. X, T, B, H, N, M cover extra co-op slots. Drag skills to swap slots.</p>
     <p>Drag the arena or use the arrow keys to turn and tilt. Pinch or scroll to zoom. Tap the compass or press Home to reset.</p>
     <p>Stand still to cast or channel. Moving or jumping interrupts the spell. Instant skills work while moving.</p>
     <p>For ground spells, aim at green ground. Press Esc or tap the spell again to cancel. Avoid red stripes, including any inside a ring.</p>
     <small>Online matches continue while settings are open.</small>`;
   document.body.append(dialog);
+  refreshControls = () => {
+    for (const id of Object.keys(settings) as (keyof typeof settings)[]) {
+      const el = dialog.querySelector<HTMLInputElement>("#setting-" + id)!;
+      const value = settings[id];
+      if (typeof value === "boolean") el.checked = value;
+      else {
+        el.valueAsNumber = value;
+        el.parentElement!.querySelector("output")!.value = value + "%";
+      }
+    }
+    apply();
+  };
+  dialog.addEventListener("change", () => { if (guestSettings) syncProfile(); });
   document.addEventListener("click", (event) => {
     if ((event.target as Element).closest(".settingsButton")) {
       opened();
@@ -75,7 +102,7 @@ export function installSettings(apply: () => void, opened: () => void) {
     else if (el.id === "setting-arcHud") settings.arcHud = el.checked;
     else settings.shake = el.checked;
     try {
-      localStorage.setItem(key, JSON.stringify(settings));
+      if (!guestSettings) localStorage.setItem(key, JSON.stringify(settings));
     } catch {
       /* Private browsing. */
     }

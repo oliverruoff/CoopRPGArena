@@ -8,6 +8,7 @@ type Motion =
   | "brace"
   | "rush"
   | "stomp"
+  | "kick"
   | "shoot"
   | "loft"
   | "plant"
@@ -72,6 +73,8 @@ export const techniques: Record<string, Technique> = {
   priest_vampiric_embrace: skill("spread","shade","992aff",890,1.4),
   mage_polymorph: skill("thrust","arcane","dfa2ff",720,1.3),
   mage_mirror_image: skill("spread","blink","81caff",680,1.6,.27),
+  mage_silence: skill("thrust","arcane","bc92ff",460,.9,.16),
+  rogue_kick: skill("kick","wind","ffb650",420,.8,.36),
   rogue_blind: skill("jab","wind","ffc361",460,1.2,.18),
   rogue_dismantle: skill("cross","steel","ff8959",490,1.1,.29),
   druid_cyclone: skill("raise","wind","a8ffae",810,1.26),

@@ -17,6 +17,7 @@ from . import dark_classes as dark, tactics
 from .charge import Charge, HeroicLeap
 from .food import collect_roll, conjure_rolls, tick_roll
 from .inputs import combat_events, ground_coordinates, input_direction, is_moving, movement_keys, movement_vector
+from .legacy import PROFILE_ACTIONS, Legacy, ProfileStore, profiles
 from .reconnect import RECONNECT_SECONDS, empty_since, new_ticket, returning_player
 
 
@@ -25,7 +26,7 @@ MAX_TEAM_SIZE = 3
 BUILD_POINTS = 10
 MAX_PVP_SPELLS = 6
 PVP_ACTION_SLOTS = 11
-PREPARATION_SECONDS = 5.0
+PREPARATION_SECONDS = 8.0
 PREPARATION_RAGE = 25  # One Shield Wall. The unused reserve expires at gate lift.
 FFA_RADIUS = 21.0
 ARENA_POOLS = {"teams": ("blade_ridge", "skyreach", "duskveil", "moonwake"),
@@ -182,22 +183,27 @@ class PvPPlayer:
     deaths: int = 0
     revives: int = 0
     biggest_hit: float = 0
-    wins: int = 0
+    legacy: Legacy = field(default_factory=Legacy)
     surrendered: bool = False
     is_bot: bool = False
     bot_role: str = bot_roles.BALANCED
     random_class: bool = False
     think_at: float = 0
+    cover: bots.CoverPlan = field(default_factory=bots.CoverPlan)
     jump_until: float = 0
     battle: tactics.Battle = field(default_factory=tactics.Battle)
     bond: dark.Bond = field(default_factory=dark.Bond)
     charge: Charge | HeroicLeap | None = None
 
+    @property
+    def wins(self) -> int:
+        return self.legacy.journal.pvp_wins
+
 
 class PvPGame:
     """Team skirmishes and free-for-all share targeting, builds and combat."""
 
-    def __init__(self) -> None:
+    def __init__(self, store: ProfileStore | None = None) -> None:
         self.classes = load_json("classes.json")
         self.abilities = load_json("abilities.json")
         # Local copies feed both combat and the client tooltips. Co-op keeps
@@ -222,6 +228,8 @@ class PvPGame:
             self.abilities[spell]["description"] = description
         self.constants = load_json("constants.json")
         self.players: dict[str, PvPPlayer] = {}
+        self.profiles = store or ProfileStore()
+        self.profiles.rosters.append(self.players)
         self.match_state = "lobby"
         self.countdown_until: float | None = None
         self.gates_open_at: float | None = None
@@ -276,6 +284,8 @@ class PvPGame:
             if not player:
                 return
             if self.match_state == "lobby" or player.spectator:
+                if player.legacy.error:
+                    self.profiles.save(player)
                 self.players.pop(player_id, None)
                 if self.match_state == "lobby" and not any(not p.is_bot for p in self.players.values()):
                     self._reset_locked()
@@ -324,6 +334,10 @@ class PvPGame:
     def circular_arena(self) -> bool:
         return self.selected_arena in ROUND_ARENAS
 
+    @property
+    def pillars(self) -> tuple[tuple[float, float, float], ...]:
+        return ARENA_COVER[self.selected_arena]
+
     async def handle_message(self, player_id: str, msg: dict[str, Any]) -> None:
         async with self._lock:
             player = self.players.get(player_id)
@@ -332,8 +346,20 @@ class PvPGame:
             typ = msg.get("type")
             if typ == "set_name":
                 name = str(msg.get("name", "")).strip()
-                if name:
+                if name and player.name != name[:18]:
                     player.name = name[:18]
+                    self.profiles.save(player)
+            elif typ == "save_preferences":
+                self.profiles.update_preferences(player, msg.get("preferences"), self.classes)
+            elif typ in PROFILE_ACTIONS and self.match_state == "lobby" and player.disconnected_at is None:
+                if self.profiles.handle(player, msg, self.classes, f"Gladiator {player.id.split('_')[-1]}"):
+                    if typ == "logout_profile":
+                        player.build.clear()
+                        player.abilities.clear()
+                        player.ability_slots.clear()
+                        self._preview_stats_locked(player)
+                    player.ready = False
+                    self._update_countdown_locked()
             elif typ == "select_mode" and self.match_state == "lobby":
                 self._select_mode_locked(player, msg.get("mode"))
             elif typ == "select_arena" and self.match_state == "lobby":
@@ -589,6 +615,7 @@ class PvPGame:
             random.shuffle(active)
         for index, player in enumerate(active):
             player.think_at = 0
+            player.cover = bots.CoverPlan()
             player.rejoin_ticket = None if player.is_bot else new_ticket()
             if player.random_class:
                 self._equip_bot_locked(player, bot_roles.roll(self.classes, player.bot_role))
@@ -786,9 +813,9 @@ class PvPGame:
     def _drive_bot_locked(self, player: PvPPlayer) -> None:
         bots.drive(self, player, time.monotonic(), True)
 
-    def _route_bot_locked(self, player: PvPPlayer, target: PvPPlayer, sight: bool) -> None:
+    def _route_bot_locked(self, player: PvPPlayer, target: PvPPlayer | bots.CoverSpot, sight: bool) -> None:
         x, z = target.x, target.z
-        if self.selected_arena == "moonwake" and self._is_enemy_locked(player, target):
+        if self.selected_arena == "moonwake" and isinstance(target, PvPPlayer) and self._is_enemy_locked(player, target):
             x, z = moonwake.approach(player, target, self._arena_elapsed(time.monotonic()))
         if not self.circular_arena and target.y > 4 and player.y < 4:
             # Approach a ramp from its foot before climbing onto the deck.
@@ -799,7 +826,7 @@ class PvPGame:
             # Aim for the near tangent of the first obstructing pillar.
             dx, dz = x - player.x, z - player.z
             length = math.hypot(dx, dz) or 1
-            for px, pz, radius in sorted(ARENA_COVER[self.selected_arena], key=lambda p: math.hypot(player.x-p[0], player.z-p[1])):
+            for px, pz, radius in sorted(self.pillars, key=lambda p: math.hypot(player.x-p[0], player.z-p[1])):
                 cross = (px - player.x) * dz - (pz - player.z) * dx
                 projection = (px - player.x) * dx + (pz - player.z) * dz
                 if 0 < projection < length ** 2 and abs(cross / length) < radius + .1:
@@ -822,7 +849,7 @@ class PvPGame:
             player.x *= 0.998
             player.z *= 0.998
         if player.y < 3.8:
-            for px, pz, radius in ARENA_COVER[self.selected_arena]:
+            for px, pz, radius in self.pillars:
                 dx, dz = player.x - px, player.z - pz
                 dist = math.hypot(dx, dz)
                 if dist < radius + .1:
@@ -969,6 +996,8 @@ class PvPGame:
         now = time.monotonic()
         if ability_id == tactics.ICE_BLOCK and tactics.active(player, ability_id, now):
             return tactics.cancel_ice_block(self, player, now, pvp=True)
+        if tactics.silenced(player, now):
+            return self._reject_cast_locked(player, ability_id, "silenced")
         cast_time = ability.get("castTime", 0)
         if ability_id not in tactics.CHANNELS:
             cast_time /= max(0.1, player.stats.get("castSpeed", 1))
@@ -1145,7 +1174,7 @@ class PvPGame:
                 tactics.reflect(self, player, target, ability, now)
             if counter:
                 return
-        if ability["effects"][0]["type"] == "tactical":
+        if ability["effects"][0]["type"] in ("tactical", "silence"):
             if ability["targetType"] == "enemy":
                 player.stealth_until = 0
             return tactics.apply(self, player, target, ability, now, True)
@@ -1609,7 +1638,8 @@ class PvPGame:
         self.winner = next(iter(sides), "draw")
         for p in self.players.values():
             if p.team == self.winner and not p.surrendered:
-                p.wins += 1
+                p.legacy.journal.pvp_wins += 1
+                self.profiles.save(p)
         self.gates_open_at = None
         self._emit_locked({"type": "match_end", "winner": self.winner})
 
@@ -1631,7 +1661,7 @@ class PvPGame:
             length_sq = dx * dx + dz * dz
             if length_sq <= 0:
                 return True
-            for px, pz, radius in ARENA_COVER[self.selected_arena]:
+            for px, pz, radius in self.pillars:
                 t = max(0, min(1, ((px - a.x) * dx + (pz - a.z) * dz) / length_sq))
                 if math.hypot(a.x + dx * t - px, a.z + dz * t - pz) < radius:
                     return False
@@ -1672,6 +1702,8 @@ class PvPGame:
     def _personalize_locked(self, snapshot: dict, player_id: str | None, include_static: bool) -> dict:
         snapshot["reconnectToken"] = self.players[player_id].reconnect_token if player_id in self.players else None
         viewer = self.players.get(player_id)
+        if viewer:
+            snapshot["legacy"] = viewer.legacy.snapshot(False)
         if self.match_state == "running" and viewer and not viewer.spectator:
             hidden = set()
             for pid, other in self.players.items():
@@ -1735,7 +1767,7 @@ class PvPGame:
         }
 
     def _arena_dict(self) -> dict[str, Any]:
-        pillars = [{"x": x, "z": z, "radius": r} for x, z, r in ARENA_COVER[self.selected_arena]]
+        pillars = [{"x": x, "z": z, "radius": r} for x, z, r in self.pillars]
         if self.circular_arena:
             return {
                 "id": self.selected_arena,
@@ -1815,4 +1847,4 @@ class PvPGame:
         self.events = self.events[-60:]
 
 
-pvp_game = PvPGame()
+pvp_game = PvPGame(profiles)

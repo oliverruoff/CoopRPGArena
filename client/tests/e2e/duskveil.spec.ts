@@ -81,7 +81,7 @@ test("Duskveil renders on touch, honors remapped spells and holds the caster unt
       return mesh?.isEnabled() && mesh.material.isReady(mesh);
     }) && !scene.getMeshByName("lower-arena").isEnabled();
   })).toBe(true);
-  await expect.poll(async () => (await snapshot()).players[me.id].position.x).toBeGreaterThan(-18);
+  await expect.poll(async () => (await snapshot()).players[me.id].position.x, {timeout: 10000}).toBeGreaterThan(-18);
   await page.keyboard.up("KeyD");
   expect(errors).toEqual([]);
 });

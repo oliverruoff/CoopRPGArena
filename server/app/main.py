@@ -76,6 +76,7 @@ class Connections:
     async def _write(self, player_id: str, client: Connection) -> None:
         revision = cursor = None
         last_ticket = None
+        last_profile = None
         while self.clients.get(player_id) is client:
             await client.dirty.wait()
             client.dirty.clear()
@@ -91,6 +92,10 @@ class Connections:
                 events = combat_events(world.events, player_id, 20 if isinstance(world, Game) else 30, cursor)
                 snapshot = world._personalize_locked(frame.for_viewer(player_id, events), player_id, full)
                 viewer = world.players.get(player_id)
+                profile = (viewer.legacy.digest, viewer.legacy.preference_revision) if viewer and viewer.legacy.digest else None
+                if profile and profile != last_profile:
+                    # Send presets only on sign-in, reconnect or rejection of an invalid edit.
+                    snapshot["profileData"] = viewer.legacy.journal.preferences
                 ticket = viewer.rejoin_ticket if viewer and world.match_state == "running" else None
                 if ticket and ticket != last_ticket:
                     snapshot["rejoinTicket"] = ticket
@@ -103,6 +108,7 @@ class Connections:
             # Advance only after successful delivery. Never retain socket-specific
             # tokens, hidden enemies or event cursors in the common frame.
             revision, cursor, last_ticket = frame.revision, newest, ticket
+            last_profile = profile
 
     async def _read(self, player_id: str, client: Connection) -> None:
         while self.clients.get(player_id) is client:

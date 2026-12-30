@@ -1,4 +1,4 @@
-"""Co-op progression. Only the player's journal survives a new run."""
+"""Shared player profiles, including the co-op journal and arena presets."""
 
 from __future__ import annotations
 
@@ -16,11 +16,13 @@ from .tactics import stat_factor
 
 if TYPE_CHECKING:
     from .game import Player
+    from .pvp_game import PvPPlayer
 
 RULES = json.loads((Path(__file__).parent / "game_data" / "legacy.json").read_text())
 RELICS = RULES["relics"]
 TALENTS = RULES["talents"]
 THRESHOLDS = RULES["talentWaves"]
+PROFILE_ACTIONS = ("create_profile", "load_profile", "save_profile", "logout_profile")
 
 
 @dataclass
@@ -33,6 +35,8 @@ class Journal:
     feats: list[str] = field(default_factory=list)
     classes: list[str] = field(default_factory=list)
     collection: list[str] = field(default_factory=list)
+    pvp_wins: int = 0
+    preferences: dict | None = None  # Older journals can import their browser data once.
 
     @property
     def points(self) -> int:
@@ -64,6 +68,7 @@ class Legacy:
     digest: str | None = None
     tag: str | None = None
     error: str = ""
+    preference_revision: int = 0
 
     def unlock(self, feat: str) -> None:
         if feat not in self.journal.feats:
@@ -129,7 +134,7 @@ class Legacy:
         j = self.journal
         result = {
             "tag": self.tag, "error": self.error, "waves": j.waves, "best": j.best,
-            "bosses": j.bosses, "talents": j.talents, "points": j.points,
+            "bosses": j.bosses, "talents": j.talents, "points": j.points, "pvpWins": j.pvp_wins,
             "runWaves": self.run.waves, "runPoints": self.run.points, "runFeats": self.run.feats,
             "equipped": self.run.equipped, "offers": self.run.offers,
         }
@@ -166,6 +171,39 @@ def rebuild_lobby_stats(player: Player) -> None:
         player.stats[stat] = previous * value if bonus["mode"] == "mult" else previous + value
 
 
+def _valid_preset(preset: dict) -> bool:
+    if not isinstance(preset, dict) or preset.keys() != {"name", "build", "abilitySlots"}:
+        return False
+    name, build, slots = preset["name"], preset["build"], preset["abilitySlots"]
+    return (
+        isinstance(name, str) and 0 < len(name) <= 32 and bool(name.strip())
+        and isinstance(build, list) and 1 <= len(build) <= 10
+        and all(isinstance(c, str) and re.fullmatch(r"(spell|stat):[a-z0-9_]{1,64}", c) for c in build)
+        and isinstance(slots, dict) and len(slots) <= 6
+        and all(re.fullmatch(r"[a-z0-9_]{1,64}", key) and type(n) is int and 1 <= n <= 11
+                for key, n in slots.items())
+    )
+
+
+def valid_preferences(data: dict, classes: dict) -> bool:
+    """Only browser preferences are importable. Combat validates presets again on use."""
+    if not isinstance(data, dict) or data.keys() != {"settings", "builds"}:
+        return False
+    settings, builds = data["settings"], data["builds"]
+    if not isinstance(settings, dict) or not isinstance(builds, dict) or not builds.keys() <= classes.keys():
+        return False
+    for key, value in settings.items():
+        if key in ("master", "music", "effects", "voice", "scale"):
+            if type(value) not in (int, float) or not (55 if key == "scale" else 0) <= value <= 100:
+                return False
+        elif key not in ("shadows", "lighting", "adaptive", "shake", "arcHud") or type(value) is not bool:
+            return False
+    for presets in builds.values():
+        if not isinstance(presets, list) or len(presets) > 100 or not all(map(_valid_preset, presets)):
+            return False
+    return len(json.dumps(data)) <= 256 * 1024
+
+
 class ProfileStore:
     """Lazy SQLite storage. No login, disk access or profile required for guests."""
 
@@ -175,6 +213,7 @@ class ProfileStore:
         )
         self.path = os.getenv("GAME_PROFILE_DB", default)
         self._db: sqlite3.Connection | None = None
+        self.rosters: list[dict] = []
 
     def db(self) -> sqlite3.Connection:
         if self._db is None:
@@ -184,22 +223,51 @@ class ProfileStore:
             self._db = conn
         return self._db
 
-    def authenticate(self, player: Player, key: str, create: bool, players: list[Player]) -> bool:
+    def update_preferences(self, player: Player | PvPPlayer, data: dict, classes: dict) -> None:
         legacy = player.legacy
-        if legacy.digest:
+        if not legacy.digest:
+            return
+        if not valid_preferences(data, classes):
+            legacy.error = "Could not sync settings or builds. Check your saved builds."
+            # Return the last accepted data so an invalid edit cannot poison later saves.
+            legacy.preference_revision += 1
+            return
+        legacy.journal.preferences = data
+        self.save(player)
+
+    def handle(self, player: Player | PvPPlayer, msg: dict, classes: dict, default_name: str) -> bool:
+        """Return true only when the lobby needs to refresh the player's identity."""
+        legacy = player.legacy
+        action = msg["type"]
+        if action in ("save_profile", "logout_profile"):
+            if not legacy.digest:
+                return False
+            self.save(player)
+            if action == "save_profile" or legacy.error:
+                return False
+            player.legacy = Legacy()
+            player.name = default_name
+            return True
+        if action not in ("create_profile", "load_profile") or legacy.digest:
             return False
+        key, create = msg.get("key"), action == "create_profile"
         # The eight-character public tag lets the client associate an acknowledgement
         # with its own local key. The 192-bit secret never appears in a snapshot.
         if not isinstance(key, str) or not re.fullmatch(r"[a-f0-9]{8}-[a-f0-9]{48}", key):
             legacy.error = "Check your recovery key."
             return False
         digest = hashlib.sha256(key.encode()).hexdigest()
-        if any(other.legacy.digest == digest for other in players):
+        if any(other.legacy.digest == digest for roster in self.rosters for other in roster.values()):
             legacy.error = "This profile is playing in another tab. Close it and try again."
             return False
         try:
             with self.db() as db:
                 if create:
+                    data = msg.get("preferences")
+                    if data is not None and not valid_preferences(data, classes):
+                        legacy.error = "Could not import browser data. Check your saved builds."
+                        return False
+                    legacy.journal.preferences = data
                     legacy.journal.name = player.name
                     db.execute("INSERT INTO profiles VALUES (?,?)", (digest, json.dumps(asdict(legacy.journal))))
                 else:
@@ -218,7 +286,7 @@ class ProfileStore:
         legacy.digest, legacy.tag, legacy.error = digest, key[:8], ""
         return True
 
-    def save(self, player: Player) -> None:
+    def save(self, player: Player | PvPPlayer) -> None:
         legacy = player.legacy
         if not legacy.digest:
             return
@@ -231,3 +299,8 @@ class ProfileStore:
         except (sqlite3.Error, OSError):
             # A locked volume must never terminate combat for everyone.
             legacy.error = "Progress is in memory only. Save again before leaving."
+
+
+# The two game modes run on one event loop. Share both the SQLite connection
+# (also in memory during tests) and the check for an already active player.
+profiles = ProfileStore()

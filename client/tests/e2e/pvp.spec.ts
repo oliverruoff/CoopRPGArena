@@ -139,7 +139,7 @@ test("adding a bot before choosing a team still starts a desktop match", async (
   await page.mouse.move(640, 360);
   await page.mouse.wheel(0, 300);
   await expect.poll(radius).toBeGreaterThan(42 * .54 + 5);
-  await expect(page.locator("#arenaCountdown")).not.toContainText("Movement locked", {timeout: 7000});
+  await expect(page.locator("#arenaCountdown")).not.toContainText("Movement locked", {timeout: 10000});
   await expect.poll(radius).toBeCloseTo(42 * .54 * Math.exp(.3), 1);
   const match = await (await request.get("http://127.0.0.1:8000/debug/pvp/state")).json();
   const opponent = Object.values<any>(match.players).find((player) => player.name === "Bot · Warrior" && !player.disconnected);

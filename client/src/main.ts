@@ -35,9 +35,10 @@ import { techniques, smooth, type Action } from "./techniques";
 import { createHero, poseHero } from "./heroes";
 import { makePlinth } from "./hero-stage";
 import { createSanctum, regions, type Region } from "./sanctum";
-import { installLegacy, renderLegacy, resumeLegacy, type LegacyState } from "./legacy";
+import { installLegacy, receiveProfile, renderLegacy, resumeLegacy, updatePlayerName, type LegacyState } from "./legacy";
+import { savedName, syncPreferences, type ProfileData } from "./profile-data";
 import { companionMeshes, type Summon } from "./companions";
-import { sigil, concealedFrom, frostNovaRemaining } from "./special-spells";
+import { sigil, concealedFrom, frostNovaRemaining, silenceRemaining } from "./special-spells";
 import { updateEncounter, type Wave } from "./battle-ui";
 import { botRoleLabel, installBotPicker } from "./bot-picker";
 import { installRejoin } from "./rejoin";
@@ -77,7 +78,7 @@ type Ability = { pveLevel?: number; formSkill?: boolean; id: string; name: strin
 type CombatEvent = Partial<Danger> & { y?:number; firstBlood?:boolean; streak?:number; killerClass?:string; id: number; type: string; sourceId?: string; targetId?: string; abilityId?: string; castTime?: number; duration?: number; amount?: number; mana?: number; school?: string; status?: string; critical?: boolean; x?: number; z?: number; radius?: number };
 type MatchStats = { name: string; classId: string | null; spectator: boolean; level: number; damageDealt: number; healingDone: number; damageTaken: number; kills: number; deaths: number; biggestHit: number };
 type Snapshot = { raid?: RaidState; raidGuide?: RaidChapter[]; mode?: string; arenaRadius?: number; enemyVision?: {range: number; halfAngle: number}; legacy?: LegacyState; type: string; you: string; reconnectToken?: string; matchState: string; countdown: number | null; players: Record<string, PlayerState>; enemies: Record<string, EnemyState>; mapObjects: MapObject[]; mapRevision?: number; groundEffects?: GroundEffect[]; wave: Wave & { zone?: Region }; abilities: Record<string, Ability>; classes: Record<string, ClassData>; upgrades: Upgrade[]; events: CombatEvent[]; matchStats: Record<string, MatchStats> };
-type IncomingSnapshot = Omit<Snapshot, "mapObjects" | "abilities" | "classes" | "upgrades" | "matchStats"> & { mapObjects?: MapObject[]; abilities?: Record<string, Ability>; classes?: Record<string, ClassData>; upgrades?: Upgrade[]; matchStats?: Record<string, MatchStats>; reconnectToken?: string };
+type IncomingSnapshot = Omit<Snapshot, "mapObjects" | "abilities" | "classes" | "upgrades" | "matchStats"> & { mapObjects?: MapObject[]; abilities?: Record<string, Ability>; classes?: Record<string, ClassData>; upgrades?: Upgrade[]; matchStats?: Record<string, MatchStats>; reconnectToken?: string; profileData?: ProfileData | null };
 
 const classInfo: Record<string, { name: string; description: string; stats: string[] }> = {
   deathknight: {name:"Death Knight",description:"Pull enemies into your runeblade. Blood heals, Plague poisons and Frost hardens your armor.",stats:["HP 146","Energy 100","Armor 25","Runeblade / tank"]},
@@ -123,7 +124,7 @@ const enemyAbilityNames: Record<string, string> = {
 const SNAPSHOT_INTERVAL_MS = 1000 / 20;
 
 // Binding, tooltip, keyboard handling and dragged slots must always agree.
-const slotKeys = isPvpMode ? arenaKeys : [...arenaKeys, "x", "t", "b", "h", "n"];
+const slotKeys = isPvpMode ? arenaKeys : [...arenaKeys, "x", "t", "b", "h", "n", "m"];
 const MAX_ABILITY_SLOTS = slotKeys.length - 1;
 const keySlots: Record<string, number> = {};
 const skillButtons = slotKeys.slice(1).map((key, index) => {
@@ -164,7 +165,8 @@ root.innerHTML = `
       <div class="panelEyebrow">Your party</div>
       <div id="nameField">
         <label for="playerName">Display name</label>
-        <input id="playerName" type="text" maxlength="18" placeholder="Enter name" data-testid="player-name-input" />
+        <input id="playerName" type="text" maxlength="18" placeholder="Enter name" data-testid="player-name-input" disabled />
+        ${isRaidMode ? "" : '<button id="profileButton" data-testid="profile-button" aria-haspopup="dialog">Token</button>'}
       </div>
       <div id="lobbyPlayers"></div>
     </aside>
@@ -277,7 +279,10 @@ root.innerHTML = `
 
 const updateBotPicker = installBotPicker(isPvpMode, send);
 const updateDamage = createDamageMeter(document.getElementById("meterMount")!, classPresentation, isRaidMode);
-if (isPvpMode) queueMicrotask(() => installPvpLobby(send, targetPartyPlayer));
+if (isPvpMode) queueMicrotask(() => {
+  installPvpLobby(send, targetPartyPlayer, seconds => soundtrack?.countdown(seconds));
+  installLegacy(send, true);
+});
 else installLegacy(send);
 const raidUI = isRaidMode ? installRaid(send, () => { orbit.cancel(); stopMovement(); }, enemyAbilityNames) : null;
 const raidWarning = isRaidMode ? installRaidWarnings(enemyAbilityNames, first => {
@@ -548,7 +553,6 @@ let reconnectTimer: number | null = null;
 let reconnectDelay = 1000;
 let hoveredAbilityId: string | null = null;
 let hoverRangeRing: Mesh | null = null;
-let localPlayerName: string | null = null;
 let optimisticAllyTargetId: string | null = null;
 let lastClassPreviewInfoSignature = "";
 let lobbyStatsOpen = false;
@@ -589,6 +593,7 @@ const groundAim = installGroundAim(scene, canvas, (slot, id) => {
   let unavailable = "";
   if (pvp?.preparation && (ability.targetType === "hybrid" || id === "warrior_heroic_leap")) unavailable = castFailures.preparation;
   else if (pvp?.players[state.you].stunned && (id !== "mage_blink" || me.iceBlocked)) unavailable = "Stunned";
+  else if (silenceRemaining(me)) unavailable = castFailures.silenced;
   else if ((id === "warrior_heroic_leap" || id === "druid_wild_charge") && frostNovaRemaining(me)) unavailable = castFailures.rooted;
   else if (me.casting) unavailable = "Already casting";
   else if (cooldown > 0) unavailable = `On cooldown · ${cooldown.toFixed(1)} s`;
@@ -638,7 +643,9 @@ function connect() {
   ws.addEventListener("open", () => {
     text("connection", "Connected");
     reconnectDelay = 1000;
-    if (!isPvpMode && !isRaidMode) resumeLegacy();
+    const name = savedName();
+    const signingIn = !isRaidMode && resumeLegacy();
+    if (!signingIn && name && (!state || state.matchState === "lobby")) send({ type: "set_name", name });
     flushSendQueue();
   });
   ws.addEventListener("message", (event) => {
@@ -661,6 +668,7 @@ function connect() {
     rejoin.update(incoming);
     const incomingHasStatic = incoming.mapObjects !== undefined;
     state = mergeSnapshot(incoming);
+    if (!isRaidMode) receiveProfile(state, incoming.profileData);
     if (!previousState) {
       window.dispatchEvent(new Event("sunfall:connected"));
       scene.onAfterRenderObservable.addOnce(() => window.dispatchEvent(new Event("sunfall:frame")));
@@ -726,12 +734,6 @@ window.addEventListener("pageshow", event => {
 connect();
 
 let abilityDragGesture: { pointerId: number; abilityId: string; x: number; y: number } | null = null;
-function setPlayerName(name: string) {
-  const input = document.querySelector<HTMLInputElement>("#playerName")!;
-  localPlayerName = name.trim().slice(0, 18);
-  input.value = localPlayerName;
-  send({ type: "set_name", name: localPlayerName });
-}
 
 function targetPartyPlayer(playerId: string) {
   if (!state?.players[playerId]) return;
@@ -749,14 +751,16 @@ function targetPartyPlayer(playerId: string) {
   send({ type: "select_target", targetId: playerId });
 }
 
-document.querySelector<HTMLInputElement>("#playerName")!.addEventListener("input", () => {
-  setPlayerName(document.querySelector<HTMLInputElement>("#playerName")!.value);
+// The arena replaces the lobby markup after startup. Bind both modes to its stable parent.
+document.getElementById("lobby")!.addEventListener("input", event => {
+  const field = event.target as HTMLInputElement;
+  if (field.id === "playerName") updatePlayerName(field.value);
 });
-document.querySelector<HTMLInputElement>("#playerName")!.addEventListener("keydown", (event) => {
-  if (event.key === "Enter") {
+document.getElementById("lobby")!.addEventListener("keydown", event => {
+  const field = event.target as HTMLInputElement;
+  if (field.id === "playerName" && event.key === "Enter") {
     event.preventDefault();
-    setPlayerName(document.querySelector<HTMLInputElement>("#playerName")!.value);
-    document.querySelector<HTMLInputElement>("#playerName")!.blur();
+    field.blur();
   }
 });
 
@@ -1126,7 +1130,7 @@ const settingsDialog = installSettings(()=>{
   soundtrack?.mix(settings.music,settings.effects,settings.voice,settings.master);
   if (!settings.adaptive) adaptResolution(false);
   applyResolution();
-},()=>{orbit.cancel();stopMovement();unlockAudio();playUiClickSound();});
+},()=>{orbit.cancel();stopMovement();unlockAudio();playUiClickSound();}, () => syncPreferences(send));
 setInterval(() => {
   if ((input.up || input.down || input.left || input.right || orbit.running) &&
       ws?.readyState === WebSocket.OPEN && state?.matchState === "running" &&
@@ -1332,8 +1336,8 @@ function renderUi() {
   camera.layerMask = inLobby ? LOBBY_LAYER : 0x0fffffff;
   scene.clearColor.a = inLobby ? 0 : 1;
   sanctum?.(!inLobby, state.wave.zone);
+  renderLegacy(state);
   if (!isPvpMode) {
-    renderLegacy(state);
     if (state.raid) raidUI?.update(state.raid, state.raidGuide, state.matchState, !!isSpectator, !!me?.dead);
     if (inLobby && me && !isSpectator) {
       selectedClassId = me.classId;
@@ -1405,7 +1409,7 @@ function renderUi() {
     const nameInput = document.querySelector<HTMLInputElement>("#playerName")!;
     nameInput.disabled = isSpectator && state.matchState === "lobby";
     const isEditingName = document.activeElement === nameInput;
-    if (me && !isEditingName && localPlayerName === null && nameInput.value !== me.name) nameInput.value = me.name;
+    if (me && !isEditingName && nameInput.value !== me.name) nameInput.value = me.name;
     if (ws.readyState === WebSocket.OPEN) {
       text("connection", isSpectator ? "Spectator mode — waiting for the next match" : "Connected");
     }
@@ -1484,6 +1488,7 @@ function renderUi() {
   const hotbarSignature = JSON.stringify([me.classId, me.stats, me.form, me.iceBlocked, me.abilities, me.abilitySlots]);
   const refreshValues = hotbarSignature !== lastHotbarSignature;
   lastHotbarSignature = hotbarSignature;
+  const silence = silenceRemaining(me);
   for (let slot = 1; slot <= MAX_ABILITY_SLOTS; slot++) {
     const abilityId = me.abilities.find((id) => abilitySlot(me, id) === slot);
     const {button: btn, name, cooldown: cooldownLabel, overlay} = hotbar[slot - 1];
@@ -1491,7 +1496,7 @@ function renderUi() {
     // Preserve the spell's real cooldown for when the block ends.
     const releaseIce = releasesIceBlock(me, abilityId);
     const cooldown = abilityId && !releaseIce ? me.cooldowns[abilityId] || 0 : 0;
-    const globalCooldown = abilityId ? me.globalCooldown || 0 : 0;
+    const globalCooldown = abilityId ? Math.max(me.globalCooldown || 0, silence) : 0;
     const shownCooldown = Math.max(cooldown, globalCooldown);
     const ability = abilityId ? state.abilities[abilityId] : undefined;
     const resourceShortfall = ability ? abilityResourceShortfall(me, ability) : 0;
@@ -1547,7 +1552,7 @@ function renderUi() {
     cooldownLabel.toggleAttribute("data-clock", clock);
     setLabel(cooldownLabel, shownCooldown > 0 ? remainingTime(shownCooldown) : "");
     if (ability && shownCooldown > 0) {
-      const duration = cooldown > globalCooldown ? abilityCooldown(ability, me.stats) : 1 - (me.stats.cooldownReduction || 0);
+      const duration = cooldown > globalCooldown ? abilityCooldown(ability, me.stats) : silence ? 1 : 1 - (me.stats.cooldownReduction || 0);
       sweep(overlay, shownCooldown, duration);
     }
   }
@@ -2283,6 +2288,7 @@ function processEvents(events: CombatEvent[]) {
         const reason = immune ? "Boss immune to stun"
           : event.type === "cast_rejected" ? castFailures[event.status || ""] || "Cannot cast"
           : event.status === "knockback" ? "Interrupted by knockback"
+          : event.status === "silenced" ? "Interrupted · Silenced"
           : event.status === "stunned" ? "Interrupted by stun" : "Interrupted by movement";
         alert.textContent = spell.name + " · " + reason;
         alert.hidden = false;
@@ -3841,7 +3847,7 @@ function updateOverheadUi() {
   for (const enemy of Object.values(state.enemies)) {
     const targeted = state.players[state.you]?.targetId === enemy.id;
     const damaged = enemy.hp < enemy.maxHealth;
-    if (!damaged && !targeted && !enemy.casting && !enemy.stunRemaining && !frostNovaRemaining(enemy)) {
+    if (!damaged && !targeted && !enemy.casting && !enemy.stunRemaining && !frostNovaRemaining(enemy) && !silenceRemaining(enemy)) {
       removeEnemyBar(enemy.id);
       continue;
     }
@@ -3879,12 +3885,14 @@ function updateActorHealthBar(actor: EnemyState | PlayerState, node: TransformNo
     const elapsed = (performance.now() - snapshotReceivedAt) / 1000;
     const stun = "iceBlocked" in actor && actor.iceBlocked ? 0 : (actor.stunRemaining ?? 0) - elapsed;
     const frozen = frostNovaRemaining(actor) - elapsed;
+    const silence = silenceRemaining(actor) - elapsed;
     element.classList.toggle("stunnedEnemy", stun > 0);
     element.classList.toggle("frozenEnemy", frozen > 0 && stun <= 0);
     const control = actor.activeEffects?.some(e=>e.abilityId==="druid_cyclone") ? "CYCLONE"
       : actor.activeEffects?.some(e=>e.abilityId==="mage_polymorph") ? "SHEEP"
       : actor.activeEffects?.some(e=>e.abilityId==="rogue_blind") ? "BLINDED" : actor.feared ? "FEARED" : "STUNNED";
     const displayName = stun > 0 ? `${control} ${stun.toFixed(1)}s`
+      : silence > 0 ? `SILENCED ${silence.toFixed(1)}s`
       : frozen > 0 ? `FROZEN ${frozen.toFixed(1)}s` : targeted ? `▼ TARGET: ${actor.name}` : actor.name;
     if (label.textContent !== displayName) label.textContent = displayName;
     const casting = "casting" in actor ? actor.casting || null : null;
@@ -4395,7 +4403,7 @@ function playMatchStateSound(matchState: string) {
   const last = previousMatchState;
   previousMatchState = matchState;
   if (!last) return;
-  if (matchState === "running") playStartSound();
+  if (matchState === "running" && !isPvpMode) playStartSound();
   if (matchState === "victory") playVictorySound();
   if (matchState === "defeat") playDefeatSound();
 }
@@ -4559,6 +4567,8 @@ const specialReleases: Record<string, [Sample, number, number?, number?][]> = {
   priest_vampiric_embrace: [["shade", .43, .65], ["radiance", .17, .81, .16]],
   mage_polymorph: [["ember", .24, 1.7], ["beast", .32, 2.2, .14]],
   mage_mirror_image: [["frost", .34, 1.18], ["frost", .26, 1.47, .15], ["frost", .18, 1.75, .28]],
+  mage_silence: [["shade", .42, 1.7], ["grounding", .36, 1.28, .06]],
+  rogue_kick: [["release", .48, 1.45], ["guard", .42, .88, .04]],
   rogue_blind: [["release", .56, .8], ["draw", .31, 1.65]],
   rogue_dismantle: [["steel", .61, 1.21], ["steel", .45, .87, .1]],
   druid_cyclone: [["cyclone", .56, 1.2]],
