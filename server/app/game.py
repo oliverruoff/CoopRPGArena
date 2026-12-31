@@ -827,12 +827,24 @@ class Game:
             slot = len(self.enemies)
         if typ == "boss":
             typ = "arena_overlord"
-        boss = typ in self.bosses
-        data = self.bosses[typ] if boss else self.enemies_data[typ]
         if position:
             x, z = position.get("x", 0), position.get("z", 0)
         else:
             x, z = self._spawn_position_locked(slot)
+        enemy = Enemy(id=f"enemy_{self._enemy_seq}", type=typ, x=x, z=z,
+                      waypoint=slot + max(1, self.wave.get("rank", self.wave["number"])),
+                      facing=math.atan2(-x, -z), **self._enemy_stats_locked(typ, slot))
+        enemy.special_attack_at = time.monotonic() + (3.0 if enemy.boss else 2.0)
+        self._push_out_of_map_objects_locked(enemy)
+        self._clamp_actor_to_arena_locked(enemy)
+        self._choose_wander_target_locked(enemy)
+        self.enemies[enemy.id] = enemy
+        self.wave["aliveEnemies"] = len(self.enemies)
+        return enemy
+
+    def _enemy_stats_locked(self, typ, slot):
+        boss = typ in self.bosses
+        data = self.bosses[typ] if boss else self.enemies_data[typ]
         # A non-linear raid can encounter the same room at different ranks.
         number = max(1, self.wave.get("rank", self.wave["number"]))
         allies = max(0, sum(self._is_present_locked(p) for p in self.players.values()) - 1)
@@ -853,21 +865,14 @@ class Game:
         # still increase enemy health, without diluting the shared XP to zero.
         xp_divisor = 1 if boss else 1 + min(allies, MAX_PARTY_SIZE - 1) * .22
         hp = round(base_hp * health_multiplier, 1)
-        enemy = Enemy(
-            id=f"enemy_{self._enemy_seq}", type=typ, name=("Empowered " if elite else "") + data["name"],
-            x=x, z=z, hp=hp, max_health=hp, damage=base_damage * damage_multiplier,
+        return dict(
+            name=("Empowered " if elite else "") + data["name"],
+            hp=hp, max_health=hp, damage=base_damage * damage_multiplier,
             attack_interval=data["attackInterval"] * (1 - min(0.18, late * 0.008)),
             attack_range=data["attackRange"], move_speed=data["moveSpeed"] * speed_multiplier,
-            armor=data["armor"], resistance=data["resistance"], boss=boss, elite=elite, waypoint=slot + number,
+            armor=data["armor"], resistance=data["resistance"], boss=boss, elite=elite,
             xp=round(data["xp"] * (1 + (number - 1) * 0.05) / xp_divisor),
-            facing=math.atan2(-x, -z), special_attack_at=time.monotonic() + (3.0 if boss else 2.0),
         )
-        self._push_out_of_map_objects_locked(enemy)
-        self._clamp_actor_to_arena_locked(enemy)
-        self._choose_wander_target_locked(enemy)
-        self.enemies[enemy.id] = enemy
-        self.wave["aliveEnemies"] = len(self.enemies)
-        return enemy
 
     async def tick(self) -> None:
         async with self._lock:

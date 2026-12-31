@@ -114,6 +114,10 @@ class NaxxEncounters(NaxxEffects, RaidExpedition):
 
     def spawn_enemy_locked(self, typ, position=None, *, slot=None):
         enemy = super().spawn_enemy_locked(typ, position, slot=slot)
+        return self._fit_unit(enemy)
+
+    def _fit_unit(self, enemy):
+        typ = enemy.type
         size = SIZES.get(typ, 3.8 if enemy.boss else 1.15)
         enemy.model_size = round(size * (1.16 if enemy.elite else 1), 3)
         enemy.hit_radius = round(enemy.model_size * .86, 3)

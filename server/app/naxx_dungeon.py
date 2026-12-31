@@ -6,6 +6,7 @@ from collections import Counter
 from . import bots
 from .naxx_data import GOTHIK, KEL, RIDERS, SPECTRAL, WingSeals, npc, team
 from .naxx_nav import BOSS_PATHS, DATA, FLOORS, HALLS, MESHES, NEAR, PATROLS, POISON, POSTS, WEIGHTS, cells
+from .naxx_population import NaxxPopulation
 
 WINGS = {1: 3, 4: 6, 7: 9, 10: 13}
 # A boss's script, pillars and warning shapes share the hall's local axes.
@@ -17,7 +18,7 @@ STATIONS = {npc(int(unit)): points for unit, points in DATA["stations"].items()}
 SIEGE = (team(16427), team(16427, 16428), team(16427), team(16427, 16429), team(16427))
 
 
-class NaxxDungeon:
+class NaxxDungeon(NaxxPopulation):
     def __init__(self, store=None):
         super().__init__(store)
         self.constants["arenaRadius"] = 1500
@@ -26,6 +27,8 @@ class NaxxDungeon:
     def _reset_floor(self):
         self.sealed = set()
         self.cleared = set()
+        self.residents = {}
+        self._gate_start = {}
         self.defeated = set()
         self.choosing = False
         self.origin = self.checkpoint = HUB
@@ -47,10 +50,13 @@ class NaxxDungeon:
         self._reset_floor()
         self.choosing = True
         super()._start_wave_locked(number)
+        now = time.monotonic()
+        self.residents = {room: self._create_formation(room, now) for room in HALLS}
 
     def _preview_locked(self, number):
         """Set up an isolated pull for debug tools and combat simulations."""
         self._preview = True
+        self.residents.clear()
         self.choosing = False
         self.sealed = {n for n in WingSeals.names if n < number}
         self.cleared = set(range(1, number))
@@ -62,16 +68,35 @@ class NaxxDungeon:
     def _local(self, point):
         return point[0]-self.origin[0], point[1]-self.origin[1]
 
+    def _remaining(self, number):
+        for first, last in WINGS.items():
+            if first <= number <= last:
+                return last, [i for i in range(first, last+1) if i not in self.cleared and i != number]
+        return None, [15] if number == 14 else []
+
+    def _set_exit(self, number):
+        self.exit = (0, 22)
+        _, remaining = self._remaining(number)
+        if remaining:
+            direction = self._local(self.mesh.toward(self.origin, HALLS[remaining[0]]["center"]))
+            length = max(1., math.hypot(*direction))
+            self.exit = tuple(round(v*min(1., 21/length), 2) for v in direction)
+
     def _enter_locked(self, number, *, retry=False):
         if self.stage == "gate" and not retry and not self._preview:
-            if self.wave["number"] in WingSeals.names:
-                self.sealed.add(self.wave["number"])
-                number = next((i for i, end in WINGS.items() if end not in self.sealed), 14)
+            if self.ritual.room in WingSeals.names:
+                if not self.ritual.quenched:
+                    return
+                self.sealed.add(self.ritual.room)
+                number = next((i for i in range(1, 14) if i not in self.cleared), 14)
                 self.choosing = number < 14
                 self.checkpoint = HUB
             else:
                 self.checkpoint = self._world(*self.exit)
-                return self._travel(number, keep_position=True)
+                _, remaining = self._remaining(self.wave["number"])
+                return self._travel(remaining[0], keep_position=True)
+        if retry and not self._preview and self.stage == "boss":
+            self.residents[number] = self._create_formation(number, time.monotonic())
         self._travel(number, retry=retry)
 
     def _travel(self, number, *, keep_position=False, retry=False):
@@ -85,14 +110,17 @@ class NaxxDungeon:
         self.routes.clear()
         self._scout_at = 0
         self._last_fight = None
-        self.exit = (0, 22)
-        if number not in WingSeals.names and number < 15:
-            direction = self._local(self.mesh.toward(self.origin, HALLS[number+1]["center"]))
-            length = max(1., math.hypot(*direction))
-            self.exit = tuple(round(v*min(1., 21/length), 2) for v in direction)
+        self._set_exit(number)
         super()._enter_locked(number, retry=retry)
         if self._preview:
             return
+        if number == 14:
+            # The actual corridor to the upper throne is blocked until
+            # Sapphiron falls. The crystals use the regular cover renderer.
+            for i in range(5):
+                x, z = self._local((-134, 21+3.6*i))
+                self.map_objects.append(dict(id=f"frost_door_{i}", type="ice", x=x, z=z,
+                                             radius=2, variant=i%2, blocksMovement=True, blocksSight=True))
         if self.choosing:
             self.map_objects = [
                 dict(id=f"atrium_{i}", type="spire", x=x, z=z, radius=1.65,
@@ -125,6 +153,13 @@ class NaxxDungeon:
             self._spawn_boss_locked(now)
 
     def _spawn_boss_locked(self, now):
+        if not self._preview:
+            if boss := self._boss():
+                return boss
+            return self._activate_formation(now)
+        return self._build_opening(now)
+
+    def _build_opening(self, now):
         self._station_count = Counter()
         self._siege = 0
         self._divide_hall(False)
@@ -147,6 +182,9 @@ class NaxxDungeon:
 
     def _spawn_locked(self, unit, x, z, now):
         enemy = super()._spawn_locked(unit, x, z, now)
+        return self._tune_boss(enemy)
+
+    def _tune_boss(self, enemy):
         if enemy.boss and not self._preview:
             room, rank = self.wave["number"], self.wave["rank"]
             if room != rank:
@@ -208,7 +246,8 @@ class NaxxDungeon:
                 continue
             self.choosing = False
             self.checkpoint = HUB
-            self._travel(number, keep_position=True)
+            first = next(i for i in range(number, WINGS[number]+1) if i not in self.cleared)
+            self._travel(first, keep_position=True)
             return
 
     def _populate(self, now):
@@ -252,10 +291,16 @@ class NaxxDungeon:
                 e = self._spawn_locked(npc(16027), *self._local(path[0]), now)
                 self.posts[e.id] = -i
                 self.routes[e.id] = path
-        hall = HALLS[self.wave["number"]]
-        if self.stage == "trash" and any(min(math.dist(v, hall["center"]), math.dist(v, hall["spawn"])) < 47
-                                         for v in viewers):
-            self._spawn_boss_locked(now)
+        if not self.residents:
+            return
+        room = self._nearest_formation(viewers)
+        if room and room != self._active_room():
+            if room != self.wave["number"]:
+                if self._tank_pull or any(e.alerted for e in self.enemies.values()):
+                    return
+                if any(p.charge or p.casting for p in self._living()):
+                    return
+            self._focus_encounter(room, now)
 
     def _wander_enemy_locked(self, enemy, now, dt, hazards=()):
         path = self.routes.get(enemy.id)
@@ -306,6 +351,8 @@ class NaxxDungeon:
         return super().raid_priority(bot, enemy, now)
 
     def _tick_enemies_locked(self, now, dt):
+        if not self._preview:
+            self._patrol_residents(dt)
         super()._tick_enemies_locked(now, dt)
         if self._preview or self.choosing:
             return
@@ -335,6 +382,7 @@ class NaxxDungeon:
                     self._restore_locked(p, now, refill=False)
 
     def _reset_boss_locked(self, now):
+        self._divide_hall(False)
         for eid in list(self.enemies):
             if not self._field_unit(eid):
                 self._remove_warnings_locked(eid)
@@ -345,6 +393,7 @@ class NaxxDungeon:
         for p in self.players.values():
             if p.target_id not in self.enemies:
                 p.target_id = None
+        self.residents[self.wave["number"]] = self._create_formation(self.wave["number"], now)
         self._spawn_boss_locked(now)
 
     def _pull_target_locked(self, player):
@@ -373,7 +422,16 @@ class NaxxDungeon:
                 self._tank_pull = None
                 return
             if self.stage == "boss":
-                self.cleared.add(self.wave["number"])
+                number = self.wave["number"]
+                self.cleared.add(number)
+                self.residents.pop(number, None)
+                last, remaining = self._remaining(number)
+                self.ritual = self.ritual_type(last if last and not remaining else 0)
+                self._set_exit(number)
+                self._gate_start = {p.id: (p.x, p.z) for p in self._living()}
+                if number == 14:
+                    self.map_objects = [o for o in self.map_objects if not o["id"].startswith("frost_door_")]
+                    self._map_revision += 1
                 self.posts.clear()
                 self._field_adds.clear()
                 self.routes.clear()
@@ -384,7 +442,12 @@ class NaxxDungeon:
 
     def _gate_heroes_locked(self):
         x, z = self.exit
-        return {p.id for p in self._living() if not p.is_bot and math.hypot(p.x-x, p.z-z) <= 3.2}
+        # A regular exit is a suggested direction. Leaving the room by
+        # another route is equally valid. Portals still need their ritual.
+        walk = not self._preview and self.ritual.room == 0
+        return {p.id for p in self._living() if not p.is_bot and (
+            math.hypot(p.x-x, p.z-z) <= 3.2 or
+            (walk and p.id in self._gate_start and math.dist((p.x, p.z), self._gate_start[p.id]) >= 8))}
 
     def _tick_players_locked(self, now, dt):
         super()._tick_players_locked(now, dt)
@@ -439,7 +502,7 @@ class NaxxDungeon:
         if not self.wave["number"]:
             return snapshot
         raid = snapshot["raid"]
-        seals = self.sealed | ({self.wave["number"]} if self.ritual.quenched else set())
+        seals = self.sealed | ({self.ritual.room} if self.ritual.quenched else set())
         raid["seals"]["count"] = len(seals)
         raid["cleared"] = len(self.cleared)
         if self.choosing:
@@ -454,10 +517,15 @@ class NaxxDungeon:
             raid.update(objective="Living in the west · Spirits in the east")
         elif self.stage == "boss" and self.chamber.boss == KEL and self._gated and not self._preview:
             raid.update(objective=f"Defend the centre · {len(raid['links'])} attackers")
-        elif self.stage == "gate" and self.wave["number"] in WingSeals.names and not self.ritual.locked:
+        elif self.stage == "gate" and self.ritual.quenched:
             raid.update(objective="Enter the Frostwyrm Lair" if len(seals) == 4 else "Return to the atrium",
                         hint="Step into the portal to take the party with you.")
+        elif self.stage == "gate" and not self.ritual.locked and not self._preview:
+            _, remaining = self._remaining(self.wave["number"])
+            raid.update(objective=f"Explore toward {self.rooms[remaining[0]-1].name}",
+                        hint="Keep walking or take another passage.")
         raid["dungeon"] = dict(origin=self.origin, exit=self.exit, goal=self.exit,
+                               defeated=sorted(self.cleared), bosses=self._resident_snapshot(snapshot),
                                choosing=self.choosing, seals=sorted(seals))
         return snapshot
 
@@ -474,6 +542,8 @@ class NaxxDungeon:
             end = self._world(0, 17) if self.ritual.locked else self._world(*self.exit)
         elif boss := self._boss():
             end = self._world(boss.x, boss.z)
+        elif group := self.residents.get(self.wave["number"]):
+            end = group.position(group.members[0])
         else:
             end = HALLS[self.wave["number"]]["spawn"]
         goal = self._local(self.mesh.toward(pos, end))
@@ -481,7 +551,7 @@ class NaxxDungeon:
         return snapshot
 
     def _gate_action_locked(self, player, msg):
-        if msg["type"] == "raid_advance" and self.wave["number"] not in WingSeals.names:
+        if msg["type"] == "raid_advance" and self.ritual.room not in WingSeals.names:
             return
         if msg["type"] == "raid_quench" and math.hypot(player.x, player.z-17) > 5:
             return

@@ -5,7 +5,7 @@ import time
 import pytest
 
 from app.naxx import NaxxGame
-from app.naxx_data import npc
+from app.naxx_data import OPENING, ROOMS, npc
 from app.naxx_nav import FLOORS, HALLS, MESHES, PATROLS, POSTS
 
 
@@ -16,6 +16,48 @@ def raid():
     game._equip_bot_locked(hero, "hunter")
     game._start_match_locked()
     return game, hero
+
+
+def test_all_formations_exist_and_patrol_before_the_wing_choice(raid):
+    game, hero = raid
+    actors = [actor for group in game.residents.values() for actor in group.members]
+    assert len({actor.id for actor in actors}) == len(actors)
+    assert sum(actor.boss for actor in actors) == 18
+    for number, group in game.residents.items():
+        boss = ROOMS[number-1].boss
+        assert tuple(e.type for e in group.members) == (boss, *OPENING.get(boss, ()))
+    before = game._snapshot_locked(hero.id)["raid"]["dungeon"]["bosses"]
+    assert set(before) == set(range(1, 16))
+    for tick in range(10):
+        game._tick_enemies_locked(time.monotonic()+tick*.1, .1)
+    after = game._snapshot_locked(hero.id)["raid"]["dungeon"]["bosses"]
+    assert {room for room in before if before[room] != after[room]} == {7, 10, 11}
+    assert game.choosing and not game.enemies
+
+
+def test_walk_between_idle_formations_preserves_actors_and_world_coordinates(raid):
+    game, hero = raid
+    now = time.monotonic()
+    hero.x, hero.z = 36, 36
+    game._tick_players_locked(now, 0)
+    original = game.residents.copy()
+    for number in (2, 1, 2):
+        pos = HALLS[number]["spawn"]
+        hero.x, hero.z = game._local(pos)
+        game._populate(now)
+        assert game._world(hero.x, hero.z) == pytest.approx(pos)
+        assert game._boss() is original[number].members[0]
+        assert all(game.enemies[e.id] is e for e in original[number].members)
+    game._boss().alerted = True
+    hero.x, hero.z = game._local(HALLS[1]["spawn"])
+    game._populate(now)
+    assert game._boss() is original[2].members[0]
+    view = game._snapshot_locked(hero.id)
+    visible = view["enemies"][original[1].members[0].id]
+    assert visible["distant"] and visible["position"]["x"] == pytest.approx(hero.x, abs=.01)
+    game._enter_locked(2, retry=True)
+    assert game.residents[2] is not original[2]
+    assert all(game.residents[i] is group for i, group in original.items() if i != 2)
 
 
 @pytest.mark.parametrize("number", range(1, 16))

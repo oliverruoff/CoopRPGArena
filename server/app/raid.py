@@ -132,10 +132,13 @@ class RaidExpedition(BuildRules, Game):
 
     def spawn_enemy_locked(self, typ, position=None, *, slot=None) -> Enemy:
         enemy = super().spawn_enemy_locked(typ, position, slot=slot)
+        return self._scale_raid_enemy(enemy)
+
+    def _scale_raid_enemy(self, enemy):
         tuning = self.constants["raidScaling"]
         if enemy.boss:
             stats = tuning["boss"]
-        elif typ in self.recurring_adds:
+        elif enemy.type in self.recurring_adds:
             stats = tuning["recurring"]
         else:
             stats = tuning["regular"]
@@ -658,7 +661,7 @@ class RaidExpedition(BuildRules, Game):
                     cleared=number if stage in ("gate", "victory") else number - 1)
         raid["seals"] = self.ritual.describe(stage == "gate", time.monotonic())
         if stage == "gate" and self.ritual.locked:
-            raid.update(objective=f"Quench the {self.ritual_type.names[number]} seal",
+            raid.update(objective=f"Quench the {self.ritual_type.names[self.ritual.room]} seal",
                         hint="Use Quench or stand in the glowing pool. Hold still for 2 seconds.")
         if stage == "gate":
             raid["reward"] = "Choose a relic"

@@ -11,7 +11,6 @@ from unittest.mock import patch
 
 from app import bots
 from app.naxx import NaxxGame
-from app.naxx_nav import HALLS
 
 PASSAGES = {1: (38, 38), 4: (38, -38), 7: (-38, -38), 10: (-38, 38)}
 PARTY = [("damage", "hunter"), ("tank", "warrior"), ("healer", "priest"),
@@ -46,7 +45,8 @@ async def lead(game, hero, now):
             # Shielded bosses and the riders are approached from the centre.
             steer(game, hero, (0, 0) if room in (8, 9, 13, 15) else (boss.x, boss.z))
         else:
-            steer(game, hero, game._local(HALLS[room]["spawn"]))
+            group = game.residents[room]
+            steer(game, hero, game._local(group.position(group.members[0])))
 
 
 async def run(seed, retries, minutes, roster):

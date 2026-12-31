@@ -12,7 +12,9 @@ Mit **M** öffnet ihr die Karte. Der gelbe Pfeil zeigt euch, blaue Punkte zeigen
 
 ![Karte der Nekropole mit Spielerposition und vier Vierteln](spielbilder/naxx-live-map.jpg)
 
-Innerhalb eines Viertels folgt ihr der Bossreihenfolge. Durchquert nach dem Kampf den markierten Ausgang. Nach Maexxna, Loatheb, den vier Reitern und Thaddius muss ein Spieler zwei Sekunden im Siegelkreis stehen bleiben. Das Portal führt danach zurück ins Atrium. Mit vier Siegeln gelangt ihr zur oberen Ebene mit Sapphiron und Kel’Thuzad.
+Alle 15 Bossgruppen sind ab Raidbeginn in der Instanz. Die nummerierten Markierungen folgen den Patrouillen. Im unteren Stockwerk bestimmt ihr die Reihenfolge selbst. Der grüne Wegpunkt schlägt eine Route vor. Bleibt als Gruppe zusammen, denn der Raid unterstützt jeweils einen aktiven Bosskampf. Besiegte Bosse bleiben bis zum Zurücksetzen der Instanz tot.
+
+Sobald alle Bosse eines Viertels gefallen sind, erscheint das Siegel im zuletzt geräumten Saal. Ein Spieler muss es dort zwei Sekunden lang kanalisieren. Das Portal führt euch zurück ins Atrium. Mit vier Siegeln gelangt ihr zu Sapphiron auf der oberen Ebene. Sein Tod öffnet den Eisgang zu Kel’Thuzad.
 
 ## Vor dem nächsten Kampf
 
