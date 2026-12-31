@@ -32,14 +32,14 @@ def test_raid_tuning_after_party_and_elite_scaling(raid_type, room, party_size, 
         assert tuned.attack_interval == baseline.attack_interval
 
 
-def test_two_damage_dealers_face_stronger_giants_and_level_up_before_next_pack():
+def test_two_damage_dealers_face_stronger_giants_with_no_leveling_between_packs():
     raid = RaidGame()
     hunter, mage = raid.add_player_locked(), raid.add_player_locked()
     raid._equip_bot_locked(hunter, "hunter")
     raid._equip_bot_locked(mage, "mage")
     raid._start_match_locked()
     giants = list(raid.enemies.values())
-    assert len(giants) == 2 and hunter.level == mage.level == 4
+    assert len(giants) == 2 and hunter.level == mage.level == 1
     assert all(giant.hp == giant.max_health == 380 for giant in giants)
     mage.x, mage.z = giants[0].x, giants[0].z - 2
     now = time.monotonic()
@@ -50,18 +50,18 @@ def test_two_damage_dealers_face_stronger_giants_and_level_up_before_next_pack()
 
     for giant in giants:
         raid._kill_enemy_locked(giant.id, hunter.id)
-    assert raid.pack == 2 and hunter.level == mage.level == 5
+    assert raid.pack == 2 and hunter.level == mage.level == 1
     imp = next(iter(raid.enemies.values()))
-    assert imp.max_health == 106
-    assert imp.damage == pytest.approx(6 * 1.80 * 1.10)
+    assert imp.max_health == 100
+    assert imp.damage == pytest.approx(6 * 1.80)
     raid._enter_locked(1, retry=True)
     retried = next(iter(raid.enemies.values()))
-    assert retried.max_health == 402.8
-    assert retried.damage == pytest.approx(giants[0].damage * 1.10)
+    assert retried.max_health == 380
+    assert retried.damage == pytest.approx(giants[0].damage)
 
 
 @pytest.mark.parametrize("raid_type", (RaidGame, NaxxGame, SpireGame))
-def test_spawn_uses_mean_level_of_connected_party_including_bots(raid_type):
+def test_spawn_is_independent_of_party_level(raid_type):
     raid = raid_type()
     hero = raid.add_player_locked()
     bot = raid.add_player_locked(bot=True)
@@ -74,18 +74,18 @@ def test_spawn_uses_mean_level_of_connected_party_including_bots(raid_type):
     assert spectator.spectator
     spectator.level = absent.level = 60
     # Keep room, slot and party size fixed while only the levels change.
-    for unit, hp_rate, damage_rate in ((raid.chamber.packs[0][0], .06, .10), (raid.chamber.boss, .02, .05)):
-        hero.level = bot.level = 4
+    for unit in (raid.chamber.packs[0][0], raid.chamber.boss):
+        hero.level = bot.level = 1
         first = raid.spawn_enemy_locked(unit, dict(x=0, z=0), slot=0)
         hp, damage = first.max_health, first.damage
         hero.level, bot.level = 20, 29
         later = raid.spawn_enemy_locked(unit, dict(x=0, z=0), slot=0)
-        assert later.hp == later.max_health == pytest.approx(hp * (1 + 20.5 * hp_rate), abs=.1)
-        assert later.damage == pytest.approx(damage * (1 + 20.5 * damage_rate))
+        assert later.hp == later.max_health == hp
+        assert later.damage == damage
         assert (first.hp, first.max_health, first.damage) == (hp, hp, damage)
 
 
-def test_recurring_crypt_guards_gain_less_health_but_hit_as_hard_as_reavers():
+def test_recurring_crypt_guards_have_less_health_but_hit_as_hard_as_reavers():
     raid = NaxxGame()
     for hero in ("warrior", "mage", "priest"):
         raid._equip_bot_locked(raid.add_player_locked(), hero)
@@ -98,8 +98,8 @@ def test_recurring_crypt_guards_gain_less_health_but_hit_as_hard_as_reavers():
     # respawns every Locust Swarm and releases two scarabs on death.
     guard = next(e for e in raid.enemies.values() if e.type == npc(16573))
     reaver = raid.spawn_enemy_locked(npc(15978))
-    assert guard.max_health == round(141 * 2.2 * 1.25 * 1.04, 1)
-    assert guard.max_health < reaver.max_health / 2
+    assert guard.max_health == round(141 * 2.2 * 1.25, 1)
+    assert guard.max_health < reaver.max_health
     assert guard.damage == pytest.approx(reaver.damage)
 
 
@@ -113,7 +113,6 @@ def test_retry_and_real_casts_apply_damage_increase_once(raid_type, special):
     hero = raid.add_player_locked()
     raid._equip_bot_locked(hero, "warrior")
     raid._start_match_locked()
-    hero.level = 24
     if isinstance(raid, NaxxGame):
         raid._preview_locked(1)
     now = time.monotonic()
@@ -125,9 +124,7 @@ def test_retry_and_real_casts_apply_damage_increase_once(raid_type, special):
                                     (boss, "enemy_swing", 1.40), (boss, special, 1.55)):
             raid._start_enemy_cast_locked(source, hero, key, now)
             untuned = raid.chamber.damage if source.boss else raid.guards[source.type]["damage"]
-            # Solo growth is a quarter of the group rate for the 20 earned levels.
-            growth = 1.25 if source.boss else 1.50
-            expected = untuned * 1.80 * growth * raid.enemy_attacks[key].get("power", 1) * factor
+            expected = untuned * 1.80 * raid.enemy_attacks[key].get("power", 1) * factor
             assert raid.ground_effects[-1]["damage"] == pytest.approx(expected)
             raid._interrupt_enemy_locked(source)
 

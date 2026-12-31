@@ -90,9 +90,13 @@ export function installOrbit(
   }
   canvas.addEventListener("pointerdown", begin, true);
   overhead.addEventListener("pointerdown", begin, true);
-  canvas.addEventListener("pointermove", e => {
+  // A moving label can receive the release before capture reaches the canvas.
+  // Track only our own contacts, but finish them wherever the browser sends them.
+  window.addEventListener("pointermove", e => {
     const point = contacts.get(e.pointerId);
     if (!point) return;
+    // A missed release must never turn a subsequent hover into a drag.
+    if (e.pointerType === "mouse" && !(e.buttons & 3)) return finish(e);
     if (!playing() || aiming()) return cancel();
     const dx = e.clientX - point.x;
     const dy = e.clientY - point.y;
@@ -113,7 +117,8 @@ export function installOrbit(
       if (right) freeLookYaw = undefined;
       setRunning((e.buttons & 3) === 3);
     }
-    if (!running && !point.dragged && Math.hypot(dx, dy) < (e.pointerType === "touch" ? 8 : right ? 1 : 4)) return;
+    const threshold = right ? 1 : e.pointerType === "touch" || point.plateId ? 8 : 4;
+    if (!running && !point.dragged && Math.hypot(dx, dy) < threshold) return;
     if (mouse && !right) freeLookYaw ??= camera.alpha - home;
     else freeLookYaw = undefined;
     // Pointer capture plus CSS avoids repeated browser lock prompts in F11.
@@ -141,8 +146,8 @@ export function installOrbit(
     const rect = canvas.getBoundingClientRect();
     select(e.clientX - rect.left, e.clientY - rect.top, e.button === 2, point.plateId);
   }
-  canvas.addEventListener("pointerup", finish, true);
-  canvas.addEventListener("pointercancel", finish, true);
+  window.addEventListener("pointerup", finish, true);
+  window.addEventListener("pointercancel", finish, true);
   canvas.addEventListener("lostpointercapture", finish);
   function wheel(e: WheelEvent) {
     if (!playing() || e.ctrlKey) return;

@@ -7,7 +7,8 @@ from typing import Any
 
 from . import bots, tactics
 from .encounters import in_danger
-from .game import Enemy, Game, Player
+from .builds import BUILD_ACTIONS, BUILD_POINTS, MAX_PVP_SPELLS, PVP_ATTRIBUTES, BuildRules
+from .game import Enemy, Game, Player, load_json
 from .legacy import ProfileStore
 from .raid_attacks import BOSS_ATTACKS, pattern
 from .raid_data import CHAMBERS, Chamber
@@ -25,7 +26,7 @@ BOSS_SPECIAL_DAMAGE = 1.55
 BOSS_SPECIAL_MIN_HEALTH = .48
 
 
-class RaidExpedition(Game):
+class RaidExpedition(BuildRules, Game):
     """Party, checkpoints, guide, warnings and rewards shared with Hollow Spire."""
     # Share profiles, but keep co-op talents and journal progress out of raids.
     mastery_enabled = False
@@ -45,11 +46,21 @@ class RaidExpedition(Game):
 
     def __init__(self, store: ProfileStore | None = None) -> None:
         super().__init__(store)
+        # Fixed raid stats are visible in the lobby. Keep PvE damage and healing
+        # while offering the same spell pool and hotkeys as saved arena builds.
+        self.constants["maxLevel"] = 1
+        self.upgrades = []
+        for spell in load_json("pvp_balance.json")["excludedAbilities"]:
+            self.abilities.pop(spell, None)
+        for hero in self.classes.values():
+            for stat, growth in hero["statGrowth"].items():
+                hero["baseStats"][stat] += growth * self.constants["raidScaling"]["baseGrowth"]
         self.bosses = {room.boss: room.boss_stats() for room in self.rooms}
         self.enemies_data = self.guards.copy()
         self.enemy_attacks.update(self.guard_attacks)
         self.enemy_attacks.update(self.boss_attacks)
         self.constants["pveHealthPerAlly"] = {"boss": .86, "regular": .28}
+        self.constants["enemyVision"]["range"] = self.constants["raidVisionRange"]
         self._guide = [
             dict(id=room.boss, boss=room.boss_name, name=room.name, hint=room.hint, phaseHint=room.phase_hint,
                  seal=self.ritual_type.names.get(number),
@@ -64,18 +75,62 @@ class RaidExpedition(Game):
         self.ritual = self.ritual_type()
         self.stage = "trash"
         self.pack = 1
-        self._rewarded_packs = 0
         self._in_gate: set[str] = set()
         self._phase = 1
         self._tank_pull: str | None = None
+
+    def _preview_stats_locked(self, player: Player) -> None:
+        super()._preview_stats_locked(player)
+        player.base_stats = dict(self.classes[player.class_id]["baseStats"]) if player.class_id else {}
+
+    def _profile_changed_locked(self, player: Player, action: str) -> None:
+        if action == "logout_profile":
+            self._edit_build_locked(player, {"type": "reset_build"})
+
+    def _valid_build_locked(self, player: Player) -> bool:
+        return super()._valid_build_locked(player) and len(player.abilities) == MAX_PVP_SPELLS
+
+    def _equip_bot_locked(self, bot: Player, hero: str) -> None:
+        bot.class_id = hero
+        bot.name = f"Bot · {self.classes[hero]['name']}"[:18]
+        bot.ability_slots.clear()
+        self._equip_kit_locked(bot)
+        if hero == "warrior" and bot.bot_role == "tank":
+            bot.build[bot.build.index("spell:warrior_intervene")] = "spell:warrior_taunting_blow"
+            self._sync_loadout_locked(bot)
+        self._preview_stats_locked(bot)
+        bot.think_at = 0
+        bot.ready = True
+
+    def _start_match_locked(self) -> None:
+        if any(self._is_present_locked(p) and not self._valid_build_locked(p) for p in self.players.values()):
+            self.countdown_until = None
+            return
+        super()._start_match_locked()
+
+    def _starting_loadout_locked(self, player: Player) -> None:
+        self._sync_loadout_locked(player)
+        self._preview_stats_locked(player)
+
+    def _player_dict(self, player, now):
+        result = super()._player_dict(player, now)
+        result["build"] = player.build
+        return result
 
     @property
     def chamber(self) -> Chamber:
         return self.rooms[max(1, self.wave["number"]) - 1]
 
+    def _encounter_multipliers(self, number, allies):
+        # Chamber stats already rise with progress. Fixed builds need only a
+        # fraction of wave growth, especially without a tank or healer.
+        health, damage = super()._encounter_multipliers(number, allies)
+        tuning = self.constants["raidScaling"]
+        growth = tuning["roomGrowth"]
+        solo = 1 if allies else 1 - tuning["soloReduction"] * min(1, (number - 1) / tuning["soloRamp"])
+        return (1 + (health - 1) * growth) * solo, (1 + (damage - 1) * growth) * solo
+
     def spawn_enemy_locked(self, typ, position=None, *, slot=None) -> Enemy:
-        # Snapshot the same roster as party-size scaling. A level earned after
-        # a pull affects the next spawn, never an enemy already in combat.
         enemy = super().spawn_enemy_locked(typ, position, slot=slot)
         tuning = self.constants["raidScaling"]
         if enemy.boss:
@@ -84,14 +139,9 @@ class RaidExpedition(Game):
             stats = tuning["recurring"]
         else:
             stats = tuning["regular"]
-        levels = [p.level for p in self.players.values() if self._is_present_locked(p)]
-        gained = max(0, sum(levels) / max(1, len(levels)) - tuning["startLevel"])
-        if len(levels) == 1:
-            # A lone hero must handle every add and has no dedicated healer.
-            gained *= tuning["soloLevelFactor"]
-        health = stats["health"] * (1 + gained * stats["healthPerLevel"])
-        enemy.hp = enemy.max_health = round(enemy.max_health * health, 1)
-        enemy.damage *= tuning["damage"] * (1 + gained * stats["damagePerLevel"])
+        enemy.hp = enemy.max_health = round(enemy.max_health * stats["health"], 1)
+        enemy.damage *= tuning["damage"]
+        enemy.xp = 0
         return enemy
 
     def _generate_map_locked(self) -> None:
@@ -119,6 +169,8 @@ class RaidExpedition(Game):
                 warning["expiresAt"] += pause
         for enemy in self.enemies.values():
             enemy.attack_at += pause
+            if enemy.auto_attack_at is not None:
+                enemy.auto_attack_at += pause
             enemy.special_attack_at += pause
             if enemy.casting:
                 enemy.casting["startAt"] += pause
@@ -127,13 +179,6 @@ class RaidExpedition(Game):
             self.ritual.started += pause
 
     def _start_wave_locked(self, number: int) -> None:
-        # Game starts the match with a built map and fresh level-one characters.
-        if number == 1:
-            start_level = self.constants["raidScaling"]["startLevel"]
-            opening_xp = sum(self._level_xp(level) for level in range(1, start_level))
-            for player in self.players.values():
-                if self._is_present_locked(player):
-                    self._give_xp_locked(player, opening_xp)
         self._enter_locked(number)
 
     def _enter_locked(self, number: int, *, retry: bool = False) -> None:
@@ -148,8 +193,6 @@ class RaidExpedition(Game):
         self._boss_slain = False
         self._phase = 1
         self._in_gate.clear()
-        if not retry:
-            self._rewarded_packs = 0
         self.ground_effects.clear()
         self.enemies.clear()
         now = time.monotonic()
@@ -166,7 +209,7 @@ class RaidExpedition(Game):
         self._spawn_pack_locked(1, now)
 
     def _restore_locked(self, player: Player, now: float, *, refill: bool) -> None:
-        """Reset combat, retaining learned skills, assigned keys, upgrades and relics."""
+        """Reset combat, retaining the build, assigned keys and relics."""
         self._tick_stat_buffs_locked(player, math.inf)
         self._clear_shapeshift_locked(player)
         player.shield = player.shield_until = player.stealth_until = player.jump_until = 0
@@ -296,13 +339,9 @@ class RaidExpedition(Game):
         if self.stage not in ("trash", "boss"):
             return
         self._remove_warnings_locked("arena")
-        # Replaying a checkpoint cannot farm the same skill points twice.
-        award = self.stage == "boss" or self.pack > self._rewarded_packs
         for p in self.players.values():
             if not self._is_present_locked(p):
                 continue
-            if award:
-                self._give_xp_locked(p, self._level_xp(p.level) - p.xp)
             self._clear_player_dots_locked(p)
             if p.dead:
                 p.dead = False
@@ -312,7 +351,6 @@ class RaidExpedition(Game):
                 p.hp = min(maximum, p.hp + maximum * (.35 if self.stage == "trash" else 1))
             p.resource = min(p.stats["maxResource"], p.resource + .4 * p.stats["maxResource"])
         if self.stage == "trash":
-            self._rewarded_packs = max(self.pack, self._rewarded_packs)
             if self.pack < len(self.chamber.packs):
                 self._spawn_pack_locked(self.pack + 1, now)
             else:
@@ -623,7 +661,7 @@ class RaidExpedition(Game):
             raid.update(objective=f"Quench the {self.ritual_type.names[number]} seal",
                         hint="Use Quench or stand in the glowing pool. Hold still for 2 seconds.")
         if stage == "gate":
-            raid["reward"] = "+1 level · Choose a relic"
+            raid["reward"] = "Choose a relic"
         elif stage == "victory":
             raid["reward"] = f"{len(self.rooms)} bosses defeated"
         snapshot["raid"] = raid
@@ -637,10 +675,20 @@ class RaidExpedition(Game):
                 target=target.id, name=target.name, active=self._tank_pull is not None))
         if include_static:
             snapshot["raidGuide"] = self._guide
+            snapshot["attributes"] = PVP_ATTRIBUTES
+        snapshot.update(buildPoints=BUILD_POINTS, maxSpells=MAX_PVP_SPELLS)
         return snapshot
 
     async def handle_message(self, player_id: str, msg: dict[str, Any]) -> None:
         kind = msg.get("type")
+        if kind in BUILD_ACTIONS:
+            async with self._lock:
+                player = self.players.get(player_id)
+                if player and not player.is_bot and self._is_present_locked(player):
+                    self._edit_build_locked(player, msg)
+            return
+        if kind in ("choose_upgrade", "choose_lobby_upgrade", "remove_lobby_upgrade", "reset_lobby_upgrades"):
+            return
         if kind == "cast_ability" and self.match_state != "running":
             return
         if kind not in ("raid_advance", "raid_quench", "raid_retry", "raid_pull"):

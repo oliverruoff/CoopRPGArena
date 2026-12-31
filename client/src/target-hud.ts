@@ -82,13 +82,14 @@ export function sweep(element: HTMLElement, remaining: number, duration: number 
   element.style.setProperty("--elapsed", (100 * elapsed).toFixed(2) + "%");
 }
 
-export type NumberKind = "healing" | "incoming" | "attack" | "ability" | "mana" | "other";
+export type NumberKind = "healing" | "incoming" | "attack" | "ability" | "mana";
 
 export function numberKind(event: { sourceId?: string; targetId?: string; abilityId?: string; amount?: number },
-                           healing: boolean, you: string): NumberKind {
+                           healing: boolean, you: string): NumberKind | null {
+  // Summon hits carry their owner's sourceId. Selected units get no exemption.
+  if (event.sourceId !== you && event.targetId !== you) return null;
   if (healing) return event.amount ? "healing" : "mana";
   if (event.targetId === you) return "incoming";
-  if (event.sourceId !== you) return "other";
   return event.abilityId === "auto_attack" ? "attack" : "ability";
 }
 

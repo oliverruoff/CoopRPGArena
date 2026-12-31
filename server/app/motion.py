@@ -4,8 +4,9 @@ from math import atan2, sqrt
 
 from .inputs import input_direction, movement_vector
 
-GRAVITY = 19.5
-LIFT = 7.6
+# Keep the rendered arc and camera in client/src/jump.ts in sync.
+GRAVITY = 25.
+LIFT = 7.3
 DURATION = 2 * LIFT / GRAVITY
 
 
@@ -51,13 +52,22 @@ def heading(player, now):
 
 
 def land(player, now, floor):
+    """Return vertical ground lost once, excluding the height of the jump itself."""
     if not player.jump:
-        return
+        return 0.
     if player.jump_until:
         player.jump_until = player.jump.landing(floor)
     if now >= player.jump_until:
+        drop = max(0., player.jump.floor - floor)
         player.jump = None
         player.jump_until = 0
+        return drop
+    return 0.
+
+
+def fall_damage(player, drop, tuning):
+    excess = max(0., drop - tuning["safeHeight"])
+    return min(player.hp, player.stats["maxHealth"] * excess * tuning["healthPerMeter"])
 
 
 def flight(player, now):

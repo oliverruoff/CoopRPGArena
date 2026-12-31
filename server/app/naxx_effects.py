@@ -38,6 +38,10 @@ class NaxxEffects(NaxxActions):
                 and enemy.casting["abilityId"] == "boss_nx_dance"):
             enemy.special_attack_at = now + 3.8
 
+    def _enemy_auto_attack_locked(self, enemy, target, now):
+        if enemy.type != SAPPHIRON or enemy.last_special != "boss_nx_icebolt":
+            super()._enemy_auto_attack_locked(enemy, target, now)
+
     def _start_enemy_cast_locked(self, enemy, target, ability_id, now):
         if ability_id == "boss_nx_dance":
             # Use a per-game spell entry so animation, cast bar and all

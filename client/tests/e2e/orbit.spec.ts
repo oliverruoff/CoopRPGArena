@@ -234,8 +234,12 @@ test("right drag steers a held W immediately, and Shift+Tab shows wave stats", a
   await page.mouse.up({button:"right"});
   const released = (await hero()).position;
   await expect.poll(async () => (await hero()).position.z).toBeGreaterThan(released.z+.4);
+  // A tree can push the hero sideways. With RMB up, the server derives
+  // facing from the movement vector before resolving those collisions.
+  const walking = await hero();
   await page.keyboard.up("w");
-  expect((await hero()).position.x).toBeCloseTo(released.x,1);
+  expect(walking.aiming).toBeUndefined();
+  expect(walking.facing).toBeCloseTo(0,1);
 });
 
 test("right drag keeps A and D perpendicular to gaze and normalizes diagonal steps", async ({page}) => {

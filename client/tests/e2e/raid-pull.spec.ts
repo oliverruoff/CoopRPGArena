@@ -35,7 +35,7 @@ async function enter(page: Page, request: APIRequestContext, raid: typeof raids[
   await expect(page.getByLabel("Role for Warrior")).toHaveValue(role);
   await press(page.getByTestId("bots-done"));
   await press(page.getByTestId("class-mage"));
-  await press(page.locator("#quickBlessings"));
+  await press(page.getByTestId("pvp-quick-build"));
   await press(page.getByTestId("ready-button"));
   await skipRaidIntro(page, raid.touch);
 

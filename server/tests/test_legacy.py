@@ -365,6 +365,7 @@ async def test_raid_shares_profile_and_builds_but_not_mastery_or_relics(database
     await raid.handle_message(player.id, {"type": "toggle_talent", "talent": "heart"})
     assert player.stats == player.base_stats and player.legacy.journal.talents == ["heart"]
 
+    await raid.handle_message(player.id, {"type": "quick_build"})
     raid._start_match_locked()
     await raid.debug_action("raid_room", {"stage": "gate"})
     offer = player.legacy.run.offers[0]
@@ -396,6 +397,9 @@ async def test_mid_match_profile_actions_preserve_combat_and_rejoin(database, ki
             fighter.team = team
             await game.handle_message(fighter.id, {"type": "quick_build"})
             fighter.ready = True
+    elif kind is RaidGame:
+        for fighter in (owner, guest):
+            await game.handle_message(fighter.id, {"type": "quick_build"})
     game._start_match_locked()
     assert game.match_state == "running"
     if kind is Game:

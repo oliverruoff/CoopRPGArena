@@ -363,18 +363,9 @@ class NaxxDungeon:
         self.routes.pop(enemy_id, None)
         if index is not None and index >= 0:
             self.defeated.add(index)
-            # Credit for exploring is capped per approach and persists on a wipe.
-            if self._rewarded_packs < len(self.chamber.packs):
-                self._rewarded_packs += 1
-                self._award_exploration()
         super()._kill_enemy_locked(enemy_id, killer_id)
         self.posts.pop(enemy_id, None)
         self._field_adds.pop(enemy_id, None)
-
-    def _award_exploration(self):
-        for player in self.players.values():
-            if self._is_present_locked(player):
-                self._give_xp_locked(player, self._level_xp(player.level) - player.xp)
 
     def _clear_wave_locked(self, now):
         if not self._preview:
@@ -382,9 +373,6 @@ class NaxxDungeon:
                 self._tank_pull = None
                 return
             if self.stage == "boss":
-                while self._rewarded_packs < len(self.chamber.packs):
-                    self._rewarded_packs += 1
-                    self._award_exploration()
                 self.cleared.add(self.wave["number"])
                 self.posts.clear()
                 self._field_adds.clear()

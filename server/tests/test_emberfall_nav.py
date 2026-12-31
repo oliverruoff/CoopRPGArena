@@ -168,6 +168,45 @@ def test_drop_from_high_road_onto_open_tunnel_ramp(side, z):
     assert actor.y == pytest.approx(nav.surface(20, z, 40)) and actor.y < start-7
 
 
+@pytest.mark.parametrize("jump", [False, True])
+@pytest.mark.parametrize("z", [298, 290, 286])
+def test_fort_ledge_damage_uses_the_actual_drop_once_at_landing(z, jump):
+    game, (runner, _) = match(["warrior"], ["warrior"])
+    runner.x, runner.z = -14, z
+    runner.y = nav.surface(runner.x, runner.z, 60)
+    height, hp = runner.y, runner.hp
+    runner.input = {"right": True}
+    if jump:
+        with patch.object(pvp_game, "time", SimpleNamespace(monotonic=lambda: 101)):
+            asyncio.run(game.handle_message(runner.id, {"type": "jump"}))
+    for frame in range(1, 41):
+        game._tick_player_locked(runner, 101+frame*.05, .05)
+        if runner.jump:
+            assert runner.hp == hp
+        if frame == 6:
+            runner.input = {}
+    assert not runner.jump and runner.y == pytest.approx(52.08)
+    expected = hp * .045 * max(0, height - runner.y - 6)
+    assert runner.hp == pytest.approx(hp - expected)
+    assert runner.damage_taken == pytest.approx(expected)
+    assert runner.damage_dealt == 0
+    hits = [e for e in game.events if e.get("abilityId") == "fall_damage"]
+    assert len(hits) == int(expected > 0)
+    if hits:
+        assert hits[0]["targetId"] == runner.id and hits[0]["sourceId"] == "arena"
+
+
+def test_fatal_drop_ends_flight_and_awards_no_kill():
+    game, (runner, foe) = match(["warrior"], ["warrior"])
+    runner.hp = 1
+    runner.x, runner.y, runner.z = -14, 62.68, 286
+    runner.input = {"right": True}
+    for frame in range(1, 31):
+        game._tick_player_locked(runner, 101+frame*.05, .05)
+    assert runner.dead and runner.hp == 0 and not runner.jump and runner.deaths == 1
+    assert runner.damage_taken == 1 and runner.kills == foe.kills == 0
+
+
 def test_every_one_way_slope_has_an_exit_and_is_outside_the_reversible_graph():
     g = nav.grid()
     for i, cost in enumerate(g.north_cost):

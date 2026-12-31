@@ -369,3 +369,76 @@ body.raidMode[data-mode="lobby"]:not(.pvpUnified)::after {
   #raidCounter { font-size:12px; padding:7px 10px; }
 }
 @media (max-height:470px) { #raidCounter { top:49%; left:24%; width:36%; font-size:11px; } }
+
+/* Keep the class preview and party list beside the shared talent editor. */
+body.raidMode #lobby:has(#prepare:not([data-current="1"])) {
+  --side: clamp(490px, 46vw, 680px);
+}
+.raidMode #hud #bars :is(#level,#xp),
+.raidMode #endScoreboard :is(th,td):nth-child(3),
+.raidMode #prepare[data-current="1"] :is(#raidBuild,#raidStats,#raidBuildHint),
+.raidMode #prepare:not([data-current="1"]) .stepIntro > :not(#naxxRoles),
+.raidMode #prepare:not([data-current="1"]) .stepIntro:not(:has(#naxxRoles:not([hidden]))),
+.raidMode #prepare[data-current="2"] .stepIntro { display:none; }
+.raidMode #lobby #prepare:not([data-current="1"]) {
+  gap:10px; height:min(750px,calc(100dvh - var(--roof) - 30px));
+  padding:clamp(12px,1.3vw,20px); overflow:hidden;
+}
+.raidMode #prepare:not([data-current="1"]) .setupSteps { flex:none; padding-bottom:7px; }
+.raidMode #prepare:not([data-current="1"]) .lobbyActions { flex:none; gap:9px; }
+#raidBuild {
+  display:flex; flex:1; flex-direction:column; align-items:stretch; min-height:0;
+  padding:0; gap:0; max-height:none; margin:0; order:0;
+}
+#raidBuild #pvpChoices { flex:1; min-height:0; overflow:auto; max-height:none; }
+#raidBuild .pvpBuildControls { position:static; background:none; }
+#raidBuild .pvpTabs { margin:6px 0; gap:5px; }
+#raidBuild .pvpTabs button { padding:7px; }
+#raidBuild #pvpSlots { --skill-size:40px; }
+#raidBuildHint { flex:1; font-size:12px; color:#d5e0e9; text-align:center; }
+.raidMode #lobby #prepare:not([data-current="1"]) #ready { display:block; flex:none; }
+#raidStats { min-height:40px; padding:6px; font-size:12px; }
+@media (max-width:1050px), (max-height:565px) {
+  .raidMode #lobby #prepare:not([data-current="1"]) {
+    width:auto; left:var(--gutter); right:var(--gutter); top:calc(var(--roof) + 56px);
+    transform:none; bottom:6px; max-height:none; height:auto; gap:6px;
+    padding:9px 10px max(9px, env(safe-area-inset-bottom)); border-radius:12px;
+  }
+  .raidMode #lobby:has(#prepare:not([data-current="1"])) .heroStage { visibility:hidden; }
+  #raidBuild .pvpBuildTop { gap:8px; }
+  #raidBuild .pvpBuildTop h2 { font-size:18px; }
+  #raidBuild .pvpTabs button { font-size:12px; padding:6px; }
+  #raidBuild .pvpLoadout { padding-bottom:6px; }
+  .raidMode #lobby #prepare:not([data-current="1"]) #ready { font-size:13px; padding:6px; min-height:40px; }
+}
+@media (orientation:portrait) and (max-width:1050px) {
+  .raidMode #lobby #prepare:not([data-current="1"]) { left:5px; right:5px; }
+}
+@media (min-width:650px) and (max-width:1050px), (orientation:landscape) and (max-height:565px) {
+  #raidBuild #pvpChoices { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (orientation:landscape) and (max-height:565px) {
+  .raidMode #lobby #prepare:not([data-current="1"]) {
+    top:calc(var(--roof) + 2px); left:5px; right:5px; bottom:2px; padding:6px;
+    display:grid; grid-template-columns:minmax(155px,26%) minmax(0,1fr); grid-template-rows:auto 1fr auto;
+  }
+  .raidMode #lobby:has(#prepare:not([data-current="1"])) .lobbyIdentity { display:none; }
+  #raidBuild { grid-column:2; grid-row:1 / 4; height:100%; min-width:0; }
+  #raidBuild .pvpBuildControls { margin:0; padding:0; }
+  #raidBuild .pvpLoadoutHeading { display:none; }
+  #raidBuild #pvpSlots { grid-template-columns:repeat(12,minmax(0,1fr)); gap:2px; }
+  #raidBuild #pvpSlots button { height:32px; min-height:32px; }
+  #raidBuild #pvpSlots .hotbarValues { display:none; }
+  .raidMode #prepare:not([data-current="1"]) .lobbyActions { grid-row:3; flex-direction:column; gap:5px; }
+  .raidMode #prepare:not([data-current="1"]) .setupSteps { gap:4px; }
+  .raidMode #prepare:not([data-current="1"]) .setupSteps i,
+  .raidMode #prepare:not([data-current="1"]) #naxxRoles span { display:none; }
+  .raidMode #prepare:not([data-current="1"]) #naxxRoles button { font-size:9px; flex-direction:column; }
+  .raidMode #prepare:not([data-current="1"]) #naxxRoles svg { display:none; }
+  .raidMode #prepare:not([data-current="1"]) #ready { width:100%; }
+}
+@media (max-width:365px) {
+  #raidBuild .pvpTabs button { font-size:11px; padding:4px; }
+  #raidBuildHint { font-size:11px; }
+  #raidBuild #pvpQuick { padding:6px; }
+}

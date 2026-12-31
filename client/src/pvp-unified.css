@@ -1,4 +1,4 @@
-body.pvpUnified {
+body.pvpUnified, body.raidMode {
   --pvp-gold: #f0cd88;
   --pvp-muted: #a7bacc;
   --pvp-edge: #90b8c83d;

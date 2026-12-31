@@ -93,18 +93,18 @@ async def test_post_can_patrol_and_only_dies_once_even_after_wipe(raid):
     assert math.dist(game._world(enemy.x, enemy.z), location) > .05
     level = hero.level
     game._damage_enemy_locked(hero, enemy, 1000000, "physical", 1)
-    assert index in game.defeated and hero.level == level+1
+    assert index in game.defeated and hero.level == level and not hero.pending_upgrades
     hero.hp, hero.dead = 0, True
     game._check_end_states_locked()
     assert game.match_state == "defeat"
     await game.handle_message(hero.id, {"type": "raid_retry"})
     assert game.match_state == "running" and not hero.dead
     assert game._world(hero.x, hero.z) == pytest.approx((0, 0))
-    assert game._rewarded_packs == 1 and not game.choosing
+    assert not game.choosing and hero.xp == 0
     hero.x, hero.z = game._local(location)
     game._populate(now+1)
     assert game.posts and index not in game.posts.values()
-    assert hero.level == level+1
+    assert hero.level == level and not hero.pending_upgrades
 
 
 def test_a_field_summon_does_not_alert_the_entire_boss_room(raid):

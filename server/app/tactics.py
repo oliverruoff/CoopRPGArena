@@ -346,6 +346,19 @@ def no_auto(player, target, now):
     return protected(target, now) or active(player, DISARM, now)
 
 
+def auto_attack(game, player, *, pvp):
+    """Resolve the weapon after range and line of sight checks in either mode."""
+    wand = game.classes.get(player.class_id, {}).get("wand", {})
+    stats = player.stats
+    scaling = .2
+    if wand and not pvp:
+        scaling = wand["pveScaling"]
+        player.resource = min(stats["maxResource"], player.resource + wand["pveMana"])
+    damage = stats.get("autoAttackDamage", 5) + max(stats.get("attackPower", 0) * .35,
+                                                  stats.get("spellPower", 0) * scaling)
+    return damage, wand.get("school", "physical")
+
+
 def tick_control(game, target, now, dt, pvp):
     if protected(target, now):
         return
@@ -413,6 +426,11 @@ def damaged(game, source, target, amount, ability, now, pvp):
     if amount <= 0:
         return
     release(target, BREAKABLE, now)
+    # Both damage paths supply actual HP loss, after mitigation, absorbs and overkill.
+    if (ability == "paladin_divine_storm" or source.bond.presence == "blood") and not source.dead and not protected(source, now):
+        key = ability if ability == "paladin_divine_storm" else "deathknight_blood_presence"
+        effect = game.abilities[key]["effects"][0]
+        dark.restore(game, source, amount * effect["selfHealFraction"], key, pvp, effect.get("school", "shadow"))
     if ability not in (FLAY, PAIN) or not active(source, EMBRACE, now):
         return
     b = source.battle

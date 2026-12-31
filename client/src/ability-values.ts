@@ -10,6 +10,7 @@ type Effect = Power & {
   executeThreshold?: number; executeMultiplier?: number;
   damageAmount?: number; damageScaling?: Scaling; healAmount?: number; healScaling?: Scaling;
   percent?: number; healthCost?: number;
+  selfHealFraction?: number; excludeCaster?: boolean;
   statMultipliers?: Stats; statAdds?: Stats;
 };
 type Spell = {
@@ -88,6 +89,13 @@ export function abilityValues(ability: Spell, stats: Stats, hero?: Hero, cancel 
   }
 
   for (const e of cancel ? [] : ability.effects ?? []) {
+    if (e.selfHealFraction) {
+      const percent = round(e.selfHealFraction * 100);
+      if (e.type === "presence") {
+        variable = `${percent}% of damage dealt as healing`;
+        shortVariable = `${percent}%`;
+      } else support.push(`Heal yourself for ${percent}% of damage dealt`);
+    }
     const interval = e.type === "channel_damage" && hero?.arenaDamageMultiplier != null
       ? (e.tickInterval ?? 0) / (stats.castSpeed || 1) : e.tickInterval;
     if (interval && (e.amount || e.healAmount || e.damageAmount)) {
@@ -150,10 +158,9 @@ export function abilityValues(ability: Spell, stats: Stats, hero?: Hero, cancel 
           shortVariable = "10%";
           details.push("3 ticks per hit");
         }
-        if (ability.id === "deathknight_blood_presence") support.push(`${round(stats.maxHealth * .018)} Heal/hit`);
         break;
       case "heal": case "hot": case "revive":
-        support.push(`${round(amount(e, 1, e.type === "hot" ? "heal/tick" : "heal"))} ${e.type === "hot" ? "Heal/tick" : e.type === "revive" ? "Revive" : "Heal"}`);
+        support.push(`${round(amount(e, 1, e.type === "hot" ? "heal/tick" : "heal"))} ${e.type === "hot" ? "Heal/tick" : e.type === "revive" ? "Revive" : e.excludeCaster ? "Ally heal" : "Heal"}`);
         break;
       case "heal_percent":
         support.push(`${round((e.percent ?? 1) * 100)}% Heal`);

@@ -72,6 +72,40 @@ def test_exclusive_demons_and_harvest(pvp):
 
 
 @pytest.mark.parametrize("pvp", [False, True])
+def test_divine_storm_uses_real_damage_for_self_heal_and_keeps_ally_heal(pvp):
+    game, caster, victim, cast = setup("paladin", pvp)
+    ally = game.add_player_locked()
+    ally.class_id, ally.spectator = "mage", False
+    ally.stats = dict(game.classes["mage"]["baseStats"])
+    ally.hp, ally.x, ally.z = 20, 1, 0
+    if pvp:
+        ally.team = caster.team
+        other = game.add_player_locked()
+        other.team, other.spectator = victim.team, False
+        other.stats = dict(victim.stats)
+        other.x, other.z = 1, 1
+        victim.shield = 4
+    else:
+        other = game.spawn_enemy_locked("goblin", {"x": 1, "z": 1})
+    other.hp = 2
+    hp = caster.hp
+    cast("divine_storm")
+    assert victim.hp < 500 and other.hp == 0
+    assert caster.hp - hp == pytest.approx(.10 * (500 - victim.hp + 2))
+    assert ally.hp > 20
+    assert caster.healing_done == pytest.approx(caster.hp - hp + ally.hp - 20)
+
+
+@pytest.mark.parametrize("pvp", [False, True])
+def test_divine_storm_without_damage_does_not_heal_caster(pvp):
+    game, caster, victim, cast = setup("paladin", pvp)
+    victim.x = 10
+    hp = caster.hp
+    cast("divine_storm")
+    assert caster.hp == hp and caster.healing_done == 0
+
+
+@pytest.mark.parametrize("pvp", [False, True])
 def test_death_grip_and_presence_auto_hits(pvp):
     game, player, victim, cast = setup("deathknight", pvp)
     victim.x = 6
@@ -87,8 +121,13 @@ def test_death_grip_and_presence_auto_hits(pvp):
             game._tick_player_locked(player, time.monotonic(), .05)
         else:
             game._tick_players_locked(time.monotonic(), .05)
+    before = victim.hp
     swing()
-    assert player.hp - hp == pytest.approx(.018 * player.stats["maxHealth"])
+    assert player.hp - hp == pytest.approx(.02 * (before - victim.hp))
+    hp, before = player.hp, victim.hp
+    cast("rune_strike")
+    assert player.hp - hp == pytest.approx(.02 * (before - victim.hp))
+    assert player.hp > hp
     hp = player.hp
     cast("plague_presence")
     before = victim.hp

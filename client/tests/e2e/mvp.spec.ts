@@ -500,7 +500,7 @@ test("rogue can backstep and vanish from enemies", async ({ page, request }) => 
   expect(vanished.players[playerId].stealthed).toBe(true);
   expect(vanished.enemies[spawn.enemyId].targetId).not.toBe(playerId);
   expect(vanished.enemies[spawn.enemyId].threat[playerId] || 0).toBe(0);
-  await expect.poll(coneVisible).toBe(true);
+  await expect.poll(coneVisible).toBe(false);
 });
 
 test("rejoin the same fighter after back navigation and after closing the tab", async ({ page, context, request }) => {
@@ -952,7 +952,7 @@ test("three lobby steps keep the hero and let a player replace one blessing", as
   expect(await flow.evaluate(el=>el.scrollHeight-el.clientHeight)).toBeLessThanOrEqual(1);
 });
 
-test("only patrolling enemies show cones and Firebolt acquires a target in the same cast", async ({page,request})=>{
+test("patrol cones stay hidden and Firebolt acquires a target in the same cast", async ({page,request})=>{
   await startMage(page);
   const api="http://127.0.0.1:8000/debug/";
   const initial = await (await request.get(api+"state")).json();
@@ -964,8 +964,7 @@ test("only patrolling enemies show cones and Firebolt acquires a target in the s
   await expect.poll(async () => (await (await request.get(api+"state")).json()).enemies[enemyId]?.targetId).toBe(id);
   await expect.poll(()=>page.evaluate((enemyId)=>{
     const scene=(document.querySelector("canvas") as any).scene;
-    const cones = scene.meshes.filter((m:any)=>m.name.endsWith("-fov") && m.isVisible);
-    return !!scene.getTransformNodeByName(enemyId) && cones.length > 0 && !cones.some((m:any) => m.name === enemyId+"-fov");
+    return !!scene.getTransformNodeByName(enemyId) && !scene.meshes.some((m:any)=>m.name.endsWith("-fov"));
   },enemyId)).toBe(true);
   await page.getByTestId("ability-slot-1").click();
   await expect(page.getByTestId("cast-bar")).toBeVisible();

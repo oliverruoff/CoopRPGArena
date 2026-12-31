@@ -85,7 +85,7 @@ def tick_siphon(game, player, now, pvp):
             break
 
 
-def restore(game, player, amount, ability, pvp):
+def restore(game, player, amount, ability, pvp, school="shadow"):
     healed = min(player.stats["maxHealth"] - player.hp, amount) if pvp else game._heal_amount_locked(player, amount)
     if healed <= 0:
         return
@@ -94,15 +94,11 @@ def restore(game, player, amount, ability, pvp):
     if not pvp:
         game._healing_threat_locked(player, healed)
     game._emit_locked({"type": "heal", "sourceId": player.id, "targetId": player.id,
-                       "amount": round(healed, 1), "school": "shadow", "abilityId": ability})
+                       "amount": round(healed, 1), "school": school, "abilityId": ability})
 
 
-def on_swing(game, player, enemy, damage, now, pvp):
-    if damage <= 0:
-        return
-    if player.bond.presence == "blood":
-        restore(game, player, .018 * player.stats["maxHealth"], "deathknight_blood_presence", pvp)
-    elif player.bond.presence == "plague" and enemy.hp > 0:
+def on_swing(player, enemy, damage, now):
+    if damage > 0 and player.bond.presence == "plague" and enemy.hp > 0:
         # Distinct swings stack. The hit has already passed armour, shields and PvP scaling.
         enemy.dots.append(dict(sourceId=player.id, abilityId="deathknight_plague_presence",
                                school="poison", amount=damage*.1, nextTick=now+1,

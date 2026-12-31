@@ -106,7 +106,7 @@ test.describe("touch role selection", () => {
     await expectPickerFits(page);
     await page.getByTestId("bots-done").tap();
     await page.getByTestId("class-mage").tap();
-    await page.locator("#quickBlessings").tap();
+    await page.getByTestId("pvp-quick-build").tap();
     await page.getByTestId("ready-button").tap();
     await skipRaidIntro(page, true);
     const party = await bots();
