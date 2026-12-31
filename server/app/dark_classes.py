@@ -3,6 +3,7 @@ import math
 from dataclasses import dataclass
 
 
+from . import motion
 from .casting import stop_cast
 
 
@@ -85,7 +86,7 @@ def tick_siphon(game, player, now, pvp):
             break
 
 
-def restore(game, player, amount, ability, pvp):
+def restore(game, player, amount, ability, pvp, school="shadow"):
     healed = min(player.stats["maxHealth"] - player.hp, amount) if pvp else game._heal_amount_locked(player, amount)
     if healed <= 0:
         return
@@ -94,15 +95,11 @@ def restore(game, player, amount, ability, pvp):
     if not pvp:
         game._healing_threat_locked(player, healed)
     game._emit_locked({"type": "heal", "sourceId": player.id, "targetId": player.id,
-                       "amount": round(healed, 1), "school": "shadow", "abilityId": ability})
+                       "amount": round(healed, 1), "school": school, "abilityId": ability})
 
 
-def on_swing(game, player, enemy, damage, now, pvp):
-    if damage <= 0:
-        return
-    if player.bond.presence == "blood":
-        restore(game, player, .018 * player.stats["maxHealth"], "deathknight_blood_presence", pvp)
-    elif player.bond.presence == "plague" and enemy.hp > 0:
+def on_swing(player, enemy, damage, now):
+    if damage > 0 and player.bond.presence == "plague" and enemy.hp > 0:
         # Distinct swings stack. The hit has already passed armour, shields and PvP scaling.
         enemy.dots.append(dict(sourceId=player.id, abilityId="deathknight_plague_presence",
                                school="poison", amount=damage*.1, nextTick=now+1,
@@ -203,8 +200,9 @@ def tick_demon(game, player, now, pvp, dt=.05):
         game._damage_enemy_locked(player, target, amount, attack["school"], .7, ability)
 
 
-def displace(game, victim, angle, distance, pvp):
+def displace(game, victim, angle, distance, pvp, *, now=None):
     # Short steps keep pillars and the bridge surface authoritative.
+    previous_y = victim.y if pvp else 0
     steps = max(1, math.ceil(distance / .25))
     for _ in range(steps):
         x, z = victim.x, victim.z
@@ -216,12 +214,14 @@ def displace(game, victim, angle, distance, pvp):
             game._push_out_of_map_objects_locked(victim)
             game._clamp_actor_to_arena_locked(victim)
             game._push_out_of_map_objects_locked(victim)
+    if pvp and now is not None:
+        motion.leave_ledge(victim, now, previous_y)
 
 
 def flee(game, victim, now, dt, pvp):
     if now < victim.fear_until:
         victim.facing = victim.fear_angle
-        displace(game, victim, victim.facing, dt * 3.2, pvp)
+        displace(game, victim, victim.facing, dt * 3.2, pvp, now=now)
 
 
 def apply(game, source, enemies, ability, effect, amount, now, pvp):
@@ -259,7 +259,7 @@ def apply(game, source, enemies, ability, effect, amount, now, pvp):
                                 else game._target_distance(source, target))
                     game._emit_locked(dict(type="grip", sourceId=source.id, targetId=target.id,
                                            x=target.x, z=target.z, abilityId=ability))
-                    displace(game, target, angle, min(0, 1.45-distance), pvp)
+                    displace(game, target, angle, min(0, 1.45-distance), pvp, now=now)
                 continue
             if kind == "harvest":
                 def consumed(d):

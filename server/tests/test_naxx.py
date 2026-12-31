@@ -140,7 +140,7 @@ async def test_real_kills_through_all_fifteen_rooms_health_gates_and_final_score
         game._tick_players_locked(clock[0], 0)
         assert hero.hp == before
     assert game.stage == game.match_state == "victory"
-    assert hero.level == 45 and game.cleared == set(range(1, 16))
+    assert hero.level == 1 and not hero.pending_upgrades and game.cleared == set(range(1, 16))
     assert game._snapshot_locked(hero.id)["raid"]["seals"] == {"count": 4, "total": 4}
     assert game.match_stats[hero.id]["kills"] == hero.kills
 

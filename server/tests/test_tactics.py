@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from app import tactics
+from app import motion, tactics
 from app.game import Game
 from app.pvp_game import PvPGame
 
@@ -180,8 +180,10 @@ def test_return_to_circle(fight):
     key = use(0)
     assert player.cooldowns.get(key, 0) <= time.monotonic()
     player.x = 7
+    motion.begin(player, time.monotonic(), 10)
     use(0)
     assert player.x == 0 and not player.battle.summons
+    assert player.jump is None and player.jump_until == 0
     assert player.cooldowns[key] > time.monotonic() + 21
 
 

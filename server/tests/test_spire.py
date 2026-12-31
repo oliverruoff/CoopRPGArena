@@ -355,8 +355,7 @@ async def test_full_spire_from_lobby_with_normal_combat_and_no_skips(team, clock
     raid = SpireGame()
     hero = raid.add_player_locked()
     await raid.handle_message(hero.id, dict(type="select_class", classId="hunter"))
-    for key in ("max_health", "attack_power", "armor"):
-        await raid.handle_message(hero.id, dict(type="choose_lobby_upgrade", upgradeId=key))
+    await raid.handle_message(hero.id, dict(type="quick_build"))
     for kind, role in team:
         await raid.handle_message(hero.id, dict(type="add_training_bot", classId=kind, botRole=role))
     assert [(p.class_id, p.bot_role) for p in raid.players.values() if p.is_bot] == list(team)

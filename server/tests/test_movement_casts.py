@@ -5,6 +5,7 @@ import time
 
 import pytest
 
+from app import motion
 from app.game import Game
 from app.pvp_game import PvPGame
 
@@ -80,9 +81,9 @@ async def test_jump_keeps_takeoff_velocity_and_does_not_restart_in_air(kind):
     await move(game, actor, ["up"])
     await game.handle_message(actor.id, {"type":"jump"})
     land = actor.jump_until
-    assert .75 < land - actor.jump.start < .81
+    assert .56 < land - actor.jump.start < .60
     await move(game, actor, [])
-    for i in range(1, 15):
+    for i in range(1, 12):
         dx, dz = step(game, actor, actor.jump.start + .05*i)
         assert dx == 0 and dz == pytest.approx(actor.stats["moveSpeed"] * .05)
     await game.handle_message(actor.id, {"type":"jump"})
@@ -98,15 +99,32 @@ async def test_jump_off_blade_gorge_bridge_keeps_momentum_until_floor_contact():
     await game.handle_message(actor.id, {"type": "jump"})
     start = actor.jump.start
     await move(game, actor, [])
-    for frame in range(1, 21):
+    for frame in range(1, 19):
         step(game, actor, start + .05 * frame)
-    assert actor.y == 0 and actor.z > 8.5
-    state = game._player_dict_locked(actor, start + 1.)
+    assert actor.y == 0 and actor.z > 8
+    state = game._player_dict_locked(actor, start + .9)
     assert state["jumping"] and state["jumpBase"] == 5
-    assert 1.18 < actor.jump_until - start < 1.23
-    for frame in range(21, 26):
+    assert .98 < actor.jump_until - start < 1.01
+    for frame in range(19, 23):
         step(game, actor, start + .05 * frame)
     assert not actor.jump and actor.y == 0
+    assert actor.hp == actor.stats["maxHealth"]
+
+
+@pytest.mark.parametrize("kind", [Game, PvPGame])
+@pytest.mark.parametrize("height, fraction", [(6, 0), (8, .09), (14, .36), (40, 1)])
+async def test_fall_damage_has_a_three_body_safe_zone(kind, height, fraction):
+    game, actor, _ = encounter(kind)
+    actor.jump = motion.Jump(100, height, (0., 0.), 0.)
+    actor.jump_until = actor.jump.landing(0)
+    full = actor.hp
+    step(game, actor, actor.jump_until - .01)
+    assert actor.hp == full and actor.jump
+    step(game, actor, actor.jump_until + .01)
+    assert actor.hp == pytest.approx(full * (1-fraction))
+    assert actor.dead == (fraction == 1)
+    assert actor.damage_taken == pytest.approx(full * fraction)
+    assert not actor.jump
 
 
 @pytest.mark.parametrize("kind", [Game, PvPGame])

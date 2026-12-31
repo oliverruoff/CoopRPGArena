@@ -52,6 +52,8 @@ test("separates hit, tick, jump, channel, summoned and conditional damage", asyn
   expect(values("hunter_call_wolf").damage).toBe("6.4 DMG/hit");
   expect(values("warlock_soul_harvest").details).toContain("1 / 2 DoTs · 50.5 / 70.4 DMG");
   expect(values("deathknight_soul_reaper").details).toContain("66.4 DMG at ≤35% HP");
+  expect(values("deathknight_blood_presence").damage).toBe("2% of DMG as healing");
+  expect(values("paladin_divine_storm").support).toEqual(["Heal yourself for 10% of damage dealt", "21 Ally heal"]);
   expect(values("mage_blink").damage).toBe("0 DMG");
   expect(values("hunter_arrow_barrage").details).toContain("Every 0.65s for 5s");
   expect(abilityValues(abilities.warlock_shadow_bolt, {resourceCostMultiplier: .96}).cost).toBeCloseTo(12.48);

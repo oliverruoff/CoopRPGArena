@@ -34,6 +34,8 @@ async def recruit(game, human, hero, role, side="ally"):
 
 
 def start(game, human):
+    if isinstance(game, (RaidGame, SpireGame)):
+        game._equip_kit_locked(human)
     human.ready = True
     game._start_match_locked()
     assert game.match_state == "running"
@@ -164,6 +166,9 @@ async def test_random_roles_restrict_the_roll_on_change_and_rematch(kind, ffa, m
             assert bot.team == (bot.id if ffa else "red") and game._valid_build_locked(bot)
             assert bot.abilities[0] == ("deathknight_frost_presence" if hero == "deathknight" else "druid_bear_form")
             game._restart_lobby_locked()
+        elif kind is RaidGame:
+            assert game._valid_build_locked(bot) and not bot.lobby_upgrades
+            game._restart_to_lobby_locked()
         else:
             assert {u["id"] for u in bot.lobby_upgrades} == {"max_health", "armor", "resistance"}
             game._restart_to_lobby_locked()
@@ -196,6 +201,11 @@ async def test_pve_tank_peels_for_its_healer_and_damage_finishes_the_other_targe
     assert damage.target_id == wounded.id
     tank.hp *= .8
     bots.drive(game, healer, clock[0], False)
+    if kind is RaidGame:
+        # The complete healer kit starts with a nearby Healing Stream Totem.
+        assert healer.ally_target_id == tank.id and "shaman_healing_stream_totem" in healer.cooldowns
+        clock[0] = healer.global_cooldown_until
+        bots.drive(game, healer, clock[0], False)
     assert healer.ally_target_id == tank.id and healer.casting["abilityId"] == "shaman_healing_wave"
 
 

@@ -18,6 +18,7 @@ async def start(game, players, mode="teams", *, bot=False):
         if isinstance(game, PvPGame):
             join = dict(type="join_ffa") if mode == "ffa" else dict(type="select_team", team="red" if index else "blue")
             await game.handle_message(player.id, join)
+        if isinstance(game, (PvPGame, RaidGame, SpireGame, NaxxGame)):
             await game.handle_message(player.id, dict(type="quick_build"))
         else:
             for _ in range(3):

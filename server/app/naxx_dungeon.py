@@ -28,7 +28,6 @@ class NaxxDungeon(NaxxPopulation):
         self.sealed = set()
         self.cleared = set()
         self.residents = {}
-        self._credits = Counter()
         self._gate_start = {}
         self.defeated = set()
         self.choosing = False
@@ -115,8 +114,6 @@ class NaxxDungeon(NaxxPopulation):
         super()._enter_locked(number, retry=retry)
         if self._preview:
             return
-        if not retry:
-            self._rewarded_packs = self._credits[number]
         if number == 14:
             # The actual corridor to the upper throne is blocked until
             # Sapphiron falls. The crystals use the regular cover renderer.
@@ -415,18 +412,9 @@ class NaxxDungeon(NaxxPopulation):
         self.routes.pop(enemy_id, None)
         if index is not None and index >= 0:
             self.defeated.add(index)
-            # Credit for exploring is capped per approach and persists on a wipe.
-            if self._rewarded_packs < len(self.chamber.packs):
-                self._rewarded_packs += 1
-                self._award_exploration()
         super()._kill_enemy_locked(enemy_id, killer_id)
         self.posts.pop(enemy_id, None)
         self._field_adds.pop(enemy_id, None)
-
-    def _award_exploration(self):
-        for player in self.players.values():
-            if self._is_present_locked(player):
-                self._give_xp_locked(player, self._level_xp(player.level) - player.xp)
 
     def _clear_wave_locked(self, now):
         if not self._preview:
@@ -434,9 +422,6 @@ class NaxxDungeon(NaxxPopulation):
                 self._tank_pull = None
                 return
             if self.stage == "boss":
-                while self._rewarded_packs < len(self.chamber.packs):
-                    self._rewarded_packs += 1
-                    self._award_exploration()
                 number = self.wave["number"]
                 self.cleared.add(number)
                 self.residents.pop(number, None)

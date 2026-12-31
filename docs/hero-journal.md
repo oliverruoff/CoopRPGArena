@@ -4,7 +4,7 @@ Open **Settings → Token** in any lobby or during a match, including raids. You
 
 The browser remembers a private profile token for this site. Use **Show token** or **Copy** and keep a copy somewhere private. Anyone with the token can use the profile. An existing journal recovery key still works.
 
-The profile keeps your display name, co-op journal, PvP wins, named PvP builds, their hotkeys and game settings. Creating a profile copies your local builds. Older journals also import builds from the browser that remembers their key on first sign-in. Sign out in the lobby to restore the guest library and settings on that device. Raid relics stay in the current run. Raids do not use co-op mastery talents or advance the co-op journal.
+The profile keeps your display name, co-op journal, PvP wins, named PvP and raid builds, their hotkeys and game settings. Creating a profile copies your local builds. Older journals also import builds from the browser that remembers their key on first sign-in. Sign out in the lobby to restore the guest library and settings on that device. Raid relics stay in the current run. Raids do not use co-op mastery talents or advance the co-op journal.
 
 If the browser already remembers a different profile, a second key is kept in the current tab only. Copy that key before closing the tab so you can restore the second profile later.
 
@@ -26,9 +26,9 @@ Mastery points unlock after **1, 5 and 15 total wave clears**. Each talent costs
 | Echo | +1 percentage point of cooldown reduction |
 | Bastion | +2 armor |
 
-Every hero still chooses three blessings per run. Mastery, relics and blessings have no effect on PvP builds. Guests can earn and use mastery during their current session.
+In Endless Waves, each hero chooses three blessings per run. PvP and raids share saved builds and hotkeys. Raids require six spells and four attribute points. Mastery and blessings apply only to Endless Waves. Guests can earn and use mastery during their current session.
 
-All classes run at 7 m/s in Suncrest Basin and 5 m/s elsewhere. Older profiles get their Windstep mastery point back on sign-in. Saved PvP builds load without the retired Move Speed ranks. Spend those points again on your preferred attributes or spells and save the updated build.
+All classes run at 7 m/s in Suncrest Basin and 5 m/s elsewhere. Older profiles get their Windstep mastery point back on sign-in. Saved builds load without the retired Move Speed ranks. Spend those points again on your preferred attributes or spells and save the updated build.
 
 ## Relics
 

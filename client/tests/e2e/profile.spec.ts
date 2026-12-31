@@ -43,7 +43,7 @@ test("a desktop token restores builds through settings during a mobile raid", as
   try {
     await phone.goto("/raid?q=low");
     await phone.getByTestId("class-mage").tap();
-    await phone.locator("#quickBlessings").tap();
+    await phone.getByTestId("pvp-quick-build").tap();
     await phone.getByTestId("ready-button").tap();
     await skipRaidIntro(phone, true);
     await phone.locator("#hud .settingsButton").tap();

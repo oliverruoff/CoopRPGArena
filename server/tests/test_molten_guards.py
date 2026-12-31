@@ -75,7 +75,7 @@ def test_resurrection_countdown_pauses_and_clears_on_retry(clock):
     raid._enter_locked(2, retry=True)
     clock[0] += 5
     raid._tick_enemies_locked(clock[0], .05)
-    assert len(raid.enemies) == 5 and hero.level == 4
+    assert len(raid.enemies) == 5 and hero.level == 1
 
 
 def test_imps_return_only_once_and_only_if_the_swarm_survives(clock):

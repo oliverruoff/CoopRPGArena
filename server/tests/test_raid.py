@@ -64,7 +64,7 @@ def test_lobby_guide_is_static():
 @pytest.mark.asyncio
 async def test_all_chambers_require_every_pack_then_boss_and_finish_once(clock):
     raid, hero = party("hunter")
-    assert (hero.x, hero.z, hero.level, hero.pending_upgrade_count) == (0, -20, 4, 3)
+    assert (hero.x, hero.z, hero.level, hero.pending_upgrade_count) == (0, -20, 1, 0)
     layouts = set()
     for number, room in enumerate(CHAMBERS, 1):
         snapshot = raid._snapshot_locked(hero.id)
@@ -112,7 +112,7 @@ async def test_all_chambers_require_every_pack_then_boss_and_finish_once(clock):
         await raid.handle_message(hero.id, {"type": "raid_advance"})
         assert raid._map_revision > snapshot["mapRevision"]
         assert hero.legacy.run.equipped == offer
-    assert len(layouts) == 10 and hero.level == 40
+    assert len(layouts) == 10 and hero.level == 1 and hero.xp == 0 and not hero.pending_upgrades
     assert raid.match_state == raid.stage == "victory"
     assert raid._snapshot_locked()["raid"]["seals"] == {"count": 7, "total": 7}
     assert raid._snapshot_locked(hero.id)["raid"]["cleared"] == 10
@@ -192,7 +192,6 @@ async def test_damage_carries_through_a_boss_kill_and_the_next_gate(clock):
     bot.hp = bot.stats["maxHealth"] - 50
     defeat_pack(raid, hero)
     assert raid.stage == "gate"
-    # Level growth can raise max health, but the missing health must remain.
     assert hero.stats["maxHealth"] - hero.hp == pytest.approx(90)
     assert bot.stats["maxHealth"] - bot.hp == pytest.approx(50)
     hero.hp += 20  # a heal while waiting at the gate
@@ -207,7 +206,7 @@ async def test_wipe_restarts_current_room_preserving_build_without_repeat_xp(clo
     spectator = raid.add_player_locked()
     bot = next(p for p in raid.players.values() if p.is_bot)
     await raid.debug_action("raid_room", {"room": 6})
-    await raid.handle_message(hero.id, dict(type="choose_upgrade", upgradeId="learn:warrior_execute"))
+    assert "warrior_execute" in hero.abilities
     await raid.handle_message(hero.id, dict(type="set_ability_slot", abilityId="warrior_execute", slot=8))
     defeat_pack(raid, hero)
     before = hero.level, hero.pending_upgrade_count
@@ -225,7 +224,7 @@ async def test_wipe_restarts_current_room_preserving_build_without_repeat_xp(clo
     defeat_pack(raid, hero)
     assert (hero.level, hero.pending_upgrade_count) == before
     defeat_pack(raid, hero)
-    assert hero.level == before[0] + 1
+    assert hero.level == before[0] == 1 and not hero.pending_upgrades
 
 
 @pytest.mark.parametrize("number", range(1, 11))

@@ -148,7 +148,6 @@ body[data-mode="running"] #renderCanvas:not([data-aim]) ~ #hud #overhead :is(.pl
 #hud [data-kind=incoming] { --number: #ff4949; }
 #hud [data-kind=healing] { --number: #53ff80; }
 #hud [data-kind=mana] { --number: #6bcaff; }
-#hud .floatingNumber[data-kind=other] { font-size: 15px; }
 #hud .portraitNumber {
   position: absolute;
   z-index: 4;

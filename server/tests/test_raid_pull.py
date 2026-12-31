@@ -169,6 +169,20 @@ async def test_pull_not_available_outside_live_unengaged_party(state):
     assert game._tank_pull is None
 
 
+@pytest.mark.parametrize("mode", RAIDS)
+def test_extended_pull_range_preserves_direction_and_safe_spawn(mode):
+    game, hero, *_ = party(mode)
+    foe = next(iter(game.enemies.values()))
+    assert not any(game._enemy_can_see_locked(e, hero) for e in game.enemies.values())
+    foe.x, foe.z, foe.facing = 0, 0, math.pi
+    hero.x, hero.z = 0, -12.5
+    assert game._enemy_can_see_locked(foe, hero)
+    hero.z = -12.51
+    assert not game._enemy_can_see_locked(foe, hero)
+    hero.z = 1
+    assert not game._enemy_can_see_locked(foe, hero)
+
+
 def test_idle_companions_do_not_body_pull_but_humans_still_can(clock):
     game, hero, tank, *_ = party(SpireGame)
     foe = next(iter(game.enemies.values()))

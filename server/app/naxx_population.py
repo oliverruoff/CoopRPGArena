@@ -119,8 +119,6 @@ class NaxxPopulation:
                     if player.target_id == member.id:
                         player.target_id = None
         if room != old:
-            self._credits[old] = self._rewarded_packs
-            self._rewarded_packs = self._credits[room]
             new_origin = HALLS[room]["center"]
             dx, dz = self._local(new_origin)
             self.origin = new_origin

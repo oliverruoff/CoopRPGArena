@@ -33,19 +33,17 @@ These are repeatable bot tests for damage, healing, pathfinding and cooldown cha
 
 ## Raid difficulty
 
-Molten Core, Naxxramas and Hollow Spire start at level 4. Each enemy uses the party's mean level when it spawns. Bots count, spectators and disconnected characters do not. In Molten Core and Hollow Spire, clearing a new pack grants a level before the next spawn. A retry uses the levels the party kept, with no extra penalty for the wipe.
+Molten Core, Naxxramas and Hollow Spire share the PvP spell pool, twelve action slots and saved builds. A raid requires six spells and four attribute points. Raid characters use PvE values with 16 increments of class stat growth built into their starting stats. Builds lock at the start. There are no XP, levels or mastery bonuses. Players can still choose relics after bosses.
 
-In Naxxramas the party chooses its own wing order. Encounter scaling, elite spawns and relic tiers use the group's progress. Each approach has a limited number of levels to earn from sentries. Defeating the boss grants the remaining approach levels plus one for the boss, for a total of 45 levels including the starting four. Defeated posts and credited levels persist through retries. Dense flocks have lower individual health and damage. Use [the offline playthrough](server/simulate_naxx.py) to compare a two-tank, two-healer party against groups missing a role.
+The server applies [raidScaling](server/app/game_data/constants.json) to each encounter. Room progression adds 25% of the usual wave increases to health and damage. Each ally, including companions, adds 28% health for regular enemies and 86% for bosses. Solo reductions start at zero and reach 40% health and 65% damage reduction at the sixth encounter. Room stats, elite bonuses and scripted hazards keep their own rules.
 
-The server applies [raidScaling](server/app/game_data/constants.json) after room, party size and elite bonuses. Each level above 4 adds the listed percentage of the level 4 value. The bonuses add linearly. A solo hero faces the same opening multipliers and a quarter of the per-level increases.
+| Enemy | Health multiplier | Damage multiplier |
+|---|---:|---:|
+| Regular enemies and most adds | ×2.50 | ×1.80 |
+| Recurring Naxxramas adds | ×1.25 | ×1.80 |
+| Bosses | ×1.25 | ×1.80 |
 
-| Enemy | Health at level 4 | Health per level | Damage at level 4 | Damage per level |
-|---|---:|---:|---:|---:|
-| Regular enemies and most adds | ×2.50 | +6% | ×1.80 | +10% |
-| Recurring Naxxramas adds | ×1.25 | +2% | ×1.80 | +10% |
-| Bosses | ×1.25 | +2% | ×1.80 | +5% |
-
-For two level 4 heroes, each opening Molten Giant has 380 HP and swings for 32.76 damage before armor. At level 14 the same Giant in the same room would have 608 HP and swing for 65.52. Repeated summons such as Anub’Rekhan’s Crypt Guards gain less health so the group can attack the boss between swarms. Scripted health percentages, fixed hazards, lethal attacks and burst limits keep their own rules.
+For two heroes, each opening Molten Giant has 380 HP. In Naxxramas, the party chooses its own wing order. Encounter scaling, elite spawns and relic tiers use the group's progress. Defeated posts persist through retries. Dense flocks have lower individual health and damage. Use [the offline playthrough](server/simulate_naxx.py) to compare a two-tank, two-healer party against groups missing a role.
 
 ## Current endless PvE rules
 
@@ -59,8 +57,12 @@ The server reads the roster, attack shapes and encounter schedule from [the game
 - Starting with wave 6, each regular formation shares a health budget measured in physical damage before armor. The budget grows smoothly with wave number and party size. One multiplier adjusts the whole pack, preserving the relative durability of each role and elite. For three players, waves 21 and 22 require approximately 9,701 and 9,984 raw physical damage, a 2.9% increase. These figures exclude healing and overkill.
 - After wave 11, health grows logarithmically, with a gradual additional increase from wave 23 through 70 and a linear continuation of that increase thereafter. Damage approaches 2.878 times base before elite and ability bonuses. Movement speed and basic attack interval adjustments are capped at +22% and −18%. From wave 8 onward, each fifth regular enemy in a formation is empowered with 30% more health and 25% more damage.
 - Arena surges and boss specials can take up to 50% of max HP per hit. Other hits cap at 40%. All enemy hits, arena surges and curse ticks together cost at most 56% of max HP in a rolling 750 ms window. These limits apply after armor and resistance and before shield absorption. Sustained damage remains lethal.
-- The Warrior enters each fresh wave with at least 20 Rage, enough for Strike. Warriors and bears generate double damage threat. Taunting Blow takes the lead on a single target. Healing generates half the actual healing as threat, shared across engaged enemies. Mages and Priests can use 14 m wand attacks that restore two mana on hit.
-- Enemy patrols follow routes independent of player positions. An enemy spots a visible player within 11 m and 55° of its facing in either direction. A hit can also start combat. The server sends these vision parameters to the client. The yellow patrol cone disappears during pursuit and returns when the enemy loses its last target.
+- The Warrior enters each fresh wave with at least 20 Rage, enough for Strike. Warriors and bears generate double damage threat. Taunting Blow takes the lead on a single target. Healing generates half the actual healing as threat, shared across engaged enemies.
+- In all modes, Mages and Priests have 14 m wands and Warlocks have 13 m wands. These weak attacks cost no mana and restore two mana per hit in PvE.
+- Divine Storm heals the Paladin for 10% of the health enemies lose to that cast. Other nearby allies keep the separate spell-power heal. Blood Presence heals the Death Knight for 2% of damage dealt while active, including attacks, spells and periodic damage. Absorbed and excess damage grant no healing.
+- In waves and raids, enemies also make direct single-target attacks between casts. These deal 25% of the enemy's damage stat before mitigation. Melee swings, arrows and bolts require range and a clear line of sight. They use the normal attack interval and never fire during a cast.
+- Patrols follow routes independent of player positions. Enemies spot visible players within 11 m in waves or 12.5 m in raids, up to 55° either side of their facing. Cover and stealth prevent detection. A hit can also start combat. Sight cones are hidden. Attack telegraphs remain visible.
+- A level jump takes 584 ms and peaks at 1.07 m. The first 6 m of a drop are safe. Each additional metre costs 4.5% of maximum health, measured between takeoff and landing surfaces. Landing in deep water on Suncrest prevents fall damage.
 - Arena surges hit players, regular enemies and bosses once per cast. Enemies take damage after armor or resistance and share the same impact geometry as players. They try to leave warnings at their normal movement speed once free to move. A timely Frost Nova can hold them in place. Environmental kills award party XP without adding player damage, threat or personal kills.
 - PvE and PvP use the same movement rules on keyboard and touch. Instant skills preserve speed. Stand still to cast or channel. Moving or jumping interrupts the spell. Casting and channeling pause the auto-attack timer until completion or interruption. The server normalizes camera-relative input and applies slows separately.
 - In co-op, trees block both sight and movement. Low rocks only block walking. Jump to land on one, then walk off either side. Standing on a rock still leaves you vulnerable to attacks.
@@ -570,7 +572,7 @@ threatMultiplier = 1.0
 
 ## 7. XP and Level Curve
 
-PvE characters start each run at level 1 and can reach level 60. Each level awards one choice. Each attribute can take up to eight level-up ranks, independent of lobby blessings. The two tactical abilities for each class unlock at level 10. PvP keeps its ten-point build system.
+Endless Waves characters start each run at level 1 and can reach level 60. Each level awards one choice. Each attribute can take up to eight level-up ranks, independent of lobby blessings. The two tactical abilities for each class unlock at level 10. PvP and raids use ten-point builds.
 
 XP is group-wide. When an enemy dies, every player receives the listed XP.
 

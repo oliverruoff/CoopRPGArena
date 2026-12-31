@@ -18,10 +18,10 @@ Sobald alle Bosse eines Viertels gefallen sind, erscheint das Siegel im zuletzt 
 
 ## Vor dem nächsten Kampf
 
-- Beobachtet die gelben Sichtkegel. Schickt eure Tankbots mit **Pull** zu einem sichtbaren Gegner. Nahe Wachen mit Sichtkontakt können mitkämpfen. Haltet die Sichtlinie zu euren Heilern frei.
+- Achtet auf die Blickrichtung der Wachen. Sie können euch auf bis zu 12,5 Meter entdecken. Schickt eure Tankbots mit **Pull** zu einem sichtbaren Gegner. Nahe Wachen mit Sichtkontakt können mitkämpfen. Haltet die Sichtlinie zu euren Heilern frei.
 - Ein Krieger mit **Taunting Blow**, ein Paladin mit **Consecration**, ein Druide in Bärengestalt oder ein Todesritter mit Frostpräsenz kann die Front halten. Der zweite Tank übernimmt zusätzliche Gegner und löst den ersten bei hoher Verwundung ab.
-- Ihr beginnt auf Stufe 4 und erreicht beim Abschluss Stufe 45. Die Reihenfolge eurer Viertel beeinflusst die Stärke neuer Gegner und die angebotenen Relikte. Besiegt Bosse vor dem Berserkerzustand. Bei Flickwerk habt ihr 95 Sekunden, bei den anderen Bossen drei Minuten ab dem Kampf ohne anfänglichen Schutzschild.
-- Am Tor behaltet ihr fehlende Lebenspunkte. Nutzt die Zeit zum Heilen und für die Reliktwahl. Nach einem Wipe startet ihr mit vollem Leben am letzten Kontrollpunkt. Besiegte Wachen bleiben tot. Die Erfahrung für einen Wegabschnitt gibt es nur einmal.
+- Wählt vor dem Start sechs Fähigkeiten und verteilt vier Attributpunkte. Mit **My builds** könnt ihr auch PvP-Builds laden. Im Raid steigt ihr keine Stufen auf. Die Reihenfolge eurer Viertel beeinflusst die Stärke neuer Gegner und die angebotenen Relikte. Besiegt Bosse vor dem Berserkerzustand. Bei Flickwerk habt ihr 95 Sekunden, bei den anderen Bossen drei Minuten ab dem Kampf ohne anfänglichen Schutzschild.
+- Am Tor behaltet ihr fehlende Lebenspunkte. Nutzt die Zeit zum Heilen und für die Reliktwahl. Nach einem Wipe startet ihr mit vollem Leben am letzten Kontrollpunkt. Besiegte Wachen bleiben tot.
 - Achtet auf die situationsabhängige Aktion im Kampf. Sie ermöglicht zum Beispiel **Dispel**, **Widow’s Embrace** oder **Shield Wall**. Ein klappernder Totenkopf zeigt Furcht an.
 
 ## Begegnungen
@@ -39,7 +39,7 @@ Sobald alle Bosse eines Viertels gefallen sind, erscheint das Siegel im zuletzt 
 | 9 | Vier Reiter | Wechselt vor dem dritten Mal die Ecke. Teilt Meteorschaden und verteilt euch bei Holy Wrath. |
 | 10 | Flickwerk | Haltet den zweiten Nahkämpfer gesund. Spart Defensivfähigkeiten für die letzten 5 % auf. |
 | 11 | Grobbulus | Tragt die Injektion zum Rand und verlasst die Giftwolke. Nur der Tank steht vor dem Boss. |
-| 12 | Gluth | Haltet Zombies vom Boss fern und heilt den Tank unmittelbar nach Decimate. |
+| 12 | Gluth | Haltet Zombies vom Boss fern. Decimate senkt eure Lebenspunkte auf 5 %. Ihr habt vier Sekunden zum Heilen, bevor Gluth wieder angreift. |
 | 13 | Thaddius | Besiegt Stalagg und Feugen innerhalb von fünf Sekunden. Positive Ladungen gehen nach Westen, negative nach Osten. Haltet 7 m Abstand zur Gegenseite. |
 | 14 | Sapphiron | Weicht dem Schneesturm aus. Bringt vor dem Frosthauch eine Eissäule zwischen euch und den Drachen. |
 | 15 | Kel’Thuzad | Verteidigt die Mitte gegen Angreifer aus den sieben Nischen. Unterbrecht Frostblitze, tragt die Manabombe hinaus und bindet die Wächter. |

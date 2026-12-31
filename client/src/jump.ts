@@ -1,8 +1,12 @@
 import { smooth } from "./techniques";
 
-// Match the server's 7.6 m/s impulse and 19.5 m/s² gravity. Flats take
-// about 780 ms. On a drop the server keeps sending the original takeoff.
-const duration = 2 * 7.6 / 19.5 * 1000;
+// Match server/app/motion.py. On drops the server keeps sending the original takeoff.
+const gravity = 25;
+const impulse = 7.3;
+const duration = 2 * impulse / gravity * 1000;
+export function verticalOffset(seconds: number, lift = impulse) {
+  return seconds * (lift - gravity * .5 * seconds);
+}
 export type JumpFrame = {
   height: number;
   tuck: number;
@@ -11,10 +15,10 @@ export type JumpFrame = {
   cape: number;
 };
 
-export function jumpFrame(ms: number, base: number, floor: number, lift: number, landingMs?: number): JumpFrame | undefined {
+export function jumpFrame(ms: number, base: number, floor: number, lift = impulse, landingMs?: number): JumpFrame | undefined {
   if (ms < 0 || (landingMs !== undefined && landingMs >= 235)) return;
   const seconds = ms * .001;
-  const height = landingMs === undefined ? Math.max(0,base - floor + seconds * (lift - 9.75 * seconds)) : 0;
+  const height = landingMs === undefined ? Math.max(0, base - floor + verticalOffset(seconds, lift)) : 0;
   const falling = lift === 0;
   const tuck = smooth(ms / (falling ? 220 : 255)) * (.34 + .66 * smooth(height / .86));
   const push = falling ? 0 : .46 * (1 - smooth(ms / 85));
@@ -22,7 +26,7 @@ export function jumpFrame(ms: number, base: number, floor: number, lift: number,
   return {
     height,
     tuck: tuck * (1 - smooth((landingMs ?? 0) / 80)),
-    pitch: Math.max(-.37,Math.min(.46, (lift - seconds * 19.5) * .072)) * tuck,
+    pitch: Math.max(-.37,Math.min(.46, (lift - seconds * gravity) * .072)) * tuck,
     compress: push + land,
     cape: smooth(ms / 210) * (1 - smooth((landingMs ?? 0) / 198)),
   };

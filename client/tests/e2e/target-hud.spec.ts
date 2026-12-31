@@ -8,12 +8,16 @@ test("combat feedback distinguishes melee, abilities, incoming damage and heals"
   expect(numberKind(hit, false, "foe")).toBe("incoming");
   expect(numberKind(hit, true, "me")).toBe("healing");
   expect(numberKind(hit, true, "foe")).toBe("healing");
+  expect(numberKind(hit, true, "third")).toBeNull();
+  expect(numberKind(hit, false, "third")).toBeNull();
+  expect(numberKind({...hit, abilityId:"deathknight_army_of_the_dead"}, false, "me")).toBe("ability");
+  expect(numberKind({targetId:"me"}, false, "me")).toBe("incoming");
   expect([123,60,21,3.54,.1].map(remainingTime)).toEqual(["2:03","1:00","21","3.5","0.1"]);
 });
 
 test("portrait stays fixed, timed icons reveal color and combat numbers rise", async ({page,request}) => {
   test.setTimeout(60_000);
-  const api = "http://127.0.0.1:8000/debug/";
+  const api = (process.env.ARENA_TEST_API ?? "http://127.0.0.1:8000") + "/debug/";
   const debug = async (action: string, payload = {}) =>
     (await request.post(api + "action", {data:{action,payload}})).json();
   await debug("reset_match");

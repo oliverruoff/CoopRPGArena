@@ -28,7 +28,7 @@ Der rote Ring direkt unter dem Boss markiert seine Trefferfläche. Der Krieger s
 
 ![Ragnaros und der Krieger an der Kante des roten Rings](spielbilder/raid-core-hitbox.jpg)
 
-Bei halbem Leben versinkt Ragnaros in der Lava. Erst nach dem letzten der acht Söhne steigt er in der Mitte der Spirale wieder auf. Für die Aufnahme dieser Phase hat der Testserver den Jäger auf Stufe 60 gesetzt und die Söhne entfernt. In einem regulären Durchlauf erreicht ihr mit dem Sieg über Ragnaros Stufe 40.
+Bei halbem Leben versinkt Ragnaros in der Lava. Erst nach dem letzten der acht Söhne steigt er in der Mitte der Spirale wieder auf. Für die Aufnahme dieser Phase hat der Testserver den Jäger auf Stufe 60 gesetzt und die Söhne entfernt. Heute spielt ihr den Raid mit eurem Build aus der Lobby bis zum Ende.
 
 ![Ragnaros steigt nach der Zwischenphase wieder aus der Lava](spielbilder/raid-core-ragnaros.jpg)
 
@@ -40,7 +40,7 @@ Im [Raidguide von Naxxramas](naxxramas.md) wechselt ihr zwischen der Übersicht 
 
 ![Naxxramas mit den vier Vierteln und ihren Begegnungen](spielbilder/naxx-live-map.jpg)
 
-Am Eingang zum Spinnenviertel zeigt der gelbe Sichtkegel, wann euch die Wache entdecken kann. Die Minikarte dreht sich mit der Kamera.
+Am Eingang zum Spinnenviertel patrouilliert eine Wache. Die Minikarte dreht sich mit der Kamera. Der im Bild sichtbare gelbe Kegel ist im Spiel inzwischen ausgeblendet.
 
 ![Eine Wache im Zugang zum Spinnenviertel](spielbilder/naxx-passage.jpg)
 

@@ -64,12 +64,14 @@ import "./sunfall.css";
 import "./combat-hud.css";
 import "./target-hud.css";
 import { showTarget, showResource, resourceLabel, sweep, remainingTime, numberKind, portraitNumbers } from "./target-hud";
-import { slamFrame, leapFrame, jumpFrame, jumpStart } from "./jump";
+import { slamFrame, leapFrame, jumpFrame, jumpStart, verticalOffset } from "./jump";
 import { makeFooting, paintFooting, pickFooting } from "./footing";
 import { fearSkull, finishFearFrame } from "./fear";
 import { updateBond } from "./dark-heroes";
-import { updateSight } from "./sight";
+// import { updateSight } from "./sight";
 import { prepareHero } from "./preparation";
+import { installRaidBuild } from "./raid-build";
+import { buildPanel, type BuildState } from "./pvp-mode";
 import "./preparation.css";
 import "./raid.css";
 import "./ability-values.css";
@@ -82,16 +84,16 @@ type Vec = { x: number; z: number; y?: number };
 type CastState = { name?: string; hint?: string; abilityId: string; targetId: string | null; duration: number; remaining: number; progress: number };
 type AutoAttackState = { remaining: number; interval: number; progress: number };
 type ActiveEffect = { id: string; abilityId: string; sourceId: string; kind: "buff" | "debuff"; duration: number | null; remaining: number | null; permanent: boolean; stacks: number };
-type PlayerState = { mounted?: boolean; mountHealth?: number; executeReady?: boolean; isBot?: boolean; randomClass?: boolean; botRole?: string; team?: string | null; summons?: Summon[]; occluded?: boolean; leapTime?:number; petPosition?:Vec; petFacing?:number; presence?:string; pet?:string; feared?:boolean; stunRemaining?: number; damageDealt?: number; waveDamage?: number; charging?: boolean; nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; xpToNextLevel?: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; jumpBase?: number; jumpTime?: number; jumpLift?: number; aiming?: boolean; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
+type PlayerState = { build?: string[]; mounted?: boolean; mountHealth?: number; executeReady?: boolean; isBot?: boolean; randomClass?: boolean; botRole?: string; team?: string | null; summons?: Summon[]; occluded?: boolean; leapTime?:number; petPosition?:Vec; petFacing?:number; presence?:string; pet?:string; feared?:boolean; stunRemaining?: number; damageDealt?: number; waveDamage?: number; charging?: boolean; nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; xpToNextLevel?: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; jumpBase?: number; jumpTime?: number; jumpLift?: number; aiming?: boolean; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
 type EnemyState = { distant?: boolean; hitRadius?: number; modelSize?: number; feared?:boolean; stunRemaining?: number; elite?: boolean; phase?: number; targetId?: string; id: string; type: string; name: string; hp: number; maxHealth: number; position: Vec; boss: boolean; alerted?: boolean; facing?: number; activeEffects?: ActiveEffect[]; casting?: CastState | null };
 type MapObject = { id: string; type: string; x: number; z: number; radius?: number; width?: number; depth?: number; blocksSight?: boolean; variant?: number; rotation?: number };
 type GroundEffect = Danger & { id: string; type: string; sourceId?: string; abilityId?: string; x: number; z: number; radius: number; remaining?: number; totemType?: string };
 type Upgrade = { rank?: number; maxRank?: number; id: string; name: string; choiceType?: string; abilityId?: string; description?: string; stat?: string; mode?: string; value?: number };
-type ClassData = { id: string; name: string; description: string; resourceType: string; startingResource: number; baseStats: Record<string, number>; statGrowth: Record<string, number>; startingAbilities: string[]; arenaDamageMultiplier?: number; damageMultipliers?: { auto: number; ability: number } };
+type ClassData = { id: string; name: string; description: string; resourceType: string; startingResource: number; baseStats: Record<string, number>; statGrowth: Record<string, number>; startingAbilities: string[]; arenaDamageMultiplier?: number; damageMultipliers?: { auto: number; ability: number }; wand?: { school: string; pveScaling: number; pveMana: number } };
 type Ability = { pveLevel?: number; formSkill?: boolean; id: string; name: string; classId: string; slot: number; targetType: string; cooldown: number; resourceCost?: { type: string; amount: number }; castTime?: number; range?: number; requiredForm?: string; description?: string; effects?: Array<{ type: string; amount?: number; percent?: number; school?: string; scaling?: { stat: string; coefficient: number }; duration?: number; tickInterval?: number; slowPercent?: number; angle?: number; radius?: number; multiplier?: number; add?: number; stat?: string; center?: string; behindDistance?: number; stopDistance?: number; stunDuration?: number; form?: string; statMultipliers?: Record<string, number>; statAdds?: Record<string, number> }> };
 type CombatEvent = Partial<Danger> & { facing?: number; action?: string; team?: string; kind?:string; y?:number; firstBlood?:boolean; streak?:number; killerClass?:string; id: number; type: string; sourceId?: string; targetId?: string; abilityId?: string; castTime?: number; duration?: number; amount?: number; mana?: number; school?: string; status?: string; critical?: boolean; x?: number; z?: number; radius?: number };
 type MatchStats = { name: string; classId: string | null; spectator: boolean; level: number; damageDealt: number; healingDone: number; damageTaken: number; kills: number; deaths: number; biggestHit: number };
-type Snapshot = { naxxFloors?: NaxxFloor[]; endMatchVote?: EndMatchVote; raid?: RaidState; raidGuide?: RaidChapter[]; mode?: string; arenaRadius?: number; enemyVision?: {range: number; halfAngle: number}; legacy?: LegacyState; type: string; you: string; reconnectToken?: string; matchState: string; countdown: number | null; players: Record<string, PlayerState>; enemies: Record<string, EnemyState>; mapObjects: MapObject[]; mapRevision?: number; groundEffects?: GroundEffect[]; wave: Wave & { zone?: Region }; abilities: Record<string, Ability>; classes: Record<string, ClassData>; upgrades: Upgrade[]; events: CombatEvent[]; matchStats: Record<string, MatchStats> };
+type Snapshot = { attributes?: BuildState["attributes"]; buildPoints?: number; naxxFloors?: NaxxFloor[]; endMatchVote?: EndMatchVote; raid?: RaidState; raidGuide?: RaidChapter[]; mode?: string; arenaRadius?: number; enemyVision?: {range: number; halfAngle: number}; legacy?: LegacyState; type: string; you: string; reconnectToken?: string; matchState: string; countdown: number | null; players: Record<string, PlayerState>; enemies: Record<string, EnemyState>; mapObjects: MapObject[]; mapRevision?: number; groundEffects?: GroundEffect[]; wave: Wave & { zone?: Region }; abilities: Record<string, Ability>; classes: Record<string, ClassData>; upgrades: Upgrade[]; events: CombatEvent[]; matchStats: Record<string, MatchStats> };
 type IncomingSnapshot = Omit<Snapshot, "mapObjects" | "abilities" | "classes" | "upgrades" | "matchStats"> & { mapObjects?: MapObject[]; abilities?: Record<string, Ability>; classes?: Record<string, ClassData>; upgrades?: Upgrade[]; matchStats?: Record<string, MatchStats>; reconnectToken?: string; profileData?: ProfileData | null };
 
 const classInfo: Record<string, { name: string; description: string; stats: string[] }> = {
@@ -139,7 +141,7 @@ const enemyAbilityNames: Record<string, string> = {
 const SNAPSHOT_INTERVAL_MS = 1000 / 20;
 
 // Binding, tooltip, keyboard handling and dragged slots must always agree.
-const slotKeys = isPvpMode ? arenaKeys : coopKeys;
+const slotKeys = isPvpMode || isRaidMode ? arenaKeys : coopKeys;
 const MAX_ABILITY_SLOTS = slotKeys.length - 1;
 const skillButtons = slotKeys.slice(1).map(key => {
   const label = keyHtml(key);
@@ -174,7 +176,7 @@ root.innerHTML = `
       <div id="nameField">
         <label for="playerName">Display name</label>
         <input id="playerName" type="text" maxlength="18" placeholder="Enter name" data-testid="player-name-input" disabled />
-        ${isRaidMode ? "" : '<button id="profileButton" data-testid="profile-button" aria-haspopup="dialog">Token</button>'}
+        <button id="profileButton" data-testid="profile-button" aria-haspopup="dialog">Token</button>
       </div>
       <div id="lobbyPlayers"></div>
     </aside>
@@ -189,7 +191,7 @@ root.innerHTML = `
     </main>
     <section id="prepare" data-current="1" aria-labelledby="stepTitle">
       <nav class="setupSteps" aria-label="Battle preparation">
-        <button data-step="1"><i>1</i> Class</button><button data-step="2" disabled><i>2</i> Blessings</button><button data-step="3" disabled><i>3</i> Ready</button>
+        <button data-step="1"><i>1</i> Class</button><button data-step="2" disabled><i>2</i> ${isRaidMode ? "Build" : "Blessings"}</button><button data-step="3" disabled><i>3</i> Ready</button>
       </nav>
       <div class="stepIntro" aria-live="polite">
         <h2 id="stepTitle">Choose your class</h2>
@@ -199,14 +201,16 @@ root.innerHTML = `
     <nav class="classes" aria-label="Choose a class">
       ${Object.entries(classPresentation).map(([id, item]) => `<button data-testid="class-${id}" data-class="${id}" style="--class-color:${item.color}" aria-label="${classInfo[id].name}, ${item.role}"><span class="classPortrait"><i>${item.glyph}</i></span><span class="classCardCopy"><b>${classInfo[id].name}</b><small>${item.role}</small></span></button>`).join("")}
     </nav>
+      ${isRaidMode ? `<div id="raidBuild" class="pvpUnifiedGrid pvpBuild">${buildPanel}</div>` : `
       <section id="lobbyUpgrades" data-testid="lobby-upgrades">
         <div id="blessingSlots" aria-label="Your choices"></div>
         <div class="bonusTools"><span id="recommendLabel"></span><button id="moreBlessings" aria-controls="lobbyUpgradeChoices">All blessings</button></div>
         <div id="lobbyUpgradeChoices" data-testid="lobby-upgrade-choices"></div>
-      </section>
+      </section>`}
       <footer class="lobbyActions">
+        ${isRaidMode ? '<button id="raidStats">Live Stats</button><span id="raidBuildHint" role="status"></span>' : `
         <button id="resetLobbyUpgrades" hidden data-testid="reset-lobby-upgrades">Reset</button>
-        <button id="quickBlessings">Use suggested 3</button>
+        <button id="quickBlessings">Use suggested 3</button>`}
         ${!isRaidMode && !isPvpMode ? '<button id="waveBots" data-testid="wave-ally-bots" aria-haspopup="dialog" aria-controls="botPicker" disabled>+ Ally bots</button>' : ""}
         <button id="ready" data-testid="ready-button" disabled>Ready for battle</button>
       </footer>
@@ -848,7 +852,8 @@ document.getElementById("lobby")!.addEventListener("keydown", event => {
   }
 });
 
-const preparation = prepareHero(send, () => {unlockAudio(); playUiClickSound()});
+const raidBuild = isRaidMode ? installRaidBuild(send) : null;
+const preparation = isRaidMode ? null : prepareHero(send, () => {unlockAudio(); playUiClickSound()});
 const partyToggle = document.getElementById("toggleParty")!;
 partyToggle.onclick = () => {
   const open = document.body.classList.toggle("rosterOpen");
@@ -861,10 +866,11 @@ document.querySelectorAll<HTMLButtonElement>("[data-class]").forEach((button) =>
     selectedClassId = button.dataset.class || null;
     if (!selectedClassId || state?.players[state.you]?.ready) return;
     if (state?.players[state.you]?.classId === selectedClassId) {
-      preparation.resume();
+      raidBuild?.resume();
+      preparation?.resume();
       return;
     }
-    // Preview and blessings are applied together once the server accepts the class.
+    // The preview and choices update once the server accepts the class.
     send({ type: "select_class", classId: selectedClassId });
   });
 });
@@ -881,6 +887,7 @@ let previewSpin=0;
 window.addEventListener("keydown",event=>{
   if(isPvpMode || state?.matchState!=="lobby" || isTypingInTextField() || document.querySelector("dialog[open]")) return;
   if(event.key!=="ArrowLeft" && event.key!=="ArrowRight") return;
+  if (isRaidMode && document.getElementById("prepare")?.dataset.current !== "1") return;
   event.preventDefault();
   selectAdjacentClass(event.key==="ArrowRight"?1:-1);
 });
@@ -992,7 +999,7 @@ document.querySelector<HTMLElement>("#levelPanel")!.addEventListener("click", (e
     send({ type: "choose_upgrade", upgradeId: button.dataset.upgrade });
   }
 });
-document.querySelector<HTMLElement>("#lobbyUpgradeChoices")!.addEventListener("click", (event) => {
+document.querySelector<HTMLElement>("#lobbyUpgradeChoices")?.addEventListener("click", (event) => {
   const button = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-lobby-upgrade]");
   if (button?.dataset.lobbyUpgrade) {
     unlockAudio();
@@ -1022,7 +1029,7 @@ document.querySelector<HTMLElement>("#lobbyUpgradeChoices")!.addEventListener("c
   const observer = new MutationObserver(attach);
   observer.observe(container, { childList: true, subtree: true });
 })();
-document.querySelector<HTMLButtonElement>("#resetLobbyUpgrades")!.addEventListener("click", () => {
+document.querySelector<HTMLButtonElement>("#resetLobbyUpgrades")?.addEventListener("click", () => {
   unlockAudio();
   playUiClickSound();
   send({ type: "reset_lobby_upgrades" });
@@ -1518,7 +1525,7 @@ function updateCamera(immediate = false) {
   // Follow the airborne body over a ledge, without bobbing the camera for a normal jump.
   const elapsed = (me?.jumpTime ?? 0) + Math.min(.09,(performance.now()-snapshotReceivedAt)/1000);
   const floor = me?.jumping && me.jumpBase !== undefined
-    ? Math.max(ground,me.jumpBase + Math.min(0,elapsed * ((me.jumpLift ?? 7.6)-9.75*elapsed))) : ground;
+    ? Math.max(ground,me.jumpBase + Math.min(0,verticalOffset(elapsed, me.jumpLift))) : ground;
   const lift = playing && me && !me.dead && me.leapTime !== undefined
     ? leapFrame(leapElapsed(me))?.height : 0;
   orbit.update(engine.getDeltaTime(), radius, vale ? floor + (me?.spectator ? 21 : me?.mounted ? 2.25 : 1.62) : floor, immediate || !playing, lift);
@@ -1662,6 +1669,7 @@ function renderUi() {
   if (classPreview) classPreview.setEnabled(state.matchState === "lobby" && !isSpectator);
   text("countdown", state.countdown ? `Starting in ${Math.ceil(state.countdown)}` : "");
   if (isPvpMode) renderPvpLobby(state as any, send);
+  raidBuild?.render(state as unknown as BuildState);
   updateBotPicker(state);
   if (!isPvpMode && inLobby) {
     const currentState = state;
@@ -1690,11 +1698,11 @@ function renderUi() {
     });
     partyToggle.textContent = `Party · ${roster.length}`;
     const hasClass = Boolean(me?.classId);
-    if(me) preparation.render({me, members:Object.values(currentState.players), choices:me.classId === "rogue" ? currentState.upgrades.filter(u => u.id !== "max_resource") : currentState.upgrades,
+    if(me) preparation?.render({me, members:Object.values(currentState.players), choices:me.classId === "rogue" ? currentState.upgrades.filter(u => u.id !== "max_resource") : currentState.upgrades,
       heroName:classInfo[me.classId || "warrior"]?.name || ""});
     document.body.style.setProperty("--selected-class-color", classPresentation[me?.classId || ""]?.color || "#d6b66b");
     if (hasClass && me?.classId) {
-      const previewInfoSignature = `${me.classId}|${JSON.stringify(me.stats)}|${Object.keys(state.abilities).length}`;
+      const previewInfoSignature = classPreviewSignature(me.classId);
       if (previewInfoSignature !== lastClassPreviewInfoSignature) {
         renderClassPreviewInfo(me.classId);
         lastClassPreviewInfoSignature = previewInfoSignature;
@@ -1930,6 +1938,7 @@ function mergeSnapshot(incoming: IncomingSnapshot): Snapshot {
     mapObjects: incoming.mapObjects ?? state?.mapObjects ?? [],
     abilities: incoming.abilities ?? state?.abilities ?? {},
     classes: incoming.classes ?? state?.classes ?? {},
+    attributes: incoming.attributes ?? state?.attributes,
     upgrades: incoming.upgrades ?? state?.upgrades ?? [],
     matchStats: incoming.matchStats ?? state?.matchStats ?? {},
   };
@@ -2346,6 +2355,13 @@ const STAT_DESCRIPTIONS: Record<string, { title: string; body: string; formula: 
 function statTooltipInfo(stat: string) {
   const info = STAT_DESCRIPTIONS[stat] || { title: statLabel(stat), body: "", formula: "" };
   const hero = selectedClassId && state?.classes[selectedClassId];
+  if (hero && hero.wand && ["autoAttackDamage", "attackPower", "spellPower"].includes(stat)) {
+    const wand = hero.wand;
+    const scaling = isPvpMode ? .2 : wand.pveScaling;
+    const mana = isPvpMode ? "" : ` Restore ${wand.pveMana} Mana per hit.`;
+    return {...info, formula: info.formula.replace("spellPower × 0.2", `spellPower × ${scaling}`) +
+      `\nWand · ${hero.baseStats.autoAttackRange} m · ${wand.school} damage.${mana}`};
+  }
   if (hero && hero.damageMultipliers && ["autoAttackDamage", "attackPower", "spellPower"].includes(stat)) {
     const {auto, ability} = hero.damageMultipliers;
     return {...info, formula: info.formula + `\n${hero.name} damage multipliers · Auto ×${auto} · Abilities ×${ability}`};
@@ -2415,6 +2431,7 @@ const flightTimes: Record<string, number> = {
   warlock_shadow_bolt:310, warlock_immolate:265, warlock_corruption:200, deathknight_chains_of_ice:195,
   mage_auto: 220,
   priest_auto: 220,
+  warlock_auto: 220,
   mage_meteor: 690,
   mage_fireball: 320,
   mage_frostbolt: 340,
@@ -2962,6 +2979,11 @@ function abilityDescription(abilityId: string) {
   return descriptions[abilityId] || "A class ability.";
 }
 
+function classPreviewSignature(classId: string) {
+  const me = state?.players[state.you];
+  return JSON.stringify([classId, me?.stats, isRaidMode ? me?.abilitySlots : null, Object.keys(state?.abilities ?? {}).length]);
+}
+
 function updateClassPreview(classId: string) {
   previewSpin=0;
   classPreview?.dispose(false, true);
@@ -2969,7 +2991,7 @@ function updateClassPreview(classId: string) {
   classPreview.scaling.setAll(0.01);
   classPreview.metadata = { ...(classPreview.metadata || {}), previewStartedAt: performance.now(), classId };
   renderClassPreviewInfo(classId);
-  lastClassPreviewInfoSignature = `${classId}|${JSON.stringify(state?.players[state.you]?.stats || {})}|${Object.keys(state?.abilities || {}).length}`;
+  lastClassPreviewInfoSignature = classPreviewSignature(classId);
 }
 
 function renderClassPreviewInfo(classId: string) {
@@ -2989,7 +3011,7 @@ function renderClassPreviewInfo(classId: string) {
     : "";
   const profileLabels = ["Toughness", "Damage", "Support", "Mobility"];
   const profile = presentation.profile.map((value, index) => `<div class="powerRow"><span>${profileLabels[index]}</span><i><b style="width:${value}%"></b></i><strong>${powerLabel(value)}</strong></div>`).join("");
-  document.querySelector("#classPreviewInfo")!.innerHTML = `<div class="classInfoHeader"><span class="classRole">${presentation.role}</span><span class="classFantasy">${presentation.fantasy}</span><h2>${name}</h2><p>${description}</p></div><div class="classPowerProfile"><div class="detailSectionTitle"><h3>Combat profile</h3><span>Level 1</span></div>${profile}</div><details class="statDetails"><summary>Detailed attributes</summary><div class="classStats">${statRows}</div></details>${abilitiesHtml}`;
+  document.querySelector("#classPreviewInfo")!.innerHTML = `<div class="classInfoHeader"><span class="classRole">${presentation.role}</span><span class="classFantasy">${presentation.fantasy}</span><h2>${name}</h2><p>${description}</p></div><div class="classPowerProfile"><div class="detailSectionTitle"><h3>Combat profile</h3><span>${isRaidMode ? "Raid" : "Level 1"}</span></div>${profile}</div><details class="statDetails"><summary>Detailed attributes</summary><div class="classStats">${statRows}</div></details>${abilitiesHtml}`;
   renderLobbyStatsDrawer(classId, name, statRows);
   const title = document.querySelector<HTMLElement>("#heroTitle")!;
   title.innerHTML = `<span class="heroKicker">${presentation.role}</span><h2>${name}</h2><p>${presentation.fantasy}</p>`;
@@ -3001,6 +3023,10 @@ function renderLobbyStatsDrawer(classId: string, name?: string, statRows?: strin
   const me = state?.players[state.you];
   const className = name || state?.classes[classId]?.name || classInfo[classId]?.name || classId;
   const rows = statRows ?? renderClassStatRows(classId);
+  if (isRaidMode) {
+    document.getElementById("lobbyStatsContent")!.innerHTML = `<div class="liveStatsHeader"><span class="panelEyebrow">Raid build</span><h2>${escapeHtml(className)}</h2></div><div class="liveStatGrid classStats">${rows}</div>`;
+    return;
+  }
   const pointsLeft = me?.classId === classId ? me.lobbyUpgradePoints ?? 3 : 3;
   const spent = Math.max(0, 3 - pointsLeft);
   const blessings = me?.classId === classId ? me.lobbyUpgrades || [] : [];
@@ -3045,14 +3071,15 @@ function renderClassStatRows(classId: string) {
 
 function renderClassAbility(ability: Ability) {
   const me = state?.players[state.you];
-  const key = ability.formSkill ? "Auto" : slotKeys[me?.abilitySlots?.[ability.id] ?? ability.slot] || String(ability.slot);
+  const slot = me?.abilitySlots?.[ability.id] ?? (isRaidMode ? undefined : ability.slot);
+  const key = ability.formSkill ? "Auto" : slot ? slotKeys[slot] || String(slot) : "";
   const stats = me?.classId === ability.classId ? me.stats : state?.classes[ability.classId]?.baseStats ?? {};
   const castTime = abilityCastTime(ability, stats);
   const effects = abilityEffectDetails(ability);
   return `<div class="classAbility"><span class="abilitySigil" data-ability-id="${ability.id}" style="--sigil:${sigil(ability.id)}"></span><div class="abilityCopy">
-    <div class="classAbilityHeader"><b>${ability.name}</b><span class="classAbilityKey">${keyHtml(key)}</span></div>
+    <div class="classAbilityHeader"><b>${ability.name}</b>${key ? `<span class="classAbilityKey">${keyHtml(key)}</span>` : ""}</div>
     ${previewMetrics(ability)}
-    <div class="classAbilityTags">${ability.pveLevel ? `<span>Lv. ${ability.pveLevel}</span>` : ""}<span>${ability.targetType}</span>${ability.range ? `<span>${ability.range}m</span>` : ""}<span>${formatAbilityCooldown(abilityCooldown(ability, stats))} CD</span><span>${castTime ? castTime + "s cast" : "Instant"}</span></div>
+    <div class="classAbilityTags">${!isRaidMode && ability.pveLevel ? `<span>Lv. ${ability.pveLevel}</span>` : ""}<span>${ability.targetType}</span>${ability.range ? `<span>${ability.range}m</span>` : ""}<span>${formatAbilityCooldown(abilityCooldown(ability, stats))} CD</span><span>${castTime ? castTime + "s cast" : "Instant"}</span></div>
     <p>${ability.description || abilityDescription(ability.id)}</p>
     ${effects ? `<div class="classAbilityEffects">${effects}</div>` : ""}</div>
   </div>`;
@@ -3295,7 +3322,7 @@ function renderWorld() {
     meta.floorY = lerpValue(meta.floorY ?? terrainY, terrainY + (p.dead ? .45 : 0), floorBlend);
     const jump = p.dead ? undefined : leapFrame(leapMs) ?? slam ?? (meta.jumpStart === undefined ? undefined
       : jumpFrame(performance.now() - meta.jumpStart, p.jumpBase ?? meta.floorY, meta.floorY,
-          p.jumpLift ?? 7.6, meta.landedAt === undefined ? undefined : performance.now()-meta.landedAt));
+          p.jumpLift, meta.landedAt === undefined ? undefined : performance.now()-meta.landedAt));
     if (!jump) meta.jumpStart = undefined;
     const landed = meta.jump?.height > 0 && jump?.height === 0;
     meta.jump = jump;
@@ -3394,6 +3421,7 @@ function renderWorld() {
     const hero = players[state.you];
     raidUI.navigate(!hero || hero.spectator || hero.dead ? undefined : hero.position, enemies, orbit.yaw);
   }
+  /* Patrol sight overlays disabled. Attack telegraphs and server detection remain active.
   const isPatrolling = (enemy: EnemyState) => {
     const target = enemy.targetId && players[enemy.targetId];
     return !target || target.dead || target.spectator || target.stealthed;
@@ -3401,6 +3429,7 @@ function renderWorld() {
   // Thin just the fill in large packs. Preserve the edge indicating visual range.
   const sightStrength = Math.max(.38, Math.min(1, Math.sqrt(4 / Math.max(1, enemies.filter(isPatrolling).length))));
   const dungeon = naxxSurface(state.naxxFloors, state.raid);
+  */
   for (const e of enemies) {
     const node = meshes.get(e.id) || createEnemy(e);
     if (isRaidMode) node.metadata.raidPhase = e.phase ?? 1;
@@ -3409,9 +3438,11 @@ function renderWorld() {
     node.position.z = position.z;
     node.rotation.y = lerpAngle(node.rotation.y,(e.facing || 0)+Math.PI,.3);
     updateSelectionRing(node, meTargetKind(e.id));
+    /*
     const previousFacing = previousState?.enemies[e.id]?.facing ?? e.facing ?? 0;
     const facing = lerpAngle(previousFacing, e.facing ?? 0, Math.min(1, (performance.now()-snapshotReceivedAt)/SNAPSHOT_INTERVAL_MS));
     updateSight(node, isPatrolling(e) ? facing : null, state.mapObjects, sightStrength, state.mapRevision, state.enemyVision, dungeon);
+    */
   }
   updateCoverHighlights();
 }
@@ -4068,8 +4099,12 @@ function animateWorld() {
     const stunned = (enemy.stunRemaining ?? 0) > 0;
     const speedBob = stunned ? 0 : enemy.casting ? 2 : enemy.alerted ? 8.5 : 3.5;
     const windup=enemy.casting ? Math.sin(Math.PI*.5*enemy.casting.progress) : 0;
-    const slam=stunned ? 0 : Math.max(0,((autoSwings.get(id)||0)-performance.now())/360);
-    node.rotation.x=lerpValue(node.rotation.x,stunned ? .24 : windup*.19-slam*.29,poseBlend);
+    const slam=stunned ? 0 : Math.max(0,((autoSwings.get(id)||0)-t*1000)/360);
+    // Swing the whole model so even single-mesh raid enemies visibly attack.
+    const progress = (t*1000 - node.metadata.autoStrike) / 420;
+    const strike = !stunned && progress >= 0 && progress < 1 ? Math.sin(Math.PI * Math.sqrt(progress)) : 0;
+    node.rotation.x=lerpValue(node.rotation.x,stunned ? .24 : windup*.19-slam*.29-strike*.33,poseBlend);
+    node.rotation.z = strike * (node.metadata.strikeSide || 0) * .14;
     const wings=node.metadata.wings as Mesh[]|undefined;
     wings?.forEach((w,i)=>w.rotation.z=(i?1:-1)*(.18+(stunned ? 0 : .35*Math.sin(t*4.5))+windup*.4));
     const bob = stunned ? 0 : Math.abs(Math.sin(t * speedBob + id.length)) * (enemy.alerted ? 0.13 : 0.055);
@@ -4078,8 +4113,8 @@ function animateWorld() {
       body.rotation.z = Math.sin(t * speedBob + id.length) * (enemy.alerted ? 0.08 : 0.03);
     }
     if (head) head.position.y = Number(head.metadata?.baseY || head.position.y) + bob * 0.8;
-    if (leftFist) leftFist.rotation.x = Math.sin(t * speedBob) * 0.55;
-    if (rightFist) rightFist.rotation.x = -Math.sin(t * speedBob) * 0.55;
+    if (leftFist) leftFist.rotation.x = Math.sin(t * speedBob) * 0.55 + strike * .6;
+    if (rightFist) rightFist.rotation.x = -Math.sin(t * speedBob) * 0.55 - strike * 1.3;
     if (enemy.type === "archer" && node.metadata?.archerBow) {
       const bowData = node.metadata.archerBow as { bowRig: TransformNode; bowString: any; bowStringPoints: Vector3[]; heldArrow: Mesh; size: number };
       const shotRemaining = Math.max(0, (autoSwings.get(id) || 0) - performance.now()) / 520;
@@ -4455,29 +4490,37 @@ function playAutoAttackEffect(event: CombatEvent) {
   if (!source || !target) return;
   const sourcePlayer = event.sourceId ? state?.players[event.sourceId] : null;
   const sourceEnemy = event.sourceId ? state?.enemies[event.sourceId] : null;
-  autoSwings.set(event.sourceId || "", performance.now() + (sourceEnemy?.type === "archer" ? 520 : 320));
-  const isArrow = sourcePlayer?.classId === "hunter" || sourceEnemy?.type === "archer";
-  const isSorcerer = sourceEnemy?.type === "sorcerer";
+  if (sourceEnemy) {
+    source.metadata.autoStrike = performance.now();
+    source.metadata.strikeSide = event.id % 2 ? 1 : -1;
+    if (sourceEnemy.type === "archer") autoSwings.set(sourceEnemy.id, performance.now() + 520);
+    // Use the shared sprite batch even for a whole pack attacking at once.
+    if (event.kind === "arrow" || event.kind === "bolt") {
+      const height = source.metadata.modelHeight ?? source.metadata.size * 1.6;
+      const start = source.position.add(new Vector3(0, height * .64, 0));
+      const id = event.kind === "arrow" ? "hunter_auto" : event.school === "fire" ? "warlock_immolate" : "warlock_auto";
+      spells.flight(start, target, target.position, id, 265);
+      if (event.kind === "arrow") looseArrow(event);
+      else shadowPulse(.028);
+    } else {
+      spells.impact(target.position, techniques.warrior_auto, "enemy_auto", sourceEnemy.facing ?? 0);
+      if (sourceEnemy.boss || sourceEnemy.type === "brute") beastSwipe("bear", .045);
+      else beastSwipe("cat", .032);
+    }
+    return;
+  }
   if (sourcePlayer?.classId === "warlock" || sourcePlayer?.classId === "mage" || sourcePlayer?.classId === "priest") {
     const holy=sourcePlayer.classId === "priest";
     spells.flight(weaponOrigin(source,0),target,target.position,holy?"priest_auto":sourcePlayer.classId==="warlock"?"warlock_auto":"mage_auto",220);
     gliss(holy ? 588 : 340,holy ? 880 : 688,.12,"sine",.028);
-  } else if (isArrow) {
-    if (sourcePlayer) spells.flight(weaponOrigin(source,0),target,target.position,"hunter_auto",180);
-    else arrow(weaponOrigin(source,1.15), target.position, new Color3(0.95, 0.75, 0.22), 180);
-    if (sourceEnemy) looseArrow(event);
-  } else if (isSorcerer) {
-    purpleSpellBall(source.position, target, 420);
-    shadowPulse(0.028);
+  } else if (sourcePlayer?.classId === "hunter") {
+    spells.flight(weaponOrigin(source,0),target,target.position,"hunter_auto",180);
   } else {
-    if (sourceEnemy) slashArc(target.position, 260);
     if (sourcePlayer?.classId === "warrior" || sourcePlayer?.classId === "deathknight") warriorClang(0.04);
     else if (sourcePlayer?.classId === "paladin") warriorClang(0.045);
     else if (sourcePlayer?.classId === "rogue") rogueSlice(0.04);
     else if (sourcePlayer?.classId === "druid") sourcePlayer.form === "bear" ? beastSwipe("bear", 0.05) : beastSwipe("cat", 0.04);
     else if (sourcePlayer?.classId === "shaman") { warriorClang(0.032); electricZap(0.018); }
-    else if (sourceEnemy?.type === "brute") beastSwipe("bear", 0.045);
-    else if (sourceEnemy) beastSwipe("cat", 0.032);
   }
 }
 
@@ -4517,15 +4560,9 @@ function playArcaneMissileTick(event: CombatEvent) {
 function spawnFloatingNumber(target: TransformNode, event: CombatEvent, healing: boolean) {
   const id = event.targetId!;
   const kind = numberKind(event, healing, state!.you);
-  // Don't let a crowd of companions obscure the player's hits.
-  if (kind === "other" && !state!.players[state!.you]?.spectator) return;
+  if (!kind) return;
   const amount = Math.max(1, Math.round(event.amount || 0));
   const portraits = portraitNumbers(id, kind, amount);
-  if (healing && mobileGraphics && state?.mode === "battleground" && !combatLabels.checked) {
-    const me = state.players[state.you];
-    if (!me?.spectator && event.sourceId !== state.you && id !== state.you &&
-        id !== me?.targetId && id !== me?.allyTargetId) return;
-  }
   const element = document.createElement("div");
   element.className = healing ? "floatingNumber healNumber" : `floatingNumber damageNumber${event.critical ? " critNumber" : ""}`;
   element.dataset.testid = healing ? "floating-heal" : "floating-damage";
@@ -4611,65 +4648,6 @@ function cameraImpact(strength: number, duration: number) {
   orbit.impact(strength, duration);
 }
 
-function purpleSpellBall(from: Vector3, to: Vector3 | TransformNode, duration: number) {
-  const root = new TransformNode("sorcerer-spell-ball", scene);
-  const color = new Color3(0.72, 0.16, 1);
-  const orb = MeshBuilder.CreateSphere("sorcerer-spell-core", { diameter: 0.62, segments: 18 }, scene);
-  orb.parent = root;
-  const orbMat = mat("sorcerer-spell-core-mat", color);
-  orbMat.emissiveColor = color;
-  orb.material = orbMat;
-  const glow = MeshBuilder.CreateSphere("sorcerer-spell-glow", { diameter: 1.05, segments: 18 }, scene);
-  glow.parent = root;
-  const glowMat = transparentMat("sorcerer-spell-glow-mat", color, 0.32);
-  glowMat.emissiveColor = color.scale(0.9);
-  glow.material = glowMat;
-  const trail = MeshBuilder.CreateCylinder("sorcerer-spell-trail", { diameterTop: 0.2, diameterBottom: 0.56, height: 1.1, tessellation: 16 }, scene);
-  trail.parent = root;
-  trail.rotation.x = Math.PI / 2;
-  trail.position.z = -0.62;
-  const trailMat = transparentMat("sorcerer-spell-trail-mat", color, 0.38);
-  trailMat.emissiveColor = color.scale(0.75);
-  trail.material = trailMat;
-  const start = from.add(new Vector3(0, 1.2, 0));
-  const target = to instanceof TransformNode ? to : null;
-  const fallback: Vector3 = target ? target.position : to as Vector3;
-  let end = projectileEnd(fallback, target, 1.05);
-  const direction = end.subtract(start).normalize();
-  root.position = start;
-  root.rotation.y = Math.atan2(direction.x, direction.z);
-  root.rotation.x = -Math.asin(Math.max(-1, Math.min(1, direction.y)));
-  const started = performance.now();
-  const flightDuration = duration * 2;
-  const observer = scene.onBeforeRenderObservable.add(() => {
-    const p = Math.min(1, (performance.now() - started) / flightDuration);
-    end = projectileEnd(fallback, target, 1.05);
-    root.position = Vector3.Lerp(start, end, p);
-    orientProjectile(root, root.position, end);
-    glow.scaling.setAll(1 + Math.sin(performance.now() * 0.025) * 0.16);
-    root.rotation.z += 0.18;
-    trailMat.alpha = Math.max(0, 0.38 * (1 - p * 0.35));
-    if (p >= 1) {
-      scene.onBeforeRenderObservable.remove(observer);
-      root.dispose(false,true);
-      spells.flash(end,0x9a48ff,true,false);
-    }
-  });
-}
-
-function projectileEnd(fallback: Vector3, target: TransformNode | null | undefined, height: number) {
-  return (target && !target.isDisposed() ? target.position : fallback).add(new Vector3(0, height, 0));
-}
-
-function orientProjectile(root: TransformNode, from: Vector3, to: Vector3) {
-  const direction = to.subtract(from);
-  const length = direction.length();
-  if (length <= 0.001) return;
-  const normalized = direction.scale(1 / length);
-  root.rotation.y = Math.atan2(normalized.x, normalized.z);
-  root.rotation.x = -Math.asin(Math.max(-1, Math.min(1, normalized.y)));
-}
-
 function arrow(from: Vector3, to: Vector3, color: Color3, duration: number) {
   const root = new TransformNode("arrow", scene);
   const shaft = MeshBuilder.CreateCylinder("arrow-shaft", { diameterTop: 0.045, diameterBottom: 0.06, height: 0.85, tessellation: 7 }, scene);
@@ -4706,27 +4684,6 @@ function arrow(from: Vector3, to: Vector3, color: Color3, duration: number) {
     if (p >= 1) {
       scene.onBeforeRenderObservable.remove(observer);
       root.dispose(false,true);
-    }
-  });
-}
-
-function slashArc(center: Vector3, duration: number) {
-  const slash = MeshBuilder.CreateTorus("auto-slash", { diameter: 1.25, thickness: 0.035, tessellation: 36 }, scene);
-  slash.position = center.add(new Vector3(0, 1.0, 0));
-  slash.rotation.x = Math.PI / 2.8;
-  slash.rotation.z = Math.random() * Math.PI;
-  const material = mat("auto-slash-mat", new Color3(1, 0.92, 0.65));
-  material.emissiveColor = new Color3(1, 0.55, 0.18);
-  slash.material = material;
-  const started = performance.now();
-  const observer = scene.onBeforeRenderObservable.add(() => {
-    const progress = (performance.now() - started) / duration;
-    slash.rotation.z += 0.18;
-    slash.scaling.setAll(1 + progress * 0.45);
-    material.alpha = Math.max(0, 1 - progress);
-    if (progress >= 1) {
-      scene.onBeforeRenderObservable.remove(observer);
-      slash.dispose(false,true);
     }
   });
 }

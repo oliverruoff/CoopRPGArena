@@ -1,17 +1,17 @@
 import { arenaKeys } from "./action-keys";
 import { sigil } from "./spell-icons";
-import type { PvpState } from "./pvp-mode";
+import type { BuildState } from "./pvp-mode";
 import { readPresets, writePresets, type Preset } from "./profile-data";
 import "./pvp-builds.css";
 
-export function availableAttribute(state: PvpState, classId: string, id: string) {
+export function availableAttribute(state: BuildState, classId: string, id: string) {
   const stat = state.attributes[id];
   return Object.hasOwn(state.attributes, id) && !(classId === "rogue" && stat.stat === "maxResource") &&
     (stat.mode !== "mult" || !!state.classes[classId].baseStats[stat.stat]);
 }
 
 // Keep outdated builds visible for deletion, but never offer to load them.
-function available({build, abilitySlots}: Preset, state: PvpState, classId: string) {
+function available({build, abilitySlots}: Preset, state: BuildState, classId: string) {
   const slots = Object.values(abilitySlots);
   const spells = build.filter(c => c.startsWith("spell:")).map(c => c.slice(6));
   return build.length > 0 && build.length <= state.buildPoints &&
@@ -43,7 +43,7 @@ export function installSavedBuilds(lobby: HTMLElement, send: (msg: Record<string
   const list = panel.querySelector<HTMLElement>(".pvpSavedList")!;
   const status = panel.querySelector<HTMLElement>("[role=status]")!;
   panel.querySelector<HTMLButtonElement>("header button")!.onclick = () => panel.close();
-  let state: PvpState;
+  let state: BuildState;
   let classId = "";
 
   function write(presets: Preset[], message: string) {
@@ -141,7 +141,7 @@ export function installSavedBuilds(lobby: HTMLElement, send: (msg: Record<string
   window.addEventListener("storage", event => {
     if (panel.open && !state.legacy?.tag && (event.key?.endsWith("-" + classId) || event.key === null)) refresh();
   });
-  return (view: PvpState) => {
+  return (view: BuildState) => {
     const profileChanged = state?.legacy?.tag !== view.legacy?.tag;
     const errorChanged = state?.legacy?.error !== view.legacy?.error;
     state = view;

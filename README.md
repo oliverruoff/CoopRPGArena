@@ -19,6 +19,8 @@
 | 2–6 | **Teams** | Besiegt das gegnerische Team im 1v1, 2v2 oder 3v3. |
 | 2–6 | **Free-for-all** | Bleib als Letzter im schrumpfenden Ring am Leben. |
 
+Für alle drei **Raids** wählst du in der Lobby sechs Fähigkeiten und verteilst vier Attributpunkte. **Quick build** übernimmt das für dich. Mit **My builds** lädst du gespeicherte Builds aus Raids und PvP. Im Raid gibt es keine Stufenaufstiege. Nach Bosskämpfen kannst du weiterhin Relikte wählen.
+
 Jeder neue **Raid** beginnt mit einem einminütigen Intro auf Englisch mit Untertiteln. Mit **Esc** oder **Skip** überspringst du es nur für dich. Die Gruppe kann schon loslaufen. Gerät dein Held in Gefahr, kehrst du automatisch ins Spiel zurück. Bei einem Wipe oder Wiedereinstieg läuft das Intro nicht erneut. In den Einstellungen regelst du **Raid narrator**, **Raid music** und **Sound effects** getrennt.
 
 **Allein zum Aufwärmen?** In **Endless Waves** kannst du im Schritt **Ready** über **+ Ally bots** Verbündete mitnehmen. Wähle eine Rolle und dann eine Klasse oder **Random**.
@@ -27,9 +29,9 @@ Im **PvP** fügst du über **+ Bots → Opponents** Gegner hinzu. Wähle **Quick
 
 ## Ein Profil für Koop, Raids und PvP
 
-Dein Browser merkt sich den eingegebenen Namen für ein Jahr per Cookie. Unter **Settings → Token** kannst du in jedem Modus ein Profil erstellen oder laden, auch während einer Partie. In der Koop- und PvP-Lobby findest du **Token** zusätzlich neben deinem Namen.
+Dein Browser merkt sich den eingegebenen Namen für ein Jahr per Cookie. Unter **Settings → Token** kannst du in jedem Modus ein Profil erstellen oder laden, auch während einer Partie. In jeder Lobby findest du **Token** zusätzlich neben deinem Namen.
 
-1. Wähle **Create profile & get token**. Das Spiel übernimmt deinen aktuellen Fortschritt, die Einstellungen und deine unter **My builds** gespeicherten PvP-Builds samt Tastenbelegung.
+1. Wähle **Create profile & get token**. Das Spiel übernimmt deinen aktuellen Fortschritt, die Einstellungen und deine unter **My builds** gespeicherten Builds für PvP und Raids samt Tastenbelegung.
 2. Sichere den Token über **Copy**. Wer ihn kennt, kann dein Profil nutzen. Ein vorhandener Wiederherstellungsschlüssel aus dem Journal funktioniert weiterhin.
 3. Schließe die bisherige Lobby. Öffne am anderen Gerät denselben Spielserver und gib den Token unter **Settings → Token → Restore** ein. Dein Name, das Koop-Journal, die Builds, PvP-Siege und Einstellungen werden geladen. Wähle deine Klasse und lade den gewünschten Build über **My builds**.
 
@@ -64,7 +66,7 @@ Du hast zehn Punkte. Wähle bis zu sechs Fähigkeiten und investiere den Rest in
 
 Zieh deine Zaubersymbole schon in der Lobby auf die gewünschten Tasten. Auf dem Handy kannst du zum Tauschen auch zwei Plätze nacheinander antippen. Die Belegung bleibt bei einer Revanche erhalten.
 
-Unter **My builds** speicherst du für jede Klasse mehrere Kombinationen aus Zaubern, Attributen und Tastenbelegung. Teams, Free-for-all und Battleground teilen sich diese Liste. Als Gast findest du sie im selben Browser wieder, mit einem Profil auf jedem Gerät am selben Spielserver.
+Unter **My builds** speicherst du für jede Klasse mehrere Kombinationen aus Zaubern, Attributen und Tastenbelegung. Alle PvP-Modi und Raids teilen sich diese Liste. Für einen Raid ergänzt du Builds mit weniger als sechs Fähigkeiten, indem du Attributpunkte zurücknimmst und neue Zauber auswählst. Als Gast findest du sie im selben Browser wieder, mit einem Profil auf jedem Gerät am selben Spielserver.
 
 In den acht Sekunden vor dem Öffnen der Käfige kannst du Schutzzauber wirken, Fallen legen und Begleiter beschwören. Bei „FIGHT!“ kannst du dich bewegen und Gegner treffen. Krieger erhalten für die Vorbereitung 25 Wut. Ungenutzte Wut verfällt beim Start.
 
@@ -95,7 +97,7 @@ Tippt vor dem Bereitmachen auf **Random arena**, um eine Karte festzulegen. Lass
   <img src="media/classes/warlock.jpg" width="18%" alt="Hexenmeister mit Flammenstab">
 </p>
 
-Die englischen Namen findest du genau so im Spiel. Im Koop lernst du die Fähigkeiten beim Stufenaufstieg, im PvP stellst du sie vor dem Kampf zusammen.
+Die englischen Namen findest du genau so im Spiel. In Endless Waves lernst du die Fähigkeiten beim Stufenaufstieg. Für PvP und Raids stellst du sie vor dem Kampf zusammen.
 
 ### Priester · Priest
 

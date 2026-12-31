@@ -584,6 +584,8 @@ def test_tide_hits_at_crest_only_once_and_cancels_on_clear():
 @pytest.mark.parametrize("wave", [5, 6, 7, 8, 9, 10, 16])
 def test_enemies_escape_each_arena_shape_and_do_not_walk_back_in(wave):
     game, (player,) = party("warrior")
+    # Keep the stationary target alive through both arena and enemy hits.
+    player.hp = player.stats["maxHealth"] = 1000
     game._start_wave_locked(wave)
     enemy = next(iter(game.enemies.values()))
     game.enemies = {enemy.id: enemy}

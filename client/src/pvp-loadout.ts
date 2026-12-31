@@ -2,7 +2,7 @@ import { arenaKeys, keyHtml } from "./action-keys";
 import { abilityValues, formAbilityStats, hotbarStrip, updateHotbarValues } from "./ability-values";
 import { installSavedBuilds } from "./pvp-builds";
 import { sigil } from "./spell-icons";
-import type { PvpState } from "./pvp-mode";
+import type { BuildState } from "./pvp-mode";
 
 type Gesture = {
   pointer: number; spell: string; x: number; y: number;
@@ -26,7 +26,7 @@ export function installLoadout(lobby: HTMLElement, send: (message: Record<string
   });
   let gesture: Gesture | undefined;
   let selected = "";
-  let spells: PvpState["abilities"] = {};
+  let spells: BuildState["abilities"] = {};
   let previewKey = "";
   let suppressClick: HTMLButtonElement | undefined;
 
@@ -108,7 +108,7 @@ export function installLoadout(lobby: HTMLElement, send: (message: Record<string
   lobby.addEventListener("keydown", e => { if (e.key === "Escape") cancel(); });
   select();
 
-  return (state: PvpState) => {
+  return (state: BuildState) => {
     savedBuilds(state);
     const me = state.players[state.you];
     if (state.matchState !== "lobby" || !me?.classId) {

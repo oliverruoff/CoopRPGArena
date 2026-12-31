@@ -53,9 +53,10 @@ def test_base_speed_is_shared_and_cannot_be_upgraded(kind):
     game._choose_lobby_upgrade_locked(hero, "move_speed")
     assert hero.lobby_upgrade_points == 3 and not hero.lobby_upgrades
     game._give_xp_locked(hero, 100)
-    assert hero.pending_upgrade_count == 1
+    expected_choices = 1 if kind is Game else 0
+    assert hero.pending_upgrade_count == expected_choices
     game._choose_upgrade_locked(hero, "move_speed")
-    assert hero.pending_upgrade_count == 1 and hero.stats["moveSpeed"] == 5
+    assert hero.pending_upgrade_count == expected_choices and hero.stats["moveSpeed"] == 5
 
 
 def test_resource_regen_uses_live_regen_and_live_maximum():
