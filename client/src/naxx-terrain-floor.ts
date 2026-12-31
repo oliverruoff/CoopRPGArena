@@ -4,8 +4,7 @@ import { randomStream, rgb, type RaidObstacle } from "./raid-terrain-floor";
 const tau = Math.PI * 2;
 const { cos, sin } = Math;
 
-// The arena stays the same size in each wing. Change the paving order,
-// mineral colours and heraldry to make the chambers readable from overhead.
+// The boss medallions and their neighbouring walls share this palette.
 const wings = [
   {stone: 0x38354b, metal: 0xb69b8c, light: 0xcefff7, haze: 0x27405c, banner: 0x742964},
   {stone: 0x303c39, metal: 0xa89858, light: 0xe7ff97, haze: 0x365546, banner: 0x34604a},
@@ -23,7 +22,8 @@ export function chamber(room: number) {
   return { ...wings[wing], wing, jewel: jewels[room - 1] };
 }
 
-export function paveCrypt(scene: Scene, room: number, low: boolean, objects: RaidObstacle[]) {
+export function paveCrypt(scene: Scene, room: number, low: boolean, objects: RaidObstacle[], atrium=false) {
+  if(atrium)room=1;
   const size = low ? 1024 : 2048;
   const texture = new DynamicTexture("naxx-marble", size, scene, true, Texture.TRILINEAR_SAMPLINGMODE);
   texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
@@ -133,6 +133,30 @@ export function paveCrypt(scene: Scene, room: number, low: boolean, objects: Rai
   frieze(26.9, 96);
   ring(rgb(jewel, .74), .09, 27.81);
   ring(rgb(stone, .6), .16, 25.97);
+
+  if (atrium) {
+    frieze(5,24);
+    frieze(11.9,48);
+    frieze(19.2,72);
+    spokes(8, i=>{
+      const r=i%2?12:8.6;
+      const shape: XY[]=[[0,r],[-1.42,3.54],[0,2.1],[1.42,3.54],[0,r]];
+      polygon(rgb(stone,.66),...shape);
+      line(rgb(metal,.72),.12,...shape);
+      polygon(rgb(metal,.44),[0,r-.7],[.24,3.54],[0,2.4],[-1.05,3.54]);
+      line(inlay,.062,[0,3.5],[0,r-.63]);
+    });
+    for (const [i,colour] of [0x66ead2,0xa9fc45,0xff7151,0x68a1ff].entries()) {
+      const a=Math.PI/4-i*Math.PI/2;
+      glow(...radial(a,8.95),6,colour,.25);
+      glow(...radial(a,20.1),9,colour,.32);
+      glow(...radial(i*Math.PI/2,13),4.47,0x061124,.91);
+      glow(...radial(i*Math.PI/2,11.67),3.12,0x6daaa7,.31);
+    }
+    glow(0,0,6,0x65eceb,.18);
+    texture.update(false);
+    return texture;
+  }
 
   // Processional inlays lead from the entrance to the medallion. They sit
   // either side of the centre line so the exit arrows can pass between them.
@@ -270,6 +294,56 @@ export function paveCrypt(scene: Scene, room: number, low: boolean, objects: Rai
         const x=-21+i*14+(j-i*.5)*.51,z=d*14;
         polygon(trim,[x,z-.57],[x+.16,z],[x,z+.57],[x-.16,z]);
       }
+    }
+  }
+  // Match static, reusable landmarks to the server's choreography. Grilles
+  // mark a spawn point and a dais shows an arrival. Neither signals a hit.
+  function dais(x:number,z:number,r:number,colour:number){
+    c.save();
+    c.translate(x,z);
+    c.globalAlpha=.74;
+    ring(dark,r*.23,r);
+    ring(trim,.069,r*1.104);
+    ring(trim,.069,r*.89);
+    spokes(12,i=>{
+      polygon(rgb(i%3?metal:colour,.47),[-.23,r],[0,r+.39],[.23,r],[0,r-.37]);
+    });
+    c.restore();
+    glow(x,z,r*1.38,colour,.12);
+  }
+  if(room===4 || room===5){
+    const z=room===4?22:20;
+    dais(0,z,4.27,jewel);
+    for(let i=0;i<3;i++){
+      const y=z-4.81-.48*i;
+      line(dark,.39,[-3-i,y],[3+i,y]);
+      line(trim,.094,[-3-i,y+.11],[3+i,y+.11]);
+    }
+  }else if(room===8){
+    dais(-14,0,4.45,0xff914a);
+    dais(14,0,4.45,0x6ad6f3);
+  }else if(room===12){
+    for(const z of [-19,19]) for(const x of [-7,7]){
+      dais(x,z,2.52,metal);
+      for(let i=-4;i<=4;i++){
+        const u=.47*i,h=Math.sqrt(4.84-u*u);
+        line(dark,.31,[x+u,z-h],[x+u,z+h]);
+        line(trim,.061,[x+u+.17,z-h],[x+u+.17,z+h]);
+      }
+    }
+  }else if(room===13){
+    for(const d of [-1,1]){
+      const x=d*10,colour=d<0?0x79dfff:0xfb7b90;
+      dais(x,0,4.07,colour);
+      for(const z of [-1.6,1.6]){
+        line(rgb(colour,.48),.19,[x-1.11,z],[x+1.11,z]);
+        if(d<0)line(rgb(colour,.48),.19,[x,z-.96],[x,z+.96]);
+      }
+    }
+  }else if(room===15){
+    for(let i=0;i<5;i++){
+      const a=i*tau/5;
+      dais(22*sin(a),22*cos(a),2.52,jewel);
     }
   }
   for (let i = 0; i < 16; i++) {

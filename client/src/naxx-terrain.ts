@@ -8,12 +8,42 @@ import { emberFragment, emberVertex, forgeVertex, surfaceVertex, vaultNoise } fr
 import { chamber, paveCrypt } from "./naxx-terrain-floor";
 import { raiseCrypt } from "./naxx-terrain-halls";
 import { cloudSea, cryptStone, marble, polarNight, veil } from "./naxx-terrain-shaders";
+import { createNecropolis } from "./naxx-terrain-vault";
+import type { NaxxLayout } from "./naxx-layout";
 
 const tint = (c: number) => Color3.FromInts(c >> 16, (c >> 8) & 255, c & 255);
 
-// Keep the grain field and the handful of materials alive between rooms.
-// Static architecture, including the distant skyline, is batched together.
 export function createNaxxTerrain(scene: Scene, lowSpec: boolean, fixedFloor = false) {
+  // The cinematic has its own dolly shots and no authoritative map. Never
+  // build both sets of geometry, even while waiting for the first snapshot.
+  let stage: ReturnType<typeof createStage> | undefined;
+  let vault: ReturnType<typeof createNecropolis> | undefined;
+  let disposed = false;
+  return {
+    update(room:number,exitOpen:boolean,objects:RaidObstacle[],phase:number,layout?:NaxxLayout) {
+      if (disposed) return;
+      if (layout) {
+        stage?.dispose();
+        stage = undefined;
+        vault ??= createNecropolis(scene,lowSpec);
+        vault.update(room,exitOpen,objects,phase,layout);
+      } else {
+        vault?.dispose();
+        vault = undefined;
+        stage ??= createStage(scene,lowSpec,fixedFloor);
+        stage.update(room,exitOpen,objects,phase);
+      }
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      vault?.dispose();
+      stage?.dispose();
+    },
+  };
+}
+
+function createStage(scene: Scene, lowSpec: boolean, fixedFloor: boolean) {
   const noise = vaultNoise(scene);
   const materials: ShaderMaterial[] = [];
   function shader(name: string, vertexSource: string, fragmentSource: string, blend=false) {

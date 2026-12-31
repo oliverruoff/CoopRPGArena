@@ -29,7 +29,7 @@ def party(*classes):
 
 def encounter(number, *classes):
     game, players = party(*(classes or ("hunter",)))
-    game._enter_locked(number)
+    game._preview_locked(number)
     game.enemies.clear()
     boss = game._spawn_boss_locked(time.monotonic())
     for i, p in enumerate(players):
@@ -77,41 +77,55 @@ def test_lobby_static_guide_includes_every_hostile_and_real_model_scale(clock):
 
 
 @pytest.mark.asyncio
-async def test_real_kills_through_all_fifteen_rooms_health_gates_and_final_score(clock):
+@pytest.mark.parametrize("order", [range(1, 16), (10, 11, 12, 13, 4, 5, 6, 1, 2, 3, 7, 8, 9, 14, 15)])
+async def test_real_kills_through_all_fifteen_rooms_health_gates_and_final_score(clock, order):
     game, (hero,) = party("warrior")
-    for number, room in enumerate(ROOMS, 1):
+    for rank, number in enumerate(order, 1):
+        room = ROOMS[number-1]
+        if game.choosing:
+            # Choose by walking into the diagonal passage from the atrium.
+            assert not game.enemies
+            hero.x, hero.z = {1: (36, 36), 4: (36, -36), 7: (-36, -36), 10: (-36, 36)}[number]
+            game._tick_players_locked(clock[0], 0)
         assert game.wave["number"] == number and game.chamber == room
         assert all(obj["blocksSight"] and abs(obj["x"]) > obj["radius"] + .55 for obj in game.map_objects)
-        for pack_no, pack in enumerate(room.packs, 1):
-            assert game.pack == pack_no and game.stage == "trash"
-            assert tuple(e.type for e in game.enemies.values() if e.type != npc(16027)) == pack
-            for foe in list(game.enemies.values()):
-                kill(game, hero, foe)
+        if room.packs:
+            assert game.stage == "trash"
+            hero.x = hero.z = 0
+            clock[0] += .3
+            game._tick_players_locked(clock[0], 0)
         assert game.stage == "boss" and game._boss().type == room.boss
-        assert tuple(e.type for e in game.enemies.values())[1:] == OPENING.get(room.boss, ())
+        assert tuple(e.type for e in game.enemies.values() if e.id not in game.posts)[1:] == OPENING.get(room.boss, ())
         hero.hp = hero.stats["maxHealth"] - 55
         for _ in range(5):
             if game.stage != "boss":
                 break
             for enemy in list(game.enemies.values()):
                 kill(game, hero, enemy)
-        assert not game.enemies and hero.legacy.run.waves == number
+        assert not game.enemies and hero.legacy.run.waves == rank
+        assert game.wave["rank"] == rank
+        assert all(item["tier"] == min(3, 1+rank//5) for item in hero.legacy.run.offers)
         assert hero.stats["maxHealth"] - hero.hp == pytest.approx(55)
         if number == 15:
             break
         assert game.stage == "gate"
+        await game.handle_message(hero.id, dict(type="raid_advance"))
+        assert game.wave["number"] == number
         if number in WingSeals.names:
-            await game.handle_message(hero.id, dict(type="raid_advance"))
-            assert game.wave["number"] == number
+            hero.x, hero.z = 0, 0
+            await game.handle_message(hero.id, dict(type="raid_quench", room=number))
+            assert game.ritual.channeler is None
+            hero.x, hero.z = 0, 15
             await game.handle_message(hero.id, dict(type="raid_quench", room=number))
             clock[0] += 2.1
             await game.tick()
             assert game.ritual.quenched
         before = hero.hp
-        await game.handle_message(hero.id, dict(type="raid_advance"))
+        hero.x, hero.z = game.exit
+        game._tick_players_locked(clock[0], 0)
         assert hero.hp == before
     assert game.stage == game.match_state == "victory"
-    assert hero.level == 45 and sum(len(r.packs) for r in ROOMS) == 26
+    assert hero.level == 45 and game.cleared == set(range(1, 16))
     assert game._snapshot_locked(hero.id)["raid"]["seals"] == {"count": 4, "total": 4}
     assert game.match_stats[hero.id]["kills"] == hero.kills
 
@@ -398,7 +412,7 @@ def test_spider_guard_fear_cleansed_by_ally_and_dot_removed(clock):
 
 def test_gargoyle_heal_interrupt_and_ghost_portal_cleanup(clock):
     game, (hero,) = party("hunter")
-    game._enter_locked(4)
+    game._preview_locked(4)
     game.enemies.clear()
     game._spawn_pack_locked(2, clock[0])
     gargoyle = find(game, npc(16168))
@@ -408,7 +422,7 @@ def test_gargoyle_heal_interrupt_and_ghost_portal_cleanup(clock):
     game._interrupt_enemy_locked(gargoyle)
     game._tick_guard(gargoyle, None, clock[0]+7, .1)
     assert not gargoyle.casting and gargoyle.hp == 1
-    game._enter_locked(8)
+    game._preview_locked(8)
     shade = find(game, npc(16164))
     game._tick_guard(shade, None, clock[0], .1)
     game._tick_guard(shade, None, clock[0]+3, .1)

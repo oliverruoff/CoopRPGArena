@@ -10,7 +10,7 @@ body.raidMode.naxxMode[data-mode="lobby"]:not(.pvpUnified) #app {
 body.raidMode.naxxMode[data-mode="lobby"]:not(.pvpUnified)::after {
   background:linear-gradient(90deg,#03192191,transparent 32%,transparent 65%,#0a1e3091)
 }
-.naxxMode.raidMode .lobbyHeader,.naxxMode.raidMode #lobby .glassPanel {
+.naxxMode.raidMode .lobbyHeader,.naxxMode.raidMode #lobby .glassPanel,.naxxMode.raidMode #lobby #prepare {
   background:linear-gradient(150deg,#102531ee,#080d1ef2); border-color:#83d2d7a1;
 }
 .naxxMode.raidMode #lobby .lobbyBrand h1,.naxxMode.raidMode #lobby .lobbyBrand p,
@@ -39,29 +39,147 @@ body.raidMode.naxxMode[data-mode="lobby"]:not(.pvpUnified)::after {
 .naxxMode #raidGuide :is(dd,footer,.raidFormation) { color:#c2d5ec }
 .naxxMode #raidGuide :is(#raidMapToggle,header button) { color:#bef4ff; border-color:#5390a5; background:#0a1f2eef }
 .naxxMode #raidMap { background:#091728; box-shadow:none; aspect-ratio:auto }
-.naxxMap { position:relative; aspect-ratio:3/2; background-size:100% 100%; border-radius:8px }
+.naxxMap {
+  position:relative; aspect-ratio:3/2; border-radius:8px; overflow:hidden;
+  background:radial-gradient(ellipse at 50% 40%,#21435d99,transparent 71%),
+    repeating-linear-gradient(90deg,transparent 0 39px,#69acc40d 39px 40px),
+    repeating-linear-gradient(0deg,transparent 0 39px,#69acc40d 39px 40px),#06101d;
+}
+.naxxMap>svg,.naxxMap>canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+.naxxMap>canvas { z-index:2 }
 #raidMap .naxxTabs { display:flex; flex-wrap:wrap; gap:5px; justify-content:center; padding:8px 2px }
 #raidMap .naxxTabs button {
   position:static; width:auto; aspect-ratio:auto; border-radius:5px; transform:none;
   padding:6px 8px; background:#162b41; font:600 12px system-ui; color:#d0f0ff; border:1px solid #68a6b588; box-shadow:none
 }
-#raidMap .naxxMap button { background:#0d3043; color:#dae9ff; border-color:#64ebda; translate:none }
-#raidMap .naxxMap button.cleared { background:#168268 }
+#raidMap .naxxMap button {
+  background:#0d2438; color:#f5fbff; border-color:var(--wing); translate:none; min-height:0;
+  box-shadow:0 0 0 2px #030e1bc9,0 3px 9px #07111fc9;
+}
+#raidMap .naxxMap.overview button { width:clamp(14px,3.8%,28px); font-size:clamp(9px,1.8vw,13px) }
+#raidMap .naxxMap button.cleared { background:#168268; color:white }
+#raidMap .naxxTabs button.sealed::after { content:" ✓" }
 #raidMap :is(.naxxTabs,.naxxMap) button:is([aria-pressed=true],:hover,:focus-visible) {
   color:#0a1f2e; background:#aef7ed; box-shadow:0 0 10px #63ebd9aa;
+}
+.naxxMode #raidGuide nav button.cleared b { background:#155c52; color:#dcfff5 }
+.naxxKey:not([hidden]) {
+  display:flex; flex-wrap:wrap; justify-content:center; gap:4px 15px; padding:7px;
+  color:#cee7f1; font:600 12px/1.3 system-ui;
+}
+.naxxKey span::before {
+  content:""; display:inline-block; width:9px; height:9px; margin-right:6px; border-radius:50%;
+  background:#ffe48b; clip-path:polygon(50% 0,100% 100%,50% 82%,0 100%);
+}
+.naxxKey span:not(:first-child)::before { clip-path:none; background:#61dfff }
+.naxxKey span:nth-child(3)::before { background:#ff8b67 }
+.naxxKey span:nth-child(4)::before { background:#9af297; border-radius:1px; transform:rotate(45deg) }
+.naxxKey span:nth-child(5)::before { background:#d2a7ff }
+.naxxMode #hud #wave { border-color:#85d9d782; display:flex; align-items:center; background:#081927e6 }
+.naxxMode #raidStatus { min-width:0; color:#a0f1e4; background:none }
+.naxxMode #raidStatus small { color:#e4f2ff }
+.naxxMode #raidStatus i { box-shadow:0 0 0 1px #8acdcc }
+.naxxMode #raidStatus.atrium i { background:radial-gradient(circle,#438483,#071529 72%) }
+.naxxMode #raidStatus.atrium i::before {
+  content:""; display:block; margin:3px; height:24px;
+  background:conic-gradient(from 45deg,#e1faff,#88dace,#fff7cb,#e1faff);
+  clip-path:polygon(50% 0,58% 34%,97% 3%,66% 42%,100% 50%,66% 58%,97% 97%,58% 66%,50% 100%,42% 66%,3% 97%,34% 58%,0 50%,34% 42%,3% 3%,42% 34%);
+}
+#hud #naxxMinimap:not([hidden]) {
+  display:block; position:absolute; top:84px; right:-42px; min-height:0;
+  width:clamp(115px,20dvh,154px); aspect-ratio:1; padding:0; border-radius:50%; pointer-events:auto;
+  background:radial-gradient(circle,#112a3bf0,#050e1dea); border:2px solid #6facae;
+  box-shadow:0 0 0 2px #051323e6,0 4px 16px #01132188; touch-action:manipulation;
+}
+#hud #naxxMinimap:is(:hover,:focus-visible) { border-color:#b9ffef }
+#naxxMinimap canvas { display:block; width:100%; border-radius:50% }
+#naxxMinimap kbd {
+  position:absolute; bottom:4%; right:4%; color:#c8fff3; background:#071727; border:1px solid #619499;
+  font:700 11px/1.4 system-ui; padding:0 4px; border-radius:4px;
+}
+#hud:has(#raidPull:not([hidden])) #naxxMinimap:not([hidden]),
+#hud:has(:is(#learnLater,#legacyRelicToggle):not([hidden])) #naxxMinimap:not([hidden]) { top:128px }
+#hud:has(#raidPull:not([hidden])):has(:is(#learnLater,#legacyRelicToggle):not([hidden])) #naxxMinimap:not([hidden]) { top:181px }
+.naxxMode #hud #raidGate #raidQuench:disabled { cursor:default }
+@media (max-width:900px),(max-height:650px),(pointer:coarse) {
+  .naxxMode #hud #wave #naxxMinimap:not([hidden]) {
+    position:static; flex:none; margin:1px 0 1px 3px; width:33px; border-width:1px;
+  }
+  .naxxMode #hud #wave #naxxMinimap kbd,.naxxMode #raidStatus i { display:none }
+  .naxxMode #hud #raidStatus { padding-inline:5px }
+}
+@media (orientation:portrait) and (min-height:680px) and (max-width:900px) {
+  .naxxMode #hud:not(:has(#bossFrame:not([hidden]), #damageRows:not([hidden]))) #wave #naxxMinimap:not([hidden]) {
+    position:absolute; width:clamp(86px,14dvh,114px); right:-37px; top:148px;
+  }
+  .naxxMode #hud:has(#raidPull:not([hidden])):not(:has(#bossFrame:not([hidden]), #damageRows:not([hidden]))) #wave #naxxMinimap:not([hidden]) {
+    top:204px;
+  }
+}
+#lobby #prepare:not([data-current="3"]) #naxxRoles,
+#lobby #prepare[data-current="3"] .stepIntro:has(#naxxRoles:not([hidden])) #stepHint { display:none }
+#lobby #naxxRoles:not([hidden]) {
+  display:grid; grid-column:1/-1; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px;
+  font:500 12px/1.4 system-ui; color:#bcd7de;
+}
+#naxxRoles span { grid-column:1/-1 }
+#naxxRoles span::after { content:" · Select a role to add bots" }
+#lobby #naxxRoles button {
+  display:flex; gap:4px; align-items:center; justify-content:center; padding:7px 2px;
+  font:600 clamp(11px,.94vw,13px)/1.4 system-ui; border:1px solid #ffc67b66;
+  background:#3a312d; color:#ffd998; border-radius:5px; box-shadow:none;
+}
+#lobby #naxxRoles button.filled { background:#12373e; border-color:#81e7d777; color:#a5fff0 }
+#lobby #naxxRoles button:is(:hover,:focus-visible) { border-color:currentColor }
+#naxxRoles svg {
+  width:14px; fill:none; stroke:currentColor; stroke-width:2; stroke-linejoin:round; stroke-linecap:round;
+}
+@media (max-width:850px) and (orientation:portrait),(max-height:555px) {
+  #lobby #prepare[data-current="3"] #lobbyUpgrades { min-height:0; flex-shrink:0 }
+  #lobby #prepare[data-current="3"] #blessingSlots { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  #lobby #prepare[data-current="3"] #blessingSlots button { min-height:46px; font-size:11px; padding:4px 15px 4px 5px }
+  #lobby #prepare[data-current="3"] #blessingSlots button svg { display:none }
+  #lobby #prepare[data-current="3"] #blessingSlots button b { position:absolute }
+  #lobby #prepare[data-current="3"] { gap:6px }
+  #lobby #naxxRoles:not([hidden]) { gap:3px; font-size:11px }
+  #lobby #naxxRoles button { padding:5px 1px; min-height:32px }
+}
+@media (max-width:355px),(max-height:405px) and (orientation:landscape) {
+  #naxxRoles svg { display:none }
 }
 @media (max-width:730px) {
   .naxxMode #raidGuide nav {grid-template-columns:repeat(5,1fr); gap:13px 10px; padding:10px 12px 23px}
   .naxxMode #raidGuide nav button {max-width:43px; margin:auto}
   .naxxMode #raidGuide nav::before {display:none}
   .naxxMode #raidGuide nav b {font-size:10px; padding:0 4px; bottom:-7px}
-  .naxxMode #raidGuide #raidMap { overflow:auto }
-  .naxxMode #raidMap .naxxMap { min-width:440px }
-  .naxxMode #raidMap .naxxTabs { position:sticky; left:0 }
+  .naxxMode #raidMap .naxxMap.overview button { border-width:1px }
+  .naxxMode #raidMap .naxxTabs button { padding:5px; font-size:11px }
   #raidSelect>div { gap:7px; padding:0 10px }
   #raidSelect a { padding:9px }
   #raidSelect b { font-size:clamp(17px,3.8vw,26px) }
   #raidSelect small { font-size:10px; letter-spacing:0 }
+}
+/* The map pins are also chapter selectors. Give their duplicate portrait
+   strip back to the chart when the full guide would require scrolling. */
+@media (max-height:870px), (max-width:730px) {
+  .naxxMode #raidGuide:has(#raidMap:not([hidden])) :is(nav,footer,header small) { display:none }
+  .naxxMode #raidGuide:has(#raidMap:not([hidden])) header { padding-block:8px }
+  .naxxMode #raidGuide:has(#raidMap:not([hidden])) h2 { font-size:24px }
+  .naxxMode #raidGuide #raidMap { margin-block:0 6px }
+  .naxxMode #raidGuide .naxxMap { max-width:calc((94dvh - 146px) * 1.5); margin-inline:auto }
+}
+@media (orientation:landscape) and (max-height:550px) {
+  .naxxMode #raidGuide #raidMap:not([hidden]) {
+    display:grid; grid-template-columns:minmax(0,1fr) clamp(118px,26vw,216px);
+    align-items:center; gap:4px; padding-top:4px; margin-inline:7px;
+  }
+  .naxxMode #raidGuide .naxxMap {
+    grid-area:1/1/3/2; width:100%; max-width:calc((94dvh - 76px) * 1.5);
+  }
+  .naxxMode #raidMap .naxxMap.overview button { font-size:clamp(8px,2.5dvh,12px); border-width:1px }
+  .naxxMode #raidGuide #raidMap .naxxTabs { display:grid; grid-template-columns:1fr; gap:3px; padding:0 }
+  .naxxMode #raidGuide #raidMap .naxxTabs button { min-height:25px; padding:4px; font-size:11px }
+  .naxxMode #raidGuide .naxxKey:not([hidden]) { gap:3px 7px; padding:2px; font-size:10px }
 }
 @media (max-width:600px) {
   .raidMode.naxxMode #lobby .heroKicker::before {content:"Naxxramas   ·   "}

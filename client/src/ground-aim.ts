@@ -5,6 +5,7 @@ import { bindContact } from "./combat-input";
 import { pvpHeight } from "./pvp-terrain";
 import { terraceHit } from "./pvp-moonwake-surface";
 import { clipSightRay, type Obstacle } from "./sight";
+import type { NaxxSurface } from "./naxx-layout";
 import type { PvpState } from "./pvp-mode";
 import "./ground-aim.css";
 
@@ -13,6 +14,7 @@ type Context = {
   origin: Point;
   map: Obstacle[];
   arenaRadius?: number;
+  dungeon?: NaxxSurface;
   pvp?: PvpState;
   unavailable: string;
 };
@@ -81,7 +83,9 @@ function invalidPosition(point: Hit, surface: AimSurface, reach: number) {
   }
   if (from < 4 && to < 4 && distance > 0) {
     const hit = clipSightRay(origin.x, origin.z, dx/distance, dz/distance, distance+1, obstacles);
-    if (pvp ? hit < distance : hit <= distance) return failures.sight;
+    // The dungeon counts contact at a wall endpoint as blocked. Rebasing and
+    // normalising the pointer ray can add a few ulps to that exact distance.
+    if (pvp ? hit < distance : hit <= distance + (surface.dungeon ? 1e-8 : 0)) return failures.sight;
   }
   return "";
 }
@@ -132,6 +136,7 @@ export function installGroundAim(
   let active: { spell: Spell; slot: number; radius: number; button: HTMLElement | null } | null = null;
   let cursor: {x: number; y: number; touch: boolean} | null = null;
   let lastMap: Obstacle[] | undefined;
+  let lastWalls: Obstacle[] | undefined;
   let blockers: Obstacle[] = [];
   let sent = 0, rejectedUntil = 0, rejection = "";
 
@@ -153,16 +158,19 @@ export function installGroundAim(
     const { spell, slot, radius } = active;
     const ctx = getContext(slot, spell.id);
     if (!ctx) return cancel();
-    const { origin, pvp, map, unavailable } = ctx;
-    if (!pvp && map !== lastMap) {
+    const { origin, pvp, map, dungeon, unavailable } = ctx;
+    const reach = (spell.range ?? 0) + (pvp ? .05 : 0);
+    const walls = dungeon?.nearby(origin.x, origin.z, reach+1);
+    if (!pvp && (map !== lastMap || walls !== lastWalls)) {
       lastMap = map;
+      lastWalls = walls;
       blockers = map.filter(o => o.blocksSight);
+      if (walls) blockers.push(...walls);
     }
     const surface: AimSurface = {
-      pvp, origin, obstacles: pvp?.arena?.pillars ?? blockers,
+      pvp, origin, dungeon, obstacles: pvp?.arena?.pillars ?? blockers,
       arenaRadius: pvp?.arena?.radius ?? ctx.arenaRadius ?? 28,
     };
-    const reach = (spell.range ?? 0) + (pvp ? .05 : 0);
     const point = cursor && onGround(scene, cursor.x, cursor.y, pvp);
     const now = performance.now();
     if (sent && now-sent > 1400) sent = 0;

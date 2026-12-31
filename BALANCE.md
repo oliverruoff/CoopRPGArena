@@ -33,7 +33,9 @@ These are repeatable bot tests for damage, healing, pathfinding and cooldown cha
 
 ## Raid difficulty
 
-Molten Core, Naxxramas and Hollow Spire start at level 4. Each enemy uses the party's mean level when it spawns. Bots count, spectators and disconnected characters do not. Clearing a new pack grants a level before the next spawn. A retry uses the levels the party kept, with no extra penalty for the wipe.
+Molten Core, Naxxramas and Hollow Spire start at level 4. Each enemy uses the party's mean level when it spawns. Bots count, spectators and disconnected characters do not. In Molten Core and Hollow Spire, clearing a new pack grants a level before the next spawn. A retry uses the levels the party kept, with no extra penalty for the wipe.
+
+In Naxxramas the party chooses its own wing order. Encounter scaling, elite spawns and relic tiers use the group's progress. Each approach has a limited number of levels to earn from sentries. Defeating the boss grants the remaining approach levels plus one for the boss, for a total of 45 levels including the starting four. Defeated posts and credited levels persist through retries. Dense flocks have lower individual health and damage. Use [the offline playthrough](server/simulate_naxx.py) to compare a two-tank, two-healer party against groups missing a role.
 
 The server applies [raidScaling](server/app/game_data/constants.json) after room, party size and elite bonuses. Each level above 4 adds the listed percentage of the level 4 value. The bonuses add linearly. A solo hero faces the same opening multipliers and a quarter of the per-level increases.
 

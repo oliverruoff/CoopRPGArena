@@ -1,6 +1,7 @@
 import { Mesh, ShaderMaterial, TransformNode, Vector2, VertexBuffer } from "@babylonjs/core";
+import type { NaxxSurface, XZ } from "./naxx-layout";
 
-export type Obstacle = { x: number; z: number; radius?: number; width?: number; depth?: number; blocksSight?: boolean };
+export type Obstacle = { x: number; z: number; radius?: number; width?: number; depth?: number; blocksSight?: boolean; wall?: XZ };
 type Vision = { range: number; halfAngle: number };
 const defaultVision = { range: 11, halfAngle: 55 };
 const segments = 84;
@@ -89,6 +90,7 @@ function makeSight(node: TransformNode, vision: Vision) {
     z: Infinity,
     angle: 0,
     revision: -1,
+    surface: undefined as NaxxSurface | undefined,
     strength: 0,
   };
 }
@@ -98,7 +100,21 @@ export function clipSightRay(x: number, z: number, dx: number, dz: number, limit
   for (const item of obstacles) {
     const ox = item.x - x,
       oz = item.z - z;
-    if (item.width != null && item.depth != null) {
+    if (item.wall) {
+      const sx=item.wall[0], sz=item.wall[1];
+      const determinant=dx*sz-dz*sx;
+      const along=ox*dz-oz*dx;
+      // Include both endpoints so rays cannot slip through a shared corner.
+      if (Math.abs(determinant)>1e-9) {
+        const u=along/determinant;
+        if (u < -1e-9 || u > 1+1e-9) continue;
+        const t=(ox*sz-oz*sx)/determinant;
+        if (t>=0) limit=Math.min(limit,t);
+      } else if (Math.abs(along)<1e-9) {
+        const a=ox*dx+oz*dz, b=a+sx*dx+sz*dz;
+        if (Math.max(a,b)>=0) limit=Math.min(limit,Math.max(0,Math.min(a,b)));
+      }
+    } else if (item.width != null && item.depth != null) {
       const w = item.width / 2,
         h = item.depth / 2;
       if ((!dx && Math.abs(ox) > w) || (!dz && Math.abs(oz) > h)) continue;
@@ -127,6 +143,7 @@ export function updateSight(
   strength: number,
   revision = 0,
   vision = defaultVision,
+  surface?: NaxxSurface,
 ) {
   // A pursuing enemy has no patrol cone. Reuse its clipped fan on losing aggro.
   if (angle === null) {
@@ -142,7 +159,7 @@ export function updateSight(
     cache.strength = strength;
     cache.shader.setFloat("strength", strength);
   }
-  if (cache.revision === revision && cache.x === x && cache.z === z && cache.angle === angle) return;
+  if (cache.revision === revision && cache.surface === surface && cache.x === x && cache.z === z && cache.angle === angle) return;
   const { positions, rays } = cache;
   const sin = Math.sin(angle),
     cos = Math.cos(angle);
@@ -152,6 +169,8 @@ export function updateSight(
       Math.abs(x - o.x) < vision.range + (o.radius ?? o.width ?? 1) &&
       Math.abs(z - o.z) < vision.range + (o.radius ?? o.depth ?? 1),
   );
+  if (surface) near.push(...surface.nearby(x,z,vision.range));
+  cache.surface = surface;
   cache.revision = revision;
   cache.x = x;
   cache.z = z;

@@ -40,6 +40,8 @@ def party(mode, tank_class="warrior", *, coop=False, second_tank=False):
         bot.bot_role = role
         game._equip_bot_locked(bot, hero_class)
     game._start_match_locked()
+    if isinstance(game, NaxxGame):
+        game._preview_locked(1)
     return game, hero, *(p for p in game.players.values() if p.is_bot)
 
 

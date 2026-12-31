@@ -38,11 +38,11 @@ Der [lokale Raidguide](embervault.md) erklärt die Taktiken und die [Classic-Rec
 
 Im [Raidguide von Naxxramas](naxxramas.md) wechselt ihr zwischen der Übersicht der Nekropole und den fünf Detailkarten. Für Sapphiron und Kel’Thuzad öffnet ihr **Frostwyrm Lair**.
 
-![Naxxramas mit den vier Vierteln und ihren Begegnungen](spielbilder/naxx-atlas.jpg)
+![Naxxramas mit den vier Vierteln und ihren Begegnungen](spielbilder/naxx-live-map.jpg)
 
-Im letzten Raum schützt die Gruppe die Mitte vor anrückenden Gegnern. Achtet darauf, wer den nächsten Frostblitz unterbricht.
+Am Eingang zum Spinnenviertel zeigt der gelbe Sichtkegel, wann euch die Wache entdecken kann. Die Minikarte dreht sich mit der Kamera.
 
-![Kel’Thuzad im letzten Raum](spielbilder/naxx-kelthuzad.jpg)
+![Eine Wache im Zugang zum Spinnenviertel](spielbilder/naxx-passage.jpg)
 
 ## Hollow Spire
 

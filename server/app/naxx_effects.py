@@ -3,11 +3,49 @@ import math
 
 from . import tactics
 from .naxx_actions import NaxxActions
-from .naxx_data import RIDERS, SPIRITS, npc
+from .naxx_data import HEIGAN, RIDERS, SAPPHIRON, SPIRITS, npc
+
+
+LOCKED_STRIKES = ("boss_nx_hateful", "boss_nx_strike", "boss_nx_frostbolt")
 
 
 class NaxxEffects(NaxxActions):
+    def _pursue_locked(self, enemy, target, now, dt, hazards=()):
+        if enemy.type == SAPPHIRON and enemy.last_special == "boss_nx_icebolt":
+            return
+        # A chase across a hall is dangerous. The slow swarm, in contrast,
+        # is deliberately kiteable and stays anchored on the moving boss.
+        if enemy.boss and enemy.move_speed:
+            if any(e.get("abilityId") == "boss_nx_swarm" for e in self.ground_effects):
+                dt *= .55
+            elif self._distance(enemy, target) > enemy.attack_range + 2:
+                dt *= 1.8
+        super()._pursue_locked(enemy, target, now, dt, hazards)
+
+    def _tick_boss_special_locked(self, enemy, now):
+        if enemy.type == SAPPHIRON and enemy.last_special == "boss_nx_icebolt":
+            # Everyone can be hidden behind the new ice. Breath has no target
+            # and must still fire when there are no visible players.
+            if not enemy.casting and now >= enemy.special_attack_at and (party := self._living()):
+                self._start_enemy_cast_locked(enemy, party[0], "boss_nx_breath", now)
+                if enemy.casting:
+                    enemy.rotation_index += 1
+                    enemy.last_special = "boss_nx_breath"
+                    enemy.special_attack_at = now + self.boss_attacks["boss_nx_breath"]["cooldown"]
+            return
+        super()._tick_boss_special_locked(enemy, now)
+        if (enemy.type == HEIGAN and enemy.phase == 2 and enemy.casting
+                and enemy.casting["abilityId"] == "boss_nx_dance"):
+            enemy.special_attack_at = now + 3.8
+
     def _start_enemy_cast_locked(self, enemy, target, ability_id, now):
+        if ability_id == "boss_nx_dance":
+            # Use a per-game spell entry so animation, cast bar and all
+            # eruption lanes share the faster platform timer.
+            self.enemy_attacks[ability_id] = dict(self.boss_attacks[ability_id], windup=3 if enemy.phase == 2 else 4)
+        if (enemy.type == SAPPHIRON and enemy.last_special == "boss_nx_icebolt"
+                and ability_id in ("enemy_swing", "enemy_bolt")):
+            return
         if ability_id in ("boss_nx_hateful", "boss_nx_mana", "nx_pounce"):
             visible = self._visible_allies_locked(enemy, now) + [target]
             if ability_id == "boss_nx_hateful":
@@ -15,7 +53,8 @@ class NaxxEffects(NaxxActions):
                 if not melee:
                     return
                 melee.sort(key=lambda p: -enemy.threat.get(p.id, 0))
-                target = max(melee[:3], key=lambda p: p.hp)
+                backups = [p for p in melee[:3] if p.id != enemy.target_id]
+                target = max(backups or melee[:3], key=lambda p: p.hp)
             elif ability_id == "boss_nx_mana":
                 casters = [p for p in visible if self.classes[p.class_id]["resourceType"] == "mana"]
                 target = max(casters, key=lambda p: p.resource, default=target)
@@ -26,6 +65,13 @@ class NaxxEffects(NaxxActions):
     def _warn_locked(self, source_id, ability_id, shapes, damage, now):
         index = len(self.ground_effects)
         super()._warn_locked(source_id, ability_id, shapes, damage, now)
+        source = self.enemies.get(source_id)
+        if source and source.boss and source.casting:
+            target_id = source.casting["targetId"]
+            if ability_id in LOCKED_STRIKES or ability_id in ("enemy_swing", "enemy_bolt"):
+                # The tank can move a boss without dodging every white hit.
+                # A tracked strike cannot splash to a healer standing nearby.
+                self.ground_effects[index].update(_carrier=target_id, _targetOnly=True)
         if ability_id in ("boss_nx_swarm", "boss_nx_void", "boss_nx_rain", "boss_nx_blizzard"):
             # Distinct pulse times can hit independently. Adjacent targets within
             # one volley still share the base game's single-hit rule.
@@ -34,6 +80,7 @@ class NaxxEffects(NaxxActions):
                 effect["_hit"] = pulses.setdefault(effect["impactAt"], set())
 
     def _resolve_warnings_locked(self, now):
+        thaw = False
         for effect in list(self.ground_effects):
             if not effect.get("telegraph"):
                 continue
@@ -43,11 +90,16 @@ class NaxxEffects(NaxxActions):
                 continue
             if key in ("boss_nx_swarm", "nx_blast"):
                 effect.update(x=source.x, z=source.z)
-            if victim := self.players.get(effect.get("_carrier")):
-                if not victim.dead and self._is_present_locked(victim):
-                    effect.update(x=victim.x, z=victim.z)
-                elif key == "nx_charge_arc":
-                    effect["_hit"].update(self.players)
+            if "_carrier" in effect:
+                victim = self.players.get(effect["_carrier"])
+                if (not victim or victim.dead or not self._is_present_locked(victim)
+                        or (key == "nx_plague_burst" and not tactics.active(victim, "boss_nx_plague", now))):
+                    self.ground_effects.remove(effect)
+                    continue
+                effect.update(x=victim.x, z=victim.z)
+                if effect.get("_targetOnly"):
+                    effect["_hit"].update(p.id for p in self.players.values() if p != victim)
+                    effect["_hit"].update(pet.id for p in self.players.values() for pet in p.battle.summons)
             if now < effect["impactAt"] or effect.get("_handled"):
                 continue
             effect["_handled"] = True
@@ -64,6 +116,8 @@ class NaxxEffects(NaxxActions):
                                                 for p in self._living()))
             elif key == "boss_nx_injection":
                 self._cloud(source, effect["x"], effect["z"], now)
+            elif key == "boss_nx_breath":
+                thaw = True
             elif key == "nx_decimate":
                 for guard in self.enemies.values():
                     if guard.type == npc(16360):
@@ -71,6 +125,28 @@ class NaxxEffects(NaxxActions):
             elif key == "boss_nx_polarity":
                 self._polarity(source, now)
         super()._resolve_warnings_locked(now)
+        if thaw:
+            self._thaw_ice()
+
+    def _freeze_cover(self, player, dragon, now):
+        # The frozen target chooses where the raid gets its next shelter.
+        # Keep a free edge behind the ice so the target can move on thaw.
+        dx, dz = dragon.x - player.x, dragon.z - player.z
+        scale = 2.2 / max(.1, math.hypot(dx, dz))
+        if math.hypot(dx, dz) > 4:
+            self.map_objects.append(dict(id="nx_frozen_" + player.id, type="ice", variant=1,
+                                         x=player.x + dx * scale, z=player.z + dz * scale,
+                                         radius=1.6, blocksMovement=True, blocksSight=True))
+            self._map_revision += 1
+        self._status(player, dragon, "boss_nx_icebolt", 10, now)
+
+    def _thaw_ice(self):
+        retained = [o for o in self.map_objects if not o["id"].startswith("nx_frozen_")]
+        if len(retained) != len(self.map_objects):
+            self.map_objects = retained
+            self._map_revision += 1
+        for player in self.players.values():
+            self._remove(player, "boss_nx_icebolt")
 
     def _cloud(self, source, x, z, now):
         for step in range(4):
@@ -91,9 +167,10 @@ class NaxxEffects(NaxxActions):
         angle = math.atan2(player.x, player.z)
         self._interrupt_movement_locked(player)
         player.charge = None
-        player.x, player.z = 24 * math.sin(angle), 24 * math.cos(angle)
+        player.x, player.z = 38 * math.sin(angle), 38 * math.cos(angle)
         self._push_out_of_map_objects_locked(player)
-        cocoon = self._summon(source, npc(16486), now, pos=(player.x * .93, player.z * .93))
+        self._clamp_actor_to_arena_locked(player)
+        cocoon = self._summon(source, npc(16486), now, pos=(player.x * .96, player.z * .96))
         self._status(player, cocoon, "nx_wrap", 10, now)
         player.target_id = cocoon.id
 
@@ -114,6 +191,13 @@ class NaxxEffects(NaxxActions):
         key = effect["abilityId"]
         if tactics.protected(player, now) or tactics.active(player, "paladin_divine_shield", now):
             return 0
+        if effect.get("_targetOnly"):
+            if key == "enemy_bolt" and self._line_of_sight_blocked_locked(source.x, source.z, player.x, player.z):
+                return 0
+            if key in ("enemy_swing", "enemy_bolt"):
+                scale *= 1.15 if self._frontline(player) else 1.65
+            if key == "boss_nx_hateful" and self._frontline(player):
+                scale *= .78
         if key == "nx_decimate":
             damage = max(0, player.hp - player.stats["maxHealth"] * .05)
             player.hp -= damage
@@ -124,14 +208,24 @@ class NaxxEffects(NaxxActions):
             owner = self.players.get(effect.get("_carrier"))
             if not owner or self._sign(owner, now) * self._sign(player, now) != -1:
                 return 0
+        if key == "boss_nx_breath" and tactics.active(player, "boss_nx_icebolt", now):
+            return 0
         if key in ("boss_nx_breath", "boss_nx_shout") and self._line_of_sight_blocked_locked(
                 effect["x"], effect["z"], player.x, player.z):
             return 0
         if key == "boss_nx_plague":
             self._dot(player, source, key, .55 * player.stats["maxHealth"], "shadow", 6, 6.5, now)
+            self._warn_locked(source.id, "nx_plague_burst",
+                              [dict(x=player.x, z=player.z, _carrier=player.id)], source.damage, now)
+            self.ground_effects[-1]["_hit"].add(player.id)
+            return 0
+        if key == "boss_nx_venom" and tactics.active(source, "nx_embrace", now):
             return 0
         if key == "nx_mark_rider":
-            rider = source.type if source.type in RIDERS else next(k for k, v in SPIRITS.items() if v == source.type)
+            rider = source.type if source.type in RIDERS else next((k for k, v in SPIRITS.items()
+                                                                      if v == source.type), None)
+            if not rider:
+                return 0
             mark = "nx_mark_" + rider
             count = 1 + (tactics.active(player, mark, now) or {}).get("stacks", 0)
             self._remove(player, mark)
@@ -150,6 +244,8 @@ class NaxxEffects(NaxxActions):
             scale *= .12
         if source and tactics.active(source, "nx_frenzy", now):
             scale *= 1.8
+        if source and tactics.active(source, "nx_berserk", now):
+            scale *= 3
         if tactics.active(player, "nx_bite", now):
             scale *= 1.3
         if effect["school"] == "physical" and tactics.active(player, "nx_sunder", now):
@@ -164,7 +260,9 @@ class NaxxEffects(NaxxActions):
             elif key == "nx_mana_burn":
                 return 0
         taken = super()._warning_damage_locked(player, effect, source, scale, now)
-        if taken > 0 and player.hp > 0:
+        if key == "boss_nx_icebolt" and effect.get("_carrier") == player.id and player.hp > 0:
+            self._freeze_cover(player, source, now)
+        elif taken > 0 and player.hp > 0:
             if key == "nx_grub":
                 self._status(player, player, key, 5, now, speed=.5)
             elif source:
@@ -174,9 +272,13 @@ class NaxxEffects(NaxxActions):
     def _on_contact(self, player, source, key, now, taken):
         if key == "boss_nx_wrap":
             self._wrap(player, source, now)
-        elif key == "boss_nx_slime" and len(self.enemies) < 14:
+        elif key == "boss_nx_slime" and self._count(16290) < 13:
             self._summon(source, npc(16290), now, pos=(player.x, player.z))
-        elif key in ("boss_nx_chains", "nx_scream", "nx_fear", "nx_dive", "boss_nx_spray", "boss_nx_icebolt"):
+        elif key == "boss_nx_swarm":
+            self._status(player, source, "nx_silenced", 2, now)
+            if player.casting:
+                self._interrupt_movement_locked(player)
+        elif key in ("boss_nx_chains", "nx_scream", "nx_fear", "nx_dive", "boss_nx_spray"):
             self._status(player, source, key, 1.7 if key != "boss_nx_chains" else 3, now)
         elif key == "boss_nx_blast":
             self._dot(player, source, key, player.stats["maxHealth"] * .18, "frost", 1, 4.5, now)

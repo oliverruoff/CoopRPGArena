@@ -474,12 +474,7 @@ class RaidExpedition(Game):
     def _tick_enemies_locked(self, now: float, dt: float) -> None:
         super()._tick_enemies_locked(now, dt)
         if self.stage == "trash" or (self.stage == "boss" and self.linked_pull):
-            # A pack fights as a unit, including companions outside vision range.
-            target = next((e.target_id for e in self.enemies.values() if e.alerted and e.target_id), None)
-            if target:
-                for enemy in self.enemies.values():
-                    if not enemy.alerted:
-                        enemy.target_id, enemy.alerted = target, True
+            self._link_pull_locked()
         if self.stage == "boss":
             boss = next((e for e in self.enemies.values() if e.boss), None)
             if not boss:
@@ -503,6 +498,14 @@ class RaidExpedition(Game):
                         if distant:
                             boss.target_id = distant.id
                     self._reinforce_locked(boss, now)
+
+    def _link_pull_locked(self):
+        # A pack fights as a unit, including companions outside vision range.
+        target = next((e.target_id for e in self.enemies.values() if e.alerted and e.target_id), None)
+        if target:
+            for enemy in self.enemies.values():
+                if not enemy.alerted:
+                    enemy.target_id, enemy.alerted = target, True
 
     def _visible_allies_locked(self, boss: Enemy, now: float) -> list[Player]:
         return [p for p in self.players.values() if self._is_present_locked(p) and not p.dead
@@ -651,12 +654,18 @@ class RaidExpedition(Game):
                 if target and target.id == msg.get("target"):
                     self._tank_pull = target.id
             elif self.match_state == "running" and self.stage == "gate" and not player.dead:
-                if kind == "raid_advance" and not self.ritual.locked:
-                    self._enter_locked(self.wave["number"] + 1)
-                elif kind == "raid_quench" and msg.get("room") == self.wave["number"]:
-                    self.ritual.begin(player, time.monotonic())
+                self._gate_action_locked(player, msg)
             elif kind == "raid_retry" and self.match_state == "defeat":
                 self._enter_locked(self.wave["number"], retry=True)
+
+    def _gate_action_locked(self, player: Player, msg: dict[str, Any]) -> None:
+        if msg["type"] == "raid_advance" and not self.ritual.locked:
+            self._enter_locked(self.wave["number"] + 1)
+        elif msg["type"] == "raid_quench" and msg.get("room") == self.wave["number"]:
+            self.ritual.begin(player, time.monotonic())
+
+    def _preview_locked(self, number: int) -> None:
+        self._enter_locked(number)
 
     async def debug_action(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
         if action not in ("raid_room", "raid_clear", "force_wave_start", "force_wave_complete"):
@@ -669,7 +678,7 @@ class RaidExpedition(Game):
                 stage = payload.get("stage", "trash")
                 if type(number) is not int or not 1 <= number <= len(self.rooms) or stage not in ("trash", "boss", "gate"):
                     return {"ok": False}
-                self._enter_locked(number)
+                self._preview_locked(number)
                 if stage != "trash":
                     self.enemies.clear()
                     self._spawn_boss_locked(time.monotonic())

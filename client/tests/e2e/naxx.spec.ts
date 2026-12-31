@@ -9,6 +9,48 @@ async function debug(request:APIRequestContext, action:string, payload={}) {
 const snapshot = async (request:APIRequestContext) => (await request.get(api+"state?raid=naxx")).json();
 test.beforeEach(async({request})=>debug(request,"reset_match"));
 
+test("the atrium leads into a populated wing on foot and M tracks the party",async({page,request},testInfo)=>{
+  test.setTimeout(80000);
+  const errors:string[]=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  page.on("console",m=>{ if(m.type()==="error" && /shader/i.test(m.text())) errors.push(m.text()); });
+  await page.goto("/raid?raid=naxx&q=low");
+  await page.getByTestId("class-warrior").click();
+  await page.locator("#quickBlessings").click();
+  await expect(page.getByTestId("naxx-roles")).toBeVisible();
+  await page.getByTestId("ready-button").click();
+  await skipRaidIntro(page);
+  const radar=page.getByTestId("naxx-minimap");
+  await expect(radar).toBeVisible();
+  const atrium=await snapshot(request);
+  expect(atrium.raid.dungeon.choosing).toBe(true);
+  expect(Object.keys(atrium.enemies)).toHaveLength(0);
+  await page.screenshot({path:testInfo.outputPath("atrium.jpg")});
+  await page.keyboard.press("m");
+  await expect(page.locator("#raidMap")).toBeVisible();
+  await expect(page.locator(".naxxMap svg")).toBeVisible();
+  await page.screenshot({path:testInfo.outputPath("map.jpg")});
+  await page.keyboard.press("Escape");
+  await page.keyboard.down("w");
+  await page.keyboard.down("d");
+  try {
+    await expect.poll(async()=> (await snapshot(request)).raid.dungeon.choosing,{timeout:21000}).toBe(false);
+    await expect.poll(async()=> Object.keys((await snapshot(request)).enemies).length,{timeout:10000}).toBeGreaterThan(0);
+  } finally {
+    await page.keyboard.up("w");
+    await page.keyboard.up("d");
+  }
+  const wing=await snapshot(request);
+  expect(wing.raid.room).toBe(1);
+  expect(wing.raid.stage).toBe("trash");
+  const hero:any=Object.values(wing.players)[0];
+  const [x,z]=wing.raid.dungeon.origin;
+  expect(Math.hypot(x+hero.position.x,z+hero.position.z)).toBeGreaterThan(49);
+  await expect(page.locator("#raidStatus")).toContainText("The Crypt");
+  await page.screenshot({path:testInfo.outputPath("passage.jpg")});
+  expect(errors).toEqual([]);
+});
+
 test("Naxxramas atlas, animated bestiary and separate party",async({page,request})=>{
   await request.post(api+"action",{data:{action:"reset_match"}});
   const errors:string[]=[];

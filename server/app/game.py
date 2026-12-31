@@ -821,7 +821,8 @@ class Game:
             x, z = position.get("x", 0), position.get("z", 0)
         else:
             x, z = self._spawn_position_locked(slot)
-        number = max(1, self.wave["number"])
+        # A non-linear raid can encounter the same room at different ranks.
+        number = max(1, self.wave.get("rank", self.wave["number"]))
         allies = max(0, sum(self._is_present_locked(p) for p in self.players.values()) - 1)
         late = max(0, number - 7)
         health_multiplier, damage_multiplier = wave_multipliers(number)
@@ -2637,8 +2638,9 @@ class Game:
 
     def _award_wave_locked(self) -> None:
         players = [p for p in self.players.values() if self._is_present_locked(p)]
+        rank = self.wave.get("rank", self.wave["number"])
         for player in players:
-            player.legacy.clear_wave(player, self.wave["number"], self._boss_slain, len(players), self.abilities)
+            player.legacy.clear_wave(player, rank, self._boss_slain, len(players), self.abilities)
             if player.mastery_enabled:
                 self.profiles.save(player)
         self._boss_slain = False

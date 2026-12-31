@@ -94,7 +94,8 @@ def unsafe_dash(game, bot, target):
 
 
 def dodge(game, bot, now):
-    zones = [a for a in game.ground_effects if a.get("telegraph") and a["impactAt"] - now < 1.15]
+    zones = [a for a in game.ground_effects if a.get("telegraph") and not a.get("_targetOnly")
+             and a["impactAt"] - now < 1.15]
     if not any(in_danger(a, bot.x, bot.z) for a in zones):
         return False
 

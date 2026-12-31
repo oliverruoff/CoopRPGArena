@@ -151,12 +151,31 @@ export function fixtures(scene: Scenery, motes: Scenery, room: number, low: bool
     }
     skull(frame(o(0,1.85),angle),.704*r);
   }
-  function blocker({type,x,z,radius:r=1.2}:RaidObstacle) {
+  function blocker({id,type,x,z,radius:r=1.2}:RaidObstacle) {
     const origin:Point=[x,0,z], a=Math.atan2(x,z);
     const o=frame(origin,a,r);
     s.cone(soot,x,0,z,r,.19*r,r*.936,10);
     s.cone(stone,x,.18*r,z,.96*r,.23*r,r*.821,10);
     switch(type){
+      case "spire":
+        s.cone(iron,...o(0,.35),.86*r,1.21*r,.6*r,8,0,a);
+        s.cone(stone,...o(0,1.56),.59*r,2.52*r,.39*r,8,0,a);
+        for(const [h,w] of [[.46,.92],[1.39,.72],[1.62,.68],[3.82,.51],[4.12,.62]]){
+          s.cone(trim,...o(0,h),w*r,.11*r,w*r,8,metal,a);
+        }
+        for(const d of [-1,1]){
+          s.beam(trim,o(d*.71,.59,-.49),o(d*.43,3.98,-.31),.156*r,.154*r,metal);
+          s.beam(jewel,o(d*.71,.59,-.55),o(d*.43,3.98,-.396),.051*r,.07*r,lit);
+          s.beam(iron,o(d*.51,3.88),o(d*.86,4.91),.216*r,.18*r,metal);
+          s.beam(trim,o(d*.86,4.91),o(d*.61,5.67),.181*r,.137*r,metal);
+          s.face(bone,[o(d*.76,5.32),o(d*.41,6.11),o(d*.56,5.54)]);
+          candles(frame(o(d*.52,.14,-.28),a,r*.77),r*.77);
+        }
+        skull(frame(o(0,2.56,-.52),a),r*.54);
+        lantern(o(0,1.14,-.81),r*.33);
+        crystal(o(0,4.21),r*.45,1.75*r);
+        motes.billboard(jewel,o(0,4.92),r*1.54);
+        break;
       case "web":
         s.cone(iron,...o(0,.33),.74*r,2.55*r,.563*r,7);
         for(const y of [.46,.62,2.58,2.73]){
@@ -180,6 +199,12 @@ export function fixtures(scene: Scenery, motes: Scenery, room: number, low: bool
       case "tank": tank(origin,r); break;
       case "ice": case "crystal":
         crystal(o(0,.26),.65*r,r*(type==="ice"?3.44:2.84),jewel,-.122*r);
+        if(id.startsWith("nx_frozen_")){
+          motes.billboard(0x9efdff,o(0,1.56),2.02*r);
+          for(let i=0;i<20;i++){
+            motes.billboard(light,o(.85*cos(i*2.39),.28,.85*sin(i*2.39)),-.061);
+          }
+        }
         for(let i=0;i<5;i++) {
           const a=tau*i/5;
           crystal(o(.56*cos(a),.29,.56*sin(a)),.32*r,(1.51+.7*cos(a*2))*r,light,r*.28*cos(a));

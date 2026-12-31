@@ -26,6 +26,7 @@ import { inSpire, inNaxx, raidTitle } from "./raid-campaign";
 import { preloadRaidCinematic, startRaidCinematic } from "./raid-cinematic";
 import { sculptSpireEnemy } from "./spire-foes";
 import { createNaxxTerrain } from "./naxx-terrain";
+import { naxxSurface, type NaxxFloor } from "./naxx-layout";
 import { sculptNaxxEnemy } from "./naxx-foes";
 import "./spire.css";
 import "./naxx.css";
@@ -90,7 +91,7 @@ type ClassData = { id: string; name: string; description: string; resourceType: 
 type Ability = { pveLevel?: number; formSkill?: boolean; id: string; name: string; classId: string; slot: number; targetType: string; cooldown: number; resourceCost?: { type: string; amount: number }; castTime?: number; range?: number; requiredForm?: string; description?: string; effects?: Array<{ type: string; amount?: number; percent?: number; school?: string; scaling?: { stat: string; coefficient: number }; duration?: number; tickInterval?: number; slowPercent?: number; angle?: number; radius?: number; multiplier?: number; add?: number; stat?: string; center?: string; behindDistance?: number; stopDistance?: number; stunDuration?: number; form?: string; statMultipliers?: Record<string, number>; statAdds?: Record<string, number> }> };
 type CombatEvent = Partial<Danger> & { facing?: number; action?: string; team?: string; kind?:string; y?:number; firstBlood?:boolean; streak?:number; killerClass?:string; id: number; type: string; sourceId?: string; targetId?: string; abilityId?: string; castTime?: number; duration?: number; amount?: number; mana?: number; school?: string; status?: string; critical?: boolean; x?: number; z?: number; radius?: number };
 type MatchStats = { name: string; classId: string | null; spectator: boolean; level: number; damageDealt: number; healingDone: number; damageTaken: number; kills: number; deaths: number; biggestHit: number };
-type Snapshot = { endMatchVote?: EndMatchVote; raid?: RaidState; raidGuide?: RaidChapter[]; mode?: string; arenaRadius?: number; enemyVision?: {range: number; halfAngle: number}; legacy?: LegacyState; type: string; you: string; reconnectToken?: string; matchState: string; countdown: number | null; players: Record<string, PlayerState>; enemies: Record<string, EnemyState>; mapObjects: MapObject[]; mapRevision?: number; groundEffects?: GroundEffect[]; wave: Wave & { zone?: Region }; abilities: Record<string, Ability>; classes: Record<string, ClassData>; upgrades: Upgrade[]; events: CombatEvent[]; matchStats: Record<string, MatchStats> };
+type Snapshot = { naxxFloors?: NaxxFloor[]; endMatchVote?: EndMatchVote; raid?: RaidState; raidGuide?: RaidChapter[]; mode?: string; arenaRadius?: number; enemyVision?: {range: number; halfAngle: number}; legacy?: LegacyState; type: string; you: string; reconnectToken?: string; matchState: string; countdown: number | null; players: Record<string, PlayerState>; enemies: Record<string, EnemyState>; mapObjects: MapObject[]; mapRevision?: number; groundEffects?: GroundEffect[]; wave: Wave & { zone?: Region }; abilities: Record<string, Ability>; classes: Record<string, ClassData>; upgrades: Upgrade[]; events: CombatEvent[]; matchStats: Record<string, MatchStats> };
 type IncomingSnapshot = Omit<Snapshot, "mapObjects" | "abilities" | "classes" | "upgrades" | "matchStats"> & { mapObjects?: MapObject[]; abilities?: Record<string, Ability>; classes?: Record<string, ClassData>; upgrades?: Upgrade[]; matchStats?: Record<string, MatchStats>; reconnectToken?: string; profileData?: ProfileData | null };
 
 const classInfo: Record<string, { name: string; description: string; stats: string[] }> = {
@@ -531,6 +532,12 @@ let ws: WebSocket;
 const sendQueue: unknown[] = [];
 let state: Snapshot | null = null;
 let previousState: Snapshot | null = null;
+function dungeonOriginChanged() {
+  if (!inNaxx) return false;
+  const before = previousState?.raid?.dungeon?.origin;
+  const after = state?.raid?.dungeon?.origin;
+  return before?.[0] !== after?.[0] || before?.[1] !== after?.[1];
+}
 let snapshotReceivedAt = 0;
 const unfinishedMotion = new Map<string, Vec>();
 let uiDirty = true;
@@ -622,7 +629,8 @@ const groundAim = installGroundAim(scene, canvas, (slot, id) => {
   else if (cooldown > 0) unavailable = `On cooldown · ${cooldown.toFixed(1)} s`;
   else if (me.globalCooldown > 0) unavailable = `Global cooldown · ${me.globalCooldown.toFixed(1)} s`;
   else if (shortfall > 0) unavailable = `${formatResourceAmount(shortfall)} more ${resourceLabel(me.resourceType)} required`;
-  return { origin: me.position, map: state.mapObjects, arenaRadius: state.arenaRadius, pvp, unavailable };
+  return { origin: me.position, map: state.mapObjects, arenaRadius: state.arenaRadius, pvp, unavailable,
+    dungeon: naxxSurface(state.naxxFloors, state.raid) };
 }, (abilitySlot, groundPosition) => send({ type: "cast_ability", abilitySlot, groundPosition }));
 
 const orbit = installOrbit(camera, canvas, () => !raidCinematic && state?.matchState === "running", () => !!groundAim.slot, pickTarget,
@@ -716,7 +724,8 @@ function connect() {
     // A burst of packets can arrive between two paints. Resume at the visual
     // position rather than snapping through all the missed server samples.
     const phase = (received - snapshotReceivedAt) / SNAPSHOT_INTERVAL_MS;
-    if (state && previousState && phase < .95 && state.matchState === "running" && !stateBeforeDisconnect) {
+    if (state && previousState && phase < .95 && state.matchState === "running" &&
+        !stateBeforeDisconnect && !dungeonOriginChanged()) {
       for (const actors of [state.players, state.enemies]) {
         for (const actor of Object.values(actors)) {
           const point = unfinishedMotion.get(actor.id) ??
@@ -754,7 +763,8 @@ function connect() {
     }
     staticWorldDirty ||= matchStarted || staticWorldSignature !== lastStaticWorldSignature;
     if (matchStarted || state.matchState !== "running" || stateBeforeDisconnect) unfinishedMotion.clear();
-    if (state.raid && previousState?.raid?.room !== state.raid.room) {
+    if (state.raid && (previousState?.raid?.room !== state.raid.room ||
+        previousState?.raid?.dungeon?.choosing !== state.raid.dungeon?.choosing)) {
       unfinishedMotion.clear();
       if (inSpire || !previousState?.raid) orbit.reset(true);
     }
@@ -1622,7 +1632,7 @@ function renderUi() {
   sanctum?.(!inLobby, state.wave.zone);
   renderLegacy(state);
   if (!isPvpMode) {
-    if (state.raid) raidUI?.update(state.raid, state.raidGuide, state.matchState, !!isSpectator, !!me?.dead);
+    if (state.raid) raidUI?.update(state.raid, state.raidGuide, state.matchState, !!isSpectator, !!me?.dead, state, orbit.yaw);
     if (inLobby && me && !isSpectator) {
       selectedClassId = me.classId;
       const preview = me.classId || (isRaidMode ? "paladin" : "warrior");
@@ -1912,6 +1922,9 @@ function mergeSnapshot(incoming: IncomingSnapshot): Snapshot {
   return {
     ...incoming,
     raidGuide: incoming.raidGuide ?? state?.raidGuide,
+    // Cover changes (e.g. Icebolt) refresh the static packet. Reuse the
+    // immutable floor and its wall index throughout this run.
+    naxxFloors: stateBeforeDisconnect ? incoming.naxxFloors : state?.naxxFloors ?? incoming.naxxFloors,
     arenaRadius: incoming.arenaRadius ?? state?.arenaRadius,
     enemyVision: incoming.enemyVision ?? state?.enemyVision,
     mapObjects: incoming.mapObjects ?? state?.mapObjects ?? [],
@@ -1941,6 +1954,8 @@ function blendPosition(previous: Vec, current: Vec, alpha: number) {
   };
 }
 function interpolatedPosition(id: string, current: Vec, kind: "player" | "enemy"): Vec {
+  // Changing halls rebases positions into the next boss's frame of reference.
+  if (dungeonOriginChanged()) return current;
   const dash=magic.travelPosition(id,current);
   if(dash)return dash;
   const pull = pullPosition(id,current);
@@ -3208,10 +3223,15 @@ function renderWorld() {
       raidLinks?.update(state.raid.links ?? [], !inSpire && !inNaxx);
       const phase = state.raid.stage === "boss"
         ? Object.values(state.enemies).find(e => e.boss)?.phase ?? state.raid.phase ?? 1 : 0;
-      const key = [state.raid.room, state.mapRevision, open, phase].join("/");
+      const dungeon = state.raid.dungeon;
+      const floor = state.naxxFloors?.[state.raid.room < 14 ? 0 : 1];
+      const key = [state.raid.room, state.mapRevision, open, phase, dungeon?.goal, dungeon?.choosing].join("/");
       if (key !== raidTerrainKey) {
         raidTerrain ??= inNaxx ? createNaxxTerrain(scene, lowSpecMode) : createRaidTerrain(scene, lowSpecMode, inSpire);
-        raidTerrain.update(state.raid.room, open, state.mapObjects, phase);
+        if (dungeon && floor && inNaxx) {
+          (raidTerrain as ReturnType<typeof createNaxxTerrain>).update(
+            state.raid.room, open, state.mapObjects, phase, { ...dungeon, floor });
+        } else raidTerrain.update(state.raid.room, open, state.mapObjects, phase);
         raidTerrainKey = key;
       }
     }
@@ -3365,6 +3385,7 @@ function renderWorld() {
   };
   // Thin just the fill in large packs. Preserve the edge indicating visual range.
   const sightStrength = Math.max(.38, Math.min(1, Math.sqrt(4 / Math.max(1, enemies.filter(isPatrolling).length))));
+  const dungeon = naxxSurface(state.naxxFloors, state.raid);
   for (const e of enemies) {
     const node = meshes.get(e.id) || createEnemy(e);
     if (isRaidMode) node.metadata.raidPhase = e.phase ?? 1;
@@ -3375,7 +3396,7 @@ function renderWorld() {
     updateSelectionRing(node, meTargetKind(e.id));
     const previousFacing = previousState?.enemies[e.id]?.facing ?? e.facing ?? 0;
     const facing = lerpAngle(previousFacing, e.facing ?? 0, Math.min(1, (performance.now()-snapshotReceivedAt)/SNAPSHOT_INTERVAL_MS));
-    updateSight(node, isPatrolling(e) ? facing : null, state.mapObjects, sightStrength, state.mapRevision, state.enemyVision);
+    updateSight(node, isPatrolling(e) ? facing : null, state.mapObjects, sightStrength, state.mapRevision, state.enemyVision, dungeon);
   }
   updateCoverHighlights();
 }

@@ -4,7 +4,7 @@ import time
 
 from . import bots, tactics
 from .naxx_attacks import LANES
-from .naxx_data import FAERLINA, GLUTH, KEL, LOATHEB, MAEXXNA, RAZUVIOUS, RIDER_NAMES, THADDIUS, npc
+from .naxx_data import FAERLINA, GLUTH, KEL, LOATHEB, MAEXXNA, RAZUVIOUS, RIDER_NAMES, SAPPHIRON, THADDIUS, npc
 
 DISPELS = (
     "boss_nx_plague", "boss_nx_chains", "boss_nx_necrotic", "nx_fear", "nx_scream", "nx_mark",
@@ -14,9 +14,19 @@ DISPELS = (
 CONTROL = ("nx_fear", "nx_scream", "boss_nx_chains", "nx_dive", "boss_nx_spray", "boss_nx_blast", "boss_nx_icebolt")
 ACTIONS = {"dispel": "Dispel", "embrace": "Widow's Embrace", "tranquilize": "Tranquilizing Shot",
            "wall": "Shield Wall", "interrupt": "Interrupt"}
+CARRY = {
+    "boss_nx_injection": "Mutating Injection · Leave the cloud at the wall",
+    "boss_nx_mana": "Detonate Mana · Move 8 m away",
+    "boss_nx_blast": "Frost Blast · Move 10 m away",
+    "boss_nx_icebolt": "Icebolt · Spread out and make cover",
+    "nx_plague_burst": "Curse · Dispel or move 7 m away",
+    "boss_nx_hateful": "Hateful Strike · Use a defensive now",
+    "boss_nx_strike": "Unbalancing Strike · Shield Wall now",
+}
 STATUS = {
     "nx_bloom": "Fungal Bloom", "nx_spent": "Exhaustion", "nx_wall": "Shield Wall",
     "nx_corrupted": "Corrupted Mind", "nx_frenzy": "Frenzy", "nx_ward": "Nature Ward",
+    "nx_silenced": "Silenced", "nx_embrace": "Widow's Embrace", "nx_berserk": "Berserk",
     "nx_positive": "+ Positive · west", "nx_negative": "− Negative · east", "nx_wrap": "Web Wrap",
     **{f"nx_mark_{unit}": "Mark of " + name for unit, name in RIDER_NAMES.items()},
 }
@@ -25,6 +35,14 @@ STATUS = {
 class NaxxActions:
     def _living(self):
         return [p for p in self.players.values() if not p.dead and self._is_present_locked(p)]
+
+    @staticmethod
+    def _frontline(player):
+        # Build and stance determine the benefit for humans and companions
+        # alike. Merely choosing a role in the lobby grants no hidden bonus.
+        return (player.shapeshift_form == "bear" or player.bond.presence == "frost"
+                or "warrior_taunting_blow" in player.ability_slots
+                or "paladin_consecration" in player.ability_slots)
 
     def _status(self, actor, source, key, duration, now, *, buff=False, stacks=1, speed=1):
         self._upsert_active_effect_locked(actor, source.id, key, "buff" if buff else "debuff", duration, now)
@@ -67,7 +85,7 @@ class NaxxActions:
 
     def _cast_ability_locked(self, player, slot, ground_position=None):
         now = time.monotonic()
-        if not any(tactics.active(player, key, now) for key in CONTROL + ("nx_charge",)):
+        if not any(tactics.active(player, key, now) for key in CONTROL + ("nx_charge", "nx_silenced")):
             super()._cast_ability_locked(player, slot, ground_position)
 
     def _player_dict(self, player, now):
@@ -100,7 +118,7 @@ class NaxxActions:
     def _counter(self, player, now):
         if (self.match_state != "running" or self.stage not in ("trash", "boss") or player.dead
                 or not self._is_present_locked(player) or not player.class_id
-                or any(tactics.active(player, key, now) for key in CONTROL)):
+                or any(tactics.active(player, key, now) for key in CONTROL + ("nx_silenced",))):
             return None
 
         def reachable(actor):
@@ -138,6 +156,7 @@ class NaxxActions:
             return
         if kind == "embrace":
             self._remove(self._boss(), key)
+            self._status(self._boss(), target, "nx_embrace", 10, now)
             self._kill_enemy_locked(target.id)
         elif kind == "wall":
             self._status(target, target, "nx_spent", 30, now)
@@ -150,6 +169,34 @@ class NaxxActions:
         self._emit_locked(dict(type="status", sourceId=player.id, targetId=target.id,
                                abilityId="nx_" + kind, status=kind))
 
+    def _seek_shelter(self, bot, now, x, z, *, preparing=False):
+        if self._line_of_sight_blocked_locked(x, z, bot.x, bot.z):
+            if not preparing:
+                bots.steer(bot, 0, 0)
+                bot.think_at = now + .1
+            return
+        candidates = []
+        for obj in self.map_objects:
+            if not obj.get("blocksSight") or "radius" not in obj:
+                continue
+            dx, dz = obj["x"] - x, obj["z"] - z
+            scale = (obj["radius"] + .95) / max(.1, math.hypot(dx, dz))
+            tx, tz = obj["x"] + dx * scale, obj["z"] + dz * scale
+            distance = math.hypot(tx - bot.x, tz - bot.z)
+            # A straight route to a slightly farther pillar can beat a detour
+            # around the nearest one. An obstructed route is still usable.
+            if self._line_of_sight_blocked_locked(bot.x, bot.z, tx, tz):
+                distance += obj["radius"] * 1.5
+            candidates.append((distance, tx, tz))
+        if not candidates:
+            return
+        distance, tx, tz = min(candidates)
+        if preparing and distance < 15:
+            return
+        self._interrupt_movement_locked(bot)
+        bots.steer(bot, *self._approach_direction(bot, tx, tz))
+        bot.think_at = now + .1
+
     def _dodge_boss_locked(self, bot, now):
         if bot.dead or bot.charge or now < bot.think_at:
             return
@@ -160,25 +207,44 @@ class NaxxActions:
                 continue
             key = effect["abilityId"]
             if key in ("boss_nx_breath", "boss_nx_shout"):
-                x, z = effect["x"], effect["z"]
-                if self._line_of_sight_blocked_locked(x, z, bot.x, bot.z):
-                    bots.steer(bot, 0, 0)
-                    bot.think_at = now + .1
-                    return
-                candidates = []
-                for obj in self.map_objects:
-                    dx, dz = obj["x"] - x, obj["z"] - z
-                    scale = (obj["radius"] + 1.2) / max(.1, math.hypot(dx, dz))
-                    candidates.append((obj["x"] + dx * scale, obj["z"] + dz * scale))
-                tx, tz = min(candidates, key=lambda p: math.hypot(p[0]-bot.x, p[1]-bot.z))
+                self._seek_shelter(bot, now, effect["x"], effect["z"])
+                return
             elif key == "boss_nx_dance":
-                blocked = {e["x"] for e in self.ground_effects if e.get("abilityId") == key}
+                blocked = {e["_lane"] for e in self.ground_effects if e.get("abilityId") == key}
                 tx = next(x for x in LANES if x not in blocked)
                 tz = max(-9, min(9, bot.z))
                 if abs(tx-bot.x) < 4:
                     bots.steer(bot, 0, 0)
                     bot.think_at = now + .1
                     return
+            elif key in CARRY and effect.get("_carrier") == bot.id and not effect.get("_targetOnly"):
+                # Choose a short, clear route away from the party. Travel
+                # farther with Injection to keep the centre usable afterwards.
+                friends = [p for p in self._living() if p != bot]
+                if not friends:
+                    continue
+                radius = effect["radius"] + 1
+                if (all(self._distance(p, bot) >= radius for p in friends)
+                        and (key != "boss_nx_injection" or math.hypot(bot.x, bot.z) >= 17)):
+                    bots.steer(bot, 0, 0)
+                    bot.think_at = now + .1
+                    return
+                destinations = []
+                step = min(9, max(2, 5 * (effect["impactAt"] - now)))
+                for dx, dz in bots.DIRECTIONS:
+                    x, z = bot.x + dx * step, bot.z + dz * step
+                    if math.hypot(x, z) > 21 or self._line_of_sight_blocked_locked(bot.x, bot.z, x, z):
+                        continue
+                    clearance = min(math.hypot(p.x - x, p.z - z) for p in friends)
+                    destinations.append((clearance, x, z))
+                if not destinations:
+                    continue
+                _, tx, tz = max(destinations)
+            elif key == "nx_charge_arc" and (sign := self._sign(bot, now)):
+                # Keep fighters of the same sign together on opposite flanks.
+                if -bot.x * sign >= 4:
+                    continue
+                tx, tz = -5 * sign, bot.z
             else:
                 continue
             self._interrupt_movement_locked(bot)
@@ -188,7 +254,14 @@ class NaxxActions:
         super()._dodge_boss_locked(bot, now)
 
     def _tick_players_locked(self, now, dt):
+        boss = self._boss() if self.stage == "boss" else None
+        # Companions still crossing the lair may need more than the breath's
+        # 4.5 s cast. They can start for cover as soon as Icebolt lands.
+        preparing = (boss and boss.type == SAPPHIRON and boss.alerted and not boss.casting
+                     and boss.last_special == "boss_nx_icebolt")
         for bot in self.players.values():
+            if preparing and bot.is_bot and not bot.dead and not bot.charge and now >= bot.think_at:
+                self._seek_shelter(bot, now, boss.x, boss.z, preparing=True)
             if bot.is_bot and now >= bot.cooldowns.get("nx_counter", 0) and (action := self._counter(bot, now)):
                 if action[0] != "dispel" or bot.bot_role == "healer":
                     self._use_counter_locked(bot, now, action)
@@ -214,13 +287,21 @@ class NaxxActions:
                 kind=kind, label=ACTIONS[kind], target=target.id, name=target.name, effect=key,
                 remaining=round(max(0., player.cooldowns.get("nx_counter", 0) - now), 1)))
         if player and self.stage == "boss":
-            if self.chamber.boss == THADDIUS and (sign := self._sign(player, now)):
+            carry = next((e["abilityId"] for e in self.ground_effects
+                          if e.get("_carrier") == player.id and e["abilityId"] in CARRY), None)
+            if carry:
+                snapshot["raid"] = dict(snapshot["raid"], objective=CARRY[carry])
+            elif self.chamber.boss == THADDIUS and (sign := self._sign(player, now)):
                 side = "+ POSITIVE · West" if sign > 0 else "− NEGATIVE · East"
                 snapshot["raid"] = dict(snapshot["raid"], objective=side + " · Keep 7 m from opposites")
             elif self.chamber.boss == MAEXXNA and tactics.active(player, "nx_wrap", now):
                 snapshot["raid"] = dict(snapshot["raid"], objective="Break the Web Wrap to escape")
             elif lock := tactics.active(player, "nx_corrupted", now):
                 snapshot["raid"] = dict(snapshot["raid"], objective=f"Heals locked · {lock['endAt'] - now:.0f}s")
+            elif (boss := self._boss()) and tactics.active(boss, "nx_berserk", now):
+                snapshot["raid"] = dict(snapshot["raid"], objective=f"{boss.name} · Berserk!")
+            elif (deadline := self._timers.get("berserk", math.inf)) - now < 20:
+                snapshot["raid"] = dict(snapshot["raid"], objective=f"Berserk in {math.ceil(deadline - now)}s")
         if include_static:
             snapshot["raidSpells"] = {key: attack["name"] for key, attack in
                                       (self.guard_attacks | self.boss_attacks).items()} | STATUS

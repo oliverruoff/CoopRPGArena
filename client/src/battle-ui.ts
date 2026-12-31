@@ -19,7 +19,7 @@ export type Wave = {
 };
 
 type Encounter = {
-  raid?: { total: number; roomName: string; hint: string };
+  raid?: { total: number; roomName: string; hint: string; cleared?: number; dungeon?: { choosing: boolean; seals: number[] } };
   matchState: string;
   you: string;
   players: Record<
@@ -152,8 +152,10 @@ export function updateEncounter(state: Encounter, names: Record<string, string>,
     return;
   }
   const closing = wave.survivalRemaining === 0;
-  if (!wave.number || (lastWave === wave.number && !(closing && !sealed))) return;
-  lastWave = wave.number;
+  const dungeon = state.raid?.dungeon;
+  const scene = dungeon?.choosing ? -1 : wave.number;
+  if (!wave.number || (lastWave === scene && !(closing && !sealed))) return;
+  lastWave = scene;
   sealed = closing;
   const survival = wave.survivalRemaining != null;
   intro.hidden = false;
@@ -161,7 +163,11 @@ export function updateEncounter(state: Encounter, names: Record<string, string>,
   intro.classList.toggle("sealed", closing);
   intro.setAttribute("role", "status");
   intro.innerHTML = "<small></small><strong></strong>";
-  intro.querySelector("small")!.textContent = state.raid
+  intro.querySelector("small")!.textContent = dungeon?.choosing
+    ? region + "   ·   " + dungeon.seals.length + " / 4 seals"
+    : dungeon && state.raid
+    ? region + "   ·   " + (state.raid.cleared ?? 0) + " / " + state.raid.total + " cleared"
+    : state.raid
     ? region + "   ·   " + wave.number + " / " + state.raid.total
     : (survival ? "Survival" : region) + "  /  Wave " + wave.number;
   intro.querySelector("strong")!.textContent = survival ? (closing ? "Gates sealed" : "Hold the line")

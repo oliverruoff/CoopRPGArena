@@ -1,5 +1,6 @@
 import { Mesh, RawTexture, Scene, ShaderMaterial, Texture, Vector3, Vector4, VertexData } from "@babylonjs/core";
 import { clipSightRay, type Obstacle } from "./sight";
+import type { NaxxSurface } from "./naxx-layout";
 import { battlegroundSurface } from "./emberfall";
 import type { PvpState } from "./pvp-mode";
 import { terraceSurface, type Terraces } from "./pvp-moonwake-surface";
@@ -8,6 +9,7 @@ export type Point = { x: number; z: number };
 export type AimSurface = {
   origin: Point;
   obstacles: Obstacle[];
+  dungeon?: NaxxSurface;
   arenaRadius: number;
   pvp?: PvpState;
 };
@@ -118,7 +120,7 @@ void main(){
 
 // Build one overlay for the playable arena. In teams mode the floor shares
 // the server's 40-point boundary, including the small notches in the rim.
-function makeSurface(scene: Scene, boundary?: Point[]) {
+function makeSurface(scene: Scene, boundary?: Point[], dungeon?: NaxxSurface) {
   const mesh = new Mesh("ground-placement", scene);
   const positions: number[] = [0, 0, 0];
   const indices: number[] = [];
@@ -127,7 +129,16 @@ function makeSurface(scene: Scene, boundary?: Point[]) {
     positions.push(x-halfWidth,y0,z0, x+halfWidth,y0,z0, x+halfWidth,y1,z1, x-halfWidth,y1,z1);
     indices.push(n,n+1,n+2, n,n+2,n+3);
   }
-  if (boundary) {
+  if (dungeon) {
+    // The local origin moves with the active boss hall. Use the same triangles
+    // as the floor so that disconnected rooms and inner voids stay distinct.
+    const [ox,oz] = dungeon.origin;
+    positions.length = 0;
+    for (const face of dungeon.floor.triangles) for (const [x,z] of face) {
+      indices.push(positions.length/3);
+      positions.push(x-ox,0,z-oz);
+    }
+  } else if (boundary) {
     boundary.forEach(({x, z}, i) => {
       positions.push(x, 0, z);
       indices.push(0, i+1, (i+1)%boundary.length+1);
@@ -159,6 +170,7 @@ export function createGroundField(scene: Scene) {
   material.backFaceCulling = false;
   let mesh: Mesh | undefined;
   let previousBoundary: Point[] | undefined;
+  let previousDungeon: NaxxSurface | undefined;
   let previousTerraces: Terraces | undefined;
   let previousObstacles: Obstacle[] | undefined;
   let x = Infinity, z = Infinity, range = 0;
@@ -166,20 +178,21 @@ export function createGroundField(scene: Scene) {
   return {
     hide() { mesh?.setEnabled(false); },
     show(surface: AimSurface, reach: number, point: Point | null, radius: number, valid: boolean, ready: boolean) {
-      const { origin, pvp, obstacles, arenaRadius } = surface;
+      const { origin, pvp, obstacles, arenaRadius, dungeon } = surface;
       const boundary = pvp?.arena?.boundary;
       const t=pvp?.arena?.terraces;
       const valley=pvp?.mode==="battleground";
       const y = pvp?.players[pvp.you].position.y ?? 0;
-      if (!mesh || boundary !== previousBoundary || t!==previousTerraces ||
+      if (!mesh || boundary !== previousBoundary || dungeon !== previousDungeon || t!==previousTerraces ||
           fieldRange!==(valley?reach:0) || valley && Math.hypot(fieldX-origin.x,fieldY-y,fieldZ-origin.z)>5) {
         mesh?.dispose();
         fieldX=origin.x; fieldZ=origin.z; fieldY=y; fieldRange=valley?reach:0;
         mesh = valley ? battlegroundSurface.groundMesh(scene,fieldX,y,fieldZ,reach+14)
-          : t ? terraceSurface(scene,t,"ground-placement") : makeSurface(scene, boundary);
+          : t ? terraceSurface(scene,t,"ground-placement") : makeSurface(scene, boundary, dungeon);
         mesh.alphaIndex = -1;
         mesh.material = material;
         previousBoundary = boundary;
+        previousDungeon = dungeon;
         previousTerraces = t;
         material.setVector4("terrace", t ? new Vector4(t.halfWidth,t.halfDepth,t.center,t.height) : Vector4.Zero());
         material.setFloat("incline",t ? t.ramp/t.height : 0);

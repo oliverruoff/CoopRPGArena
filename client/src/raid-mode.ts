@@ -3,13 +3,17 @@ import { mountPreview } from "./raid-foes-preview";
 import type { RaidLink } from "./raid-links";
 
 import { inSpire, inNaxx, raidTitle, spireWings, wingOf } from "./raid-campaign";
-import { naxxAtlas, naxxWing } from "./naxx-atlas";
+import { clearedRoom, naxxAtlas, naxxWing } from "./naxx-atlas";
+import type { NaxxLayout } from "./naxx-layout";
+import { naxxMinimap, type NaxxView } from "./naxx-minimap";
+import { naxxParty } from "./naxx-party";
 export { isRaidMode } from "./raid-campaign";
 export type SealStatus = {
   count: number; total: number; name?: string; locked?: boolean; actor?: string;
   duration?: number; x?: number; z?: number; progress?: number;
 };
 export type RaidState = {
+  dungeon?: Omit<NaxxLayout,"floor">;
   phase?: number;
   pull?: { target: string; name: string; active: boolean };
   counter?: {kind: string; label: string; target: string; name: string; effect: string; remaining: number};
@@ -34,10 +38,13 @@ const locations = [[667.53,220.77], [704.81,125.52], [328.86,320.84], [291.28,48
 
 function formation(room: RaidChapter) {
   if (!room.packs) return "";
-  const rows = [...room.packs, room.companions ?? {}].map((group, i) => {
+  // The travelling raid can meet these guards in any order along the route.
+  const packs = inNaxx ? [Object.fromEntries(room.packs.flatMap(group =>
+    Object.keys(group).map(id => [id, 1])))] : room.packs;
+  const rows = [...packs, room.companions ?? {}].map((group, i) => {
     const text = Object.entries(group).map(([id, count]) =>
       (count > 1 ? count + "× " : "") + room.guards.find(g => g.id === id)?.name).join(" · ");
-    const label = i < room.packs!.length ? "Pull " + (i + 1) : room.id === "mc_11502" ? "Dive" : "Boss";
+    const label = i < packs.length ? (inNaxx ? "Patrols" : "Pull " + (i + 1)) : room.id === "mc_11502" ? "Dive" : "Boss";
     return text ? `<div><b>${label}</b><span>${text}</span></div>` : "";
   });
   return `<section class="raidFormation" aria-label="Enemy groups">${rows.join("")}</section>`;
@@ -129,7 +136,7 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
       <span></span><button aria-label="Close raid guide">×</button></header>
     <nav aria-label="Chambers"></nav>
     <article aria-live="polite"></article>
-    <footer>${inNaxx ? "Break the quarter seals in chambers 3, 6, 9 and 13." : inSpire ? "Quench the seals in chambers 3, 6, 10 and 13." : "Douse the seven runes from Magmadar through Golemagg to reach Executus."} Stand still while channeling.
+    <footer>${inNaxx ? "Choose any open wing in the atrium. Stand at its seal for 2 s after the last boss. Four seals open the Frostwyrm Lair. Press M for the live map." : (inSpire ? "Quench the seals in chambers 3, 6, 10 and 13." : "Douse the seven runes from Magmadar through Golemagg to reach Executus.") + " Stand still while channeling."}
       <br>Red stripes kill on impact. Move out or interrupt the cast. Bosses are immune to stuns.</footer>
   </dialog>`);
   const dialog = element("raidGuide") as HTMLDialogElement;
@@ -160,7 +167,7 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
     toggle.onclick = () => {
       map.hidden = !map.hidden;
       article.hidden = !map.hidden;
-      if (!map.hidden && atlas) atlas.choose(naxxWing(chapter+1));
+      if (!map.hidden && atlas) atlas.choose(progress.dungeon?.choosing ? 0 : naxxWing(chapter+1));
       toggle.textContent = map.hidden ? "Map" : "Tactics";
       toggle.setAttribute("aria-expanded", String(!map.hidden));
       preview();
@@ -219,10 +226,10 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
   function refreshGuideProgress() {
     route.querySelectorAll("button").forEach((el, i) => {
       el.setAttribute("aria-pressed", String(i === chapter));
-      el.classList.toggle("cleared", i < progress.cleared);
-      el.classList.toggle("current", i + 1 === progress.room && match === "running");
+      el.classList.toggle("cleared", clearedRoom(progress, i+1));
+      el.classList.toggle("current", i + 1 === progress.room && match === "running" && !progress.dungeon?.choosing);
     });
-    if (atlas) atlas.refresh(chapter,progress.cleared);
+    if (atlas) atlas.refresh(chapter,progress);
     else map.querySelectorAll("button").forEach((el, i) => {
       el.setAttribute("aria-pressed", String(i === chapter));
       el.classList.toggle("cleared", i < progress.cleared);
@@ -292,6 +299,22 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
     preview();
     dialog.scrollTop = 0;
   };
+  const roles = inNaxx ? naxxParty() : undefined;
+  function showMap() {
+    if (match !== "running" || !atlas || document.body.classList.contains("raid-cinematic-active")) return;
+    if (!dialog.open) {
+      if (document.querySelector("dialog[open]")) return;
+      status.click();
+    }
+    if (map.hidden) toggle.click();
+    else dialog.close();
+  }
+  const minimap = inNaxx ? naxxMinimap(showMap) : undefined;
+  if (inNaxx) window.addEventListener("keydown",event=>{
+    if (event.code !== "KeyM" || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
+        event.defaultPrevented || (event.target as Element)?.closest?.("input,textarea,select,[contenteditable]")) return;
+    showMap();
+  });
   dialog.querySelector<HTMLButtonElement>("header button[aria-label]")!.onclick = () => dialog.close();
   dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
   route.onclick = event => {
@@ -310,7 +333,8 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
   loot.onclick = () => element("legacyRelicToggle").click();
   retry.onclick = () => send({type: "raid_retry"});
 
-  function update(raid: RaidState, chapters: RaidChapter[] | undefined, state: string, spectator: boolean, dead: boolean) {
+  function update(raid: RaidState, chapters: RaidChapter[] | undefined, state: string, spectator: boolean, dead: boolean,
+                  view: NaxxView, yaw: number) {
     if (chapters && !guide.length) {
       guide = chapters;
       guideButton.removeAttribute("disabled");
@@ -318,12 +342,18 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
       route.innerHTML = guide.map((room, i) =>
         `<button data-index="${i}" aria-label="${room.boss}" title="${room.name} · ${room.boss}">
           <i style='background:${raidPortrait(room.id)}'></i><b>${num(i + 1)}</b></button>`).join("");
-      if (inNaxx) atlas = naxxAtlas(map,guide);
-      else if (!inSpire) map.innerHTML = guide.map((room, i) => {
+      if (!inNaxx && !inSpire) map.innerHTML = guide.map((room, i) => {
         const [x, y] = locations[i];
         return `<button title="${room.boss}" aria-label="${room.boss}" data-index="${i}"
           style="left:${x / 10.02}%;top:${y / 6.68}%">${i + 1}</button>`;
       }).join("");
+    }
+    if (inNaxx) {
+      if (!atlas && guide.length && view.naxxFloors) atlas = naxxAtlas(map,guide,view.naxxFloors);
+      if (state === "lobby") roles?.(view.players, view.you);
+      const active = state === "running" ? view : undefined;
+      minimap?.(active,yaw);
+      atlas?.track(active,yaw);
     }
     // Targets can change within one pack without changing the guide.
     const order = state === "running" && !spectator && !dead ? raid.pull : undefined;
@@ -356,12 +386,17 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
     const seal = raid.seals;
     if (seal?.locked && !spectator && !dead) {
       const remaining = (seal.duration || 0) * (1 - (seal.progress || 0));
-      const label = seal.actor ? `Hold still · ${remaining.toFixed(1)}s` : sealsUsed ? `Quench ${seal.name} seal` : `Douse ${seal.name} rune`;
+      const pos = view.players[view.you]?.position;
+      const distance = inNaxx && pos && seal.x!=null && seal.z!=null ? Math.hypot(pos.x-seal.x,pos.z-seal.z) : 0;
+      const label = seal.actor ? `Hold still · ${remaining.toFixed(1)}s` : distance > 5
+        ? `Reach the ${seal.name} seal · ${Math.ceil(distance)} m`
+        : sealsUsed ? `Quench ${seal.name} seal` : `Douse ${seal.name} rune`;
       if (quench.textContent !== label) quench.textContent = label;
-      quench.disabled = !!seal.actor;
+      quench.disabled = !!seal.actor || distance > 5;
       quench.style.setProperty("--quenched", (seal.progress || 0) * 100 + "%");
     }
-    const key = [state, raid.room, raid.stage, raid.pack, raid.objective, spectator, dead, seal?.count, seal?.actor].join("/");
+    const key = [state, raid.room, raid.stage, raid.pack, raid.objective, spectator, dead, seal?.count, seal?.actor,
+                 raid.dungeon?.choosing, raid.dungeon?.seals].join("/");
     if (key === signature) return;
     signature = key;
     // The local picker is usable while the first socket snapshot is in flight.
@@ -370,16 +405,18 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
     watching = spectator;
     progress = raid;
     if (dialog.open) refreshGuideProgress();
-    status.querySelector("i")!.style.background = raidPortrait(raid.bossId);
-    status.querySelector("b")!.textContent = `${num(raid.room)} · ${raid.roomName}`;
+    status.classList.toggle("atrium",!!raid.dungeon?.choosing);
+    status.querySelector("i")!.style.background = raid.dungeon?.choosing ? "" : raidPortrait(raid.bossId);
+    status.querySelector("b")!.textContent = raid.dungeon?.choosing ? "Central Atrium" : `${num(raid.room)} · ${raid.roomName}`;
     status.querySelector("small")!.textContent = raid.objective;
     gate.hidden = state !== "running" || raid.stage !== "gate";
     if (!gate.hidden) {
-      advance.hidden = spectator || dead || !!seal?.locked;
+      advance.hidden = spectator || dead || !!seal?.locked || (inNaxx && !seal?.name);
       quench.hidden = spectator || dead || !seal?.locked;
       gate.querySelector("small")!.textContent = seal?.locked
         ? `${raid.bossName} defeated · ${sealsUsed ? "Seal" : "Rune"} ${seal.count + 1} of ${seal.total}`
         : seal?.name ? `${seal.name} ${sealsUsed ? "seal quenched" : "rune doused"} · ${seal.count} / ${seal.total}`
+        : inNaxx ? `${raid.bossName} defeated · Follow the route to the exit`
         : raid.bossName + (raid.bossId === "mc_12018" ? " surrendered" : " defeated") + (spectator ? "" : "  ·  +1 level");
       advance.textContent = raid.objective + "  →";
     }

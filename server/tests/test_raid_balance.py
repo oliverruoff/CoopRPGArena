@@ -17,7 +17,7 @@ def test_raid_tuning_after_party_and_elite_scaling(raid_type, room, party_size, 
     for i in range(party_size):
         raid._equip_bot_locked(raid.add_player_locked(bot=i > 0), "warrior")
     raid._start_match_locked()
-    raid._enter_locked(room)
+    raid._preview_locked(room)
     for unit in (*raid.guards, *raid.bosses):
         # Compare with the same room and roster passed directly to the shared
         # PvE spawner. Include special summons and multi-boss encounters.
@@ -90,7 +90,8 @@ def test_recurring_crypt_guards_gain_less_health_but_hit_as_hard_as_reavers():
     for hero in ("warrior", "mage", "priest"):
         raid._equip_bot_locked(raid.add_player_locked(), hero)
     raid._start_match_locked()
-    while raid.stage == "trash":
+    raid._preview_locked(1)
+    for _ in raid.chamber.packs:
         for eid in list(raid.enemies):
             raid._kill_enemy_locked(eid)
     # Crypt Guard and Crypt Reaver share the heavy profile. Only the guard
@@ -113,6 +114,8 @@ def test_retry_and_real_casts_apply_damage_increase_once(raid_type, special):
     raid._equip_bot_locked(hero, "warrior")
     raid._start_match_locked()
     hero.level = 24
+    if isinstance(raid, NaxxGame):
+        raid._preview_locked(1)
     now = time.monotonic()
     for _ in range(2):
         raid._enter_locked(1, retry=True)
@@ -131,7 +134,7 @@ def test_retry_and_real_casts_apply_damage_increase_once(raid_type, special):
 
 def test_living_poison_keeps_fixed_hazard_damage():
     raid = NaxxGame()
-    raid._enter_locked(11)
+    raid._preview_locked(11)
     poison = next(e for e in raid.enemies.values() if e.type == npc(16027))
     now = time.monotonic()
     raid._tick_guard(poison, None, now, 0)
