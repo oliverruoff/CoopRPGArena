@@ -59,8 +59,8 @@ class CorePopulation:
         self._scout(now)
 
     def _refresh_actor(self, unit, slot, now, weight=1.):
-        # Apply the party's current level only on first contact. The patrol
-        # and its client identity survive changes to the area of interest.
+        # Scale for current party size and raid progress. The patrol and
+        # its client identity survive changes to the area of interest.
         for key, value in self._enemy_stats_locked(unit.type, slot).items():
             setattr(unit, key, value)
         self._scale_raid_enemy(unit)
@@ -130,9 +130,12 @@ class CorePopulation:
                 unit.alerted or unit.hp < unit.max_health
                 for eid, unit in self.enemies.items() if eid not in self.posts):
             return
+        if self.stage == "boss" and any(u.id not in self.enemies for u in self.residents[room]):
+            return
         nearest, limit = None, 42.
+        locked = self._locked()
         for number, group in self.residents.items():
-            if number in self._locked():
+            if number in locked:
                 continue
             gap = min(map(distance, group))
             if number == room:
@@ -141,6 +144,12 @@ class CorePopulation:
                                    if math.dist(v, position(e)) < 46):
                 nearest, limit = number, gap
         if nearest and (self.stage != "boss" or room != nearest):
+            # Remember the approach, never the boss's feet. A wipe at
+            # Ragnaros should not repeat the long return from Executus.
+            group = self.residents[nearest]
+            approach = min(viewers, key=lambda p: math.dist(p, position(group[0])))
+            if min(math.dist(approach, position(e)) for e in group) >= 24:
+                self.checkpoint = approach
             self._focus(nearest, now)
         self.wave["aliveEnemies"] = len(self.enemies)
 

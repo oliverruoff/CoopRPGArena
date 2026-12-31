@@ -4,13 +4,17 @@
 
 In der Lobby zeigt **Raid guide → Map** alle zehn Begegnungen. Wählt einen Kartenpunkt, um die Gegnergruppen des Raums zu sehen. Klickt auf einen Gegner unter den Bossfähigkeiten, um sein Modell und seine Taktik aufzurufen. Mit Maus, Finger oder Pfeiltasten dreht ihr die Figur. Im Kampf öffnet ein Klick auf den Raumnamen die Taktikübersicht. Die Zeit läuft dabei weiter.
 
-![Karte von Molten Core im Raidguide](spielbilder/raid-core-map.jpg)
+![Live-Karte von Molten Core mit Brücken, Patrouillen und Laufziel](spielbilder/molten-live.jpg)
 
 ## Auf dem Weg zum Boss
 
-Die zehn Kammern fassen die Wege auf der Karte zu 26 Kämpfen gegen Gegnergruppen zusammen. Jede Gruppe kämpft gemeinsam. Erst wenn die letzte Gruppe fällt, erscheint der Boss mit seinen Begleitern.
+Die Höhle ist durchgehend begehbar. Fünf Brücken verbinden die Felsplateaus über der Lava. Folgt mit **WASD** oder dem linken Stick den grünen Pfeilen. Öffnet die Live-Karte mit **M** oder tippt auf das Radar. Der gelbe Pfeil zeigt euch, blaue Punkte zeigen eure Gruppe. Die nummerierten Markierungen folgen den Bossen. Die Raute kennzeichnet eine Rune, der gestrichelte Rand einen gesperrten Kampf.
 
-Euer Build bleibt während des Raids fest. Mit jeder Kammer werden die Gegner stärker. Größere Gruppen einschließlich Bots erhöhen zusätzlich die Lebenspunkte der Gegner. Wer allein spielt, bekommt einen flacheren Anstieg.
+Alle zehn Bossgruppen sind ab dem Start in der Instanz. Baron Geddon und Shazzrah bewegen sich auf eigenen Routen. Die ersten acht Begegnungen könnt ihr in beliebiger Reihenfolge angehen. Pro Gruppe ist ein Bosskampf gleichzeitig aktiv. Erkundet die Wege gemeinsam und schickt mit **Pull** einen Tankbot zum nächsten sichtbaren Gegner. Felswände unterbrechen auch die Sicht zu euren Heilern.
+
+Empfohlen sind **zwei Tanks, zwei Heiler und zwei Schadensausteiler**. Euer Build bleibt während des Raids fest. Mit jeder gewonnenen Begegnung werden die Gegner stärker. Größere Gruppen einschließlich Bots erhöhen zusätzlich die Lebenspunkte der Gegner.
+
+**Core Heat** fügt im Umkreis von 42 m um den aktiven Boss regelmäßig Feuerschaden zu. Haltet einen Tank in Nahkampfreichweite. Bärengestalt, Frostpräsenz, Taunting Blow oder Consecration helfen, die Hitze zu dämpfen. Wenn ein ungeschützter Spieler die Bedrohung übernimmt, haltet 8 m Abstand zu ihm. Bei langen Kämpfen steigt der Schaden.
 
 Der rote Zielring markiert die Trefferfläche von Bossen und anderen Gegnern. Auch ein Klick auf den Boden innerhalb des Rings wählt den Gegner an. Die Reichweite eurer Angriffe zählt ab der Ringkante. Bei Flächenzaubern reicht eine Überschneidung. Ihr könnt weiterhin durch den Kreis laufen. Beim Bosswechsel bleibt eure Kameraeinstellung erhalten.
 
@@ -41,15 +45,17 @@ Sobald eine Gegenmaßnahme verfügbar ist, erscheint die passende Schaltfläche 
 | 9 | Majordomo Executus | Verwandelt die Heiler und besiegt alle vier Heiler und vier Eliten. Pausiert offensive Zauber während **Magic Reflection** und verlasst nach dem Teleport die Mitte. Executus ergibt sich, sobald seine letzte Wache fällt. |
 | 10 | Ragnaros | Haltet 8 m Abstand voneinander. Nach **Wrath** muss der Tank den Boss wieder binden. Bei 50 % taucht Ragnaros ab. Besiegt alle acht **Sons of Flame** und haltet sie mehr als 4 m von Mananutzern entfernt. |
 
-![Ragnaros kündigt Magma Blast an](spielbilder/raid-core-party-10.jpg)
+![Ragnaros auf der zentralen Plattform](spielbilder/molten-ragnaros.jpg)
+
+[Touch-Steuerung im Hochformat bei Garr](spielbilder/molten-garr-touch.jpg) · [Querformat bei Ragnaros](spielbilder/molten-ragnaros-touch.jpg)
 
 **Magma Blast** gibt euch vier Sekunden. Verlasst den rot gestreiften Kreis mit 4,5 m Radius. Gewöhnliche Schilde retten euch beim Einschlag nicht. Nach dem Auftauchen trifft 1,6 Sekunden später zusätzlich ein Ring zwischen 8 und 16 m. Steht ihr etwa 6 m vom Mittelpunkt entfernt, verfehlen euch beide Treffer. Bosse sind immun gegen Betäubungen.
 
 ## Runen und Fortschritt
 
-Am Tor könnt ihr ein Relikt wählen. **In Raum 2 bis 8** löscht ein lebender Spieler jeweils eine Rune. Drückt **Douse** oder betretet das leuchtende Becken. Haltet dann zwei Sekunden still. Mit der siebten Rune nach Golemagg öffnet sich der Weg zu Executus.
+Nach einem Sieg könnt ihr ein Relikt wählen. **In Raum 2 bis 8** löscht ein lebender Spieler jeweils die Rune im Bossraum. Folgt dafür dem grünen Wegpunkt, nutzt **Douse** in höchstens 5 m Entfernung oder betretet das leuchtende Becken. Haltet zwei Sekunden still. Sobald Lucifron besiegt und alle sieben Runen gelöscht sind, könnt ihr Executus stellen. Seine Aufgabe gibt den Kampf gegen Ragnaros frei. Der Weg zurück zur zentralen Insel führt über die südliche Brücke.
 
-Ein Spieler führt die ganze Gruppe durch das Nordtor oder klickt auf **Enter** beim Namen des nächsten Raums. Heilt Verletzte bei Bedarf vor dem Weiterziehen. Beim Bosskill und am Tor bleiben fehlende Lebenspunkte erhalten. Bots können weder Runen löschen noch den Raum wechseln. Nach einer Niederlage startet **Retry** die aktuelle Kammer mit vollem Leben und eurem Build und den bisherigen Relikten neu.
+Ihr lauft nach jedem Sieg selbst weiter. Heilt Verletzte bei Bedarf vor dem nächsten Kampf. Nach einer Niederlage startet **Retry** am letzten Kontrollpunkt mit vollem Leben, eurem Build und den bisherigen Relikten. Die gefallenen Bosse und besiegten Patrouillen bleiben bis zum Zurücksetzen der Instanz tot.
 
 Molten Core und [Hollow Spire](hollow-spire.md) haben getrennte Gruppen und Kontrollpunkte. Der Fortschritt gilt für den laufenden Raid. Das Koop-Tagebuch bleibt unverändert.
 
@@ -60,9 +66,11 @@ Startet im Projektverzeichnis `docker compose up --build` und öffnet die [Raidl
 Nach dem Start im Browser liefert `GET /debug/raid/state` den Zustand. Dieser Aufruf versetzt die Gruppe zu Golemagg.
 
 ```sh
-curl -H 'Content-Type: application/json' -d '{"action":"raid_room","payload":{"room":8,"stage":"boss"}}' http://127.0.0.1:8000/debug/raid/action
+curl -H 'Content-Type: application/json' -d '{"action":"raid_survey","payload":{"room":8}}' http://127.0.0.1:8000/debug/raid/action
 ```
 
-`raid_room` akzeptiert Raum 1 bis 10 und die Phasen `trash`, `boss` oder `gate`. Mit `{"action":"raid_clear"}` beendet ihr den laufenden Kampf.
+Mit `raid_survey` prüft ihr den Raum auf der begehbaren Karte. Für isolierte Tests der Kampfmechaniken gibt es weiterhin `raid_room`. Der Aufruf akzeptiert Raum 1 bis 10 und die Phasen `trash`, `boss` oder `gate`. Mit `{"action":"raid_clear"}` beendet ihr den laufenden Kampf.
 
-Die Karte und die Zuordnung der Gegner stammen aus dem bereitgestellten Offline-Katalog. Alle 31 Figuren entstehen aus [eigenen Geometrien](../client/src/molten-forge.ts) und [animierten Skeletten](../client/src/raid-foes.ts). Der Client braucht keine externen Modelldateien. Um die Porträts aus den Figuren zu rendern, führt im Ordner `client` mit installiertem Playwright-Chromium `node scripts/render-raid-portraits.mjs molten` aus. Die Option `PORTRAIT_CHROME=1` nutzt ein lokal installiertes Chrome.
+Der vollständige Probelauf mit einem Jäger und fünf Bots startet mit `python server/simulate_molten.py`.
+
+Die Geometrie der Höhle wurde anhand der bereitgestellten Karte von Hand entworfen. `scripts/build_molten.py` übernimmt aus dem lokalen Katalog numerische Koordinaten für Gegner und Routen. Der Maßstab ist angenähert. Alle 31 Figuren entstehen aus [eigenen Geometrien](../client/src/molten-forge.ts) und [animierten Skeletten](../client/src/raid-foes.ts). Der Client braucht keine externen Modelldateien. Um die Porträts aus den Figuren zu rendern, führt im Ordner `client` mit installiertem Playwright-Chromium `node scripts/render-raid-portraits.mjs molten` aus. Die Option `PORTRAIT_CHROME=1` nutzt ein lokal installiertes Chrome.

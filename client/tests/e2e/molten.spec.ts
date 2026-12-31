@@ -75,6 +75,7 @@ for (const touch of [false,true]) test.describe(touch ? "Touch" : "Desktop", () 
           && scene.meshes.some((m:any)=>m.metadata?.entityId===id && m.isEnabled() && m.skeleton);
       },foe.id),{timeout:10000}).toBe(true);
       await expect(radar).toBeInViewport({ratio:.95});
+      if(room===10) await expect.poll(()=>canvas.evaluate((el:any)=>el.scene.activeCamera.radius)).toBeGreaterThan(47);
       if([1,4,8,10].includes(room)) await page.screenshot({path:info.outputPath("room-"+room+".jpg")});
     }
     expect(errors).toEqual([]);

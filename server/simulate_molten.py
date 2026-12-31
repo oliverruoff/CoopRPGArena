@@ -64,9 +64,6 @@ async def run(seed, retries, minutes, roster):
             now += .1
             await lead(game, hero, now)
             await game.tick()
-            if tick % 1500 == 0:
-                print(round(tick*.1),game.wave["number"],game.stage,len(game.defeated),round(hero.x),round(hero.z),
-                      [(e.type,round(e.hp)) for e in game.enemies.values() if e.alerted],flush=True)
             if len(game.cleared) > clears:
                 clears = len(game.cleared)
                 print(f"{tick/10:6.1f}s  {game.chamber.boss_name} defeated", flush=True)
@@ -79,7 +76,7 @@ async def run(seed, retries, minutes, roster):
                     break
                 await game.handle_message(hero.id, {"type": "raid_retry"})
         print(f"{roster}, seed {seed}, {clears}/10 encounters, {len(game.defeated)} sentries, "
-              f"{wipes} wipes, {game.match_state}")
+              f"{wipes} wipe(s), {game.match_state}")
         return game.match_state == "victory"
 
 

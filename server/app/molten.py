@@ -141,10 +141,11 @@ class MoltenCore(CorePopulation, RaidGame):
         super()._resolve_warnings_locked(now)
 
     def _warning_damage_locked(self, player, effect, source, scale, now):
-        if effect.get("_strike"):
+        if effect.get("_strike") or (not self._preview and source and source.boss
+                                     and effect["abilityId"] == "auto_attack"):
             if not source or MESH.blocked(position(source), position(player)):
                 return 0
-            scale *= 1.15 if self._frontline(player) else 2.
+            scale *= .9 if self._frontline(player) else 2.
         return super()._warning_damage_locked(player, effect, source, scale, now)
 
     def _tick_heat(self, boss, now):
@@ -155,17 +156,26 @@ class MoltenCore(CorePopulation, RaidGame):
         # The chamber heats up during a pull. Healing and mitigation work
         # regardless of class or assigned role. Leaving its radius is safe.
         self._heat_at = now+6.25
-        intensity = .07 + min(.1, max(0, now-self._engaged_at-75)/750)
+        intensity = .065 + min(.08, max(0, now-self._engaged_at-90)/850)
         target = self.players.get(boss.target_id)
-        guarded = target and self._frontline(target)
-        for hero in self._living():
+        party = self._living()
+        guarded = any(self._frontline(hero) and self._target_distance(hero, boss) <= 8
+                      and not MESH.blocked(position(hero), position(boss)) for hero in party)
+        for hero in party:
             if self._distance(hero, boss) <= 42 and not tactics.protected(hero, now):
                 # Exposed threat holders radiate heat to nearby allies. A
                 # defensive stance or staying apart contains the eruption.
-                pulse = intensity
-                if target and not guarded and self._distance(hero, target) < 8:
-                    pulse += .24 if hero is target else .13
+                pulse = intensity if guarded else intensity*2
+                if target and not self._frontline(target) and self._distance(hero, target) < 8:
+                    pulse += .22 if hero is target else .12
                 self._dot_locked(hero, boss, "mc_heat", hero.stats["maxHealth"]*pulse, "fire", 3, 6.1, now)
+
+    def _surface_locked(self, now):
+        super()._surface_locked(now)
+        # The chamber cools while submerged. Give the tanks a chance to
+        # reclaim Ragnaros after his threat reset and the eight Sons.
+        if not self._preview:
+            self._engaged_at, self._heat_at = now, now+10
 
     def _clamp_actor_to_arena_locked(self, actor):
         if self._preview or not self.wave["number"]:
@@ -338,6 +348,13 @@ class MoltenCore(CorePopulation, RaidGame):
         elif self.stage == "trash":
             raid.update(objective=f"Reach {self.chamber.boss_name}",
                         hint="Follow the route or explore another branch. Pull one patrol at a time.")
+            if any(math.dist(v, HALLS[room]["center"]) < 42 for room in self._locked() for v in viewers):
+                if len(self.sealed) < len(SEALS):
+                    raid.update(objective=f"Locked · {len(self.sealed)} of 7 runes doused")
+                elif 1 not in self.cleared:
+                    raid.update(objective="Locked · Defeat Lucifron")
+                else:
+                    raid.update(objective="Locked · Defeat Executus")
         elif self.stage == "gate" and not self.ritual.locked:
             raid.update(objective="Continue through the Core", hint="Follow the green route to the next encounter.")
         elif self.stage == "boss" and self._engaged_at is not None:

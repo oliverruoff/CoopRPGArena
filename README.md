@@ -13,7 +13,7 @@
 | Wer spielt mit? | Modus | So gewinnt ihr |
 | --- | --- | --- |
 | 1–6 | **Koop** | Übersteht die nächste Welle. Jede fünfte bringt einen Boss. |
-| 1–6 | [**Raid · Molten Core**](docs/embervault.md) | Zieht von Lucifron bis zu Ragnaros durch zehn Kammern, löscht sieben Runen und zwingt Majordomo Executus zur Aufgabe. |
+| 1–6 | [**Raid · Molten Core**](docs/embervault.md) | Erkundet die Lavahöhlen mit fünf Brücken und zehn Bossen. Löscht sieben Runen und zwingt Majordomo Executus zur Aufgabe. |
 | 1–6 | [**Raid · Naxxramas**](docs/naxxramas.md) | Wählt im Atrium euer erstes Viertel. Öffnet mit **M** die Karte, brecht alle vier Siegel und stellt euch Kel’Thuzad. |
 | 1–6 | [**Raid · Hollow Spire**](docs/hollow-spire.md) | Durchquert die schwebende Stadt und brecht ihre vier Siegel. |
 | 2–6 | **Teams** | Besiegt das gegnerische Team im 1v1, 2v2 oder 3v3. |

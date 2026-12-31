@@ -1522,8 +1522,13 @@ function updateCamera(immediate = false) {
   camera.fov = vale ? .95 : .8;
   // Keep the player's chosen orbit unchanged from the first pull to the boss.
   const spireBoss = inSpire && playing && state?.raid?.stage === "boss" ? state.raid : null;
+  // Give Ragnaros and the returning ring enough headroom above the raid.
+  // Orbit eases this distance and still applies the player's own zoom.
+  const fireLord = playing && state?.moltenFloors && state.raid?.dungeon
+    && state.raid.room === 10 && state.raid.stage === "boss";
   const radius = vale ? (portrait ? 34 : 26) : close ? (portrait ? 54 : 42)
     : spireBoss ? (spireBoss.room >= 9 ? 59 : 48) + (portrait ? 10 : 0)
+    : fireLord ? (portrait ? 64 : 60)
     : portrait ? PORTRAIT_CAMERA_RADIUS : DESKTOP_CAMERA_RADIUS;
   const ground = playing && !me?.spectator ? me?.position.y ?? 0 : 0;
   // Follow the airborne body over a ledge, without bobbing the camera for a normal jump.
