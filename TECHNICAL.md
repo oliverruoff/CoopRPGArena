@@ -82,7 +82,7 @@ Full snapshots include the static class and ability data used for damage and cos
 | `set_name` | `name` | Set player display name |
 | `select_class` | `classId` | Choose warrior/hunter/priest/mage |
 | `ready` | `ready` | Toggle ready state |
-| `input` | `movement: {up, down, left, right}`, optional `direction` or `look` as `{x, z}` | World-space movement, or facing when stationary. Auto-walk sets the forward key. Left-dragging preserves the movement basis. |
+| `input` | `movement: {up, down, left, right}`, optional `direction` and `look` as `{x, z}` | World-space travel and facing. Right-drag steers W along the camera heading and A/D across it. Left-drag preserves the travel direction. Auto-walk sets the forward key. |
 | `toggle_mount` | — | Battleground only. Start or cancel the two-second warhorse cast, or dismount. |
 | `jump` | — | Jump with the current movement direction and a server-timed landing |
 | `select_target` | `targetId` | Click-select an enemy |

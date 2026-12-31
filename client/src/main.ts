@@ -634,7 +634,7 @@ const groundAim = installGroundAim(scene, canvas, (slot, id) => {
 }, (abilitySlot, groundPosition) => send({ type: "cast_ability", abilitySlot, groundPosition }));
 
 const orbit = installOrbit(camera, canvas, () => !raidCinematic && state?.matchState === "running", () => !!groundAim.slot, pickTarget,
-  () => send({ type: "input", movement: input }), isRaidMode && !inSpire ? .80 : undefined, movementHeld);
+  () => send({ type: "input", movement: input }), isRaidMode && !inSpire ? .80 : undefined);
 
 function isLocalhostOnlyUrl(url: string): boolean {
   try {
@@ -1497,7 +1497,7 @@ function movementDirection() {
   const cos = Math.cos(orbit.movementYaw) / norm, sin = Math.sin(orbit.movementYaw) / norm;
   return { x: x * cos - z * sin, z: x * sin + z * cos };
 }
-let lastInputYaw = 0, lastLookYaw = 0, lastInputAt = 0;
+let lastInputYaw = 0, lastInputAt = 0;
 function updateCamera(immediate = false) {
   const portrait = document.body.classList.contains("mobilePortrait");
   const me = state?.players[state.you];
@@ -1528,8 +1528,8 @@ function updateCamera(immediate = false) {
   // Refresh projection before the world-space HUD, ground reticle and terrain update.
   camera.getViewMatrix();
   if (playing && !me?.spectator && (movementHeld() || orbit.steering)
-      && (Math.abs(orbit.movementYaw - lastInputYaw) > .003 || (orbit.steering && Math.abs(orbit.yaw - lastLookYaw) > .003))
-      && performance.now() - lastInputAt >= 45) {
+      && Math.abs(orbit.movementYaw - lastInputYaw) > .003
+      && performance.now() - lastInputAt >= (orbit.steering ? 25 : 45)) {
     send({ type: "input", movement: input });
   }
 }
@@ -3348,6 +3348,21 @@ function renderWorld() {
     } else {
       targetFacing = p.id === state.you && orbit.steering ? -orbit.yaw : p.facing;
     }
+    // Measure strafing against the actual travel vector, not the interpolated
+    // model. A fast turn with W should never trigger a sideways head turn.
+    meta.lookSide = meta.strideAngle = 0;
+    if (meta.aiming && moving && !p.charging && p.leapTime === undefined) {
+      const gaze = p.id === state.you ? -orbit.yaw : p.facing;
+      const lateral = Math.sin(targetFacing - gaze);
+      meta.lookSide = -lateral;
+      if (!p.mounted && !meta.beastRig && !meta.swimming && !p.jumping) {
+        // Hips open into the step. The chest and neck counter-rotate by the
+        // same combined angle, keeping the head pointed along the camera.
+        const hips = gaze + lateral * (.36 + .49);
+        meta.strideAngle = targetFacing - hips;
+        targetFacing = hips;
+      }
+    }
     const visualFacing = p.charging ? targetFacing : lerpAngle(Number(node.metadata?.visualFacing ?? node.rotation.y), targetFacing, moving ? 0.28 : 0.16);
     node.rotation.y = visualFacing + Math.PI;
     if(floor) {
@@ -3992,18 +4007,14 @@ function animateWorld() {
       poseHero(node, t, gaitPhase, moveBlend, spinning, false);
       const rig=node.metadata.rig;
       if (rig && !player.dead && !player.iceBlocked && !spinning) {
-        const aiming = node.metadata.aiming && !player.charging;
-        const yaw = id === state.you ? -orbit.yaw : player.facing;
-        const delta = yaw - node.metadata.visualFacing;
-        const side = Math.max(-1,Math.min(1,Math.atan2(Math.sin(delta),Math.cos(delta)) / 1.4));
         const ease = 1 - Math.exp(-dt * 17);
-        const lean = node.metadata.lean = lerpValue(node.metadata.lean ?? 0, aiming ? side : 0, ease);
-        const hold = node.metadata.hold = lerpValue(node.metadata.hold ?? 0, aiming ? 1 : 0, ease);
+        const lean = node.metadata.lean = lerpValue(node.metadata.lean ?? 0, node.metadata.lookSide, ease);
+        const hold = Math.abs(lean);
         rig.chest.rotation.y += lean * .36;
         rig.chest.rotation.z += lean * .085;
         rig.chest.rotation.x -= hold * .055;
         rig.neck.rotation.y += lean * .49;
-        rig.neck.rotation.x -= hold * Math.max(-.17,Math.min(.18,(camera.beta-1.08)*.4));
+        if (id === state.you) rig.neck.rotation.x -= hold * Math.max(-.17,Math.min(.18,(camera.beta-1.08)*.4));
       }
     }
     const focus = techniques[node.metadata.castId];
@@ -5389,11 +5400,10 @@ function send(msg: unknown) {
   }
   if (msg && typeof msg === "object" && "type" in msg && msg.type === "input") {
     lastInputYaw = orbit.movementYaw;
-    lastLookYaw = orbit.yaw;
     lastInputAt = performance.now();
     const {x, z} = movementDirection();
     msg = { ...msg, movement: { ...input, up: forwardHeld() },
-      look: orbit.steering ? { x: -Math.sin(lastLookYaw), z: Math.cos(lastLookYaw) } : undefined,
+      look: orbit.steering ? { x: -Math.sin(lastInputYaw), z: Math.cos(lastInputYaw) } : undefined,
       direction: { x: Math.round(x*10000)/10000, z: Math.round(z*10000)/10000 } };
   }
   sendQueue.push(msg);

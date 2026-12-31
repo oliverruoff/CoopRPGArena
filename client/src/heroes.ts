@@ -1129,19 +1129,26 @@ export function poseHero(
     }else poseTwoHanded(rig, striking || blade ? weight : 0, release, motion, step * move, striking || blade ? 1 : 1 - weight, blade);
   }
   if (rig.archery) poseBow(rig, aim ? weight : 0, release, up);
+  // Place the feet along travel even when the hips face partly across it.
+  // A backwards step reverses the swing without turning the body around.
+  const strideAngle = root.metadata.strideAngle ?? 0;
+  const along = Math.cos(strideAngle), across = Math.sin(strideAngle);
   for (const { leg, knee, foot, d } of legs) {
     const lead = d === style.lead;
     leg.position.y = .745 - .056 * lurch - landing - (ritual || robedHeroes[kind] ? weight * crouch : 0);
     const stomp = motion === "stomp" && d === 1 ? weight * (1 - release) : 0;
     const gait = phase + lurch * .135 * Math.cos(phase);
     const lift = Math.max(0, d * Math.cos(gait)) * move * (1 + d * .26 * undead) + stomp;
-    const walkZ = d * ((0.077 + weight * (robedHeroes[kind] ? .025 : ritual ? .19 : .105)) * (1 - move) - Math.sin(gait) * 0.262 * move);
+    const swing = d * Math.sin(gait) * move;
+    const walkZ = d * (0.077 + weight * (robedHeroes[kind] ? .025 : ritual ? .19 : .105)) * (1 - move) - swing * .262 * along;
     const z = walkZ * (1 - tuck) + (lead ? -1 : 1) * style.stride * tuck;
     const drop = 0.66 - .056 * lurch - lift * 0.159 - 0.056 * move - weight * crouch - landing
       - style.knee * tuck * (lead ? 1 : .58);
     const half = Math.acos(Math.min(1, Math.hypot(z, drop) / 0.66));
     const pitch = Math.atan2(-z, drop) + half;
     leg.rotation.x = pitch;
+    leg.rotation.z = -swing * .21 * across * (1 - tuck);
+    foot.rotation.z = -leg.rotation.z;
     knee.rotation.x = -2 * half;
     foot.rotation.x = -pitch + 2 * half - 0.19 * lift - tuck * (lead ? .15 : .65);
     foot.rotation.y = -d * (0.236 - 0.15 * move);

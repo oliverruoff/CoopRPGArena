@@ -93,7 +93,7 @@ export function installSettings({ apply, opened, syncProfile, openProfile, vote 
       <small>Press J or tap Walk to keep moving forward. Press again, use W or S, or move the stick to stop.</small></label>
     <p>WASD to move · Space to jump · V to toggle allied health and resource bars. Cycle enemies with Tab and allies with Y. Shift + Tab opens live match statistics.</p>
     <p>Use 1–7, Q, E, F, R and &lt; for skills. Co-op adds G, C, X, T, B, H, N and K. Drag skills to swap slots.</p>
-    <p>Left-drag to look around. Right-drag to aim while moving. Hold both buttons to run and steer. On touch, drag to steer. Pinch or scroll to zoom. Tap the compass or press Home to reset.</p>
+    <p>Left-drag to look around. Hold the right button to steer with W or strafe with A/D. Hold both buttons to run and steer. On touch, drag to steer. Pinch or scroll to zoom. Tap the compass or press Home to reset.</p>
     <p>Battlegrounds · M opens the map. Tap the map or the score to see tactics or live stats on touch. Press T or tap the nearby banner to interact.</p>
     <p>Press B or tap Mount. Stand still for 2 seconds to ride at double speed. Interacting with a flag, deep water or taking 20% of your maximum health in damage dismounts you.</p>
     <p>Stand still to cast or channel. Moving or jumping interrupts the spell. Instant skills work while moving.</p>

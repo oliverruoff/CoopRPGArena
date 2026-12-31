@@ -206,7 +206,12 @@ test("both mouse buttons run and steer without releasing keyboard W", async ({ p
   await expect.poll(() => inputs.at(-1)).toEqual({ x:0, z:0 });
 });
 
-test("right drag can aim sideways while running, and Shift+Tab shows wave stats", async ({page,request}) => {
+const steeringPose = (page: Page) => page.getByTestId("arena").evaluate(canvas => {
+  const node = (canvas as any).scene.transformNodes.find((n:any) => n.metadata?.rig && n.metadata.footingMesh);
+  return { lean: node.metadata.lean as number, facing: node.metadata.visualFacing as number };
+});
+
+test("right drag steers a held W immediately, and Shift+Tab shows wave stats", async ({page,request}) => {
   await start(page);
   const hero = async () => Object.values<any>((await (await request.get(api+"/state")).json()).players)[0];
   await page.keyboard.press("Shift+Tab");
@@ -216,17 +221,57 @@ test("right drag can aim sideways while running, and Shift+Tab shows wave stats"
   await page.mouse.move(350,370);
   await page.keyboard.down("w");
   await page.mouse.down({button:"right"});
-  const origin = (await hero()).position;
-  await page.mouse.move(570,370,{steps:5});
+  await page.mouse.move(570,410,{steps:5});
   await expect.poll(async () => (await hero()).facing).toBeCloseTo(Math.PI/2,1);
-  await expect.poll(async () => (await hero()).position.z).toBeGreaterThan(origin.z+.5);
-  expect((await hero()).position.x).toBeCloseTo(origin.x,1);
-  await expect.poll(() => page.getByTestId("arena").evaluate(canvas=>{
-    const node=(canvas as any).scene.transformNodes.find((n:any)=>n.metadata?.rig && n.metadata.footingMesh);
-    return node?.metadata?.lean ?? 0;
-  })).toBeGreaterThan(.5);
-  await page.keyboard.up("w");
+  const origin = (await hero()).position;
+  await expect.poll(async () => (await hero()).position.x).toBeGreaterThan(origin.x+.5);
+  expect((await hero()).position.z).toBeCloseTo(origin.z,1);
+  await expect.poll(async () => (await steeringPose(page)).facing).toBeCloseTo(Math.PI/2,1);
+  expect((await steeringPose(page)).lean).toBeCloseTo(0,2);
+  // Turn back without re-pressing W. Releasing RMB keeps the latest heading.
+  await page.mouse.move(350,370,{steps:4});
+  await expect.poll(async () => (await hero()).facing).toBeCloseTo(0,1);
   await page.mouse.up({button:"right"});
+  const released = (await hero()).position;
+  await expect.poll(async () => (await hero()).position.z).toBeGreaterThan(released.z+.4);
+  await page.keyboard.up("w");
+  expect((await hero()).position.x).toBeCloseTo(released.x,1);
+});
+
+test("right drag keeps A and D perpendicular to gaze and normalizes diagonal steps", async ({page}) => {
+  type Vector = {x:number; z:number};
+  let latest: {direction:Vector; look?:Vector} | undefined;
+  page.on("websocket", ws => ws.on("framesent", ({payload}) => {
+    const msg = JSON.parse(String(payload));
+    if (msg.type === "input") latest = msg;
+  }));
+  await start(page);
+  await page.mouse.move(350,370);
+  await page.mouse.down({button:"right"});
+  await page.keyboard.down("a");
+  await expect.poll(() => latest?.direction.x).toBeCloseTo(-1);
+  await page.mouse.move(570,370,{steps:4});
+  await expect.poll(() => latest?.look?.x).toBeCloseTo(1);
+  expect(latest?.direction).toEqual({x:0,z:1});
+  await expect.poll(async () => (await steeringPose(page)).lean).toBeGreaterThan(.8);
+  await page.keyboard.down("w");
+  await expect.poll(() => latest?.direction.x).toBeCloseTo(Math.SQRT1_2,3);
+  expect(latest?.direction.z).toBeCloseTo(Math.SQRT1_2,3);
+  await page.keyboard.up("a");
+  await expect.poll(() => latest?.direction).toEqual({x:1,z:0});
+  await expect.poll(async () => (await steeringPose(page)).lean).toBeCloseTo(0,1);
+  await page.keyboard.up("w");
+  await page.keyboard.down("d");
+  await expect.poll(() => latest?.direction).toEqual({x:0,z:-1});
+  await expect.poll(async () => (await steeringPose(page)).lean).toBeLessThan(-.8);
+  await page.keyboard.up("d");
+  await page.keyboard.down("s");
+  await expect.poll(() => latest?.direction).toEqual({x:-1,z:0});
+  await expect.poll(async () => (await steeringPose(page)).facing).toBeCloseTo(Math.PI/2,1);
+  expect(latest?.look?.x).toBeCloseTo(1);
+  await page.keyboard.up("s");
+  await page.mouse.up({button:"right"});
+  await expect.poll(() => latest?.look).toBeUndefined();
 });
 
 test("Space lifts the hero while the selection ring stays on the floor", async ({ page }) => {

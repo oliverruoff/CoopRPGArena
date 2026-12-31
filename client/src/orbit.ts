@@ -16,7 +16,6 @@ export function installOrbit(
   select: (x: number, y: number, secondary: boolean, plateId?: string) => void,
   runChanged: () => void,
   homeZoom = closestZoom,
-  hasMovement: () => boolean = () => false,
 ) {
   const home = camera.alpha, defaultPitch = camera.beta;
   let pitch = defaultPitch, start = home, touchMaxTilt = 1.1;
@@ -28,7 +27,6 @@ export function installOrbit(
   // Left drag can orbit indefinitely, including across key releases. Keep
   // travel in world space until the player deliberately steers again.
   let freeLookYaw: number | undefined;
-  let travelYaw: number | undefined;
   let steering = false;
   let running = false;
   function setRunning(next: boolean) {
@@ -37,11 +35,9 @@ export function installOrbit(
     runChanged();
   }
   function releaseMouse() {
-    const wasSteering = steering;
-    travelYaw = undefined;
-    steering = false;
-    setRunning(false);
-    if (wasSteering) runChanged();
+    const changed = steering || running;
+    steering = running = false;
+    if (changed) runChanged();
     mouseContact = undefined;
     canvas.classList.remove("turning");
   }
@@ -85,7 +81,6 @@ export function installOrbit(
     if (e.pointerType === "mouse") {
       mouseContact = point;
       if (e.button === 2) {
-        travelYaw = hasMovement() ? (freeLookYaw ?? camera.alpha - home) : undefined;
         freeLookYaw = undefined;
         steering = true;
         runChanged();
@@ -115,7 +110,6 @@ export function installOrbit(
     const right = mouse && (e.buttons & 2) !== 0;
     if (mouse) {
       steering = right;
-      if (!right || (e.buttons & 3) === 3) travelYaw = undefined;
       if (right) freeLookYaw = undefined;
       setRunning((e.buttons & 3) === 3);
     }
@@ -187,11 +181,9 @@ export function installOrbit(
     },
     get running() { return running; },
     get yaw() { return camera.alpha - home; },
-    get movementYaw() {
-      if (steering && !running && hasMovement()) travelYaw ??= camera.alpha - home;
-      else travelYaw = undefined;
-      return travelYaw ?? freeLookYaw ?? camera.alpha - home;
-    },
+    // Only left-drag keeps a separate travel basis. Right-drag steers even
+    // when W or a strafe key was already held before the mouse went down.
+    get movementYaw() { return freeLookYaw ?? camera.alpha - home; },
     get steering() { return steering; },
     impact(strength: number, duration: number) {
       impact = strength;

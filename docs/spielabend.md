@@ -23,7 +23,7 @@ Für den Zugriff über eine einzelne WLAN-Adresse und localhost könnt ihr auf d
 
 ## Die erste Runde
 
-Zieht in der Koop-Lobby mit einem Finger über eure Figur, um sie zu drehen. Im Kampf könnt ihr euch mit gedrückter linker Maustaste umschauen, während eure Figur geradeaus weiterläuft. Mit der rechten Maustaste könnt ihr beim Laufen zur Seite zielen. Haltet beide Tasten gedrückt, um vorwärts zu laufen und zu lenken. Auch die Pfeiltasten und das Ziehen mit einem Finger drehen die Kamera. Zoomt mit zwei Fingern oder dem Mausrad. Der Kompass oder **Pos1** stellt die Startansicht wieder her.
+Zieht in der Koop-Lobby mit einem Finger über eure Figur, um sie zu drehen. Im Kampf könnt ihr euch mit gedrückter linker Maustaste umschauen, während eure Figur geradeaus weiterläuft. Haltet die rechte Maustaste gedrückt und bewegt die Maus zum Lenken. Mit **W** folgt ihr der Blickrichtung, mit **A** oder **D** lauft ihr seitlich und könnt weiter nach vorn zielen. Haltet beide Maustasten gedrückt, um vorwärts zu laufen und zu lenken. Auch die Pfeiltasten und das Ziehen mit einem Finger drehen die Kamera. Zoomt mit zwei Fingern oder dem Mausrad. Der Kompass oder **Pos1** stellt die Startansicht wieder her.
 
 Wenn ihr automatisch laufen wollt, aktiviert über das Zahnrad **Auto-walk**. Die Funktion ist zunächst ausgeschaltet. Mit **J** oder **Walk** startet ihr den Lauf. Mit **J**, **Stop**, **W**, **S** oder dem Stick übernehmt ihr wieder selbst.
 
