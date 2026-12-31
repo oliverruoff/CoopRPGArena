@@ -4,8 +4,9 @@ from math import atan2, sqrt
 
 from .inputs import input_direction, movement_vector
 
-GRAVITY = 19.5
-LIFT = 7.6
+# Keep the rendered arc and camera in client/src/jump.ts in sync.
+GRAVITY = 25.
+LIFT = 7.3
 DURATION = 2 * LIFT / GRAVITY
 
 
@@ -35,12 +36,19 @@ def begin(player, now, floor):
     player.jump_until = now + DURATION
 
 
+def leave_ledge(player, start, previous_y, direction=(0., 0.), step=.35):
+    """Keep the original height while navigation descends to a lower floor in steps."""
+    if not player.jump and previous_y - player.y > step:
+        player.jump = Jump(start, previous_y, direction, 0.)
+        player.jump_until = player.jump.landing(player.y)
+
+
 def heading(player, now):
     move = movement_vector(player.input, player.direction)
     if player.jump and now < player.jump_until:
         # Keep takeoff momentum even after releasing a key. Allow a short
         # input grace period for pressing jump and forward together.
-        if player.jump.direction == (0., 0.) and now - player.jump.start < .12:
+        if player.jump.lift and player.jump.direction == (0., 0.) and now - player.jump.start < .12:
             player.jump.direction = move
         move = player.jump.direction
     if player.look is not None:
@@ -51,13 +59,22 @@ def heading(player, now):
 
 
 def land(player, now, floor):
+    """Return vertical ground lost once, excluding the height of the jump itself."""
     if not player.jump:
-        return
+        return 0.
     if player.jump_until:
         player.jump_until = player.jump.landing(floor)
     if now >= player.jump_until:
+        drop = max(0., player.jump.floor - floor)
         player.jump = None
         player.jump_until = 0
+        return drop
+    return 0.
+
+
+def fall_damage(player, drop, tuning):
+    excess = max(0., drop - tuning["safeHeight"])
+    return min(player.hp, player.stats["maxHealth"] * excess * tuning["healthPerMeter"])
 
 
 def flight(player, now):

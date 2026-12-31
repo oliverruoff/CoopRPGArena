@@ -52,7 +52,7 @@ export type PvpState = {
 };
 
 let latest: PvpState;
-let renderLoadout: ReturnType<typeof installLoadout>;
+let renderBuild: ReturnType<typeof installBuildEditor>;
 let renderBattleground: ReturnType<typeof installBattlegroundHud>;
 let playCountdown: (seconds: number) => void;
 const arenaNames = {
@@ -126,6 +126,69 @@ export function adaptPvpSnapshot(raw: any, previous: any) {
     wave:{ number:raw.roundNumber, state:"active", aliveEnemies:0, nextWaveIn:raw.preparation } };
 }
 
+type BuildHero = Pick<Fighter, "classId" | "build" | "abilities" | "abilitySlots" | "stats" | "ready" | "spectator">;
+export type BuildState = Pick<PvpState, "legacy" | "you" | "classes" | "abilities" | "attributes" | "matchState" | "buildPoints" | "maxSpells">
+  & {players: Record<string, BuildHero>; mode?: string};
+
+export const buildPanel = `
+        <div class="pvpBuildTop">
+          <h2>Battle talents</h2>
+          <span class="pvpCounter"><b id="pvpPointsUsed">0</b> / 10</span>
+          <div class="pvpProgress"><i></i></div>
+          <button id="pvpQuick" data-testid="pvp-quick-build">Quick build</button>
+        </div>
+        <div class="pvpBuildControls">
+          <div class="pvpTabs">
+            <button data-tab="spells">Spells <span id="pvpSpellCount"></span></button>
+            <button data-tab="stats">Attributes</button>
+            <button id="pvpBuilds" data-testid="pvp-builds" aria-haspopup="dialog" disabled>My builds</button>
+            <button id="pvpReset">Reset</button>
+          </div>
+          <div class="pvpLoadout" hidden>
+            <div class="pvpLoadoutHeading"><span class="pvpEyebrow">Action bar</span><span id="pvpSlotHint" role="status"></span></div>
+            <div id="pvpSlots" role="group" aria-label="Action bar" aria-describedby="pvpSlotHint"></div>
+          </div>
+        </div>
+        <div id="pvpChoices"></div>`;
+
+export function installBuildEditor(lobby: HTMLElement, send: Send) {
+  const renderLoadout = installLoadout(lobby, send);
+  lobby.dataset.pvpTab = "spells";
+  let current: BuildState;
+  lobby.addEventListener("click", event => {
+    const button = (event.target as HTMLElement).closest("button");
+    if (!button || !current) return;
+    const {choice, tab, refund} = button.dataset;
+    if (button.id === "pvpQuick") send({type:"quick_build"});
+    if (button.id === "pvpReset") send({type:"reset_build"});
+    if (choice) send({type:"toggle_build", choice});
+    if (refund) send({type:"refund_stat", choice:refund});
+    if (tab) {
+      lobby.dataset.pvpTab = tab;
+      renderChoices(current, current.players[current.you]);
+      const choices = el("pvpChoices");
+      choices.scrollTop = 0;
+      if (!isPvpMode) return;
+      // On phones the lobby scrolls instead of the list. Keep the pinned
+      // controls in place and reveal the new tab's first row.
+      const controls = lobby.querySelector<HTMLElement>(".pvpBuildControls")!;
+      const top = choices.getBoundingClientRect().top - controls.offsetHeight;
+      if (top < 0 || (current.mode === "battleground" && getComputedStyle(controls).position === "sticky")) lobby.scrollTop += top;
+    }
+  });
+  return (state: BuildState) => {
+    current = state;
+    renderLoadout(state);
+    const me = state.players[state.you];
+    if (state.matchState !== "lobby" || !me) return;
+    renderChoices(state, me);
+    el("pvpPointsUsed").textContent = String(me.build.length);
+    lobby.querySelector<HTMLElement>(".pvpProgress i")!.style.width = `${100*me.build.length/state.buildPoints}%`;
+    btn("pvpQuick").disabled = !me.classId;
+    btn("pvpReset").disabled = !me.build.length;
+  };
+}
+
 export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, cue: (seconds: number) => void) {
   playCountdown = cue;
   document.body.classList.add("pvpUnified");
@@ -190,25 +253,7 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, 
           <button id="pvpStats" type="button" data-testid="pvp-live-stats">Live Stats</button>
         </div>
         <div id="pvpClasses" class="pvpClassGrid"></div>
-        <div class="pvpBuildTop">
-          <h2>Battle talents</h2>
-          <span class="pvpCounter"><b id="pvpPointsUsed">0</b> / 10</span>
-          <div class="pvpProgress"><i></i></div>
-          <button id="pvpQuick" data-testid="pvp-quick-build">Quick build</button>
-        </div>
-        <div class="pvpBuildControls">
-          <div class="pvpTabs">
-            <button data-tab="spells">Spells <span id="pvpSpellCount"></span></button>
-            <button data-tab="stats">Attributes</button>
-            <button id="pvpBuilds" data-testid="pvp-builds" aria-haspopup="dialog" disabled>My builds</button>
-            <button id="pvpReset">Reset</button>
-          </div>
-          <div class="pvpLoadout" hidden>
-            <div class="pvpLoadoutHeading"><span class="pvpEyebrow">Action bar</span><span id="pvpSlotHint" role="status"></span></div>
-            <div id="pvpSlots" role="group" aria-label="Action bar" aria-describedby="pvpSlotHint"></div>
-          </div>
-        </div>
-        <div id="pvpChoices"></div>
+        ${buildPanel}
         <footer>
           <button id="pvpRosters" data-testid="pvp-rosters" aria-controls="pvpBlue pvpRed" aria-expanded="false">Roster</button>
           <button id="manageBots" data-testid="pvp-add-bot" aria-haspopup="dialog" aria-controls="botPicker" disabled>+ Bots</button>
@@ -237,8 +282,7 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, 
     </aside>
     <div id="pvpCountdown" role="status" data-testid="pvp-countdown"></div>`;
   lobby.querySelector(".pvpBattleModes")!.before(modeNav);
-  lobby.dataset.pvpTab = "spells";
-  renderLoadout = installLoadout(lobby, send);
+  renderBuild = installBuildEditor(lobby, send);
   el("hud").insertAdjacentHTML("beforeend", `
     <div id="arenaCountdown" role="status" data-testid="arena-countdown"></div><div id="pvpWarning" role="status"></div>
     <div id="pvpSidebar" hidden>
@@ -262,7 +306,7 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, 
   lobby.onclick = event => {
     const button = (event.target as HTMLElement).closest("button");
     if (!button || !latest) return;
-    const {team, class: classId, choice, tab, modeChoice, refund, arena, fill} = button.dataset;
+    const {team, class: classId, modeChoice, arena, fill} = button.dataset;
     if (arena) {
       send({type:"select_arena", arena});
       picker.close();
@@ -277,27 +321,12 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, 
       lobby.dataset.pvpTab = "spells";
       el("pvpChoices").scrollTop = 0;
     }
-    if (choice) send({type:"toggle_build", choice});
-    if (refund) send({type:"refund_stat", choice:refund});
-    if (tab) {
-      lobby.dataset.pvpTab = tab;
-      renderPvpLobby(latest, send);
-      const choices = el("pvpChoices");
-      choices.scrollTop = 0;
-      // On phones the lobby scrolls instead of the list. Keep the pinned
-      // controls in place and reveal the new tab's first row.
-      const controls = lobby.querySelector<HTMLElement>(".pvpBuildControls")!;
-      const top = choices.getBoundingClientRect().top - controls.offsetHeight;
-      if (top < 0 || (latest.mode === "battleground" && getComputedStyle(controls).position === "sticky")) lobby.scrollTop += top;
-    }
     switch (button.id) {
       case "pvpArena": picker.showModal(); break;
       case "closeArenaPicker": picker.close(); break;
       case "pvpBench": send({type:"sit_out"}); break;
       case "pvpRosters": showRosters(lobby, !lobby.hasAttribute("data-rosters")); break;
-      case "pvpQuick": send({type:"quick_build"}); break;
       case "pvpManual": btn("manageBots").click(); break;
-      case "pvpReset": send({type:"reset_build"}); break;
       case "pvpReady": send({type:"ready", ready:!me.ready}); break;
       case "pvpStats": document.body.classList.toggle("pvpStatsOpen"); break;
       case "pvpStatsClose": document.body.classList.remove("pvpStatsOpen"); break;
@@ -330,7 +359,7 @@ function renderStats(state: PvpState, me: Fighter) {
     <p>${me.build.length}/${state.buildPoints} talents assigned</p>${rows}`);
 }
 
-function spellChoices(state: PvpState, me: Fighter) {
+function spellChoices(state: BuildState, me: BuildHero) {
   const spells = Object.values(state.abilities).filter(a => a.classId === me.classId);
   const preview = (a: Spell) => {
     const stats = formAbilityStats(a, me.stats, state.abilities);
@@ -351,7 +380,7 @@ function spellChoices(state: PvpState, me: Fighter) {
   });
 }
 
-function renderChoices(state: PvpState, me: Fighter) {
+function renderChoices(state: BuildState, me: BuildHero) {
   const tab = el("lobby").dataset.pvpTab;
   const choices = el("pvpChoices");
   const hero = state.classes[me.classId];
@@ -360,6 +389,7 @@ function renderChoices(state: PvpState, me: Fighter) {
   if (choices.dataset.key === key) return;
   choices.dataset.key = key;
   const capped = me.abilities.length >= state.maxSpells;
+  const attributesCapped = !isPvpMode && me.build.length - me.abilities.length >= state.buildPoints - state.maxSpells;
   el("pvpSpellCount").textContent = `${me.abilities.length}/${state.maxSpells}`;
   document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(b => {
     b.classList.toggle("selected", b.dataset.tab === tab);
@@ -381,7 +411,7 @@ function renderChoices(state: PvpState, me: Fighter) {
     const count = me.build.filter(item => item === entry.id).length;
     const spell = tab === "spells" ? entry.id.slice(6) : "";
     const slot = spell && me.abilitySlots[spell];
-    const full = !slot && (me.build.length >= state.buildPoints || (spell && capped));
+    const full = !slot && (me.build.length >= state.buildPoints || (spell ? capped : attributesCapped));
     const art = spell && sigil(spell);
     return `<div class="pvpChoice${count ? " selected" : ""}">
       <button data-choice="${entry.id}" data-testid="${entry.test}" ${full ? "disabled" : ""}
@@ -412,7 +442,7 @@ export function renderPvpLobby(state: PvpState, send: Send) {
   document.body.classList.toggle("pvpBattleground", battleground);
   const picker = el("arenaPicker") as HTMLDialogElement;
   lobby.style.display = inLobby ? "block" : "none";
-  renderLoadout(state);
+  renderBuild(state);
   if (!inLobby) {
     if (picker.open) picker.close();
     document.body.classList.remove("pvpStatsOpen");
@@ -512,12 +542,7 @@ export function renderPvpLobby(state: PvpState, send: Send) {
   markup("pvpClasses", Object.values(state.classes).map(c =>
     `<button data-class="${c.id}" data-testid="pvp-class-${c.id}" aria-pressed="${me.classId === c.id}" class="${me.classId === c.id ? "selected" : ""}"><span></span><b>${escapeHtml(c.name)}</b><small>${classRoles[c.id]}</small></button>`
   ).join(""));
-  renderChoices(state, me);
   renderStats(state, me);
-  el("pvpPointsUsed").textContent = String(me.build.length);
-  lobby.querySelector<HTMLElement>(".pvpProgress i")!.style.width = `${100*me.build.length/state.buildPoints}%`;
-  btn("pvpQuick").disabled = !me.classId;
-  btn("pvpReset").disabled = !me.build.length;
   btn("pvpReady").disabled = !(me.team && me.classId && me.build.length === state.buildPoints);
   btn("pvpReady").textContent = me.ready ? "Not Ready" : "Ready for battle";
   el("pvpHint").textContent = !me.team ? (ffa ? "Enter the arena" : "Choose a team")

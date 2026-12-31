@@ -195,6 +195,47 @@ for (const arena of ["emberfall","suncrest"] as const) {
   });
 }
 
+for (const mobile of [false, true]) {
+  test.describe(mobile ? "touch fall" : "desktop fall", () => {
+    test.use(mobile ? {viewport:{width:390,height:844}, hasTouch:true, isMobile:true} : {});
+    test("walking off Emberfall's high ramp causes a single visible landing hit", async ({page, request}) => {
+      test.setTimeout(90_000);
+      const errors = browserErrors(page);
+      const {start, action, state} = await setup(page, request, "emberfall", mobile);
+      const opponent = await idleOpponent();
+      try {
+        const playerId = await start();
+        const hero = async () => (await state()).players[playerId];
+        const full = (await hero()).maxHealth;
+        await action("place_player", {playerId, x:-14, y:62.68, z:286});
+        if (mobile) {
+          const box = (await page.getByTestId("move-stick").boundingBox())!;
+          const session = await page.context().newCDPSession(page);
+          await session.send("Input.dispatchTouchEvent", {type:"touchStart", touchPoints:[
+            {id:1, x:box.x + box.width*.84, y:box.y + box.height*.5}
+          ]});
+          await expect.poll(async () => (await hero()).jumping).toBe(true);
+          await session.send("Input.dispatchTouchEvent", {type:"touchEnd", touchPoints:[]});
+        } else {
+          await page.keyboard.down("d");
+          await expect.poll(async () => (await hero()).jumping).toBe(true);
+          await page.keyboard.up("d");
+        }
+        const amount = full * .045 * (62.68 - 52.08 - 6);
+        const impact = page.locator('[data-testid="floating-damage"][data-kind="incoming"][data-unit="' + playerId + '"]');
+        await expect(impact).toHaveText(String(Math.round(amount)));
+        const landed = await hero();
+        expect(landed.jumping).toBe(false);
+        expect(landed.position.y).toBeCloseTo(52.08);
+        expect(landed.hp).toBeCloseTo(full - amount, 1);
+        expect(errors).toEqual([]);
+      } finally {
+        opponent.close();
+      }
+    });
+  });
+}
+
 test("Suncrest shows both full rosters on a laptop without scrolling", async ({page,request}) => {
   test.setTimeout(90_000);
   const errors = browserErrors(page);

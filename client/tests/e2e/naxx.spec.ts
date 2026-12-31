@@ -16,7 +16,7 @@ test("the atrium leads into a populated wing on foot and M tracks the party",asy
   page.on("console",m=>{ if(m.type()==="error" && /shader/i.test(m.text())) errors.push(m.text()); });
   await page.goto("/raid?raid=naxx&q=low");
   await page.getByTestId("class-warrior").click();
-  await page.locator("#quickBlessings").click();
+  await page.getByTestId("pvp-quick-build").click();
   await expect(page.getByTestId("naxx-roles")).toBeVisible();
   await page.getByTestId("ready-button").click();
   await skipRaidIntro(page);
@@ -96,7 +96,7 @@ test("Naxxramas renders all fifteen encounters, seals, hit discs and the last tw
   page.on("console",m=>{if(m.type()==="error" && /shader/i.test(m.text())) errors.push(m.text());});
   await page.goto("/raid?raid=naxx&q=low");
   await page.getByTestId("class-warrior").click();
-  await page.locator("#quickBlessings").click();
+  await page.getByTestId("pvp-quick-build").click();
   await page.getByTestId("ready-button").click();
   await skipRaidIntro(page);
   const canvas=page.getByTestId("arena");

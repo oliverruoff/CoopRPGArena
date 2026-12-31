@@ -11,10 +11,8 @@ const state = async (request: APIRequestContext) => (await request.get(api + "/s
 
 async function ready(page: Page, hero = "paladin") {
   await page.getByTestId("class-" + hero).click();
-  for (let left = 2; left >= 0; left--) {
-    await page.getByTestId("lobby-upgrade-max_health").click();
-    await expect(page.getByTestId("lobby-upgrade-points")).toHaveText(String(left));
-  }
+  await page.getByTestId("pvp-quick-build").click();
+  await expect(page.locator("#pvpSpellCount")).toHaveText("6/6");
   await page.getByTestId("ready-button").click();
 }
 
@@ -121,7 +119,9 @@ test("raid guide, animated hammer, ten encounters, relics, wipe recovery and vic
   const hero = Object.keys((await state(request)).players)[0];
   const status = page.locator("#raidStatus");
   await expect(status).toContainText("Reach Lucifron");
-  await expect(page.getByTestId("player-level")).toContainText("4");
+  await expect(page.getByTestId("player-level")).toBeHidden();
+  await expect(page.getByTestId("xp-bar")).toBeHidden();
+  await expect(page.getByTestId("level-up-panel")).toBeHidden();
   const opening = await state(request);
   expect(Object.keys(opening.raid.dungeon.bosses)).toHaveLength(10);
   expect(opening.raid.dungeon.locked).toEqual([9, 10]);
@@ -334,11 +334,10 @@ test("Hammer of Justice damages a boss without showing a stun", async ({page, re
   await page.goto("/raid?q=low");
   await enter(page);
   const playerId = Object.keys((await state(request)).players)[0];
-  await debug(request, "choose_upgrade", {playerId, upgradeId: "learn:paladin_hammer_of_justice"});
   const hero = (await state(request)).players[playerId];
   const slot = hero.abilitySlots.paladin_hammer_of_justice;
   expect(slot).toBeGreaterThan(0);
-  await debug(request, "spawn_enemy", {type: "mc_12118", position: {x: 0, z: hero.position.z + 1.5}});
+  await debug(request, "spawn_enemy", {type: "mc_12118", position: {x: hero.position.x, z: hero.position.z + 1.5}});
   const before = await state(request);
   const targetId = Object.keys(before.enemies).find(id => before.enemies[id].boss)!;
   await debug(request, "set_enemy_target", {playerId, targetId});

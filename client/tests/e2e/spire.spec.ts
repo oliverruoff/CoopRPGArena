@@ -10,10 +10,8 @@ const state = async (request: APIRequestContext) => (await request.get(api + "/s
 
 async function enter(page: Page, hero = "paladin") {
   await page.getByTestId("class-" + hero).click();
-  for (let left = 2; left >= 0; left--) {
-    await page.getByTestId("lobby-upgrade-max_health").click();
-    await expect(page.getByTestId("lobby-upgrade-points")).toHaveText(String(left));
-  }
+  await page.getByTestId("pvp-quick-build").click();
+  await expect(page.locator("#pvpSpellCount")).toHaveText("6/6");
   await page.getByTestId("ready-button").click();
   await skipRaidIntro(page);
 }

@@ -76,7 +76,7 @@ for (const world of worlds) {
       await page.getByTestId("pvp-ready").click();
     } else {
       await page.getByTestId("class-warrior").click();
-      await page.locator("#quickBlessings").click();
+      await page.locator(world.page.startsWith("/raid") ? "#pvpQuick" : "#quickBlessings").click();
       await page.getByTestId("ready-button").click();
       if (world.page.startsWith("/raid")) await skipRaidIntro(page);
     }

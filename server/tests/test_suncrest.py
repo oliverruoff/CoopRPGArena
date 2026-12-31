@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from app import suncrest
+from app import motion, suncrest
 from app import suncrest_nav as nav
 from app.pvp_game import PvPGame
 
@@ -231,6 +231,18 @@ def test_five_independent_three_minute_pickups(match):
     assert first.ready_at == t+180
     bg.tick(game, t+180)
     assert first.ready_at == t+360
+
+
+def test_falling_into_deep_water_breaks_the_fall_and_dismounts(match):
+    game, blue, _ = match
+    blue.x, blue.y, blue.z = 11, nav.SWIM_FLOOR, 80
+    blue.mount_health = 20
+    start = game.gates_open_at
+    motion.leave_ledge(blue, start, 14)
+    assert blue.jump
+    game._tick_player_locked(blue, blue.jump_until + .01, .05)
+    assert not blue.jump and not blue.mounted
+    assert blue.hp == blue.stats["maxHealth"] and not blue.damage_taken
 
 
 def test_bridge_and_swimmer_are_separate_and_water_dismounts(match):

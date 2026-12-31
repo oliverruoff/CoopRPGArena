@@ -11,22 +11,21 @@
   "pveHealthPerAlly": {"regular": 0.40, "boss": 1.0},
   "pveArenaDamageMultiplier": 2.4,
   "pveEliteDamageMultiplier": 1.25,
+  "pveEnemyAutoDamage": 0.25,
   "raidScaling": {
-    "startLevel": 4,
-    "soloLevelFactor": 0.25,
+    "baseGrowth": 16,
+    "roomGrowth": 0.25,
+    "soloHealthReduction": 0.40,
+    "soloDamageReduction": 0.65,
+    "soloRamp": 5,
     "damage": 1.80,
-    "regular": {"health": 2.50, "healthPerLevel": 0.06, "damagePerLevel": 0.10},
-    "recurring": {"health": 1.25, "healthPerLevel": 0.02, "damagePerLevel": 0.10},
-    "boss": {"health": 1.25, "healthPerLevel": 0.02, "damagePerLevel": 0.05}
+    "regular": {"health": 2.50},
+    "recurring": {"health": 1.25},
+    "boss": {"health": 1.25}
   },
   "pveClassDamage": {
     "hunter": {"auto": 0.999, "ability": 0.975},
     "rogue": {"auto": 0.925, "ability": 0.975}
-  },
-  "pveWands": {
-    "warlock": {"range":13,"school":"shadow","scaling":0.23,"mana":2},
-    "mage": {"range":14,"school":"arcane","scaling":0.29,"mana":2},
-    "priest": {"range":14,"school":"holy","scaling":0.32,"mana":2}
   },
   "maxLevel": 60,
   "levelXp": [100, 180, 280, 420, 600, 820, 1080, 1380, 1720, 2100, 2520],
@@ -35,6 +34,8 @@
   "startingLevel": 1,
   "arenaRadius": 28,
   "enemyVision": {"range": 11, "halfAngle": 55},
+  "raidVisionRange": 12.5,
+  "fallDamage": {"safeHeight": 6, "healthPerMeter": 0.045},
   "enemySpawnRadius": 25,
   "playerSpawnRadius": 3
 }

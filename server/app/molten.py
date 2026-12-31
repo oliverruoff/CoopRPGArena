@@ -23,7 +23,6 @@ class MoltenCore(CorePopulation, RaidGame):
         self.residents, self.sentries, self.posts = {}, {}, {}
         self.rekindle = {}
         self._spent_imps = set()
-        self._explored = set()
         self._last_fight = None
         self.checkpoint = START
         self.fire_pit = HALLS[9]["center"]
@@ -228,12 +227,6 @@ class MoltenCore(CorePopulation, RaidGame):
                     self._unload(unit)
         return False
 
-    def _award_exploration(self):
-        self._rewarded_packs += 1
-        for p in self.players.values():
-            if self._is_present_locked(p):
-                self._give_xp_locked(p, self._level_xp(p.level)-p.xp)
-
     def _kill_enemy_locked(self, enemy_id, killer_id=None):
         if self._preview or enemy_id not in self.enemies:
             return super()._kill_enemy_locked(enemy_id, killer_id)
@@ -243,9 +236,6 @@ class MoltenCore(CorePopulation, RaidGame):
             self.sentries.pop(index, None)
             self.posts.pop(enemy_id, None)
             self.defeated.add(index)
-            if index not in self._explored and self._rewarded_packs < len(self.chamber.packs):
-                self._award_exploration()
-            self._explored.add(index)
         # Idle sentries in the neighbouring tunnel must not hold the boss
         # reward hostage. Finish any additional packs actually pulled.
         if self.stage == "boss" and self._boss_slain and not self._encounter_size() and not any(
@@ -263,8 +253,6 @@ class MoltenCore(CorePopulation, RaidGame):
         self.cleared.add(room)
         self.residents.pop(room)
         self._tank_pull = None
-        while self._rewarded_packs < len(self.chamber.packs):
-            self._award_exploration()
         self.ritual.site = tuple(HALLS[room]["center"])
         self._finished_at = now
         super()._clear_wave_locked(now)
@@ -287,7 +275,6 @@ class MoltenCore(CorePopulation, RaidGame):
                 self.sealed.add(self.ritual.room)
             self.checkpoint = self.ritual.site
             self.wave["number"] = next(i for i in range(1, 11) if i not in self.cleared)
-            self._rewarded_packs = 0
             self._spawn_pack_locked(1, now)
             self._scout_at = now
         if now >= self._scout_at:

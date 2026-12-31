@@ -69,7 +69,7 @@ async def run(seed, retries, minutes, roster):
                       [(e.type,round(e.hp)) for e in game.enemies.values() if e.alerted],flush=True)
             if len(game.cleared) > clears:
                 clears = len(game.cleared)
-                print(f"{tick/10:6.1f}s  {game.chamber.boss_name} defeated, level {hero.level}", flush=True)
+                print(f"{tick/10:6.1f}s  {game.chamber.boss_name} defeated", flush=True)
             if game.match_state == "victory":
                 break
             if game.match_state == "defeat":

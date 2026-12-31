@@ -43,7 +43,7 @@ Mit **×** entfernt ihr einen einzelnen Bot. **Done** bringt euch zurück zur Lo
 
 Während ihr zaubert oder kanalisiert, pausieren eure automatischen Angriffe. Weiße Zahlen zeigen eigene automatische Treffer, gelbe eure Fähigkeiten, rote erlittenen Schaden und grüne Heilung. Euer Ziel hat ein eigenes Porträt. Darunter zeigen grün und rot umrandete Symbole die verbleibende Zeit von Stärkungen und Schwächungen. Der graue Teil des Symbols verschwindet im Uhrzeigersinn.
 
-Im Koop könnt ihr pro Runde bis Stufe 60 aufsteigen. Ab Stufe 10 könnt ihr die beiden zuletzt hinzugefügten Fähigkeiten eurer Klasse wählen. Pro Attribut könnt ihr beim Aufstieg acht Punkte investieren. Im PvP bleiben alle Fähigkeiten beim Erstellen des Builds verfügbar.
+In Endless Waves könnt ihr pro Runde bis Stufe 60 aufsteigen. Ab Stufe 10 könnt ihr die beiden zuletzt hinzugefügten Fähigkeiten eurer Klasse wählen. Pro Attribut könnt ihr beim Aufstieg acht Punkte investieren. PvP und Raids haben eine gemeinsame Auswahl an Fähigkeiten.
 
 Ab Welle 5 begegnet ihr dem **Bellwing**. Die türkisfarbene Motte heilt mit **Mending Chime** einen verwundeten Gegner um bis zu 65 Lebenspunkte. Ihr habt vier Sekunden zum Unterbrechen. Frühestens zehn Sekunden nach Beginn des Zaubers kann die Motte erneut heilen.
 
@@ -51,20 +51,24 @@ Im Koop kündigt der Sprecher unter anderem Wellen, Bosse, gefallene Helden und 
 
 Fällt ein Held im Kampf unter 10 % Leben, ruft der Sprecher beispielsweise „Warrior needs healing!“. Bleibt derselbe Held nach dem Hilferuf mindestens 0,65 Sekunden über 30 %, folgt „Warrior saved!“. Bei mehreren Helden in Gefahr hört ihr einen gemeinsamen Ruf. Zwischen Hilferufen liegen mindestens 8 Sekunden, für dieselbe Klasse mindestens 20 Sekunden. Ein Wiederbeleben zählt als eigener Moment. Ansagen zu vier schnellen Abschüssen oder zum letzten Stück des Bosskampfs kommen nur in Sprechpausen.
 
-Ein gelber Kegel zeigt, wohin ein Gegner auf Patrouille schaut. Hinter Bäumen könnt ihr euch verstecken. Über Steine sehen Gegner hinweg. Verfolgt ein Gegner jemanden, verschwindet sein Kegel. Er erscheint wieder, sobald der Gegner sein letztes Ziel verliert, etwa durch **Vanish**. Gestreifte Flächen markieren, wo der nächste Angriff einschlägt.
+Achtet auf die Blickrichtung der Gegner. In Wellen entdecken sie euch auf bis zu 11 Meter, in Raids auf bis zu 12,5 Meter. Hinter Bäumen könnt ihr euch verstecken. Über Steine sehen Gegner hinweg. Gestreifte Flächen warnen vor Flächenangriffen. Dazwischen greifen Gegner auch direkt an.
+
+Bis zu sechs Meter Höhenunterschied übersteht ihr unbeschadet. Jeder weitere Meter kostet 4,5 % eurer maximalen Lebenspunkte. Die Höhe des Sprungs selbst zählt dabei nicht mit. In Suncrest federt tiefes Wasser den Sturz ab.
 
 1. Ohne gewähltes Gegnerziel trifft eine gezielte Angriffsfähigkeit den nächsten erreichbaren Gegner mit freier Sicht. Ein bewusst gewähltes lebendes Ziel bleibt ausgewählt. Im Koop könnt ihr über Steine hinweg zaubern und schießen. Springt mit der Leertaste oder **Jump** auf einen Stein und lauft auf der anderen Seite herunter. Bäume versperren weiterhin Weg und Sicht.
-2. Bewegt euch mit WASD. Tab wechselt das gegnerische Ziel, Y das verbündete. Umschalt+Tab zeigt die laufende Statistik. Ihr könnt auch eine Figur oder einen Gruppenrahmen anklicken. Das Kürzel oben links am Zauber zeigt seine Taste. Die ersten zwölf Plätze nutzen **1–7**, **Q**, **E**, **F**, **R** und `<`. In Endless Waves und Raids folgen **G, C, X, T, B, H, N, K**. Mit **V** blendet ihr Lebens- und Ressourcenbalken über Verbündeten ein oder aus. Beim Start sind sie ausgeblendet. Mit der Maus könnt ihr Fähigkeiten umsortieren. Am Handy nutzt ihr den Stick und tippt auf Ziel und Fähigkeit.
+2. Bewegt euch mit WASD. Tab wechselt das gegnerische Ziel, Y das verbündete. Umschalt+Tab zeigt die laufende Statistik. Ihr könnt auch eine Figur oder einen Gruppenrahmen anklicken. Das Kürzel oben links am Zauber zeigt seine Taste. Die ersten zwölf Plätze nutzen **1–7**, **Q**, **E**, **F**, **R** und `<`. In Endless Waves folgen **G, C, X, T, B, H, N, K**. Mit **V** blendet ihr Lebens- und Ressourcenbalken über Verbündeten ein oder aus. Beim Start sind sie ausgeblendet. Mit der Maus könnt ihr Fähigkeiten umsortieren. Am Handy nutzt ihr den Stick und tippt auf Ziel und Fähigkeit.
 3. **Bodenzauber** wie Arrow Barrage zeigen alle erreichbaren Stellen in Grün. Der Leuchtring zeigt, was ihr trefft. Klickt oder lasst den Finger auf einer gültigen Stelle los. Bei Rot seht ihr oben den Grund und könnt das Ziel korrigieren. Mit Esc, Rechtsklick oder erneutem Tippen auf die Fähigkeit brecht ihr ab.
 4. Achtet auf die Füße eurer Figur. Verlasst rot gestreifte Flächen, bevor der Countdown endet. Beim ersten Boss in Welle 5 weicht ihr dem Kreuz am besten diagonal aus. Unter dem Bossnamen steht, wie ihr den nächsten Spezialangriff übersteht.
-5. Nach einem Stufenaufstieg gibt es eine neue Fähigkeit oder bessere Werte. Über **Spend upgrade** holt ihr die Auswahl zurück. Verteilt die Punkte vor der Reliktwahl. Ein neues Relikt ersetzt das bisherige für diese Runde.
+5. In Endless Waves gibt es nach einem Stufenaufstieg eine neue Fähigkeit oder bessere Werte. Über **Spend upgrade** holt ihr die Auswahl zurück. Verteilt die Punkte vor der Reliktwahl. Ein neues Relikt ersetzt das bisherige für diese Runde.
 6. In der Pause könnt ihr euch 20 Sekunden Zeit lassen. Mit **Next wave** geht es weiter, sobald alle zugestimmt haben. Wer während des Kampfes dazukommt, kann zuschauen und in der nächsten Lobby über **Join party** einen freien Platz belegen.
+
+Wählt für den Raid in der Lobby sechs Fähigkeiten und verteilt vier Attributpunkte. **Quick build** wählt für euch. Unter **My builds** findet ihr eure gespeicherten PvP- und Raid-Builds. Im Raid bleibt der Build fest.
 
 Im Raid erscheint rechts **Pull**, wenn mindestens ein Tank-Bot lebt und die Gegner noch nicht im Kampf sind. Wählt ein Ziel und klickt auf **Pull**, um die Tanks vorzuschicken. Ohne Auswahl gehen sie auf den Boss oder den nächsten Gegner der Gruppe.
 
 ## Klassenfähigkeiten
 
-Im Koop lernt ihr diese Fähigkeiten beim Stufenaufstieg. Im PvP könnt ihr sie vor der Runde einzeln auswählen.
+In Endless Waves lernt ihr diese Fähigkeiten beim Stufenaufstieg. Für PvP und Raids könnt ihr sie vor der Runde einzeln auswählen.
 
 Bei der Auswahl und auf der Aktionsleiste seht ihr den Schaden (**DMG**) in Orange und die Ressourcenkosten in Blau. Beide Werte berücksichtigen eure aktuellen Attribute. Im PvP ist der Schadensfaktor von 0,64 bereits eingerechnet. Die Abwehr des Ziels und kritische Treffer können den tatsächlichen Schaden verändern.
 

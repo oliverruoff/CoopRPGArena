@@ -25,7 +25,7 @@ for (const touch of [false,true]) test.describe(touch ? "Touch" : "Desktop", () 
       else await button.click();
     };
     await press('[data-testid="class-hunter"]');
-    await press("#quickBlessings");
+    await press('[data-testid="pvp-quick-build"]');
     await press('[data-testid="ready-button"]');
     await skipRaidIntro(page,touch);
     const canvas=page.getByTestId("arena");

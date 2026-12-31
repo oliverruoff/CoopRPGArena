@@ -409,7 +409,7 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
         ? `${raid.bossName} defeated · ${sealsUsed ? "Seal" : "Rune"} ${seal.count + 1} of ${seal.total}`
         : seal?.name ? `${seal.name} ${sealsUsed ? "seal quenched" : "rune doused"} · ${seal.count} / ${seal.total}`
         : raid.dungeon ? `${raid.bossName} ${raid.bossId === "mc_12018" ? "surrendered" : "defeated"} · Keep exploring`
-        : raid.bossName + (raid.bossId === "mc_12018" ? " surrendered" : " defeated") + (spectator ? "" : "  ·  +1 level");
+        : raid.bossName + (raid.bossId === "mc_12018" ? " surrendered" : " defeated");
       advance.textContent = raid.objective + "  →";
     }
     retry.hidden = state !== "defeat" || spectator;

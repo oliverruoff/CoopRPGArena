@@ -1,6 +1,6 @@
 # Molten Core
 
-Öffnet [Molten Core](http://localhost:5173/raid) über **Raid**. Ihr könnt allein losziehen oder bis zu fünf Freunde und Bots mitnehmen. Über **+ Bots** ergänzt ihr vor dem Start fehlende Rollen. Wählt eure Klasse und drei Segnungen. Beim Betreten der ersten Kammer seid ihr Stufe 4 und könnt drei Punkte verteilen.
+Öffnet [Molten Core](http://localhost:5173/raid) über **Raid**. Ihr könnt allein losziehen oder bis zu fünf Freunde und Bots mitnehmen. Über **+ Bots** ergänzt ihr vor dem Start fehlende Rollen. Wählt eure Klasse, sechs Fähigkeiten und vier Attributpunkte. Mit **Quick build** erhaltet ihr einen fertigen Vorschlag. Unter **My builds** findet ihr auch eure PvP-Builds.
 
 In der Lobby zeigt **Raid guide → Map** alle zehn Begegnungen. Wählt einen Kartenpunkt, um die Gegnergruppen des Raums zu sehen. Klickt auf einen Gegner unter den Bossfähigkeiten, um sein Modell und seine Taktik aufzurufen. Mit Maus, Finger oder Pfeiltasten dreht ihr die Figur. Im Kampf öffnet ein Klick auf den Raumnamen die Taktikübersicht. Die Zeit läuft dabei weiter.
 
@@ -10,7 +10,7 @@ In der Lobby zeigt **Raid guide → Map** alle zehn Begegnungen. Wählt einen Ka
 
 Die zehn Kammern fassen die Wege auf der Karte zu 26 Kämpfen gegen Gegnergruppen zusammen. Jede Gruppe kämpft gemeinsam. Erst wenn die letzte Gruppe fällt, erscheint der Boss mit seinen Begleitern.
 
-Mit jeder Stufe eurer Gruppe bekommen neu erscheinende Gegner mehr Lebenspunkte und verursachen mehr Schaden. Es zählt die Durchschnittsstufe aller anwesenden Helden einschließlich der Bots. Größere Gruppen erhöhen zusätzlich die Lebenspunkte der Gegner. Wer allein spielt, bekommt einen flacheren Anstieg pro Stufe.
+Euer Build bleibt während des Raids fest. Mit jeder Kammer werden die Gegner stärker. Größere Gruppen einschließlich Bots erhöhen zusätzlich die Lebenspunkte der Gegner. Wer allein spielt, bekommt einen flacheren Anstieg.
 
 Der rote Zielring markiert die Trefferfläche von Bossen und anderen Gegnern. Auch ein Klick auf den Boden innerhalb des Rings wählt den Gegner an. Die Reichweite eurer Angriffe zählt ab der Ringkante. Bei Flächenzaubern reicht eine Überschneidung. Ihr könnt weiterhin durch den Kreis laufen. Beim Bosswechsel bleibt eure Kameraeinstellung erhalten.
 
@@ -47,9 +47,9 @@ Sobald eine Gegenmaßnahme verfügbar ist, erscheint die passende Schaltfläche 
 
 ## Runen und Fortschritt
 
-Jede erstmals besiegte Gegnergruppe und jeder Boss geben euch eine Stufe. Am Tor könnt ihr ein Relikt wählen. **In Raum 2 bis 8** löscht ein lebender Spieler jeweils eine Rune. Drückt **Douse** oder betretet das leuchtende Becken. Haltet dann zwei Sekunden still. Mit der siebten Rune nach Golemagg öffnet sich der Weg zu Executus.
+Am Tor könnt ihr ein Relikt wählen. **In Raum 2 bis 8** löscht ein lebender Spieler jeweils eine Rune. Drückt **Douse** oder betretet das leuchtende Becken. Haltet dann zwei Sekunden still. Mit der siebten Rune nach Golemagg öffnet sich der Weg zu Executus.
 
-Ein Spieler führt die ganze Gruppe durch das Nordtor oder klickt auf **Enter** beim Namen des nächsten Raums. Heilt Verletzte bei Bedarf vor dem Weiterziehen. Beim Bosskill und am Tor bleiben fehlende Lebenspunkte erhalten. Bots können weder Runen löschen noch den Raum wechseln. Nach einer Niederlage startet **Retry** die aktuelle Kammer mit vollem Leben und euren bisherigen Verbesserungen und Relikten neu. Für wiederholte Gruppen gibt es keine weitere Stufe. Nach Ragnaros endet der Durchlauf auf Stufe 40.
+Ein Spieler führt die ganze Gruppe durch das Nordtor oder klickt auf **Enter** beim Namen des nächsten Raums. Heilt Verletzte bei Bedarf vor dem Weiterziehen. Beim Bosskill und am Tor bleiben fehlende Lebenspunkte erhalten. Bots können weder Runen löschen noch den Raum wechseln. Nach einer Niederlage startet **Retry** die aktuelle Kammer mit vollem Leben und eurem Build und den bisherigen Relikten neu.
 
 Molten Core und [Hollow Spire](hollow-spire.md) haben getrennte Gruppen und Kontrollpunkte. Der Fortschritt gilt für den laufenden Raid. Das Koop-Tagebuch bleibt unverändert.
 
