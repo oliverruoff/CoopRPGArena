@@ -70,8 +70,10 @@ def test_ranged_auto_requires_clear_sight_and_applies_shields_then_death(unit, k
 
 
 @pytest.mark.parametrize("kind", [Game, RaidGame, SpireGame, NaxxGame, PvPGame])
-@pytest.mark.parametrize("hero,school", [("mage", "arcane"), ("priest", "holy"), ("warlock", "shadow")])
-def test_caster_wand_needs_no_mana_and_honors_range(kind, hero, school):
+@pytest.mark.parametrize("hero,school,spell", [("mage", "arcane", "mage_fireball"),
+                                                ("priest", "holy", "priest_smite"),
+                                                ("warlock", "shadow", "warlock_shadow_bolt")])
+def test_caster_wand_needs_no_mana_and_honors_range(kind, hero, school, spell):
     now = time.monotonic()
     if kind == PvPGame:
         game = kind()
@@ -96,7 +98,34 @@ def test_caster_wand_needs_no_mana_and_honors_range(kind, hero, school):
     assert enemy.hp == before and not player.auto_attack_at
     enemy.x = 10
     tick()
-    assert 0 < before - enemy.hp < 30 and player.auto_attack_at > now
+    # Even on a fully built raid hero, a wand is weaker than half a spell.
+    effect = game.abilities[spell]["effects"][0]
+    spell_hit = effect["amount"] + player.stats["spellPower"] * effect["scaling"]["coefficient"]
+    assert 0 < before - enemy.hp < spell_hit * .5 and player.auto_attack_at > now
     hit, = [e for e in game.events if e.get("abilityId") == "auto_attack"]
     assert hit["school"] == school and hit["targetId"] == enemy.id
     assert player.resource == (0 if kind == PvPGame else 2)
+
+
+@pytest.mark.parametrize("arena", ["emberfall", "suncrest"])
+@pytest.mark.parametrize("hero", ["mage", "priest", "warlock"])
+def test_battleground_wands_reach_across_open_terrain(arena, hero):
+    game = PvPGame()
+    caster, enemy = game.add_player_locked(), game.add_player_locked()
+    game._select_mode_locked(caster, "battleground")
+    game._choose_arena_locked(arena)
+    for player, team in [(caster, "blue"), (enemy, "red")]:
+        player.team, player.class_id, player.spectator = team, hero, False
+        game._equip_kit_locked(player)
+        game._preview_stats_locked(player)
+        player.ready = True
+    game._start_match_locked()
+    game.gates_open_at = 0
+    for player, x in [(caster, -5), (enemy, 5)]:
+        player.x, player.z = x, 0
+        player.y = game._surface_height_locked(x, 0, 0)
+    caster.auto_attack_at, caster.resource, caster.target_id = 0, 0, enemy.id
+    game._tick_player_locked(caster, time.monotonic(), 0)
+    assert 0 < enemy.hp < enemy.stats["maxHealth"]
+    assert caster.resource == 0 and caster.auto_attack_at > 0
+    assert any(e["type"] == "auto_attack" and e["targetId"] == enemy.id for e in game.events)

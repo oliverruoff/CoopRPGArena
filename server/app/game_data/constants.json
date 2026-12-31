@@ -15,7 +15,8 @@
   "raidScaling": {
     "baseGrowth": 16,
     "roomGrowth": 0.25,
-    "soloReduction": 0.60,
+    "soloHealthReduction": 0.40,
+    "soloDamageReduction": 0.65,
     "soloRamp": 5,
     "damage": 1.80,
     "regular": {"health": 2.50},

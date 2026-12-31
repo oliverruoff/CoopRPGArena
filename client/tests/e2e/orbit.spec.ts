@@ -212,6 +212,11 @@ const steeringPose = (page: Page) => page.getByTestId("arena").evaluate(canvas =
 });
 
 test("right drag steers a held W immediately, and Shift+Tab shows wave stats", async ({page,request}) => {
+  let direction: {x:number; z:number} | undefined;
+  page.on("websocket", ws => ws.on("framesent", ({payload}) => {
+    const msg = JSON.parse(String(payload));
+    if (msg.type === "input") direction = msg.direction;
+  }));
   await start(page);
   const hero = async () => Object.values<any>((await (await request.get(api+"/state")).json()).players)[0];
   await page.keyboard.press("Shift+Tab");
@@ -221,21 +226,22 @@ test("right drag steers a held W immediately, and Shift+Tab shows wave stats", a
   await page.mouse.move(350,370);
   await page.keyboard.down("w");
   await page.mouse.down({button:"right"});
-  await page.mouse.move(570,410,{steps:5});
+  await page.mouse.move(570,410,{steps:2});
   await expect.poll(async () => (await hero()).facing).toBeCloseTo(Math.PI/2,1);
   const origin = (await hero()).position;
   await expect.poll(async () => (await hero()).position.x).toBeGreaterThan(origin.x+.5);
-  expect((await hero()).position.z).toBeCloseTo(origin.z,1);
+  // Trees can deflect a long run on a slow renderer. Verify the exact
+  // direction sent and forward progress on the server for each heading.
+  expect(direction).toEqual({x:1,z:0});
   await expect.poll(async () => (await steeringPose(page)).facing).toBeCloseTo(Math.PI/2,1);
   expect((await steeringPose(page)).lean).toBeCloseTo(0,2);
   // Turn back without re-pressing W. Releasing RMB keeps the latest heading.
-  await page.mouse.move(350,370,{steps:4});
+  await page.mouse.move(350,370,{steps:2});
   await expect.poll(async () => (await hero()).facing).toBeCloseTo(0,1);
   await page.mouse.up({button:"right"});
   const released = (await hero()).position;
   await expect.poll(async () => (await hero()).position.z).toBeGreaterThan(released.z+.4);
-  // A tree can push the hero sideways. With RMB up, the server derives
-  // facing from the movement vector before resolving those collisions.
+  expect(direction).toEqual({x:0,z:1});
   const walking = await hero();
   await page.keyboard.up("w");
   expect(walking.aiming).toBeUndefined();

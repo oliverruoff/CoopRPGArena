@@ -54,6 +54,11 @@ for (const raid of raids) {
 
     test((raid.touch ? "tap" : "click") + " sends the tank into a pack and the boss fight", async ({page, request}) => {
       const {debug, state, pull, press, companion} = await enter(page, request, raid, "tank");
+      if (raid.id === "naxx") {
+        // The atrium has no hostile pack. Exercise the same controlled pulls as the other raids.
+        await expect(pull).toBeHidden();
+        await debug("raid_room", {room: 1, stage: "trash"});
+      }
       const bar = page.getByTestId("ally-hp-bar");
       await expect(bar).toHaveCount(0);
       await page.keyboard.down("v");
@@ -80,8 +85,8 @@ for (const raid of raids) {
         await expect(pull).toBeHidden();
       }
 
-      await debug("raid_room", {room: 1, stage: "gate"});
-      await expect(page.getByTestId("raid-advance")).toBeVisible();
+      await debug("raid_room", {room: raid.id === "naxx" ? 3 : 1, stage: "gate"});
+      await expect(page.getByTestId(raid.id === "naxx" ? "raid-quench" : "raid-advance")).toBeVisible();
       await expect(pull).toBeHidden();
       await debug("raid_room", {room: 1, stage: "trash"});
       await expect(pull).toBeVisible();

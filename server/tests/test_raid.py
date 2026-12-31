@@ -192,7 +192,6 @@ async def test_damage_carries_through_a_boss_kill_and_the_next_gate(clock):
     bot.hp = bot.stats["maxHealth"] - 50
     defeat_pack(raid, hero)
     assert raid.stage == "gate"
-    # Level growth can raise max health, but the missing health must remain.
     assert hero.stats["maxHealth"] - hero.hp == pytest.approx(90)
     assert bot.stats["maxHealth"] - bot.hp == pytest.approx(50)
     hero.hp += 20  # a heal while waiting at the gate

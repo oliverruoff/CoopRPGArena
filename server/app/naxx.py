@@ -284,6 +284,13 @@ class NaxxEncounters(NaxxEffects, RaidExpedition):
             self._timers["decimate"] = now + 35
 
     def _pulse(self, enemy, key, now, power=1):
+        if key == "nx_decimate":
+            # The pulse leaves everyone at 5% HP. Hold Gluth's other attacks
+            # through the telegraph and two healing casts after the impact.
+            recovery = now + self.enemy_attacks[key]["windup"] + 4
+            enemy.attack_at = max(enemy.attack_at, recovery)
+            enemy.auto_attack_at = max(enemy.auto_attack_at or 0, recovery)
+            enemy.special_attack_at = max(enemy.special_attack_at, recovery)
         self._warn_locked(enemy.id, key, [dict(x=enemy.x, z=enemy.z)], enemy.damage * power, now)
 
     def _tick_enemies_locked(self, now, dt):

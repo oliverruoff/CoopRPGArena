@@ -887,6 +887,7 @@ let previewSpin=0;
 window.addEventListener("keydown",event=>{
   if(isPvpMode || state?.matchState!=="lobby" || isTypingInTextField() || document.querySelector("dialog[open]")) return;
   if(event.key!=="ArrowLeft" && event.key!=="ArrowRight") return;
+  if (isRaidMode && document.getElementById("prepare")?.dataset.current !== "1") return;
   event.preventDefault();
   selectAdjacentClass(event.key==="ArrowRight"?1:-1);
 });
@@ -1701,7 +1702,7 @@ function renderUi() {
       heroName:classInfo[me.classId || "warrior"]?.name || ""});
     document.body.style.setProperty("--selected-class-color", classPresentation[me?.classId || ""]?.color || "#d6b66b");
     if (hasClass && me?.classId) {
-      const previewInfoSignature = `${me.classId}|${JSON.stringify(me.stats)}|${Object.keys(state.abilities).length}`;
+      const previewInfoSignature = classPreviewSignature(me.classId);
       if (previewInfoSignature !== lastClassPreviewInfoSignature) {
         renderClassPreviewInfo(me.classId);
         lastClassPreviewInfoSignature = previewInfoSignature;
@@ -2978,6 +2979,11 @@ function abilityDescription(abilityId: string) {
   return descriptions[abilityId] || "A class ability.";
 }
 
+function classPreviewSignature(classId: string) {
+  const me = state?.players[state.you];
+  return JSON.stringify([classId, me?.stats, isRaidMode ? me?.abilitySlots : null, Object.keys(state?.abilities ?? {}).length]);
+}
+
 function updateClassPreview(classId: string) {
   previewSpin=0;
   classPreview?.dispose(false, true);
@@ -2985,7 +2991,7 @@ function updateClassPreview(classId: string) {
   classPreview.scaling.setAll(0.01);
   classPreview.metadata = { ...(classPreview.metadata || {}), previewStartedAt: performance.now(), classId };
   renderClassPreviewInfo(classId);
-  lastClassPreviewInfoSignature = `${classId}|${JSON.stringify(state?.players[state.you]?.stats || {})}|${Object.keys(state?.abilities || {}).length}`;
+  lastClassPreviewInfoSignature = classPreviewSignature(classId);
 }
 
 function renderClassPreviewInfo(classId: string) {
@@ -3065,12 +3071,13 @@ function renderClassStatRows(classId: string) {
 
 function renderClassAbility(ability: Ability) {
   const me = state?.players[state.you];
-  const key = ability.formSkill ? "Auto" : slotKeys[me?.abilitySlots?.[ability.id] ?? ability.slot] || String(ability.slot);
+  const slot = me?.abilitySlots?.[ability.id] ?? (isRaidMode ? undefined : ability.slot);
+  const key = ability.formSkill ? "Auto" : slot ? slotKeys[slot] || String(slot) : "";
   const stats = me?.classId === ability.classId ? me.stats : state?.classes[ability.classId]?.baseStats ?? {};
   const castTime = abilityCastTime(ability, stats);
   const effects = abilityEffectDetails(ability);
   return `<div class="classAbility"><span class="abilitySigil" data-ability-id="${ability.id}" style="--sigil:${sigil(ability.id)}"></span><div class="abilityCopy">
-    <div class="classAbilityHeader"><b>${ability.name}</b><span class="classAbilityKey">${keyHtml(key)}</span></div>
+    <div class="classAbilityHeader"><b>${ability.name}</b>${key ? `<span class="classAbilityKey">${keyHtml(key)}</span>` : ""}</div>
     ${previewMetrics(ability)}
     <div class="classAbilityTags">${!isRaidMode && ability.pveLevel ? `<span>Lv. ${ability.pveLevel}</span>` : ""}<span>${ability.targetType}</span>${ability.range ? `<span>${ability.range}m</span>` : ""}<span>${formatAbilityCooldown(abilityCooldown(ability, stats))} CD</span><span>${castTime ? castTime + "s cast" : "Instant"}</span></div>
     <p>${ability.description || abilityDescription(ability.id)}</p>

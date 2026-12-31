@@ -169,6 +169,20 @@ def test_clouds_remain_on_the_kite_path(clock):
     assert all(w["x"] == 0 for w in game.ground_effects)
 
 
+def test_decimate_allows_healers_to_react_before_gluth_attacks_again(clock):
+    game, boss, party = fight(12)
+    game._phase = boss.phase = 2
+    game._reinforce_locked(boss, clock[0])
+    clock[0] = next(e["impactAt"] for e in game.ground_effects if e["abilityId"] == "nx_decimate")
+    game._resolve_warnings_locked(clock[0])
+    assert all(hero.hp == 50 for hero in party)
+    assert boss.attack_at == boss.auto_attack_at == boss.special_attack_at == clock[0] + 4
+    game._tick_enemies_locked(clock[0] + 3.9, .1)
+    assert not boss.casting and all(hero.hp == 50 for hero in party)
+    game._tick_enemies_locked(clock[0] + 4, .1)
+    assert boss.casting
+
+
 def test_next_decimate_is_timed_from_first(clock):
     game, boss, _ = fight(12)
     boss.phase = 2

@@ -36,12 +36,19 @@ def begin(player, now, floor):
     player.jump_until = now + DURATION
 
 
+def leave_ledge(player, start, previous_y, direction=(0., 0.), step=.35):
+    """Keep the original height while navigation descends to a lower floor in steps."""
+    if not player.jump and previous_y - player.y > step:
+        player.jump = Jump(start, previous_y, direction, 0.)
+        player.jump_until = player.jump.landing(player.y)
+
+
 def heading(player, now):
     move = movement_vector(player.input, player.direction)
     if player.jump and now < player.jump_until:
         # Keep takeoff momentum even after releasing a key. Allow a short
         # input grace period for pressing jump and forward together.
-        if player.jump.direction == (0., 0.) and now - player.jump.start < .12:
+        if player.jump.lift and player.jump.direction == (0., 0.) and now - player.jump.start < .12:
             player.jump.direction = move
         move = player.jump.direction
     if player.look is not None:

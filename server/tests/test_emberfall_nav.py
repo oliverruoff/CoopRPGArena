@@ -196,6 +196,17 @@ def test_fort_ledge_damage_uses_the_actual_drop_once_at_landing(z, jump):
         assert hits[0]["targetId"] == runner.id and hits[0]["sourceId"] == "arena"
 
 
+def test_fear_off_a_ledge_does_not_skip_the_fall_while_stunned():
+    game, (runner, _) = match(["warrior"], ["warrior"])
+    runner.x, runner.y, runner.z = -14, 62.68, 286
+    runner.fear_until = runner.stun_until = 104
+    runner.fear_angle = math.pi / 2
+    for frame in range(1, 36):
+        game._tick_player_locked(runner, 101+frame*.05, .05)
+    assert runner.damage_taken == pytest.approx(runner.stats["maxHealth"] * .045 * (62.68 - 52.08 - 6))
+    assert not runner.jump
+
+
 def test_fatal_drop_ends_flight_and_awards_no_kill():
     game, (runner, foe) = match(["warrior"], ["warrior"])
     runner.hp = 1

@@ -92,7 +92,7 @@ export function abilityValues(ability: Spell, stats: Stats, hero?: Hero, cancel 
     if (e.selfHealFraction) {
       const percent = round(e.selfHealFraction * 100);
       if (e.type === "presence") {
-        variable = `${percent}% of damage dealt as healing`;
+        variable = `${percent}% of DMG as healing`;
         shortVariable = `${percent}%`;
       } else support.push(`Heal yourself for ${percent}% of damage dealt`);
     }

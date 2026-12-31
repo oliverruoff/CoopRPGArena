@@ -389,6 +389,7 @@ function renderChoices(state: BuildState, me: BuildHero) {
   if (choices.dataset.key === key) return;
   choices.dataset.key = key;
   const capped = me.abilities.length >= state.maxSpells;
+  const attributesCapped = !isPvpMode && me.build.length - me.abilities.length >= state.buildPoints - state.maxSpells;
   el("pvpSpellCount").textContent = `${me.abilities.length}/${state.maxSpells}`;
   document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(b => {
     b.classList.toggle("selected", b.dataset.tab === tab);
@@ -410,7 +411,7 @@ function renderChoices(state: BuildState, me: BuildHero) {
     const count = me.build.filter(item => item === entry.id).length;
     const spell = tab === "spells" ? entry.id.slice(6) : "";
     const slot = spell && me.abilitySlots[spell];
-    const full = !slot && (me.build.length >= state.buildPoints || (spell && capped));
+    const full = !slot && (me.build.length >= state.buildPoints || (spell ? capped : attributesCapped));
     const art = spell && sigil(spell);
     return `<div class="pvpChoice${count ? " selected" : ""}">
       <button data-choice="${entry.id}" data-testid="${entry.test}" ${full ? "disabled" : ""}

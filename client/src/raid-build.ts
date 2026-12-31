@@ -14,6 +14,7 @@ export function installRaidBuild(send: (message: Record<string, unknown>) => voi
   let state: BuildState;
   let classId = "";
   let browsing = false;
+  let lastHeader = "";
 
   function render(next: BuildState) {
     state = next;
@@ -30,13 +31,16 @@ export function installRaidBuild(send: (message: Record<string, unknown>) => voi
     const statsLeft = state.buildPoints - state.maxSpells - (me.build.length - spells);
     const complete = spells === state.maxSpells && statsLeft === 0;
     const step = !classId || browsing ? 1 : complete ? 3 : 2;
-    if (panel.dataset.current !== String(step)) panel.dataset.current = String(step);
+    const header = JSON.stringify([classId, step, me.ready, me.spectator, spells, statsLeft]);
+    if (header === lastHeader) return;
+    lastHeader = header;
+    panel.dataset.current = String(step);
     stats.disabled = !classId || me.spectator;
     ready.disabled = !complete || me.spectator;
     ready.textContent = me.ready ? "Cancel ready" : "Ready for battle";
     title.textContent = me.spectator ? "Watching the party" : "Choose your class";
     hint.textContent = me.spectator ? "Join the party to choose your hero." :
-      classId ? "Changing class resets your current build." : "Use a saved PvP build or create a new one.";
+      classId ? "Changing class resets your current build." : "Use a saved build or create a new one.";
     panel.querySelector(".pvpBuildTop h2")!.textContent = classId ? state.classes[classId].name : "";
     status.textContent = me.ready ? "Waiting for party…" : complete ? "Build complete" :
       statsLeft < 0 ? "Refund extra attributes to fit six spells." :

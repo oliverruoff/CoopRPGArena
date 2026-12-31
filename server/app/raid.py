@@ -127,8 +127,9 @@ class RaidExpedition(BuildRules, Game):
         health, damage = super()._encounter_multipliers(number, allies)
         tuning = self.constants["raidScaling"]
         growth = tuning["roomGrowth"]
-        solo = 1 if allies else 1 - tuning["soloReduction"] * min(1, (number - 1) / tuning["soloRamp"])
-        return (1 + (health - 1) * growth) * solo, (1 + (damage - 1) * growth) * solo
+        solo = 0 if allies else min(1, (number - 1) / tuning["soloRamp"])
+        return ((1 + (health - 1) * growth) * (1 - solo * tuning["soloHealthReduction"]),
+                (1 + (damage - 1) * growth) * (1 - solo * tuning["soloDamageReduction"]))
 
     def spawn_enemy_locked(self, typ, position=None, *, slot=None) -> Enemy:
         enemy = super().spawn_enemy_locked(typ, position, slot=slot)
@@ -719,6 +720,14 @@ class RaidExpedition(BuildRules, Game):
         self._enter_locked(number)
 
     async def debug_action(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
+        if action == "add_bot":
+            async with self._lock:
+                hero = payload.get("classId", "warrior")
+                if not isinstance(hero, str) or hero not in self.classes:
+                    return {"ok": False}
+                bot = self.add_player_locked(bot=True)
+                self._equip_bot_locked(bot, hero)
+                return {"ok": True, "playerId": bot.id}
         if action not in ("raid_room", "raid_clear", "force_wave_start", "force_wave_complete"):
             return await super().debug_action(action, payload)
         async with self._lock:

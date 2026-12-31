@@ -807,7 +807,7 @@ test("mage can drag and drop abilities to swap slots", async ({ page, request })
   const slot1 = page.getByTestId("ability-slot-1");
   const slotE = page.getByTestId("ability-slot-e");
   await expect(page.locator("#action .abilityKey")).toHaveText([
-    "1", "2", "3", "4", "5", "6", "7", "Q", "E", "F", "R", "<", "G", "C", "X", "T", "B", "H", "N", "M",
+    "1", "2", "3", "4", "5", "6", "7", "Q", "E", "F", "R", "<", "G", "C", "X", "T", "B", "H", "N", "K",
   ]);
   await expect(slot1).toContainText("Firebolt");
   await expect(slotE).toContainText("E");

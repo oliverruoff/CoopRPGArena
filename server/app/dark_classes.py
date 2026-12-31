@@ -3,6 +3,7 @@ import math
 from dataclasses import dataclass
 
 
+from . import motion
 from .casting import stop_cast
 
 
@@ -199,8 +200,9 @@ def tick_demon(game, player, now, pvp, dt=.05):
         game._damage_enemy_locked(player, target, amount, attack["school"], .7, ability)
 
 
-def displace(game, victim, angle, distance, pvp):
+def displace(game, victim, angle, distance, pvp, *, now=None):
     # Short steps keep pillars and the bridge surface authoritative.
+    previous_y = victim.y if pvp else 0
     steps = max(1, math.ceil(distance / .25))
     for _ in range(steps):
         x, z = victim.x, victim.z
@@ -212,12 +214,14 @@ def displace(game, victim, angle, distance, pvp):
             game._push_out_of_map_objects_locked(victim)
             game._clamp_actor_to_arena_locked(victim)
             game._push_out_of_map_objects_locked(victim)
+    if pvp and now is not None:
+        motion.leave_ledge(victim, now, previous_y)
 
 
 def flee(game, victim, now, dt, pvp):
     if now < victim.fear_until:
         victim.facing = victim.fear_angle
-        displace(game, victim, victim.facing, dt * 3.2, pvp)
+        displace(game, victim, victim.facing, dt * 3.2, pvp, now=now)
 
 
 def apply(game, source, enemies, ability, effect, amount, now, pvp):
@@ -255,7 +259,7 @@ def apply(game, source, enemies, ability, effect, amount, now, pvp):
                                 else game._target_distance(source, target))
                     game._emit_locked(dict(type="grip", sourceId=source.id, targetId=target.id,
                                            x=target.x, z=target.z, abilityId=ability))
-                    displace(game, target, angle, min(0, 1.45-distance), pvp)
+                    displace(game, target, angle, min(0, 1.45-distance), pvp, now=now)
                 continue
             if kind == "harvest":
                 def consumed(d):

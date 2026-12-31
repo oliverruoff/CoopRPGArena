@@ -375,7 +375,7 @@ body.raidMode #lobby:has(#prepare:not([data-current="1"])) {
   --side: clamp(490px, 46vw, 680px);
 }
 .raidMode #hud #bars :is(#level,#xp),
-.raidMode #endScoreboard :is(th,td):nth-child(3),
+.raidMode :is(#endScoreboard,#liveMatchTable) :is(th,td):nth-child(3),
 .raidMode #prepare[data-current="1"] :is(#raidBuild,#raidStats,#raidBuildHint),
 .raidMode #prepare:not([data-current="1"]) .stepIntro > :not(#naxxRoles),
 .raidMode #prepare:not([data-current="1"]) .stepIntro:not(:has(#naxxRoles:not([hidden]))),
@@ -397,7 +397,7 @@ body.raidMode #lobby:has(#prepare:not([data-current="1"])) {
 #raidBuild #pvpSlots { --skill-size:40px; }
 #raidBuildHint { flex:1; font-size:12px; color:#d5e0e9; text-align:center; }
 .raidMode #lobby #prepare:not([data-current="1"]) #ready { display:block; flex:none; }
-#raidStats { min-height:40px; padding:6px; font-size:12px; }
+#raidStats { display:none; min-height:40px; padding:6px; font-size:12px; }
 @media (max-width:1050px), (max-height:565px) {
   .raidMode #lobby #prepare:not([data-current="1"]) {
     width:auto; left:var(--gutter); right:var(--gutter); top:calc(var(--roof) + 56px);
@@ -405,6 +405,7 @@ body.raidMode #lobby:has(#prepare:not([data-current="1"])) {
     padding:9px 10px max(9px, env(safe-area-inset-bottom)); border-radius:12px;
   }
   .raidMode #lobby:has(#prepare:not([data-current="1"])) .heroStage { visibility:hidden; }
+  #raidStats { display:block; }
   #raidBuild .pvpBuildTop { gap:8px; }
   #raidBuild .pvpBuildTop h2 { font-size:18px; }
   #raidBuild .pvpTabs button { font-size:12px; padding:6px; }

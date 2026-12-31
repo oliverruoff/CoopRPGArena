@@ -354,8 +354,8 @@ def auto_attack(game, player, *, pvp):
     if wand and not pvp:
         scaling = wand["pveScaling"]
         player.resource = min(stats["maxResource"], player.resource + wand["pveMana"])
-    damage = stats.get("autoAttackDamage", 5) + max(stats.get("attackPower", 0) * .35,
-                                                  stats.get("spellPower", 0) * scaling)
+    damage = stats.get("autoAttackDamage", 5) + max(
+        stats.get("attackPower", 0) * .35, stats.get("spellPower", 0) * scaling)
     return damage, wand.get("school", "physical")
 
 
@@ -367,7 +367,7 @@ def tick_control(game, target, now, dt, pvp):
         maximum = target.stats["maxHealth"] if pvp else target.max_health
         target.hp = min(maximum, target.hp + maximum * .025 * dt)
     if (sheep or active(target, BLIND, now)) and not frozen(target, now):
-        dark.displace(game, target, math.sin(now * 3) * 2.8, dt * .8, pvp)
+        dark.displace(game, target, math.sin(now * 3) * 2.8, dt * .8, pvp, now=now)
 
 
 def refresh_slow(target, now):
@@ -427,8 +427,8 @@ def damaged(game, source, target, amount, ability, now, pvp):
         return
     release(target, BREAKABLE, now)
     # Both damage paths supply actual HP loss, after mitigation, absorbs and overkill.
-    if (ability == "paladin_divine_storm" or source.bond.presence == "blood") and not source.dead and not protected(source, now):
-        key = ability if ability == "paladin_divine_storm" else "deathknight_blood_presence"
+    key = "deathknight_blood_presence" if source.bond.presence == "blood" else ability
+    if key in ("paladin_divine_storm", "deathknight_blood_presence") and not source.dead and not protected(source, now):
         effect = game.abilities[key]["effects"][0]
         dark.restore(game, source, amount * effect["selfHealFraction"], key, pvp, effect.get("school", "shadow"))
     if ability not in (FLAY, PAIN) or not active(source, EMBRACE, now):
@@ -858,6 +858,7 @@ def circle(game, player, now, pvp):
     else:
         event.update(fromX=player.x, fromZ=player.z)
         player.x, player.z = origin.x, origin.z
+        player.jump, player.jump_until = None, 0
         if pvp:
             player.y = origin.y
             clear_slows(game, player, now, False)

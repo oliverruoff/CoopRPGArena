@@ -751,10 +751,8 @@ class PvPGame(BuildRules):
             player.x += dx * speed * dt
             player.z += dz * speed * dt
             self._resolve_arena_position_locked(player, dt, previous_x, previous_z)
-            if not player.jump and dt > 0 and previous_y - player.y > max(.35, speed * dt * 1.15):
-                # Leaving a ledge without pressing Space starts a fall with no upward impulse.
-                player.jump = motion.Jump(now-dt, previous_y, (dx, dz), 0.)
-                player.jump_until = now + dt
+            if dt > 0:
+                motion.leave_ledge(player, now-dt, previous_y, (dx, dz), max(.35, speed * dt * 1.15))
         elif player.jump:
             # A stun stops steering, but the floor under a falling player still descends.
             self._resolve_arena_position_locked(player, dt, player.x, player.z)
@@ -1403,17 +1401,16 @@ class PvPGame(BuildRules):
                 victim.x += dx / length * effect.get("distance", 4)
                 victim.z += dz / length * effect.get("distance", 4)
                 self._resolve_arena_position_locked(victim, 0.1, previous_x, previous_z)
-                if not victim.jump and previous_y - victim.y > .35:
-                    victim.jump = motion.Jump(now, previous_y, (0., 0.), 0.)
-                    victim.jump_until = victim.jump.landing(victim.y)
+                motion.leave_ledge(victim, now, previous_y)
         elif typ == "pull_ally" and target and target.team == source.team:
             target.jump, target.jump_until = None, 0
             target.x, target.z, target.y = source.x, source.z, source.y
         elif typ == "disengage":
-            previous_x, previous_z = source.x, source.z
+            previous_x, previous_z, previous_y = source.x, source.z, source.y
             source.x -= math.sin(source.facing) * effect.get("distance", 6)
             source.z -= math.cos(source.facing) * effect.get("distance", 6)
             self._resolve_arena_position_locked(source, 0.1, previous_x, previous_z)
+            motion.leave_ledge(source, time.monotonic(), previous_y)
         elif typ == "blink":
             source.stun_until = 0
             source.active_effects = [e for e in source.active_effects
