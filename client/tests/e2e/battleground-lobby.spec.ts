@@ -8,7 +8,15 @@ test("Emberfall lobby fills the selected side, permits uneven lineups and return
   await page.goto("/pvp?q=low");
   await page.getByTestId("pvp-mode-battleground").click();
   await expect(page.getByTestId("pvp-choose-arena")).toHaveText("Emberfall Vale");
-  await expect(page.getByTestId("pvp-choose-arena")).toBeDisabled();
+  await expect(page.getByTestId("pvp-choose-arena")).toBeEnabled();
+  await page.getByTestId("pvp-choose-arena").click();
+  await page.getByTestId("pvp-arena-suncrest").click();
+  await page.getByTestId("pvp-fill-15").click();
+  await expect(page.locator("#pvpBlueCount")).toHaveText("15");
+  await expect(page.locator("#pvpRedCount")).toHaveText("15");
+  await page.getByTestId("pvp-choose-arena").click();
+  await page.getByTestId("pvp-arena-emberfall").click();
+  await expect(page.getByTestId("pvp-fill-15")).toBeHidden();
 
   await page.getByTestId("team-red").click();
   await page.getByTestId("pvp-fill-5").click();
@@ -67,7 +75,7 @@ test.describe("Emberfall touch lobby", () => {
       await page.setViewportSize(viewport);
       await expect(roster).toBeVisible();
       await expect.poll(() => page.locator("#lobby").evaluate(lobby => {
-        const controls = lobby.querySelectorAll(".pvpMobileTeams [data-team], #pvpQuickFill button, #pvpClasses button, #pvpQuick, footer button");
+        const controls = lobby.querySelectorAll(".pvpMobileTeams [data-team], #pvpQuickFill button:not([hidden]), #pvpClasses button, #pvpQuick, footer button");
         const footerTop = lobby.querySelector("footer")!.getBoundingClientRect().top;
         return [...controls].filter(el => {
           const {x,y,width,height} = el.getBoundingClientRect();

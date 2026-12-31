@@ -1,5 +1,6 @@
 import { concealedFrom } from "./special-spells";
 import type { PvpState } from "./pvp-mode";
+import type { BattlegroundBase, BattlegroundTeam } from "./battleground-hud";
 
 // North-up, with one scale for both axes. Both keeps and the two tunnel
 // mouths share the valley's center line. Only the markers change per tick.
@@ -7,6 +8,137 @@ const width = 512, height = 668;
 const px = (x: number) => width / 2 + (x - 20) * .85;
 const py = (z: number) => height / 2 - z * .85;
 const colors = {blue:"#62caff", red:"#ff6550"};
+
+// Reuse the same silhouettes on the map, the score strip and the legend.
+const glyphs: Record<string,string> = {
+  stables: "M3 2H9V6H8L7 13Q7 17 12 17T17 13L16 6H15V2H21L22 13Q22 22 12 22T2 13Z M4 8V10H6V8Z M18 8V10H20V8Z M4 13V15H6V13Z M18 13V15H20V13Z M11 18V20H13V18Z",
+  mill: "M12 1L20 10H16L22 16H17L22 20H14V23H10V20H2L7 16H2L8 10H4Z",
+  forge: "M1 6H13V4H23V9H21L19 13H15L16 17L20 18V21H6V18L10 17L11 13H8Q2 12 1 6Z",
+  mine: "M2 5Q8 1 15 5L18 2L22 6L19 9Q23 15 20 22L17 15L14 12L5 22L1 18L11 9Z",
+  farm: "M12 1Q18 7 12 11Q6 7 12 1Z M3 6Q10 7 11 15Q4 14 3 6Z M21 6Q14 7 13 15Q20 14 21 6Z M3 13Q11 14 11 21Q4 20 3 13Z M21 13Q13 14 13 21Q20 20 21 13Z M11 19H13V23H11Z",
+};
+export const baseGlyph = (id: string) => glyphs[id] ?? "M5 2H20L15 7L20 12H8V22H5Z";
+const symbols = new Map<string, Path2D>();
+const basinSize = 960;
+const basinX = (x:number) => basinSize / 2 + x;
+const basinY = (z:number) => basinSize / 2 - z;
+
+function pennant(ctx:CanvasRenderingContext2D, base:BattlegroundBase, expanded:boolean) {
+  const team = base.attacker ?? base.owner;
+  const color = team ? colors[team] : "#ffeab4";
+  const ink = !team ? "#37291e" : team === "blue" ? "#063468" : "#721327";
+  const r = expanded ? 27 : 52;
+  ctx.save();
+  ctx.translate(basinX(base.x),basinY(base.z));
+  if (expanded) {
+    ctx.beginPath();
+    ctx.moveTo(-10,-50); ctx.lineTo(0,0); ctx.lineTo(10,-50);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.translate(0,-66);
+  }
+  ctx.beginPath();
+  ctx.arc(0,0,r,0,Math.PI*2);
+  ctx.fillStyle = ink;
+  ctx.fill();
+  ctx.lineWidth = expanded ? 9 : 17;
+  ctx.strokeStyle = "#191313";
+  ctx.stroke();
+  ctx.lineWidth = expanded ? 4 : 9;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+  if (base.attacker) {
+    ctx.beginPath();
+    ctx.arc(0,0,r*1.23,-Math.PI/2,Math.PI*(1.5 - base.remaining/30));
+    ctx.strokeStyle = "#ffda50";
+    ctx.lineWidth = expanded ? 6 : 12;
+    ctx.stroke();
+  }
+  if (expanded) {
+    ctx.font = "bold 30px Georgia, serif";
+    // The north team rides through the space above the stables icon.
+    const beside = base.id === "stables";
+    const x = beside ? 42 : 0, y = beside ? 10 : -45;
+    ctx.textAlign = beside ? "left" : "center";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 9;
+    ctx.strokeStyle = "#17120fea";
+    ctx.strokeText(base.name,x,y);
+    ctx.fillStyle = "#fff4d2";
+    ctx.fillText(base.name,x,y);
+  }
+  const s = r / 16;
+  ctx.scale(s,s);
+  ctx.translate(-12,-12);
+  if (!symbols.has(base.id)) symbols.set(base.id,new Path2D(baseGlyph(base.id)));
+  ctx.fillStyle = color;
+  ctx.fill(symbols.get(base.id)!, "evenodd");
+  ctx.restore();
+}
+
+function grave(ctx:CanvasRenderingContext2D, x:number, z:number, team:BattlegroundTeam) {
+  ctx.save();
+  ctx.translate(basinX(x),basinY(z));
+  ctx.beginPath();
+  ctx.moveTo(0,-19); ctx.lineTo(16,0); ctx.lineTo(0,19); ctx.lineTo(-16,0); ctx.closePath();
+  ctx.fillStyle = "#181821";
+  ctx.fill();
+  ctx.strokeStyle = colors[team];
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = "#fff8d8";
+  ctx.fillRect(-2,-9,4,19);
+  ctx.fillRect(-7,-4,14,4);
+  ctx.restore();
+}
+
+// Keep the full chart for the tactical view. Its small copy avoids downsampling
+// a 960px texture on every mobile frame.
+function loadChart() {
+  const large = document.createElement("canvas");
+  const small = document.createElement("canvas");
+  large.width = large.height = basinSize;
+  small.width = small.height = 384;
+  const art = new Image();
+  art.onload = () => {
+    const ctx = large.getContext("2d")!;
+    ctx.drawImage(art,0,0,basinSize,basinSize);
+    const shadow = ctx.createRadialGradient(480,480,330,480,480,607);
+    shadow.addColorStop(0,"#0c111900");
+    shadow.addColorStop(1,"#070b15ec");
+    ctx.fillStyle = shadow;
+    ctx.fillRect(0,0,960,960);
+    ctx.strokeStyle = "#ffda8b9c";
+    ctx.lineWidth = 2;
+    ctx.stroke(new Path2D("M10 35L35 10H925L950 35V925L925 950H35L10 925Z"));
+    ctx.fillStyle = "#ffe1a0";
+    ctx.font = "bold 28px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("100 m",100,889);
+    ctx.fillText("N",868,60);
+    ctx.lineWidth = 4;
+    ctx.stroke(new Path2D("M50 900V914M50 907H150M100 900V914M150 900V914"));
+    ctx.translate(868,123);
+    ctx.beginPath();
+    ctx.arc(0,0,33,0,Math.PI*2);
+    ctx.stroke();
+    for (let i=0; i<8; i++) {
+      const length = i===0 ? 53 : i%2 ? 32 : 45;
+      ctx.fillStyle = i%2 ? "#c19049" : "#ffda83";
+      ctx.beginPath();
+      ctx.moveTo(-8,-9); ctx.lineTo(0,-length); ctx.lineTo(8,-9); ctx.lineTo(0,0);
+      ctx.fill();
+      ctx.fillStyle = i%2 ? "#744625" : "#fff3c9";
+      ctx.beginPath();
+      ctx.moveTo(-8,-9); ctx.lineTo(0,-length); ctx.lineTo(0,0);
+      ctx.fill();
+      ctx.rotate(Math.PI/4);
+    }
+    small.getContext("2d")!.drawImage(large,0,0,small.width,small.height);
+  };
+  art.src = "/suncrest/chart.webp";
+  return {large,small};
+}
 
 function drawVale(ctx: CanvasRenderingContext2D) {
   let seed = 164;
@@ -143,30 +275,52 @@ function drawVale(ctx: CanvasRenderingContext2D) {
 }
 
 function loadAtlas() {
-  const page = document.createElement("canvas");
-  page.width = width;
-  page.height = height;
-  drawVale(page.getContext("2d")!);
   function icon(id: string) {
     const img = new Image();
     img.src = "/art/emberfall_" + id + ".svg";
     return img;
   }
-  return {page, speed:icon("speed"), restoration:icon("restoration"), berserk:icon("berserk"),
+  return {speed:icon("speed"), restoration:icon("restoration"), berserk:icon("berserk"),
     blue:icon("flag_blue"), red:icon("flag_red")};
 }
 let atlas: ReturnType<typeof loadAtlas> | undefined;
+let chart: ReturnType<typeof loadChart> | undefined;
+let vale: HTMLCanvasElement | undefined;
 
 export function drawBattlegroundMap(canvas: HTMLCanvasElement, state: PvpState, yaw: number) {
   const bg = state.battleground!;
   const me = state.players[state.you];
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  if (canvas.width !== width) { canvas.width = width; canvas.height = height; }
-  atlas ??= loadAtlas();
+  const basin = !!bg.bases;
   const expanded = canvas.classList.contains("expanded");
+  if (basin) chart ??= loadChart();
+  const page = basin ? (expanded ? chart!.large : chart!.small) : undefined;
+  const w = page?.width ?? width;
+  if (canvas.width !== w) { canvas.width = w; canvas.height = page?.height ?? height; }
+  atlas ??= loadAtlas();
+  const mapX = basin ? basinX : px, mapY = basin ? basinY : py;
   ctx.resetTransform();
-  ctx.drawImage(atlas.page, 0,0);
+  if (bg.bases && page) {
+    ctx.drawImage(page,0,0);
+    ctx.scale(w / basinSize,w / basinSize);
+    if (expanded) {
+      grave(ctx,-165,362,"blue");
+      grave(ctx,165,-362,"red");
+    }
+    for (const base of bg.bases) {
+      if (expanded && base.grave && base.owner && !base.attacker) grave(ctx,base.grave[0],base.grave[1],base.owner);
+      pennant(ctx,base,expanded);
+    }
+  } else {
+    if (!vale) {
+      vale = document.createElement("canvas");
+      vale.width = width;
+      vale.height = height;
+      drawVale(vale.getContext("2d")!);
+    }
+    ctx.drawImage(vale,0,0);
+  }
   const disc = (x:number, y:number, radius:number, color:string, edge = "#211514") => {
     ctx.beginPath();
     ctx.arc(x,y,radius,0,Math.PI*2);
@@ -177,9 +331,10 @@ export function drawBattlegroundMap(canvas: HTMLCanvasElement, state: PvpState, 
     ctx.stroke();
   };
   for (const pickup of bg.pickups) {
-    const x = px(pickup.x), y = py(pickup.z);
+    if (basin && !expanded) break;
+    const x = mapX(pickup.x), y = mapY(pickup.z);
     const img = atlas[pickup.kind];
-    const radius = expanded ? 15 : 20;
+    const radius = basin ? 18 : expanded ? 15 : 20;
     ctx.save();
     if (pickup.remaining > 0) ctx.globalAlpha = .4;
     disc(x,y,radius,"#241b17","#e1bb62");
@@ -188,7 +343,7 @@ export function drawBattlegroundMap(canvas: HTMLCanvasElement, state: PvpState, 
     ctx.restore();
     if (expanded && pickup.remaining > 0) {
       ctx.textAlign = "center";
-      ctx.font = "bold 15px system-ui";
+      ctx.font = basin ? "bold 21px system-ui" : "bold 15px system-ui";
       ctx.strokeStyle = "#160c0c";
       ctx.lineWidth = 4;
       ctx.fillStyle = "#fff8de";
@@ -200,7 +355,7 @@ export function drawBattlegroundMap(canvas: HTMLCanvasElement, state: PvpState, 
     if (fighter === me || fighter.spectator || fighter.dead || !fighter.team) continue;
     if (fighter.team !== me.team && (fighter.occluded || concealedFrom(fighter, me.id))) continue;
     const target = fighter.id === me.targetId;
-    disc(px(fighter.position.x),py(fighter.position.z), (expanded ? 5 : 10) + (target ? 3 : 0),
+    disc(mapX(fighter.position.x),mapY(fighter.position.z), (basin ? (expanded ? 8 : 15) : (expanded ? 5 : 10)) + (target ? 3 : 0),
       fighter.team === "blue" ? colors.blue : colors.red, target ? "#fff" : "#161415");
   }
   for (const flag of bg.flags) {
@@ -226,8 +381,9 @@ export function drawBattlegroundMap(canvas: HTMLCanvasElement, state: PvpState, 
   }
   if (!me.spectator) {
     ctx.save();
-    ctx.translate(px(me.position.x),py(me.position.z));
+    ctx.translate(mapX(me.position.x),mapY(me.position.z));
     ctx.rotate(-yaw);
+    if (basin) ctx.scale(1.7,1.7);
     if (!expanded) ctx.scale(1.7,1.7);
     ctx.fillStyle = "#fff198";
     ctx.strokeStyle = "#221108";

@@ -86,7 +86,7 @@ Full snapshots include the static class and ability data used for damage and cos
 | `toggle_mount` | — | Battleground only. Start or cancel the two-second warhorse cast, or dismount. |
 | `jump` | — | Trigger jump animation |
 | `select_target` | `targetId` | Click-select an enemy |
-| `cycle_target` | `ally: bool` | Tab-cycle enemies, Shift+Tab cycle allies |
+| `cycle_target` | `ally: bool` | Cycle enemies or allies using G in battlegrounds and Tab elsewhere. Shift selects allies. |
 | `cast_ability` | `abilitySlot` | Cast spell in slot 1–7 |
 | `choose_upgrade` | `upgradeId` | Level-up choice |
 | `vote_end_match` | `vote` (boolean) | Vote to end a running game or withdraw the vote. All connected human participants must agree. |
@@ -227,7 +227,7 @@ Each class has `statGrowth` in `classes.json`. On level-up, each stat is increme
 
 On each level-up, the player sees **all** stat upgrades (from `upgrades.json`) **plus** all unlearned class-specific spells. The player picks **one** choice total — either a stat upgrade or a new ability.
 
-The [upgrade pool](server/app/game_data/upgrades.json) covers health, resources, damage, defenses, critical chance, cooldowns, cast speed and attack speed. Every class starts at 5 m/s in all modes. Spells, buffs and slows modify movement during combat. Neither a PvP build nor a co-op blessing, level or mastery point changes the base speed.
+The [upgrade pool](server/app/game_data/upgrades.json) covers health, resources, damage, defenses, critical chance, cooldowns, cast speed and attack speed. Every class starts at 7 m/s in Suncrest Basin and 5 m/s elsewhere. Spells, buffs and slows modify movement during combat. Neither a PvP build nor a co-op blessing, level or mastery point changes the base speed.
 
 New spells use the next free slot. The server stores one-based slot numbers and the client maps them to keys in `client/src/action-keys.ts`.
 
@@ -439,10 +439,12 @@ Entirely procedural using Web Audio API oscillators and noise buffers — no aud
 |---|---|
 | WASD | Movement |
 | Space | Jump |
-| Tab | Cycle enemy target |
-| Shift+Tab | Cycle ally target |
+| G in battlegrounds, Tab elsewhere | Cycle enemy target |
+| Shift+G in battlegrounds, Shift+Tab elsewhere | Cycle ally target |
+| M, Tab | Toggle the battleground map and live scoreboard respectively |
+| T, B | Interact with a battleground objective or toggle the warhorse respectively |
 | 1–7, Q, E, F, R, `<` | Ability slots 1–12 |
-| G, C, X, T, B, H, N, M | Additional slots 13–20 in Endless Waves and raids |
+| G, C, X, T, B, H, N, K | Additional slots 13–20 in Endless Waves and raids |
 | V | Toggle green health bars above allies (off by default) |
 | Mouse click | Pick target from 3D scene |
 

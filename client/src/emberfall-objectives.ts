@@ -1,8 +1,8 @@
 import { Color3, Constants, Mesh, MeshBuilder, Scene, ShaderMaterial, TransformNode, Vector3, VertexBuffer, VertexData } from "@babylonjs/core";
 import type { Battleground, BattlegroundTeam } from "./pvp-mode";
-import { waveStandard } from "./emberfall-props";
+import { basinBanner, waveStandard } from "./emberfall-props";
 
-const colors = {blue:"#227dff",red:"#ff253a",speed:"#53daff",restoration:"#66ff93",berserk:"#ff6426"};
+const colors = {blue:"#227dff",red:"#ff253a",neutral:"#ffc05c",speed:"#53daff",restoration:"#66ff93",berserk:"#ff6426"};
 const vertexSource=`
 precision highp float;
 attribute vec3 position;
@@ -105,6 +105,7 @@ function sparks(scene:Scene,parent:TransformNode,key:keyof typeof colors,count:n
   mat.backFaceCulling=false;
   mat.alphaMode=Constants.ALPHA_ADD;
   mesh.material=mat;
+  mesh.onDisposeObservable.addOnce(()=>mat.dispose());
   mesh.parent=parent;
   mesh.isPickable=false;
   const origin=Vector3.Zero();
@@ -191,8 +192,9 @@ function tail(scene:Scene,parent:TransformNode,team:BattlegroundTeam) {
 }
 
 export function objectives(scene:Scene,root:TransformNode,models:Map<string,TransformNode>) {
-  const tails={blue:tail(scene,root,"blue"),red:tail(scene,root,"red")};
-  const items:{node:TransformNode;shimmer:ReturnType<typeof sparks>}[]=[];
+  const tails=models.has("blue") ? {blue:tail(scene,root,"blue"),red:tail(scene,root,"red")} : undefined;
+  const banners=new Map<string,ReturnType<typeof basinBanner>>();
+  const items:{kind:string;node:TransformNode;shimmer:ReturnType<typeof sparks>}[]=[];
   const marks=new Map<string,Mesh>();
   function outline(id:string,key:keyof typeof colors,x:number,y:number,z:number,radius:number,time:number,active:boolean) {
     let mesh=marks.get(id);
@@ -203,11 +205,21 @@ export function objectives(scene:Scene,root:TransformNode,models:Map<string,Tran
       mesh.material=glow(scene,key,circle);
       marks.set(id,mesh);
     }
+    if(mesh.metadata!==key) {
+      mesh.metadata=key;
+      (mesh.material as ShaderMaterial).setColor3("tint",Color3.FromHexString(colors[key]));
+    }
     mesh.position.set(x,y+.13,z);
     mesh.setEnabled(active);
     (mesh.material as ShaderMaterial).setFloat("time",time);
   }
   return (bg:Battleground,actors:Map<string,TransformNode>,time:number)=>{
+    for(const base of bg.bases??[]) {
+      if(!banners.has(base.id)) banners.set(base.id,basinBanner(scene,root,base.id));
+      const team=base.attacker??base.owner??"neutral";
+      banners.get(base.id)!(time,team,!!base.attacker,base);
+      outline(base.id,team,base.x,base.y,base.z,5.75,time,true);
+    }
     for(const flag of bg.flags) {
       const pole=models.get(flag.team)!;
       const carrier=flag.carrierId ? actors.get(flag.carrierId) : undefined;
@@ -224,13 +236,16 @@ export function objectives(scene:Scene,root:TransformNode,models:Map<string,Tran
         pole.scaling.setAll(flag.state==="home"?2.5:1.75);
       }
       pole.setEnabled(active && waveStandard(pole,time,!!carrier));
-      tails[flag.team](time,active && carrier ? flag.carrierId:null,pole);
+      tails?.[flag.team](time,active && carrier ? flag.carrierId:null,pole);
       outline(flag.team,flag.team,flag.x,flag.y,flag.z,flag.state==="home"?3.8:2.25,time,active && !carrier);
     }
     bg.pickups.forEach((buff,i)=>{
-      if(!items[i]) {
+      if(items[i]?.kind!==buff.kind) {
+        items[i]?.node.dispose();
+        marks.get("rune"+i)?.dispose(false,true);
+        marks.delete("rune"+i);
         const node=models.get(buff.kind)!.clone("emberfall-"+buff.kind+i,root)!;
-        items[i]={node,shimmer:sparks(scene,node,buff.kind,17)};
+        items[i]={kind:buff.kind,node,shimmer:sparks(scene,node,buff.kind,17)};
       }
       const {node:item,shimmer}=items[i];
       const active=buff.remaining<=0;

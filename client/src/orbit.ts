@@ -13,7 +13,7 @@ export function installOrbit(
   canvas: HTMLCanvasElement,
   playing: () => boolean,
   aiming: () => boolean,
-  select: (x: number, y: number) => void,
+  select: (x: number, y: number, secondary: boolean) => void,
   runChanged: () => void,
   homeZoom = closestZoom,
 ) {
@@ -129,9 +129,9 @@ export function installOrbit(
       if (steering && point.dragged && e.type === "pointerup") runChanged();
       releaseMouse();
     }
-    if (e.type !== "pointerup" || point.pinch || point.dragged || e.button !== 0 || !playing() || aiming()) return;
+    if (e.type !== "pointerup" || point.pinch || point.dragged || (e.button !== 0 && e.button !== 2) || !playing() || aiming()) return;
     const rect = canvas.getBoundingClientRect();
-    select(e.clientX - rect.left, e.clientY - rect.top);
+    select(e.clientX - rect.left, e.clientY - rect.top, e.button === 2);
   }
   canvas.addEventListener("pointerup", finish, true);
   canvas.addEventListener("pointercancel", finish, true);

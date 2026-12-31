@@ -16,7 +16,7 @@ test("each key sends only its own slot after remapping, including the ISO less-t
   const fire = page.locator('#action [data-ability-id="mage_fireball"]');
   await expect(fire).toBeVisible({timeout: 16000});
   const sent: number[] = [];
-  for (const [slot, key] of [[5, "5"], [8, "q"], [12, "<"], [20, "m"]] as const) {
+  for (const [slot, key] of [[5, "5"], [8, "q"], [12, "<"], [20, "k"]] as const) {
     await fire.evaluate((source, key) => {
       const transfer = new DataTransfer();
       source.dispatchEvent(new DragEvent("dragstart", {bubbles: true, dataTransfer: transfer}));
@@ -26,7 +26,7 @@ test("each key sends only its own slot after remapping, including the ISO less-t
     }, key);
     await expect(fire).toHaveAttribute("data-slot", key);
     // The old bindings must not issue an additional cast.
-    for (const other of ["v", "8", "Numpad5", key === "5" ? "q" : "5"]) await page.keyboard.press(other);
+    for (const other of ["v", "m", "8", "Numpad5", key === "5" ? "q" : "5"]) await page.keyboard.press(other);
     if (key === "<") {
       await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", {
         code: "IntlBackslash", key: "<", bubbles: true, cancelable: true,

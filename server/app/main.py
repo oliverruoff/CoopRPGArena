@@ -106,7 +106,14 @@ class Connections:
             if self.clients.get(player_id) is not client:
                 return
             async with asyncio.timeout(SEND_TIMEOUT):
-                await client.ws.send_json(snapshot)
+                try:
+                    await client.ws.send_json(snapshot)
+                except RuntimeError as exc:
+                    # Uvicorn may finish the close handshake before the reader
+                    # reports a disconnect, while a final frame is in flight.
+                    if not str(exc).startswith("Unexpected ASGI message 'websocket.send', after sending 'websocket.close'"):
+                        raise
+                    raise WebSocketDisconnect() from exc
             # Advance only after successful delivery. Never retain socket-specific
             # tokens, hidden enemies or event cursors in the common frame.
             revision, cursor, last_ticket = frame.revision, newest, ticket

@@ -1,6 +1,6 @@
 import { Mesh, RawTexture, Scene, ShaderMaterial, Texture, Vector3, Vector4, VertexData } from "@babylonjs/core";
 import { clipSightRay, type Obstacle } from "./sight";
-import { emberfallSurface } from "./emberfall-surface";
+import { battlegroundSurface } from "./emberfall";
 import type { PvpState } from "./pvp-mode";
 import { terraceSurface, type Terraces } from "./pvp-moonwake-surface";
 
@@ -175,7 +175,7 @@ export function createGroundField(scene: Scene) {
           fieldRange!==(valley?reach:0) || valley && Math.hypot(fieldX-origin.x,fieldY-y,fieldZ-origin.z)>5) {
         mesh?.dispose();
         fieldX=origin.x; fieldZ=origin.z; fieldY=y; fieldRange=valley?reach:0;
-        mesh = valley ? emberfallSurface.groundMesh(scene,fieldX,y,fieldZ,reach+14)
+        mesh = valley ? battlegroundSurface.groundMesh(scene,fieldX,y,fieldZ,reach+14)
           : t ? terraceSurface(scene,t,"ground-placement") : makeSurface(scene, boundary);
         mesh.alphaIndex = -1;
         mesh.material = material;

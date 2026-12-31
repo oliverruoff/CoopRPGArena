@@ -21,6 +21,7 @@ type Fighter = Visibility & {
   wins: number; ready: boolean; isBot: boolean; randomClass?: boolean; botRole?: string; disconnected: boolean;
   spectator: boolean; dead: boolean; stats: Stats; position: {x:number; y:number; z:number};
   surrendered?: boolean; form?: string | null; shield?: number;
+  casting?: {abilityId:string} | null;
   statsSummary: {
     damage: number; healing: number; taken: number; kills: number; deaths: number; biggestHit: number;
     flagCaptures?: number; flagReturns?: number; honor?: number; honorableKills?: number;
@@ -56,7 +57,7 @@ let renderBattleground: ReturnType<typeof installBattlegroundHud>;
 let playCountdown: (seconds: number) => void;
 const arenaNames = {
   random: "Random arena", blade_ridge: "Blade Gorge", tidevault: "Tidevault", skyreach: "Skyreach Highlands",
-  duskveil: "Duskveil Abbey", moonwake: "Moonwake Temple", emberfall: "Emberfall Vale",
+  duskveil: "Duskveil Abbey", moonwake: "Moonwake Temple", emberfall: "Emberfall Vale", suncrest: "Suncrest Basin",
 };
 const statLabels: Record<string,string> = {
   maxHealth:"Health", maxResource:"Resource", attackPower:"Attack Power", spellPower:"Spell Power",
@@ -150,6 +151,8 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, 
         <button data-arena="skyreach" data-testid="pvp-arena-skyreach"><b>Skyreach Highlands</b><small>Floating isle · Four pillars</small></button>
         <button data-arena="duskveil" data-testid="pvp-arena-duskveil"><b>Duskveil Abbey</b><small>Ruined cloister · Central crypt</small></button>
         <button data-arena="moonwake" data-testid="pvp-arena-moonwake"><b>Moonwake Temple</b><small>High paths · Shifting ward</small></button>
+        <button data-arena="emberfall" data-testid="pvp-arena-emberfall"><b>Emberfall Vale</b><small>Capture the flag · First to 3</small></button>
+        <button data-arena="suncrest" data-testid="pvp-arena-suncrest"><b>Suncrest Basin</b><small>5 bases · 2,000 resources · 15 vs 15</small></button>
       </div>
     </dialog>
     <main class="pvpUnifiedGrid">
@@ -172,6 +175,7 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, 
           <div><strong>Quick fill</strong><small>Replaces bots with random classes</small></div>
           <button data-fill="5" data-testid="pvp-fill-5">5 vs 5</button>
           <button data-fill="10" data-testid="pvp-fill-10">10 vs 10</button>
+          <button data-fill="15" data-testid="pvp-fill-15" hidden>15 vs 15</button>
           <button id="pvpManual" data-testid="pvp-fill-custom">Custom</button>
         </div>
         <div class="pvpBuildTop">
@@ -426,13 +430,19 @@ export function renderPvpLobby(state: PvpState, send: Send) {
   };
   const blue = players.filter(p => p.team === "blue" || ffa);
   const red = players.filter(p => p.team === "red");
-  const choice = battleground ? "emberfall" : state.arenaChoice || "random";
-  if ((locked || battleground) && picker.open) picker.close();
-  btn("pvpArena").disabled = locked || battleground;
-  el("pvpCategory").textContent = battleground ? "Capture the flag" : "Arena · PvP";
+  const choice = state.arenaChoice || (battleground ? "emberfall" : "random");
+  const basin = choice === "suncrest";
+  lobby.classList.toggle("suncrest", basin);
+  if (locked && picker.open) picker.close();
+  btn("pvpArena").disabled = locked;
+  el("arenaPickerTitle").textContent = battleground ? "Choose a battleground" : "Choose the arena";
+  el("pvpCategory").textContent = basin ? "Resource race" : battleground ? "Capture the flag" : "Arena · PvP";
   el("pvpArena").textContent = arenaNames[choice];
   picker.querySelectorAll<HTMLButtonElement>("[data-arena]").forEach(b => {
-    b.hidden = b.dataset.arena === (ffa ? "blade_ridge" : "tidevault");
+    const bg = b.dataset.arena === "suncrest" || b.dataset.arena === "emberfall";
+    b.hidden = battleground !== bg || b.dataset.arena === (ffa ? "blade_ridge" : "tidevault");
+    b.disabled = b.dataset.arena === "suncrest" && Math.max(blue.length,red.length)>15;
+    b.title = b.disabled ? "Reduce each team to 15 players or fewer first." : "";
     b.setAttribute("aria-pressed", String(b.dataset.arena === choice));
   });
   picker.dataset.mode = state.mode;
@@ -441,6 +451,7 @@ export function renderPvpLobby(state: PvpState, send: Send) {
   el("pvpRightTeam").textContent = battleground ? "Team Red" : "Red Team";
   el("pvpRightBanner").textContent = battleground ? "Southern keep" : "Eastern gate";
   el("pvpQuickFill").hidden = !battleground;
+  lobby.querySelector<HTMLButtonElement>("[data-fill='15']")!.hidden = !basin;
   if (battleground) {
     const largestSide = Math.max(...[blue,red].map(side => side.filter(p => !p.isBot).length));
     for (const b of lobby.querySelectorAll<HTMLButtonElement>("[data-fill]")) {
@@ -449,7 +460,9 @@ export function renderPvpLobby(state: PvpState, send: Send) {
     }
   }
   const rule = ffa ? "Last fighter standing wins." : "Eliminate the other team.";
-  el("pvpRulesText").textContent = battleground
+  el("pvpRulesText").textContent = basin
+    ? "First to 2,000 resources. Open a banner for 10s, then hold for 60s. More bases earn points faster. Defend before the timer expires to reclaim a base immediately."
+    : battleground
     ? "First to three captures wins. Bring their flag to your stand while your own flag is home."
     : rule + (choice === "random"
     ? ` Each round draws from ${ffa ? "Tidevault" : "Blade Gorge"}, Skyreach Highlands, Duskveil Abbey and Moonwake Temple.`
@@ -458,8 +471,8 @@ export function renderPvpLobby(state: PvpState, send: Send) {
     : choice === "blade_ridge" ? " Use the ramps and bridge to break line of sight." : " Take cover behind pillars to block spells.");
   el("pvpControls").textContent = battleground
     ? matchMedia("(pointer:coarse)").matches
-      ? "Tap Take or Return near a flag. To pass it, tap your flag buff, then Drop flag. Tap the map to find the carriers."
-      : "Click a flag or press T nearby to take or return it. Right-click the flag buff to drop it."
+      ? "Tap a nearby banner to interact. Tap the map for tactics or the score for live stats."
+      : "T · Interact    B · Mount    M · Map    Tab · Stats    G · Enemy    Shift + G · Ally"
     : "Tab cycles enemies. Shift + Tab selects allies. Drag spells to move them.";
   el("pvpLock").textContent = locked ? "Mode and map locked while players are ready." : "Switching modes clears teams and bots. Builds carry over.";
   el("pvpRedPanel").hidden = ffa;

@@ -1,7 +1,7 @@
 import { Color3, Mesh, Scene, ShaderMaterial, TransformNode, VertexData } from "@babylonjs/core";
 import { Sculpt, type Point } from "./sculpt";
 
-type Side = "blue" | "red";
+type Side = "blue" | "red" | "neutral";
 const gold = "m#ffc562", brass = "m#b97532", iron = "m#3a343a", silver = "m#e9edf8";
 const standards = new WeakMap<TransformNode,{silk: ShaderMaterial; staff: ShaderMaterial}>();
 
@@ -87,7 +87,7 @@ function pennant(scene: Scene, pole: TransformNode, team: Side) {
   const mat = new ShaderMaterial("brocade-" + team, scene, {
     vertexSource: silkVertex, fragmentSource: silkFragment
   }, { attributes: ["position", "uv"], uniforms: ["worldViewProjection", "time", "tint", "red", "opacity"] });
-  mat.setColor3("tint", Color3.FromHexString(team === "blue" ? "#1356ee" : "#df0e30"));
+  mat.setColor3("tint", Color3.FromHexString(team === "neutral" ? "#765332" : team === "blue" ? "#1356ee" : "#df0e30"));
   mat.setFloat("red", team === "red" ? 1 : 0);
   mat.backFaceCulling = false;
   mesh.material = mat;
@@ -96,8 +96,8 @@ function pennant(scene: Scene, pole: TransformNode, team: Side) {
 }
 
 function standard(scene: Scene, pole: TransformNode, team: Side) {
-  const stone = team === "blue" ? "g#46c7ff" : "g#ff3725";
-  const wrap = team === "blue" ? "#1c4094" : "#911329";
+  const stone = team === "neutral" ? "g#ffe877" : team === "blue" ? "g#46c7ff" : "g#ff3725";
+  const wrap = team === "neutral" ? "#533725" : team === "blue" ? "#1c4094" : "#911329";
   const staff = new Sculpt(pole, "standard");
   staff.loft("m#714032", [[0,.029,.029],[.23,.046,.046],[1.94,.035,.035],[2.12,.045,.045]]);
   staff.loft(brass, [[0,.009,.009],[.11,.064,.064],[.17,.064,.064],[.22,.045,.045]]);
@@ -121,6 +121,34 @@ function standard(scene: Scene, pole: TransformNode, team: Side) {
     part.isPickable = true;
     part.metadata = {flag:team};
   }
+}
+
+export function basinBanner(scene:Scene,parent:TransformNode,id:string) {
+  const pole=new TransformNode("basin-banner-"+id,scene);
+  pole.parent=parent;
+  pole.scaling.setAll(3.35);
+  standard(scene,pole,"neutral");
+  for(const part of pole.getChildMeshes()) part.metadata={flag:id};
+  const {silk,staff}=standards.get(pole)!;
+  const neutral=Color3.FromHexString("#815327"),blue=Color3.FromHexString("#155fec"),red=Color3.FromHexString("#e31935");
+  const tint=new Color3();
+  return (time:number,team:Side,contested:boolean,base:{x:number;y:number;z:number})=>{
+    pole.position.set(base.x,base.y,base.z);
+    const color=team==="neutral" ? neutral : team==="blue" ? blue : red;
+    Color3.LerpToRef(color,neutral,contested ? .29+.28*Math.sin(time*4) : 0,tint);
+    silk.setColor3("tint",tint).setFloat("red",team==="red"?1:0);
+    // Swing broadside as the viewer moves around the mast. The same
+    // emblem is readable from the road and the flanking paths.
+    const camera=scene.activeCamera!;
+    pole.rotation.y=Math.atan2(camera.position.z-base.z,base.x-camera.position.x)+.18*Math.sin(time*.82+base.x);
+    pole.setEnabled(waveStandard(pole,time,false));
+    if("target" in camera) {
+      const target=camera.target as {x:number;z:number};
+      const alpha=Math.min(staff.alpha,.22+Math.hypot(target.x-base.x,target.z-base.z)*.73);
+      staff.alpha=alpha;
+      staff.setFloat("opacity",alpha);
+    }
+  };
 }
 
 function wingedBoots(model: TransformNode) {
@@ -206,14 +234,14 @@ function warAxes(model: TransformNode) {
   return s.finish();
 }
 
-export function buildObjectives(scene: Scene, root: TransformNode, models: Map<string,TransformNode>): void {
+export function buildObjectives(scene: Scene, root: TransformNode, models: Map<string,TransformNode>, flags=true): void {
   const create = (key:string) => {
     const model = new TransformNode("emberfall-" + key,scene);
     models.set(key, model);
     model.parent = root;
     return model;
   };
-  for (const team of ["blue","red"] as const) standard(scene,create(team),team);
+  if(flags) for (const team of ["blue","red"] as const) standard(scene,create(team),team);
   const items = {speed:wingedBoots, restoration:lifebloom, berserk:warAxes};
   for (const [key, build] of Object.entries(items)) {
     const model = create(key);

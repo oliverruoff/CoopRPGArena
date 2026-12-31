@@ -28,7 +28,7 @@ Mastery points unlock after **1, 5 and 15 total wave clears**. Each talent costs
 
 Every hero still chooses three blessings per run. Mastery, relics and blessings have no effect on PvP builds. Guests can earn and use mastery during their current session.
 
-All classes run at 5 m/s in every mode. Older profiles get their Windstep mastery point back on sign-in. Saved PvP builds load without the retired Move Speed ranks. Spend those points again on your preferred attributes or spells and save the updated build.
+All classes run at 7 m/s in Suncrest Basin and 5 m/s elsewhere. Older profiles get their Windstep mastery point back on sign-in. Saved PvP builds load without the retired Move Speed ranks. Spend those points again on your preferred attributes or spells and save the updated build.
 
 ## Relics
 

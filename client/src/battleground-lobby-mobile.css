@@ -144,3 +144,16 @@
   .pvpBattleground #lobby .pvpBuildControls { margin-top: 0; padding-top: 0; }
   .pvpBattleground #lobby .pvpBuild footer { padding-block: 3px max(3px,env(safe-area-inset-bottom)); }
 }
+
+#arenaPicker[data-mode=battleground] { width: min(748px,94vw); }
+#arenaPicker[data-mode=battleground] > div { grid-template-columns: repeat(2,minmax(0,1fr)); }
+#arenaPicker [data-arena=emberfall] { --landscape: url('/art/emberfall-blue.svg'); }
+#arenaPicker [data-arena=suncrest] { --landscape: url('/suncrest/valley.svg'); }
+#lobby.suncrest #pvpQuickFill button { padding-inline: clamp(4px, .75vw, 12px); }
+#lobby.suncrest #pvpQuickFill:not([hidden]) { grid-template-columns: repeat(4,minmax(0,1fr)); }
+@media (max-width: 720px) {
+  #lobby.suncrest #pvpQuickFill button { font-size:clamp(10px,2.9vw,13px); padding-inline:1px; }
+}
+@media (max-width: 490px) {
+  #arenaPicker[data-mode=battleground] > div { grid-template-columns: 1fr; }
+}

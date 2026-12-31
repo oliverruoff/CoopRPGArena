@@ -58,6 +58,8 @@ Ein Krieger bindet die Gegner, ein Priester hält ihn am Leben und ein Jäger ko
 
 ## PvP
 
+Wähle **Battleground** und klicke oben auf den Kartennamen **Emberfall Vale**, um zu **Suncrest Basin** zu wechseln. Dort kämpfen bis zu 15 Spieler pro Team um fünf Stützpunkte. Mit **15 vs 15** füllst du freie Plätze mit Bots. Nimm ein Banner ein und verteidige es eine Minute lang. Jeder gesicherte Stützpunkt bringt Ressourcen. Das erste Team mit 2.000 gewinnt.
+
 Du hast zehn Punkte. Wähle bis zu sechs Fähigkeiten und investiere den Rest in Attribute. **Quick build** verteilt sechs Punkte auf Fähigkeiten und vier auf Attribute. Eure Koop-Relikte und Talente bleiben draußen.
 
 Zieh deine Zaubersymbole schon in der Lobby auf die gewünschten Tasten. Auf dem Handy kannst du zum Tauschen auch zwei Plätze nacheinander antippen. Die Belegung bleibt bei einer Revanche erhalten.
@@ -134,12 +136,14 @@ Leg **Shadow Word: Pain** auf einen Gegner und aktiviere **Vampiric Embrace**. D
 | Bewegen und springen | WASD und Leertaste | Linker Daumen am Stick, rechts auf **Jump** tippen |
 | Automatisch laufen | **J** zum Starten und Stoppen | Auf **Walk** oder **Stop** tippen |
 | Schlachtross im Battleground | **B** zum Auf- und Absatteln | Auf **Mount** oder **Dismount** tippen |
-| Ziel wählen | Anklicken, Tab für Gegner, Umschalt + Tab für Verbündete | Figur oder Gruppenrahmen antippen, **Target** oder **Ally** zum Wechseln |
+| Banner oder Flagge | **T** oder anklicken | Aktion am Ziel antippen |
+| Karte und Live-Statistik im Battleground | **M** für Karte, **Tab** für Statistik | Karte oder Punktestand antippen |
+| Ziel wählen | Im Battleground **G**, sonst **Tab**. Mit **Umschalt** für Verbündete | Figur oder Gruppenrahmen antippen, **Target** oder **Ally** zum Wechseln |
 | Fähigkeiten einsetzen | Taste oben auf dem Symbol drücken | Mit dem zweiten Daumen auf die Fähigkeit tippen |
 | Bodenzauber platzieren | Position anklicken, Esc zum Abbrechen | Grünen Zielkreis ausrichten und loslassen |
 | Kamera | Links ziehen zum Umschauen, rechts ziehen zum Lenken, beide Tasten zum Laufen. Mausrad zum Zoomen, Pos1 zum Zentrieren | Mit einem Finger drehen, mit zwei Fingern zoomen, Kompass zum Zentrieren |
 
-Schalte **Auto-walk** bei Bedarf über das Zahnrad ein. Die Funktion ist anfangs ausgeschaltet. Alle Klassen laufen in allen Modi mit 5 m/s Grundtempo. Fähigkeiten und Buffs können das Tempo im Spiel verändern.
+Schalte **Auto-walk** bei Bedarf über das Zahnrad ein. Die Funktion ist anfangs ausgeschaltet. Das Grundtempo beträgt in Suncrest Basin 7 m/s, sonst 5 m/s. Fähigkeiten und Buffs können das Tempo im Spiel verändern. Im Koop liegt der 20. Aktionsplatz auf **K**.
 
 Bleib zum Aufsatteln zwei Sekunden stehen. Dein Schlachtross verdoppelt dein Tempo. Du steigst ab, sobald du die Flagge aufnimmst, eine Klassenfähigkeit einsetzt oder während eines Ritts insgesamt 20 % deiner maximalen Lebenspunkte an Schaden erleidest. Als Flaggenträger kannst du nicht aufsatteln.
 

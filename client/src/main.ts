@@ -1,6 +1,5 @@
 import { buildCage } from "./pvp-cage";
-import { installEmberfall } from "./emberfall";
-import { emberfallSurface } from "./emberfall-surface";
+import { installBattlegrounds, battlegroundSurface } from "./emberfall";
 import { skyreachAir } from "./skyreach-air";
 import { deathGrip, pullPosition, seal } from "./rune-effects";
 import { cinnamonRoll } from "./cinnamon-roll";
@@ -405,7 +404,7 @@ if (isRaidMode) {
   rimLight.intensity = .5;
 }
 const cages = new Map<string,TransformNode>();
-const emberfall = isPvpMode ? installEmberfall(scene,camera) : null;
+const battlegrounds = isPvpMode ? installBattlegrounds(scene,camera) : null;
 let pvpGateAnimationStartedAt: number | null = null;
 let updatePvpTerrain: ReturnType<typeof installPvpTerrain> | undefined;
 if (isPvpMode) {
@@ -493,7 +492,7 @@ function animatePvpStartGates() {
   updatePvpTerrain?.(state as unknown as PvpState, budget.reduced);
   skyreachAir(audioContext,soundtrack,state as unknown as PvpState);
   if(state.mode==="battleground") {
-    emberfall?.update(state as unknown as PvpState,meshes,budget.reduced || lowSpecMode || mobileGraphics);
+    battlegrounds?.update(state as unknown as PvpState,meshes,budget.reduced || lowSpecMode || mobileGraphics);
     return;
   }
   const waiting = state.matchState==="running" && (state.wave.nextWaveIn ?? 0)>0;
@@ -727,7 +726,7 @@ function connect() {
     state = mergeSnapshot(incoming);
     if (autoWalking && (state.matchState !== "running" || state.players[state.you]?.dead || state.players[state.you]?.spectator))
       setAutoWalk(false);
-    emberfall?.prepare(state as unknown as PvpState);
+    battlegrounds?.prepare(state as unknown as PvpState);
     receiveProfile(state, incoming.profileData);
     if (!previousState) {
       window.dispatchEvent(new Event("sunfall:connected"));
@@ -1239,7 +1238,10 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
     if (!event.repeat) send({ type: "jump" });
   }
-  if (event.code === "Tab") { event.preventDefault(); cycleTarget(event.shiftKey); }
+  if (event.code === (state.mode === "battleground" ? "KeyG" : "Tab") && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    event.preventDefault();
+    if (!event.repeat) cycleTarget(event.shiftKey);
+  }
   const slot = actionSlot(event, slotKeys);
   if (slot > 0 && !event.altKey && !event.metaKey && !event.ctrlKey) {
     event.preventDefault();
@@ -1318,8 +1320,9 @@ function clearTarget() {
   send({ type: "clear_target" });
 }
 
-function pickTarget(x: number, y: number) {
+function pickTarget(x: number, y: number, secondary: boolean) {
   if (state?.players[state.you]?.spectator) return;
+  if (secondary && state?.mode !== "battleground") return;
   unlockAudio();
   if (state?.mode === "battleground") {
     const pole=scene.pick(x,y,m=>!!m.metadata?.flag && m.isEnabled())?.pickedMesh;
@@ -1328,6 +1331,7 @@ function pickTarget(x: number, y: number) {
       return;
     }
   }
+  if (secondary) return;
   const me = state?.players[state.you];
   const hostile = new Set<string>();
   if (state && isPvpMode && me) {
@@ -1419,7 +1423,7 @@ function updateCamera(immediate = false) {
   const vale = playing && state?.mode === "battleground";
   orbit.battleground(vale,me?.team==="blue");
   camera.minZ = vale ? .09 : 1;
-  camera.maxZ = vale ? 350 : 10000;
+  camera.maxZ = vale ? (state as unknown as PvpState).arenaChoice==="suncrest" ? 525 : 350 : 10000;
   camera.fov = vale ? .95 : .8;
   // Keep the player's chosen orbit unchanged from the first pull to the boss.
   const spireBoss = inSpire && playing && state?.raid?.stage === "boss" ? state.raid : null;
@@ -1430,7 +1434,7 @@ function updateCamera(immediate = false) {
   const lift = playing && me && !me.dead && me.leapTime !== undefined
     ? leapFrame(leapElapsed(me))?.height : 0;
   orbit.update(engine.getDeltaTime(), radius, vale ? floor + (me?.spectator ? 21 : me?.mounted ? 2.25 : 1.62) : floor, immediate || !playing, lift);
-  if(vale) emberfall?.camera(engine.getDeltaTime());
+  if(vale) battlegrounds?.camera(engine.getDeltaTime());
   // The same forward framing on every pull. Boss spawns never change zoom or aim.
   if (isRaidMode && !inSpire) camera.targetScreenOffset.y = playing ? -camera.radius * .112 : 0;
   // Refresh projection before the world-space HUD, ground reticle and terrain update.
@@ -2481,7 +2485,7 @@ function battlegroundCue(event:CombatEvent) {
     }
     return;
   }
-  const capture=event.action==="capture",drop=event.action==="drop";
+  const capture=event.action==="capture" || event.action==="secure",drop=event.action==="drop";
   if (spot && !drop) {
     const color=Color3.FromHexString(event.team==="blue"?"#357bff":"#ff2931");
     burst(spot.add(Vector3.Up()),color,capture?62:20,3,"burst");
@@ -2489,8 +2493,8 @@ function battlegroundCue(event:CombatEvent) {
   }
   if(capture) soundtrack?.play("kings",.9,.8);
   else if(drop) soundtrack?.play("steel",.67,.67);
-  else if(event.action==="return") soundtrack?.play("guard",.85,1.08);
-  else if(event.action==="pickup") soundtrack?.play("mark",.82,event.team==="blue"?1.17:.86);
+  else if(event.action==="return" || event.action==="defend") soundtrack?.play("guard",.85,1.08);
+  else if(event.action==="pickup" || event.action==="assault") soundtrack?.play("mark",.82,event.team==="blue"?1.17:.86);
   else soundtrack?.play("circle",.56);
 }
 function processEvents(events: CombatEvent[]) {
@@ -2498,7 +2502,7 @@ function processEvents(events: CombatEvent[]) {
   for (const event of events) {
     if (!event.id || event.id <= lastEventId) continue;
     lastEventId = event.id;
-    if (event.type === "flag" || (event.type === "pickup" && event.abilityId?.startsWith("emberfall_"))) {
+    if (event.type === "base" || event.type === "flag" || (event.type === "pickup" && event.abilityId?.startsWith("emberfall_"))) {
       battlegroundCue(event);
       continue;
     }
@@ -2542,12 +2546,14 @@ function processEvents(events: CombatEvent[]) {
       groundAim.result(event);
       const alert = document.querySelector<HTMLElement>("#castFailure")!;
       const spell = event.abilityId === "emberfall_warhorse" ? {name: "Warhorse", targetType: "self"}
+        : event.abilityId === "suncrest_capture" ? {name: "Banner", targetType: "self"}
         : state.abilities[event.abilityId || ""];
       if (event.type === "dismount" && event.status === "damage") showCastFailure("Knocked off your warhorse");
       const immune = event.type === "status" && event.status === "stun_immune";
       if (spell && (immune || event.type === "cast_cancelled" || (event.type === "cast_rejected" && spell.targetType !== "ground"))) {
         const reason = immune ? "Boss immune to stun"
           : event.type === "cast_rejected" ? castFailures[event.status || ""] || "Cannot cast"
+          : event.status === "damage" ? "Interrupted by damage"
           : event.status === "knockback" ? "Interrupted by knockback"
           : event.status === "silenced" ? "Interrupted · Silenced"
           : event.status === "stunned" ? "Interrupted by stun" : "Interrupted by movement";
@@ -3171,7 +3177,7 @@ function renderWorld() {
     if (!jump) meta.jumpStart = undefined;
     const landed = meta.jump?.height > 0 && jump?.height === 0;
     meta.jump = jump;
-    const floor = state.mode==="battleground" ? emberfallSurface.footing(position.x,position.z,position.y ?? p.position.y ?? 0) : null;
+    const floor = state.mode==="battleground" ? battlegroundSurface.footing(position.x,position.z,position.y ?? p.position.y ?? 0) : null;
     const terrainY = floor?.height ?? p.position.y ?? 0;
     const floorBlend = floor ? 1 : .3;
     meta.floorY = lerpValue(meta.floorY ?? terrainY, terrainY + (p.dead ? .45 : 0), floorBlend);

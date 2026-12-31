@@ -72,17 +72,9 @@ async function loadValley(scene:Scene) {
   const wind=field.finish();
   const gates=models.get("gates")!;
   let opening=0;
-  let previousDistance=Infinity;
   return {
     root,
-    camera(camera:ArcRotateCamera,dt:number) {
-      // A third-person boom shortens before the roof intersects it, then
-      // eases back to the player's zoom on leaving a low tunnel.
-      const d=new Vector3(Math.cos(camera.alpha)*Math.sin(camera.beta),Math.cos(camera.beta),Math.sin(camera.alpha)*Math.sin(camera.beta));
-      const hit=emberfallSurface.trace(camera.target,d,camera.radius+.45);
-      const distance=Math.min(previousDistance+dt*.022,Math.max(1.45,hit-.45));
-      camera.radius=previousDistance=distance;
-    },
+    surface: emberfallSurface,
     update(state:PvpState,camera:ArcRotateCamera,actors:Map<string,TransformNode>,reduced:boolean) {
       const bg=state.battleground;
       if(!bg) return;
@@ -98,33 +90,78 @@ async function loadValley(scene:Scene) {
   };
 }
 
-export function installEmberfall(scene:Scene,camera:ArcRotateCamera) {
-  let world:Awaited<ReturnType<typeof loadValley>>|undefined;
-  let pending=false, failed=false;
+type World = {
+  root: TransformNode;
+  surface: Pick<typeof emberfallSurface,"trace"|"footing"|"groundMesh"> & {height?:(x:number,z:number)=>number};
+  update(state:PvpState,camera:ArcRotateCamera,actors:Map<string,TransformNode>,reduced:boolean):void;
+};
+export let battlegroundSurface: World["surface"] = emberfallSurface;
+export function installBattlegrounds(scene:Scene,camera:ArcRotateCamera) {
+  const worlds = new Map<string, World>();
+  const pending = new Set<string>(), failed = new Set<string>();
+  let playing = "", previousDistance = Infinity, preview="", previewAt=0;
   const label=document.createElement("div");
   label.setAttribute("role","status");
   label.style.cssText="position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;background:radial-gradient(ellipse,#203646,#0a101d);color:#f5d894;font:24px Georgia;letter-spacing:2px;z-index:2";
   return {
     prepare(state:PvpState) {
-      const selected=state.mode==="battleground",playing=selected && state.matchState!=="lobby";
-      if(selected && !pending && !world && !failed) {
-        pending=true;
-        label.textContent="Entering Emberfall Vale…";
-        loadValley(scene).then(result=>{
-          world=result;
-          label.remove();
-          document.getElementById("renderCanvas")!.dataset.emberfall="ready";
-        }).catch(error=>{
-          failed=true;
-          console.error(error);
-          label.textContent="Emberfall Vale could not load. Reload to reconnect.";
-        }).finally(()=>{pending=false;});
+      const id = state.mode==="battleground" ? state.arenaChoice==="suncrest" ? "suncrest" : "emberfall" : "";
+      const name = id==="suncrest" ? "Suncrest Basin" : "Emberfall Vale";
+      const next = state.matchState==="lobby" ? "" : id;
+      if (preview!==id) {preview=id; previewAt=performance.now();}
+      if (playing!==next) {
+        worlds.get(playing)?.root.setEnabled(false);
+        playing=next;
+        previousDistance=Infinity;
+        const world=worlds.get(playing);
+        if(world) {
+          world.root.setEnabled(true);
+          battlegroundSurface=world.surface;
+        }
       }
-      if(!playing) label.remove();
-      else if(!world && !label.isConnected) document.body.append(label);
-      if(world && world.root.isEnabled()!==playing) world.root.setEnabled(playing);
+      // Entering Battleground initially selects the Vale. Let the player
+      // choose the Basin without downloading the other map's 15 MB first.
+      const loadNow=!!playing || id==="suncrest" || performance.now()-previewAt>1750;
+      if(id && loadNow && !pending.has(id) && !worlds.has(id) && !failed.has(id)) {
+        pending.add(id);
+        const load=id==="suncrest" ? import("./suncrest").then(m=>m.loadBasin(scene)) : loadValley(scene);
+        load.then(result=>{
+          worlds.set(id,result);
+          result.root.setEnabled(playing===id);
+          if(playing===id) {
+            battlegroundSurface=result.surface;
+            label.remove();
+          }
+          document.getElementById("renderCanvas")!.dataset[id]="ready";
+        }).catch(error=>{
+          failed.add(id);
+          console.error(error);
+        }).finally(()=>{pending.delete(id);});
+      }
+      if(!playing || worlds.has(playing)) label.remove();
+      else {
+        label.textContent=failed.has(id) ? name+" could not load. Reload to reconnect." : "Entering "+name+"…";
+        if(!label.isConnected) document.body.append(label);
+      }
     },
-    camera(dt:number) {world?.camera(camera,dt);},
-    update(state:PvpState,actors:Map<string,TransformNode>,reduced:boolean) {world?.update(state,camera,actors,reduced);}
+    camera(dt:number) {
+      if(!worlds.has(playing)) return;
+      // Shorten the boom before it intersects a roof, then ease back out.
+      const height=battlegroundSurface.height;
+      if(height) {
+        // Clear rises behind a rider by lifting the camera before moving
+        // it in. Keeps the path in view on both approaches to the bridges.
+        const {x,y,z}=camera.target;
+        const dx=Math.cos(camera.alpha),dz=Math.sin(camera.alpha);
+        for(let t=1;t<=camera.radius;t++) {
+          const rise=height(x+t*dx,z+t*dz)+.5-y;
+          if(rise>0) camera.beta=Math.min(camera.beta,Math.max(.38,Math.atan2(t,rise)));
+        }
+      }
+      const d=new Vector3(Math.cos(camera.alpha)*Math.sin(camera.beta),Math.cos(camera.beta),Math.sin(camera.alpha)*Math.sin(camera.beta));
+      const hit=battlegroundSurface.trace(camera.target,d,camera.radius+.45);
+      camera.radius=previousDistance=Math.min(previousDistance+dt*.022,Math.max(1.45,hit-.45));
+    },
+    update(state:PvpState,actors:Map<string,TransformNode>,reduced:boolean) {worlds.get(playing)?.update(state,camera,actors,reduced);}
   };
 }

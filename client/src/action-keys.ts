@@ -1,6 +1,6 @@
 // Saved builds use one-based slot numbers, independent of the keyboard layout.
 export const arenaKeys = ["", "1", "2", "3", "4", "5", "6", "7", "q", "e", "f", "r", "<"];
-export const coopKeys = [...arenaKeys, "g", "c", "x", "t", "b", "h", "n", "m"];
+export const coopKeys = [...arenaKeys, "g", "c", "x", "t", "b", "h", "n", "k"];
 
 export function keyHtml(key: string) {
   return key === "<" ? "&lt;" : key.toUpperCase();

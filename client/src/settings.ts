@@ -91,10 +91,11 @@ export function installSettings({ apply, opened, syncProfile, openProfile, vote 
     <h3>Controls</h3>
     <label><input id="setting-autoWalk" type="checkbox" aria-label="Auto-walk" ${settings.autoWalk ? "checked" : ""}> Auto-walk<br>
       <small>Press J or tap Walk to keep moving forward. Press again, use W or S, or move the stick to stop.</small></label>
-    <p>WASD to move · Space to jump · Tab to target enemies · Shift + Tab for allies · V to toggle green health bars above allies.</p>
-    <p>Use 1–7, Q, E, F, R and &lt; for skills. Co-op adds G, C, X, T, B, H, N and M. Drag skills to swap slots.</p>
+    <p>WASD to move · Space to jump · V to toggle allied health bars. Cycle enemies with Tab (G in battlegrounds). Hold Shift to cycle allies.</p>
+    <p>Use 1–7, Q, E, F, R and &lt; for skills. Co-op adds G, C, X, T, B, H, N and K. Drag skills to swap slots.</p>
     <p>Left-drag to look around. Right-drag to steer. Hold both buttons to run. On touch, drag to steer. Pinch or scroll to zoom. Tap the compass or press Home to reset.</p>
-    <p>In the battleground, press B or tap Mount. Stand still for 2 seconds to ride at double speed. Taking the flag or losing 20% of your maximum health in damage dismounts you.</p>
+    <p>Battlegrounds · M opens the map. Tab opens live standings. Tap the map or the score to do the same on touch. Press T or tap the nearby banner to interact.</p>
+    <p>Press B or tap Mount. Stand still for 2 seconds to ride at double speed. Interacting with a flag, deep water or taking 20% of your maximum health in damage dismounts you.</p>
     <p>Stand still to cast or channel. Moving or jumping interrupts the spell. Instant skills work while moving.</p>
     <p>For ground spells, aim at green ground. Press Esc or tap the spell again to cancel. Avoid red stripes, including any inside a ring.</p>
     <small>Online matches continue while settings are open.</small>`;

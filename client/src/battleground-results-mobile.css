@@ -27,14 +27,14 @@
     line-height:1.2;
     touch-action:manipulation;
   }
-  .pvpBattleground #hud #end #endScoreboard {
+  .pvpBattleground #hud :is(#end #endScoreboard,#bgLive #bgLiveScoreboard) {
     width:min(100%,1320px);
     overflow:auto;
     overscroll-behavior:contain;
     touch-action:pan-y;
     container:results / inline-size;
   }
-  .pvpBattleground #hud #end .bgTable {
+  .pvpBattleground #hud :is(#end,#bgLive) .bgTable {
     min-width:0;
     font-size:14px;
   }
@@ -63,7 +63,7 @@
 }
 
 @media (max-height:520px) {
-  .pvpBattleground #hud #end .bgTable caption { display:none; }
+  .pvpBattleground #hud :is(#end,#bgLive) .bgTable caption { display:none; }
 }
 
 /* A landscape phone with a notch can have far less table space than its
@@ -101,9 +101,9 @@
   .bgTable th button span { display:none; }
   .bgTable th button::before { content:attr(data-short); }
   .bgTable th button { font-size:clamp(11px,3.45cqw,13px); }
-  .pvpBattleground #hud #end #endScoreboard .bgTable:not([data-view=flags]) [data-group=flags],
-  .pvpBattleground #hud #end #endScoreboard .bgTable:not([data-view=combat]) [data-group=combat],
-  .pvpBattleground #hud #end #endScoreboard .bgTable:not([data-view=output]) [data-group=output] {
+  .pvpBattleground #hud :is(#end #endScoreboard,#bgLive #bgLiveScoreboard) .bgTable:not([data-view=flags]) [data-group=flags],
+  .pvpBattleground #hud :is(#end #endScoreboard,#bgLive #bgLiveScoreboard) .bgTable:not([data-view=combat]) [data-group=combat],
+  .pvpBattleground #hud :is(#end #endScoreboard,#bgLive #bgLiveScoreboard) .bgTable:not([data-view=output]) [data-group=output] {
     display:none;
   }
 }

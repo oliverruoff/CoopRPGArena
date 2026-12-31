@@ -177,6 +177,30 @@ async def test_request_scope_cancellation_releases_the_player_and_both_workers()
 
 
 @pytest.mark.asyncio
+async def test_pvp_tab_closes_during_snapshot_delivery():
+    class ClosedTab(Socket):
+        async def send_json(self, snapshot):
+            raise RuntimeError("Unexpected ASGI message 'websocket.send', after sending 'websocket.close' or response already completed.")
+
+    hub = main.Connections(PvPGame())
+    ws = ClosedTab()
+    await asyncio.wait_for(hub.serve(ws), 1)
+    assert not hub.clients and not hub.world.players and ws.closed is None
+
+
+@pytest.mark.asyncio
+async def test_unrelated_snapshot_errors_still_propagate():
+    class BrokenWriter(Socket):
+        async def send_json(self, snapshot):
+            raise RuntimeError("snapshot encoding failed")
+
+    hub = main.Connections(PvPGame())
+    with pytest.raises(RuntimeError, match="snapshot encoding failed"):
+        await asyncio.wait_for(hub.serve(BrokenWriter()), 1)
+    assert not hub.clients and not hub.world.players
+
+
+@pytest.mark.asyncio
 async def test_seats_survive_until_thirty_seconds_after_the_last_participant_leaves(monkeypatch):
     now = 100.0
     monkeypatch.setattr("app.game.time", SimpleNamespace(monotonic=lambda: now))

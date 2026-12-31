@@ -104,7 +104,8 @@ def advance(game, bot, order, goal=None, in_range=False):
             return 0, 0
     elif in_range:
         return 0, 0
-    dx, dz = nav.direction(game.bg.routes, bot, goal)
+    navigation = game.bg.nav
+    dx, dz = navigation.direction(game.bg.routes, bot, goal)
     length = math.hypot(dx, dz)
     if length <= 2 or order.carrier:
         return dx, dz
@@ -120,6 +121,6 @@ def advance(game, bot, order, goal=None, in_range=False):
             cross = z*ux-x*uz
             lateral += math.copysign((2-abs(cross))*.27, cross or (1 if p.id < bot.id else -1))
     lateral = min(.55, max(-.55, lateral))
-    if lateral and nav.inside(bot.x+ux-uz*lateral, bot.z+uz+ux*lateral):
+    if lateral and navigation.inside(bot.x+ux-uz*lateral, bot.z+uz+ux*lateral):
         return ux-uz*lateral, uz+ux*lateral
     return dx, dz

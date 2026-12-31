@@ -1,9 +1,9 @@
 import { concealedFrom } from "./special-spells";
 import type { PvpState } from "./pvp-mode";
-import { drawBattlegroundMap } from "./battleground-map";
+import { drawBattlegroundMap, baseGlyph } from "./battleground-map";
 import { bindCombatButton, bindTouchTap } from "./combat-input";
 import "./battleground.css";
-import "./battleground-results-mobile.css";
+import { installScoreboard } from "./battleground-results";
 
 export type BattlegroundTeam = "blue" | "red";
 type Position = {x:number; y:number; z:number};
@@ -17,14 +17,24 @@ export type BattlegroundPickup = Position & {
   kind: "speed" | "restoration" | "berserk";
   remaining: number;
 };
+export type BattlegroundBase = Position & {
+  id: string;
+  name: string;
+  grave: [number, number];
+  owner: BattlegroundTeam | null;
+  attacker: BattlegroundTeam | null;
+  remaining: number;
+};
 export type Battleground = {
   scores: Record<BattlegroundTeam,number>;
   flags: BattlegroundFlag[];
+  bases?: BattlegroundBase[];
   pickups: BattlegroundPickup[];
   respawnIn: number;
 };
 
 const teams = {blue: "Team Blue", red: "Team Red"};
+const battlefield = (bg: Battleground) => bg.bases ? "Suncrest Basin" : "Emberfall Vale";
 const byId = (id: string) => document.getElementById(id)!;
 const shortName = (name: string) => name.replace(/^Bot · /, "");
 const time = (elapsed: number) => Math.floor(elapsed / 60) + ":" + String(Math.floor(elapsed % 60)).padStart(2, "0");
@@ -37,19 +47,98 @@ const label = (node: HTMLElement, value: string) => {
 export function interactableFlag(state: PvpState) {
   const me = state.players[state.you];
   if (!me || !state.battleground || state.matchState !== "running" || state.preparation || me.dead || me.spectator) return;
+  if (state.battleground.bases) {
+    if (me.casting?.abilityId === "suncrest_capture") return;
+    const base = state.battleground.bases.find(b => (b.attacker ?? b.owner) !== me.team &&
+      Math.hypot(me.position.x - b.x, me.position.z - b.z, me.position.y - b.y) <= 5);
+    if (base) return {team:base.id, base};
+    return;
+  }
   const near = state.battleground.flags.filter(f =>
     (f.state === "dropped" || f.state === "home" && f.team !== me.team) &&
     Math.hypot(me.position.x - f.x, me.position.z - f.z, me.position.y - f.y) <= 5);
   return near.find(f => f.team === me.team) ?? near[0];
 }
 
+const direction = `<svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 1 15 15 8 11 1 15Z" fill="currentColor"/></svg>`;
+
 function flagPanel(team: BattlegroundTeam) {
   return `<button class="bgFlag ${team}" data-testid="pvp-flag-${team}" data-team-flag="${team}">
     <img alt="" src="/art/emberfall_flag_${team}.svg">
     <span><b>${teams[team]}</b><small></small><small class="bgShort"></small></span>
-    <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 1 15 15 8 11 1 15Z" fill="currentColor"/></svg>
+    ${direction}
     <strong></strong>
   </button>`;
+}
+
+function resourcePanel(team: BattlegroundTeam) {
+  return `<div class="bgResource ${team}" data-resources="${team}" aria-label="${teams[team]} resources">
+    <strong></strong><span><b></b><small></small></span><i></i>
+  </div>`;
+}
+
+function setupBases(bases: BattlegroundBase[]) {
+  const strip = byId("bgBases");
+  const details = byId("bgBaseDetails");
+  const resources = (team: BattlegroundTeam) => {
+    const panel = byId("bgScore").querySelector<HTMLElement>(`[data-resources="${team}"]`)!;
+    const value = panel.querySelector("strong")!;
+    const count = panel.querySelector("b")!;
+    const rate = panel.querySelector("small")!;
+    return (n:number, score:number) => {
+      label(value, String(score));
+      label(count, n + (n === 1 ? " base" : " bases"));
+      label(rate, ["+0", "+10 / 12s", "+10 / 9s", "+10 / 6s", "+10 / 3s", "+30 / 1s"][n]);
+      panel.style.setProperty("--progress", (score / 20) + "%");
+      panel.classList.toggle("nearVictory", score >= 1800);
+    };
+  };
+  const updateBlue = resources("blue"), updateRed = resources("red");
+  strip.replaceChildren();
+  details.replaceChildren();
+  const badges = new Map<string, {mark:HTMLElement; row:HTMLElement}>();
+  for (const base of bases) {
+    const mark = document.createElement("span");
+    mark.dataset.base = base.id;
+    mark.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${baseGlyph(base.id)}" fill="currentColor" fill-rule="evenodd"/></svg>`;
+    const row = document.createElement("div");
+    row.innerHTML = mark.innerHTML + `<b></b><span></span><small></small>` + direction;
+    label(row.querySelector("b")!, base.name);
+    strip.append(mark);
+    details.append(row);
+    badges.set(base.id, {mark, row});
+  }
+  return (state: PvpState, yaw: number, expanded: boolean) => {
+    const bg = state.battleground!;
+    const me = state.players[state.you];
+    const control = {blue:0,red:0};
+    for (const base of bg.bases!) {
+      if (base.owner && !base.attacker) control[base.owner]++;
+      const {mark, row} = badges.get(base.id)!;
+      const team = base.attacker ?? base.owner;
+      const status = (team ? (team === "blue" ? "Blue" : "Red") : "Neutral") +
+        (base.attacker ? " · " + Math.ceil(base.remaining) + "s" : "");
+      for (const node of [mark,row]) {
+        if (node.dataset.team !== (team ?? "")) node.dataset.team = team ?? "";
+        node.toggleAttribute("data-contested", !!base.attacker);
+      }
+      const summary = base.name + " · " + status;
+      if (mark.title !== summary) {
+        mark.title = summary;
+        if (base.attacker) mark.style.setProperty("--claim", (60 - Math.ceil(base.remaining)) * 6 + "deg");
+      }
+      if (!expanded) continue;
+      const dx = base.x - me.position.x, dz = base.z - me.position.z;
+      const distance = Math.round(Math.hypot(dx,dz));
+      label(row.querySelector("span")!, status);
+      label(row.querySelector("small")!, me.spectator ? "" : distance + " m");
+      const arrow = row.lastElementChild as SVGElement;
+      arrow.style.visibility = me.spectator || distance <= 5 ? "hidden" : "visible";
+      arrow.style.transform = "rotate(" + (Math.atan2(dx, dz) + yaw) + "rad)";
+    }
+    updateBlue(control.blue, bg.scores.blue);
+    updateRed(control.red, bg.scores.red);
+  };
 }
 
 function installFlagPanel(button: HTMLButtonElement, targetPlayer: (id: string) => void) {
@@ -98,8 +187,8 @@ function updatePrompt(state: PvpState, prompt: HTMLButtonElement, hint: HTMLElem
   else if (flag && (me.shield ?? 0) > 10000) text = "End Divine Shield to interact with the flag";
   else if (flag && flag.team !== me.team) {
     if (recent) text = "Pick up again in " + Math.ceil(recent.remaining ?? 0) + "s";
-    else if (me.form && me.form !== "none") text = "Leave animal form to take the flag";
-    else if (me.stealthed) text = "Leave stealth to take the flag";
+    else if (me.form && me.form !== "none") text = "Leave animal form to use the banner";
+    else if (me.stealthed) text = "Leave stealth to use the banner";
   } else if (!flag && bg.flags.some(f => f.carrierId === me.id)) {
     text = bg.flags.some(f => f.team === me.team && f.state === "home")
       ? "Carry the flag to your stand" : "Your flag must be home to score";
@@ -107,7 +196,9 @@ function updatePrompt(state: PvpState, prompt: HTMLButtonElement, hint: HTMLElem
   prompt.hidden = !flag || !!text;
   if (flag) {
     prompt.dataset.flag = flag.team;
-    label(prompt.querySelector("span")!, (flag.team === me.team ? "Return " : "Take ") + teams[flag.team] + " flag");
+    label(prompt.querySelector("span")!, "base" in flag
+      ? (flag.base.owner === me.team ? "Defend " : "Assault ") + flag.base.name + " · 10s"
+      : (flag.team === me.team ? "Return " : "Take ") + teams[flag.team] + " flag");
   }
   label(hint, !flag && !me.dead && notice ? notice : text);
 }
@@ -115,6 +206,17 @@ function updatePrompt(state: PvpState, prompt: HTMLButtonElement, hint: HTMLElem
 // Compare the previous objective state with the latest one. This still gives
 // a clear callout if several network snapshots arrived during one slow frame.
 function flagNotice(before: Battleground, bg: Battleground, state: PvpState) {
+  if (bg.bases) {
+    for (const team of ["blue","red"] as const) {
+      if (before.scores[team] < 1800 && bg.scores[team] >= 1800) return teams[team] + " is near victory!";
+    }
+    for (const base of bg.bases) {
+      const old = before.bases?.find(other => other.id === base.id);
+      if (!old || old.owner === base.owner && old.attacker === base.attacker) continue;
+      if (base.attacker) return teams[base.attacker] + " assaults " + base.name;
+      if (base.owner) return teams[base.owner] + (base.owner === old.owner ? " defended " : " secured ") + base.name;
+    }
+  }
   for (const flag of bg.flags) {
     const previous = before.flags.find(f => f.team === flag.team);
     if (!previous || previous.state === flag.state && previous.carrierId === flag.carrierId) continue;
@@ -134,9 +236,18 @@ function flagNotice(before: Battleground, bg: Battleground, state: PvpState) {
 export function installBattlegroundHud(send: (message: Record<string,unknown>) => void, targetPlayer: (id: string) => void) {
   const hud = byId("hud");
   hud.insertAdjacentHTML("beforeend", `
-    <div id="bgScore" data-testid="pvp-score" aria-label="First to three captures" hidden>
-      ${flagPanel("blue")}<span><b>3</b><time></time><small>TO WIN</small><small class="bgGoal">GOAL 3</small></span>${flagPanel("red")}
+    <div id="bgScore" data-testid="pvp-score" hidden>
+      ${flagPanel("blue")}${resourcePanel("blue")}
+      <button id="bgStats" title="Match statistics · Tab" aria-label="Match statistics" aria-controls="bgLive" aria-expanded="false">
+        <span id="bgBases"></span>
+        <span><time></time><small class="bgGoal">Goal 3</small><small>Stats</small></span>
+      </button>
+      ${flagPanel("red")}${resourcePanel("red")}
     </div>
+    <section id="bgLive" aria-label="Live match statistics" hidden>
+      <header><span>Live stats</span><strong></strong><time></time><button id="bgCloseStats">Close</button></header>
+      <div id="bgLiveScoreboard"></div>
+    </section>
     <div id="bgLists" hidden>
       <button data-list="allies" aria-controls="party" aria-expanded="false" data-testid="bg-allies">Allies <b></b></button>
       <button data-list="foes" aria-controls="pvpOpponents" aria-expanded="false" data-testid="bg-foes">Foes <b></b></button>
@@ -158,9 +269,10 @@ export function installBattlegroundHud(send: (message: Record<string,unknown>) =
     <section>
       <h3>Emberfall Vale</h3>
       <p>First to 3 captures · Your flag must be home to score.</p>
-      <div><img src="/art/emberfall_flag_blue.svg" alt="Team Blue"><span id="bgDetail-blue"></span></div>
-      <div><img src="/art/emberfall_flag_red.svg" alt="Team Red"><span id="bgDetail-red"></span></div>
-      <footer><button id="bgLeave">Concede</button><button id="bgCloseMap">Close map</button></footer>
+      <div class="bgFlagDetail"><img src="/art/emberfall_flag_blue.svg" alt="Team Blue"><span id="bgDetail-blue"></span></div>
+      <div class="bgFlagDetail"><img src="/art/emberfall_flag_red.svg" alt="Team Red"><span id="bgDetail-red"></span></div>
+      <div id="bgBaseDetails"></div>
+      <footer><button id="bgLeave">Concede</button><button id="bgMapStats">Stats</button><button id="bgCloseMap">Close map</button></footer>
     </section>
   </div>`);
   const tactics = byId("bgTactics");
@@ -169,6 +281,11 @@ export function installBattlegroundHud(send: (message: Record<string,unknown>) =
   byId("bgCloseMap").onclick = () => expandMap(false);
   tactics.addEventListener("click", e => { if (e.target === tactics) expandMap(false); });
   const scores = byId("bgScore");
+  const live = byId("bgLive");
+  const statsButton = byId("bgStats") as HTMLButtonElement;
+  const liveTable = installScoreboard(byId("bgLiveScoreboard"), true);
+  let running: PvpState | undefined;
+  let updateBases: ReturnType<typeof setupBases> | undefined;
   const clock = scores.querySelector("time")!;
   const flags = {
     blue: installFlagPanel(scores.querySelector(".blue")!, targetPlayer),
@@ -183,10 +300,29 @@ export function installBattlegroundHud(send: (message: Record<string,unknown>) =
   new ResizeObserver(([entry]) => {
     hud.style.setProperty("--bg-skills", entry.contentRect.height + "px");
   }).observe(byId("action"));
+  function updateStats(state: PvpState, force = false) {
+    const {blue,red} = state.battleground!.scores;
+    label(live.querySelector("strong")!, `${blue} – ${red}`);
+    label(live.querySelector("time")!, time(state.elapsed));
+    liveTable(state, force);
+  }
+  function showStats(show: boolean) {
+    if (show && running) {
+      expandMap(false);
+      updateStats(running, true);
+    }
+    statsButton.setAttribute("aria-expanded", String(show));
+    live.hidden = !show;
+  }
+  bindCombatButton(statsButton, () => showStats(true));
+  byId("bgMapStats").onclick = () => showStats(true);
+  byId("bgCloseStats").onclick = () => showStats(false);
+  live.addEventListener("click", e => { if (e.target === live) showStats(false); });
   function expandMap(expand: boolean) {
+    if (expand) showStats(false);
     map.classList.toggle("expanded", expand);
     map.setAttribute("aria-expanded", String(expand));
-    map.title = expand ? "Close map" : "Enlarge map · North is up";
+    map.title = expand ? "Close map · M" : "Enlarge map · M · North is up";
   }
   map.onclick = () => {
     if (document.body.classList.contains("pvpBattleground")) expandMap(!map.classList.contains("expanded"));
@@ -200,20 +336,28 @@ export function installBattlegroundHud(send: (message: Record<string,unknown>) =
     }
   };
   window.addEventListener("keydown", event => {
-    if (event.key === "Escape" && map.classList.contains("expanded")) {
-      event.stopImmediatePropagation();
-      expandMap(false);
-    }
+    if (!running || document.body.dataset.mode !== "running" || event.ctrlKey || event.metaKey || event.altKey || document.querySelector("dialog[open]") ||
+        (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches("input,textarea,select")))) return;
+    const expanded = map.classList.contains("expanded");
+    const close = event.key === "Escape" && (expanded || !live.hidden);
+    if (!close && event.code !== "KeyM" && event.code !== "Tab") return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.repeat) return;
+    if (event.code === "KeyM") expandMap(!expanded);
+    else if (event.code === "Tab") showStats(live.hidden);
+    else if (expanded) expandMap(false);
+    else showStats(false);
   }, true);
   const scoreboard = installScoreboard(byId("endScoreboard"));
-  let previousActive = false;
   let previous: Battleground | undefined;
   let notice = "", noticeUntil = 0;
   return (state: PvpState, yaw: number) => {
     const bg = state.battleground;
     const active = !!bg && state.matchState === "running";
-    if (active !== previousActive) {
-      previousActive = active;
+    const changed = active !== !!running || (active && running?.arena?.id !== state.arena?.id);
+    running = active ? state : undefined;
+    if (changed) {
       scores.hidden = !active;
       lists.hidden = !active;
       showList();
@@ -222,12 +366,27 @@ export function installBattlegroundHud(send: (message: Record<string,unknown>) =
       previous = undefined;
       noticeUntil = 0;
       expandMap(false);
+      showStats(false);
+      byId("bgLiveScoreboard").replaceChildren();
       if (active) {
         byId("endScoreboard").replaceChildren();
+        const name = battlefield(bg);
+        const basin = !!bg.bases;
+        const goal = basin ? "2,000 resources" : "3 captures";
+        scores.setAttribute("aria-label", "First to " + goal);
+        scores.classList.toggle("basin", basin);
+        tactics.classList.toggle("basin", basin);
+        label(scores.querySelector(".bgGoal")!, basin ? "Goal 2000" : "Goal 3");
+        label(tactics.querySelector("h3")!, name);
+        label(tactics.querySelector("p")!, basin
+          ? "First to 2,000 · Stand still for 10s to open a banner. Hold for 60s to earn resources."
+          : "First to 3 captures · Your flag must be home to score.");
+        updateBases = bg.bases ? setupBases(bg.bases) : undefined;
         map.tabIndex = 0;
         map.setAttribute("role","button");
-        map.setAttribute("aria-label","Emberfall Vale map");
+        map.setAttribute("aria-label",name + " map");
       } else {
+        tactics.classList.remove("basin");
         for (const attr of ["tabindex","role","title","aria-expanded"]) map.removeAttribute(attr);
         map.setAttribute("aria-label","Arena map with allies and visible opponents");
       }
@@ -235,7 +394,7 @@ export function installBattlegroundHud(send: (message: Record<string,unknown>) =
     if (!bg) return;
     if (state.matchState === "victory") {
       const winner = state.winner === "blue" ? teams.blue : teams.red;
-      const reason = Math.max(bg.scores.blue,bg.scores.red) === 3 ? "" : " by forfeit";
+      const reason = Math.max(bg.scores.blue,bg.scores.red) >= (bg.bases ? 2000 : 3) ? "" : " by forfeit";
       const result = state.winner === "draw" ? "Draw" : winner + " wins" + reason;
       label(byId("pvpWinner"), `${result} · Team Blue ${bg.scores.blue} – ${bg.scores.red} Team Red · ${time(state.elapsed)}`);
       scoreboard(state);
@@ -251,7 +410,9 @@ export function installBattlegroundHud(send: (message: Record<string,unknown>) =
     label(aliveCounts[1], String(living.length - allies));
     label(clock, time(state.elapsed));
     label(byId("level"), me.team === "blue" ? teams.blue : teams.red);
-    label(byId("wave"), (me.spectator ? "Watching" : "Emberfall Vale") + " · " + time(state.elapsed));
+    label(byId("wave"), (me.spectator ? "Watching" : battlefield(bg)) + " · " + time(state.elapsed));
+    if (!live.hidden) updateStats(state);
+    updateBases?.(state, yaw, map.classList.contains("expanded"));
     for (const flag of bg.flags) flags[flag.team](state, flag, yaw);
     const event = previous && flagNotice(previous,bg,state);
     if (event) {
@@ -261,103 +422,5 @@ export function installBattlegroundHud(send: (message: Record<string,unknown>) =
     previous = bg;
     updatePrompt(state, prompt, hint, state.elapsed < noticeUntil ? notice : "");
     drawBattlegroundMap(map, state, yaw);
-  };
-}
-
-const columns = [
-  ["Name", "name", "", "Name"],
-  ["Killing Blows", "kills", "combat", "Killing Blows"],
-  ["Kills", "honorableKills", "combat", "Kills"],
-  ["Deaths", "deaths", "combat", "Deaths"],
-  ["Damage Done", "damage", "output", "Damage"],
-  ["Healing Done", "healing", "output", "Healing"],
-  ["Flag Captures", "flagCaptures", "flags", "Captures"],
-  ["Flag Returns", "flagReturns", "flags", "Returns"],
-  ["Honor Gained", "honor", "flags", "Honor"],
-] as const;
-type StatKey = typeof columns[number][1];
-type Fighter = PvpState["players"][string];
-function compare(a: Fighter, b: Fighter, key: StatKey) {
-  return key === "name" ? a.name.localeCompare(b.name) : (a.statsSummary[key] ?? 0) - (b.statsSummary[key] ?? 0);
-}
-
-function installScoreboard(container: HTMLElement) {
-  let round: number | undefined;
-  let sortKey: StatKey = "kills", order = -1;
-  let table: HTMLTableElement;
-  function renderRows(state: PvpState) {
-    const fighters = Object.values(state.players).filter(p => !p.spectator && p.team);
-    fighters.sort((a,b) => order * compare(a,b,sortKey) || compare(b,a,"honor"));
-    const body = table.tBodies[0];
-    body.replaceChildren();
-    for (const fighter of fighters) {
-      const row = body.insertRow();
-      row.className = fighter.team === "blue" ? "blue" : "red";
-      if (fighter.id === state.you) row.classList.add("self");
-      const name = row.insertCell();
-      const icon = document.createElement("img");
-      icon.src = "/art/" + fighter.classId + ".svg";
-      icon.alt = state.classes[fighter.classId]?.name ?? "";
-      icon.title = icon.alt;
-      name.append(icon, shortName(fighter.name));
-      name.title = fighter.name + " · " + (fighter.team === "blue" ? teams.blue : teams.red);
-      for (const [,key,group] of columns) {
-        if (key === "name") continue;
-        const value = fighter.statsSummary[key] ?? 0;
-        const cell = row.insertCell();
-        cell.dataset.group = group;
-        cell.title = String(Math.round(value));
-        if (key === "flagCaptures" || key === "flagReturns") {
-          if (value) {
-            const ownFlag = key === "flagReturns";
-            const team = ownFlag === (fighter.team === "blue") ? "blue" : "red";
-            const flag = document.createElement("img");
-            flag.alt = teams[team] + " flag";
-            flag.src = "/art/emberfall_flag_" + team + ".svg";
-            cell.append(flag, " × " + value);
-          }
-        } else cell.textContent = value >= 1000 ? +(value / 1000).toFixed(1) + "K" : String(Math.round(value));
-      }
-    }
-    for (const th of table.tHead!.rows[0].cells) {
-      th.setAttribute("aria-sort", th.dataset.key === sortKey ? (order === 1 ? "ascending" : "descending") : "none");
-    }
-  }
-  return (state: PvpState) => {
-    if (round === state.roundNumber && table?.isConnected) return;
-    round = state.roundNumber;
-    container.innerHTML = `
-      <div class="bgResultViews" role="group" aria-label="Scoreboard columns">
-        <button data-view="flags" aria-pressed="true">Flags</button>
-        <button data-view="combat" aria-pressed="false">Kills</button>
-        <button data-view="output" aria-pressed="false">Damage &amp; healing</button>
-      </div>
-      <table class="bgTable" data-testid="pvp-battleground-results" data-view="flags">
-      <caption><span>Emberfall Vale</span></caption>
-      <thead><tr>${columns.map(([name,key,group,short]) => `<th scope="col" data-key="${key}" data-group="${group}">
-        <button aria-label="${name}" data-short="${short}"><span>${name}</span></button></th>`).join("")}</tr></thead>
-      <tbody></tbody></table>`;
-    table = container.querySelector("table")!;
-    // Keep row order and scroll position when comparing the same players
-    // across stat groups. Only sorting a column replaces the table body.
-    const views = container.querySelectorAll<HTMLButtonElement>(".bgResultViews button");
-    for (const view of views) {
-      view.onclick = () => {
-        table.dataset.view = view.dataset.view;
-        views.forEach(button => button.setAttribute("aria-pressed", String(button === view)));
-      };
-    }
-    for (const th of table.tHead!.rows[0].cells) {
-      th.querySelector("button")!.onclick = () => {
-        const key = th.dataset.key as StatKey;
-        order = key === sortKey ? -order : key === "name" ? 1 : -1;
-        sortKey = key;
-        renderRows(state);
-        container.scrollTop = 0;
-      };
-    }
-    renderRows(state);
-    container.scrollTop = 0;
-    container.scrollLeft = 0;
   };
 }

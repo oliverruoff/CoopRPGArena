@@ -2,6 +2,20 @@
 
 Open `/pvp` on the same server as your friends. Everyone shares one PvP lobby. Co-op matches continue independently. The PvP server ignores journal talents and co-op gear.
 
+## Battleground controls
+
+Select **Battleground** and open the map picker by clicking the current map name. In either battleground, **M** toggles the map and **Tab** toggles the live scoreboard. On touch, tap the minimap or score. Cycle enemies with **G** and allies with **Shift+G**. Press **B** to mount or dismount and **T** to interact with the nearby objective.
+
+## Suncrest Basin
+
+Join a team, choose a class and use **Quick build**. **15 vs 15** fills open slots with bots. Smaller presets and custom lineups also work. Click **Ready for battle**. Run at 7 m/s or ride at 14 m/s. Deep water forces riders to swim. Take the bridges or the shallow ford to keep your mount. Buildings provide solid cover. The banners are outdoors.
+
+* Stand still at a banner for ten seconds to assault it. Moving or taking direct damage interrupts the attempt. Hold the contested base for 60 seconds to secure it. The previous owner can defend it with a ten-second interaction during that window.
+* Only secured bases generate resources. One, two, three or four bases give a total of 10 resources every 12, 9, 6 or 3 seconds respectively. All five give 30 per second. The first team to reach 2,000 wins.
+* At each 30-second wave, fallen players revive at their nearest secured graveyard or back at the keep if none are available. Each base has a random power-up that respawns after three minutes.
+
+Run `python scripts/bake_suncrest.py` from the repository root with NumPy, SciPy and Pillow to rebuild the shared terrain. Commit the client files in `client/public/suncrest/` and both `server/app/game_data/suncrest.*` files together.
+
 ## Emberfall Vale
 
 Select **Battleground** and join Team Blue (north) or Team Red (south). Pick a class and use **Quick build** or spend all ten points. **5 vs 5** and **10 vs 10** count humans, replace bots, and roll classes within roles. **Custom** lets you add and remove individual bots for uneven matches. Click **Ready for battle**. The first client load of the valley transfers about 15 MB.
@@ -68,7 +82,7 @@ Bear Form grants Bear Bash, which stuns nearby enemies within 3 m for 1.5 second
 
 Warriors can use Execute only below 35% target health. The action button glows gold when your selected enemy is in reach, you have enough rage and the strike is ready. A priest can cast Barrier on an ally or themselves. Frost Shield protects only the mage and slows melee attackers by 25% for 2.5 seconds. The blue shield icon next to your health shows how much damage you can still absorb.
 
-Move with WASD, jump with Space and press Tab to cycle opponents. Shift + Tab selects allies. Select a character directly by clicking or tapping. The twelve action slots use 1–7, Q, E, F, R and `<`. Press V to show or hide green health bars above teammates. They start hidden. Drag abilities between slots to change the order. The minimap shows your position in gold, allies in blue and visible opponents in red. A white ring identifies your target.
+Move with WASD, jump with Space and press Tab (G in battlegrounds) to cycle opponents. Hold Shift to select allies. Select a character directly by clicking or tapping. The twelve action slots use 1–7, Q, E, F, R and `<`. Press V to show or hide green health bars above teammates. They start hidden. Drag abilities between slots to change the order. The minimap shows your position in gold, allies in blue and visible opponents in red. A white ring identifies your target.
 
 Click or tap an enemy portrait below the minimap to target a fighter, even off-screen. A greyed-out portrait means the fighter is down or hidden from you. The target frame shows their current and maximum resource. A matching bar under their overhead health bar tracks mana, rage, energy or focus.
 

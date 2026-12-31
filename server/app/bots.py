@@ -4,7 +4,7 @@ import random
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from . import bot_roles, tactics, emberfall_bots
+from . import bot_roles, tactics, emberfall_bots, suncrest, suncrest_bots
 from .encounters import danger_clearance, in_danger
 
 HEALING = {
@@ -495,18 +495,24 @@ def drive(game, bot, now, pvp):
     order = None
     if bg:
         healer = bot.class_id in HEALING and bot.bot_role not in ("damage", "tank")
-        order = emberfall_bots.orders(game, bot, now, healer)
+        strategy = suncrest_bots if isinstance(bg, suncrest.Battleground) else emberfall_bots
+        order = strategy.orders(game, bot, now, healer)
+        if bot.casting:
+            return
     target_distance = game._distance if pvp else game._target_distance
     if pvp:
         foes = [p for p in game.players.values() if game._is_enemy_locked(bot, p)
                 and not p.dead and (not bg or target_distance(bot, p) <= 28)
-                and tactics.visible(bot, p, now) and not tactics.protected(p, now)]
+                and tactics.visible(bot, p, now) and not tactics.protected(p, now)
+                and (not isinstance(bg, suncrest.Battleground) or sight(p))]
     else:
         foes = [e for e in game.enemies.values() if e.hp > 0 and not tactics.protected(e, now)]
 
     def score(foe):
         priority = role_priority(game, bot, foe, pvp) + (3 if foe.id == bot.target_id else 0)
         if bg:
+            if suncrest.opening(foe):
+                priority += 30
             if bg.carried(foe):
                 priority += 16
             target = game.players.get(foe.target_id)

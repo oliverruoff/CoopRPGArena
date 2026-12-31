@@ -10,8 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import bot_roles, bots, emberfall, end_match
-from . import emberfall_nav as nav
+from . import battleground, bot_roles, bots, emberfall, end_match, suncrest
 from . import pvp_moonwake as moonwake
 from .casting import stop_cast, swing_state
 from . import dark_classes as dark, tactics
@@ -29,7 +28,7 @@ MAX_PVP_SPELLS = 6
 PREPARATION_SECONDS = 8.0
 PREPARATION_RAGE = 25  # One Shield Wall. The unused reserve expires at gate lift.
 FFA_RADIUS = 21.0
-ARENA_POOLS = {"battleground": ("emberfall",),
+ARENA_POOLS = {"battleground": ("emberfall", "suncrest"),
                "teams": ("blade_ridge", "skyreach", "duskveil", "moonwake"),
                "ffa": ("tidevault", "skyreach", "duskveil", "moonwake")}
 ROUND_ARENAS = {"skyreach": "Skyreach Highlands", "tidevault": "Tidevault", "duskveil": "Duskveil Abbey",
@@ -37,6 +36,7 @@ ROUND_ARENAS = {"skyreach": "Skyreach Highlands", "tidevault": "Tidevault", "dus
 # Each (x, z, radius) is shared by movement, ability rays, bots and the client.
 ARENA_COVER = {
     "emberfall": (),
+    "suncrest": (),
     "moonwake": moonwake.COVER,
     "blade_ridge": ((-8.0, 0.0, 1.4), (8.0, 0.0, 1.4)),
     "skyreach": tuple((x, z, 1.4) for x in (-7.0, 7.0) for z in (-7.0, 7.0)),
@@ -251,7 +251,7 @@ class PvPGame:
         self.gates_open_at: float | None = None
         self.winner: str | None = None
         self.mode = "teams"
-        self.bg: emberfall.Battleground | None = None
+        self.bg: battleground.Battleground | None = None
         self.arena_choice = "random"
         self.selected_arena = "blade_ridge"
         self.round_number = 0
@@ -351,8 +351,38 @@ class PvPGame:
             return
         # selected_arena is also the socket's geometry revision. Keep a concrete
         # preview in the lobby and roll once on the server at each match start.
-        self.arena_choice = "emberfall" if self.mode == "battleground" else choice
+        if self.mode == "battleground" and choice == "random":
+            choice = "emberfall"
+        if choice == "suncrest" and any(self._roster_size(side) > 15 for side in battleground.TEAMS):
+            return
+        self.arena_choice = choice
         self.selected_arena = ARENA_POOLS[self.mode][0] if choice == "random" else choice
+        for p in self.players.values():
+            self._preview_stats_locked(p)
+
+    def _roster_size(self, side):
+        return sum(p.team == side and not p.spectator for p in self.players.values())
+
+    def _select_team_locked(self, player, team):
+        if team not in battleground.TEAMS:
+            return
+        if player.team != team:
+            if self._team_count_locked(team) >= self.max_team_size:
+                return
+            if self.selected_arena == "suncrest" and self._roster_size(team) >= self.max_team_size:
+                # Preserve a full match when switching sides. Prefer replacing
+                # a random generalist over a deliberately chosen specialist.
+                bot = min((p for p in self.players.values() if p.team == team and p.is_bot),
+                          key=lambda p: (not p.random_class, p.bot_role != bot_roles.BALANCED), default=None)
+                if bot is None:
+                    return
+                if player.team:
+                    bot.team = player.team
+                else:
+                    self.players.pop(bot.id)
+            player.team = team
+        player.ready = False
+        self._update_countdown_locked()
 
     @property
     def circular_arena(self) -> bool:
@@ -360,8 +390,9 @@ class PvPGame:
 
     @property
     def max_team_size(self) -> int:
-        # A custom battleground can accommodate all connected humans on
-        # either side. The two quick-fill presets have their own fixed sizes.
+        if self.selected_arena == "suncrest":
+            return 15
+        # Custom Emberfall games can accommodate all connected humans on either side.
         if self.mode == "battleground":
             return max(10, sum(not p.is_bot for p in self.players.values()))
         return MAX_TEAM_SIZE
@@ -405,11 +436,7 @@ class PvPGame:
                 player.ready = False
                 self._update_countdown_locked()
             elif typ == "select_team" and self.match_state == "lobby" and self.mode != "ffa":
-                team = msg.get("team")
-                if team in ("blue", "red") and (player.team == team or self._team_count_locked(team) < self.max_team_size):
-                    player.team = team
-                    player.ready = False
-                    self._update_countdown_locked()
+                self._select_team_locked(player, msg.get("team"))
             elif typ == "select_class" and self.match_state == "lobby" and not player.spectator:
                 class_id = msg.get("classId")
                 if isinstance(class_id, str) and class_id in self.classes and class_id != player.class_id:
@@ -453,11 +480,14 @@ class PvPGame:
                 if self.mode == "ffa":
                     self._join_ffa_locked(player)
                 elif not player.team:
-                    player.team = next((t for t in ("blue", "red") if self._team_count_locked(t) < self.max_team_size), None)
+                    seats = self._roster_size if self.selected_arena == "suncrest" else self._team_count_locked
+                    player.team = next((t for t in battleground.TEAMS if seats(t) < self.max_team_size), None)
                 if not player.team:
                     return
                 opposing = "red" if player.team == "blue" else "blue"
                 team = player.team if msg.get("side") == "ally" else opposing
+                if self.selected_arena == "suncrest" and self._roster_size(team) >= self.max_team_size:
+                    return
                 name = "Training Bot" if "classId" not in msg else None
                 self._add_bot_locked(team, class_id, name, True, role)
             elif (typ == "set_bot_role" and self.match_state == "lobby" and not player.spectator
@@ -526,20 +556,21 @@ class PvPGame:
                 self._restart_lobby_locked()
 
     def _quick_fill_locked(self, player, size):
-        if type(size) is not int or size not in (5, 10) or player.spectator or player.is_bot:
+        sizes = (5, 10, 15) if self.selected_arena == "suncrest" else (5, 10)
+        if type(size) is not int or size not in sizes or player.spectator or player.is_bot:
             return
-        counts = {side: self._team_count_locked(side) for side in emberfall.TEAMS}
+        counts = {side: self._team_count_locked(side) for side in battleground.TEAMS}
         if max(counts.values()) > size:
             return
         if not player.team:
-            player.team = next((side for side in emberfall.TEAMS if counts[side] < size), None)
+            player.team = next((side for side in battleground.TEAMS if counts[side] < size), None)
             if not player.team:
                 return
             counts[player.team] += 1
         for bot in list(self.players.values()):
             if bot.is_bot:
                 self.players.pop(bot.id)
-        for side in emberfall.TEAMS:
+        for side in battleground.TEAMS:
             for slot in range(size - counts[side]):
                 # Guarantee some support without fixing a single class.
                 role = "healer" if slot < size // 5 else ("tank" if slot == size // 5 else "balanced")
@@ -642,6 +673,8 @@ class PvPGame:
             return
         base = self.classes[player.class_id]["baseStats"]
         stats = dict(base)
+        if self.selected_arena == "suncrest":
+            stats["moveSpeed"] = suncrest.RUN_SPEED
         for choice in player.build:
             if not choice.startswith("stat:") or not self._choice_available_locked(player, choice):
                 continue
@@ -671,8 +704,12 @@ class PvPGame:
             self.countdown_until = None
             return
         self.match_state = "running"
-        self.bg = emberfall.Battleground() if self.mode == "battleground" else None
-        self.selected_arena = random.choice(ARENA_POOLS[self.mode]) if self.arena_choice == "random" else self.arena_choice
+        if self.mode == "battleground":
+            self.selected_arena = "suncrest" if self.arena_choice == "suncrest" else "emberfall"
+            self.bg = suncrest.Battleground() if self.selected_arena == "suncrest" else emberfall.Battleground()
+        else:
+            self.bg = None
+            self.selected_arena = random.choice(ARENA_POOLS[self.mode]) if self.arena_choice == "random" else self.arena_choice
         self.countdown_until = None
         self.gates_open_at = time.monotonic() + PREPARATION_SECONDS
         self.winner = None
@@ -696,10 +733,10 @@ class PvPGame:
             player.y = 0
             if self.bg:
                 team = [p for p in active if p.team == player.team]
-                emberfall.spawn(self, player, team.index(player))
+                self.bg.spawn(self, player, team.index(player))
                 if player.is_bot:
                     number = team.index(player)
-                    names = emberfall.CALLSIGNS[player.team]
+                    names = battleground.CALLSIGNS[player.team]
                     name = names[number] if number < len(names) else f"{names[number % len(names)]}{number + 1}"
                     player.name = "Bot · " + name
             elif self.mode == "ffa":
@@ -855,6 +892,8 @@ class PvPGame:
                     self._interrupt_movement_locked(player)
             slow = 1 - player.slow_percent if now < player.slow_until else 1
             speed = player.move_speed * slow
+            if self.selected_arena == "suncrest" and player.y < 0:
+                speed *= suncrest.SWIM_FACTOR
             if tactics.moving_away(self, player, dx, dz, now, True):
                 speed *= 1.10
             player.x += dx * speed * dt
@@ -895,10 +934,12 @@ class PvPGame:
             if cast["channelTick"] <= cast["endAt"] + 0.001:
                 self._apply_effect_locked(player, target, ability, cast["channel"], None)
                 cast["channelTick"] += cast["interval"]
-        if player.casting and now >= player.casting["endAt"]:
+        # All openings resolve with the other objective timers after combat,
+        # so a shared frame doesn't favor the first player in the roster.
+        if player.casting and now >= player.casting["endAt"] and not suncrest.opening(player):
             cast = player.casting
             stop_cast(player, now)
-            if self.bg and cast["abilityId"] == emberfall.WARHORSE:
+            if self.bg and cast["abilityId"] == battleground.WARHORSE:
                 self.bg.finish_mount(self, player, now)
             elif "channel" in cast:
                 self._emit_locked({"type": "cast_complete", "sourceId": player.id, "targetId": cast["targetId"], "abilityId": cast["abilityId"]})
@@ -931,8 +972,8 @@ class PvPGame:
         bots.steer(player, x - player.x, z - player.z)
 
     def _resolve_arena_position_locked(self, player: PvPPlayer, dt: float, previous_x: float | None = None, previous_z: float | None = None) -> None:
-        if self.selected_arena == "emberfall":
-            return nav.resolve(player, dt, previous_x, previous_z)
+        if self.bg:
+            return self.bg.nav.resolve(player, dt, previous_x, previous_z)
         if self.circular_arena:
             scale = FFA_RADIUS / max(FFA_RADIUS, math.hypot(player.x, player.z))
             player.x *= scale
@@ -1029,8 +1070,8 @@ class PvPGame:
         return closest
 
     def _surface_height_locked(self, x: float, z: float, current_y: float) -> float:
-        if self.selected_arena == "emberfall":
-            return nav.surface(x, z, current_y)
+        if self.bg:
+            return self.bg.nav.surface(x, z, current_y)
         if self.selected_arena == "moonwake":
             return moonwake.height(x, z)
         if self.circular_arena:
@@ -1143,7 +1184,7 @@ class PvPGame:
                 return
             gx, gz = coordinates
             if self.bg:
-                inside = nav.inside(gx, gz)
+                inside = self.bg.nav.inside(gx, gz)
             else:
                 inside = math.hypot(gx, gz) <= FFA_RADIUS if self.circular_arena else self._is_inside_arena_boundary_locked(gx, gz)
             if not inside:
@@ -1153,7 +1194,7 @@ class PvPGame:
             point = PvPPlayer("", "", reconnect_token="", x=gx, z=gz, y=self._surface_height_locked(gx, gz, player.y))
             # Leap skips the movement grid in flight. Its landing must still
             # respect one-way hillsides, while ground spells can target them.
-            if self.bg and ability_id == "warrior_heroic_leap" and point.y > player.y and nav.downhill_only(gx, gz):
+            if self.bg and ability_id == "warrior_heroic_leap" and point.y > player.y and self.bg.nav.downhill_only(gx, gz):
                 return self._reject_cast_locked(player, ability_id, "bounds")
             if not self._has_los_locked(player, point):
                 return self._reject_cast_locked(player, ability_id, "sight")
@@ -1288,7 +1329,7 @@ class PvPGame:
             return tactics.apply(self, player, target, ability, now, True)
         for effect in ability.get("effects", []):
             self._apply_effect_locked(player, target, ability, effect, ground)
-        if self.bg and (emberfall.immune(player, now) or now < player.stealth_until):
+        if self.bg and (battleground.immune(player, now) or now < player.stealth_until):
             self.bg.drop(self, player, now)
 
     def _apply_effect_locked(self, source: PvPPlayer, target: PvPPlayer | None, ability: dict[str, Any], effect: dict[str, Any], ground: dict[str, Any] | None) -> None:
@@ -1572,9 +1613,9 @@ class PvPGame:
                 return
         raw *= tactics.damage_factor(self, source, ability_id)
         if self.bg:
-            if tactics.active(source, emberfall.BERSERK, now):
+            if tactics.active(source, battleground.BERSERK, now):
                 raw *= 1.30
-            if tactics.active(target, emberfall.BERSERK, now):
+            if tactics.active(target, battleground.BERSERK, now):
                 raw *= 1.10
         mitigation = target.stats.get("armor" if school == "physical" else "resistance", 0)
         mark = .05 if tactics.active(target, tactics.MARK, now, source.id) else 0
@@ -1598,8 +1639,10 @@ class PvPGame:
             target.shield_until = 0
             target.active_effects[:] = [e for e in target.active_effects if e["abilityId"] != "priest_barrier"]
         damage = min(target.hp, damage - absorbed)
-        if self.bg and damage > 0 and tactics.active(target, emberfall.RESTORATION, now):
-            tactics.cancel_buff(self, target, emberfall.RESTORATION, now, True)
+        if damage > 0 and not periodic and suncrest.opening(target):
+            self._interrupt_attack_locked(target, now, "damage")
+        if self.bg and damage > 0 and tactics.active(target, battleground.RESTORATION, now):
+            tactics.cancel_buff(self, target, battleground.RESTORATION, now, True)
         tactics.damaged(self, source, target, damage, ability_id, now, True)
         dark.shorten_siphon(target, damage, now)
         target.hp = max(0, target.hp - damage)
@@ -1689,7 +1732,7 @@ class PvPGame:
         if tactics.protected(player, now):
             return
         for hot in list(player.hots):
-            if hot["abilityId"] in ("mage_conjure_food", emberfall.RESTORATION):
+            if hot["abilityId"] in ("mage_conjure_food", battleground.RESTORATION):
                 tick_roll(self, player, hot, now)
                 continue
             if now >= hot["endAt"]:
@@ -1783,8 +1826,11 @@ class PvPGame:
             return
         if self.bg:
             now = time.monotonic()
-            sides = {side for side, score in self.bg.scores.items() if score >= emberfall.CAPTURES_TO_WIN}
-            if not sides:
+            sides = {side for side, score in self.bg.scores.items() if score >= self.bg.goal}
+            if len(sides) > 1:
+                # A simultaneous finish is a draw, independent of roster order.
+                sides.clear()
+            elif not sides:
                 # A wipe is temporary. Conceding or abandoning the last seat
                 # on a side is permanent, even when it happens between waves.
                 remaining = [p for p in self.players.values() if p.team and not p.spectator and not p.surrendered
@@ -1819,8 +1865,8 @@ class PvPGame:
         return math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2)
 
     def _has_los_locked(self, a: PvPPlayer, b: PvPPlayer) -> bool:
-        if self.selected_arena == "emberfall":
-            return not nav.blocks(a, b)
+        if self.bg:
+            return not self.bg.nav.blocks(a, b)
         if self.selected_arena == "blade_ridge" and _bridge_blocks(a, b):
             return False
         if self.selected_arena == "moonwake" and moonwake.blocks(a, b):
@@ -1885,13 +1931,13 @@ class PvPGame:
                     continue
                 # Visibility is private. The broadcast's actor may also be sent to a different viewer.
                 actor = snapshot["players"][pid] = snapshot["players"][pid].copy()
-                if (self.bg and self._distance(viewer, other) > emberfall.VIEW_DISTANCE) or not self._has_los_locked(viewer, other):
+                if (self.bg and self._distance(viewer, other) > battleground.VIEW_DISTANCE) or not self._has_los_locked(viewer, other):
                     actor["occluded"] = True
                 # Check the companion itself. A wolf in the open remains a
                 # target even when its hunter ducks behind a pillar.
                 if actor.get("summons"):
                     blocked = {s.id for s in other.battle.summons
-                               if (self.bg and self._distance(viewer, s) > emberfall.VIEW_DISTANCE)
+                               if (self.bg and self._distance(viewer, s) > battleground.VIEW_DISTANCE)
                                or not self._has_los_locked(viewer, s)}
                     if blocked:
                         actor["summons"] = [s for s in actor["summons"] if s["id"] not in blocked]
@@ -1959,6 +2005,8 @@ class PvPGame:
 
     def _arena_dict(self) -> dict[str, Any]:
         pillars = [{"x": x, "z": z, "radius": r} for x, z, r in self.pillars]
+        if self.selected_arena == "suncrest":
+            return {"id": "suncrest", "name": "Suncrest Basin", "bounds": suncrest.BOUNDS, "pillars": []}
         if self.selected_arena == "emberfall":
             return {"id": "emberfall", "name": "Emberfall Vale", "bounds": emberfall.BOUNDS, "pillars": []}
         if self.circular_arena:
@@ -1997,6 +2045,8 @@ class PvPGame:
                 self.gates_open_at = time.monotonic()
             elif action == "set_elapsed" and self.match_state == "running":
                 self.gates_open_at = time.monotonic() - max(0, float(payload["seconds"]))
+            elif action == "advance_basin" and self.match_state == "running" and isinstance(self.bg, suncrest.Battleground):
+                self.bg.debug_advance(self, time.monotonic(), max(0, min(3600, float(payload["seconds"]))))
             elif action == "set_player_hp":
                 player = self.players[payload["playerId"]]
                 player.hp = max(0, float(payload["hp"]))

@@ -1,5 +1,5 @@
 import { Matrix, Scene, Vector3 } from "@babylonjs/core";
-import { emberfallSurface } from "./emberfall-surface";
+import { battlegroundSurface } from "./emberfall";
 import { createGroundField, type AimSurface, type Point } from "./ground-field";
 import { bindContact } from "./combat-input";
 import { pvpHeight } from "./pvp-terrain";
@@ -30,6 +30,7 @@ export const failures: Record<string, string> = {
   casting: "Already casting",
   moving: "Stand still to cast",
   flag: "Flag carriers cannot mount",
+  water: "Leave deep water to mount",
   rooted: "Rooted · Movement skills unavailable",
   stunned: "Stunned",
   form: "Wrong form",
@@ -65,7 +66,7 @@ function invalidPosition(point: Hit, surface: AimSurface, reach: number) {
     const start = new Vector3(origin.x, from + 1.35, origin.z);
     const ray = new Vector3(dx, (point.y ?? from) - from, dz);
     const length = ray.length();
-    return length > .05 && emberfallSurface.trace(start,ray.normalize(),length) < length - .05 ? failures.sight : "";
+    return length > .05 && battlegroundSurface.trace(start,ray.normalize(),length) < length - .05 ? failures.sight : "";
   }
   const to = pvp ? pvpHeight(pvp, point.x, point.z) : 0;
   const terraces=pvp?.arena?.terraces;
@@ -90,7 +91,7 @@ function onGround(scene: Scene, x: number, y: number, pvp?: PvpState): Hit | nul
   // Analytic ray intersections keep aiming independent of the number of scene meshes.
   const { origin: o, direction: d } = scene.createPickingRay(x, y, identity, scene.activeCamera);
   if (pvp?.mode==="battleground") {
-    const distance=emberfallSurface.trace(o,d,84,true);
+    const distance=battlegroundSurface.trace(o,d,84,true);
     return distance<84 ? {x:o.x+d.x*distance,y:o.y+d.y*distance,z:o.z+d.z*distance} : null;
   }
   if (d.y >= -1e-5) return null;
