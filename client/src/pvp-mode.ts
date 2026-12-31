@@ -94,7 +94,7 @@ function statDescription(a: Attribute) {
 
 export function pvpWsUrl(defaultUrl: string, token: string) {
   const base = defaultUrl.replace(/\/ws(?:\?.*)?$/, "/ws/pvp");
-  return token ? `${base}?token=${encodeURIComponent(token)}` : base;
+  return base + "?actors=delta1" + (token ? "&token=" + encodeURIComponent(token) : "");
 }
 
 // Project the PvP state onto the common combat renderer without inventing
@@ -104,7 +104,13 @@ export function adaptPvpSnapshot(raw: any, previous: any) {
   const classes = raw.classes ?? previous?.classes ?? {};
   const abilities = raw.abilities ?? previous?.abilities ?? {};
   const attributes = raw.attributes ?? previous?.attributes ?? {};
-  const players = Object.fromEntries(Object.entries<any>(raw.players).map(([id, p]) => {
+  const players = Object.fromEntries(Object.entries<any>(raw.players).map(([id, patch]) => {
+    // The ordered socket always starts with a full roster. Every subsequent
+    // patch lists all current IDs, including unchanged players and new arrivals.
+    const prior = raw.actorDelta && id !== raw.you && previous?.players[id];
+    if (prior && !raw.actorDelta[id] && Object.keys(patch).length === 0) return [id, prior];
+    const p = prior ? {...prior, ...patch} : patch;
+    if (prior) for (const key of raw.actorDelta[id] ?? []) delete p[key];
     const activeEffects = p.activeEffects.map((effect: any) => ({
       ...effect, id: `${id}:${effect.sourceId}:${effect.abilityId}`, permanent: effect.permanent || effect.remaining > 3600, stacks: 1
     }));
@@ -221,7 +227,7 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, 
           <span class="pvpEyebrow">Battle rules</span>
           <p id="pvpRulesText"></p>
 
-          <p id="pvpControls">Tab cycles enemies. Shift + Tab selects allies. Drag spells to move them.</p>
+          <p id="pvpControls">Tab cycles enemies. Y cycles allies. Shift + Tab toggles live stats.</p>
           <p id="pvpLock"></p>
         </div>
       </section>
@@ -349,7 +355,7 @@ function renderChoices(state: PvpState, me: Fighter) {
   const tab = el("lobby").dataset.pvpTab;
   const choices = el("pvpChoices");
   const hero = state.classes[me.classId];
-  const key = JSON.stringify([tab, me.classId, me.build, me.abilitySlots, me.stats, hero?.damageMultipliers,
+  const key = JSON.stringify([tab, state.mode, me.classId, me.build, me.abilitySlots, me.stats, hero?.damageMultipliers,
     hero?.arenaDamageMultiplier, state.maxSpells, state.buildPoints]);
   if (choices.dataset.key === key) return;
   choices.dataset.key = key;
@@ -472,8 +478,8 @@ export function renderPvpLobby(state: PvpState, send: Send) {
   el("pvpControls").textContent = battleground
     ? matchMedia("(pointer:coarse)").matches
       ? "Tap a nearby banner to interact. Tap the map for tactics or the score for live stats."
-      : "T · Interact    B · Mount    M · Map    Tab · Stats    G · Enemy    Shift + G · Ally"
-    : "Tab cycles enemies. Shift + Tab selects allies. Drag spells to move them.";
+      : "T · Interact    B · Mount    M · Map    Tab · Enemy    Y · Ally    Shift + Tab · Stats"
+    : "Tab cycles enemies. Y cycles allies. Shift + Tab toggles live stats.";
   el("pvpLock").textContent = locked ? "Mode and map locked while players are ready." : "Switching modes clears teams and bots. Builds carry over.";
   el("pvpRedPanel").hidden = ffa;
   el("pvpBench").hidden = !me.team;

@@ -415,3 +415,70 @@ async def test_saved_builds_only_travel_to_owner_at_sign_in(kind, monkeypatch):
         await hub.shutdown()
         await asyncio.gather(*tasks)
         world.profiles.db().close()
+
+
+@pytest.mark.asyncio
+async def test_battleground_actor_delta_is_opt_in_private_and_reset_on_rejoin():
+    game = PvPGame()
+    hub = main.Connections(game)
+    fast, legacy = Socket(), Socket()
+    fast.query_params["actors"] = "delta1"
+    tasks = [asyncio.create_task(hub.serve(ws)) for ws in (fast, legacy)]
+    try:
+        initial = await fast.next_frame()
+        assert "actorDelta" not in initial
+        owner = game.players[initial["you"]]
+        remote = game.players[(await legacy.next_frame())["you"]]
+        game._select_mode_locked(owner, "battleground")
+        game._choose_arena_locked("suncrest")
+        for p, side in ((owner, "blue"), (remote, "red")):
+            p.class_id, p.team, p.ready = "mage", side, True
+            game._equip_kit_locked(p)
+        game._start_match_locked()
+        hub.notify()
+        full = await fast.next_frame()
+        await legacy.next_frame()
+        assert "actorDelta" not in full and full["players"][remote.id]["occluded"]
+        assert full["abilities"]["mage_fireball"]["range"] == 22.4
+        remote.x, remote.y, remote.z = owner.x + 1, owner.y, owner.z
+        remote.hp = 100
+        hub.notify()
+        delta = await fast.next_frame()
+        plain = await legacy.next_frame()
+        assert "actorDelta" not in plain and plain["players"][owner.id]["name"]
+        assert "occluded" in delta["actorDelta"][remote.id]
+        assert "name" not in delta["players"][remote.id]
+        assert delta["players"][owner.id]["abilitySlots"]
+        rebuilt = full["players"][remote.id] | delta["players"][remote.id]
+        for k in delta["actorDelta"][remote.id]:
+            del rebuilt[k]
+        assert rebuilt["hp"] == remote.hp and "occluded" not in rebuilt
+        # A coalesced packet is relative to the last delivered frame.
+        fast.writable.clear()
+        remote.hp -= 2
+        hub.notify()
+        await asyncio.wait_for(fast.sending.wait(), 1)
+        remote.hp -= 5
+        hub.notify()
+        remote.hp -= 8
+        hub.notify()
+        fast.writable.set()
+        first, catchup = await fast.next_frame(), await fast.next_frame()
+        assert first["players"][remote.id]["hp"] == remote.hp + 13
+        assert catchup["players"][remote.id]["hp"] == remote.hp
+        await fast.incoming.put(None)
+        await tasks[0]
+        replacement = Socket(initial["reconnectToken"])
+        replacement.query_params["actors"] = "delta1"
+        tasks.append(asyncio.create_task(hub.serve(replacement)))
+        restored = await replacement.next_frame()
+        assert restored["you"] == owner.id and "actorDelta" not in restored
+        assert restored["players"][remote.id]["hp"] == remote.hp
+        assert restored["players"][remote.id]["name"] == remote.name
+        assert "abilitySlots" not in restored["players"][remote.id]
+        game._restart_lobby_locked()
+        hub.notify()
+        assert "actorDelta" not in await replacement.next_frame()
+    finally:
+        await hub.shutdown()
+        await asyncio.gather(*tasks)

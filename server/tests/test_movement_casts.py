@@ -60,6 +60,56 @@ async def test_right_turn_while_stationary_changes_facing_without_moving(kind):
 
 
 @pytest.mark.parametrize("kind", [Game, PvPGame])
+async def test_moving_look_and_last_pointer_sample_aim_the_cone(kind):
+    game, mage, target = encounter(kind, "mage_cone_of_cold")
+    await game.handle_message(mage.id, {"type": "input", "movement": {"up": True},
+                                       "direction": {"x": 0, "z": 1}, "look": {"x": -1, "z": 0}})
+    dx, dz = step(game, mage, time.monotonic())
+    assert dx == 0 and dz > 0
+    assert mage.facing == pytest.approx(-math.pi/2)
+    hp = target.hp
+    await game.handle_message(mage.id, {"type": "cast_ability", "abilitySlot": 1, "look": {"x": 1, "z": 0}})
+    assert target.hp < hp
+    cast = next(e for e in game.events if e["type"] == "cast_complete")
+    assert cast["facing"] == pytest.approx(math.pi/2)
+
+
+@pytest.mark.parametrize("kind", [Game, PvPGame])
+async def test_jump_keeps_takeoff_velocity_and_does_not_restart_in_air(kind):
+    game, actor, _ = encounter(kind)
+    await move(game, actor, ["up"])
+    await game.handle_message(actor.id, {"type":"jump"})
+    land = actor.jump_until
+    assert .75 < land - actor.jump.start < .81
+    await move(game, actor, [])
+    for i in range(1, 15):
+        dx, dz = step(game, actor, actor.jump.start + .05*i)
+        assert dx == 0 and dz == pytest.approx(actor.stats["moveSpeed"] * .05)
+    await game.handle_message(actor.id, {"type":"jump"})
+    assert actor.jump_until == land
+    assert step(game, actor, land+.01) == (0.,0.)
+    assert not actor.jump
+
+
+async def test_jump_off_blade_gorge_bridge_keeps_momentum_until_floor_contact():
+    game, actor, _ = encounter(PvPGame)
+    actor.x, actor.y, actor.z = 0, 5, 3.9
+    await move(game, actor, ["up"])
+    await game.handle_message(actor.id, {"type": "jump"})
+    start = actor.jump.start
+    await move(game, actor, [])
+    for frame in range(1, 21):
+        step(game, actor, start + .05 * frame)
+    assert actor.y == 0 and actor.z > 8.5
+    state = game._player_dict_locked(actor, start + 1.)
+    assert state["jumping"] and state["jumpBase"] == 5
+    assert 1.18 < actor.jump_until - start < 1.23
+    for frame in range(21, 26):
+        step(game, actor, start + .05 * frame)
+    assert not actor.jump and actor.y == 0
+
+
+@pytest.mark.parametrize("kind", [Game, PvPGame])
 async def test_camera_heading_keeps_key_state_and_cannot_increase_speed(kind):
     game, actor, _ = encounter(kind)
     now = time.monotonic()

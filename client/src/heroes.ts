@@ -826,10 +826,19 @@ export function poseHero(
   const { chest, neck, arms, legs } = rig;
   const kind = root.metadata.classId;
   const horse: TransformNode | undefined = root.metadata.warhorse;
-  if (horse?.isEnabled()) {
+  const casting = root.metadata.castId as string | undefined;
+  const mounting = casting === "emberfall_warhorse";
+  const banner = casting === "suncrest_capture";
+  const swimming = root.metadata.swimming as number | undefined;
+  const freeSwim = swimming && !casting && !root.metadata.action;
+  if (horse?.isEnabled() || mounting || banner || freeSwim) {
     if (!rig.stowed) {
       rig.stowed = arms.flatMap(({ hand }) => hand.getChildTransformNodes(true, node => !node.name.endsWith("-grip")));
       for (const weapon of rig.stowed) weapon.setEnabled(false);
+    }
+    if (!horse?.isEnabled()) {
+      poseBattleground(rig,kind,phase,move,mounting,banner,root.metadata.castProgress??0,swimming??0);
+      return;
     }
     const seat = poseWarhorse(horse,time,phase,move,root.metadata.jump);
     const lean = .085+.13*move+.28*(root.metadata.jump?.tuck ?? 0);
@@ -861,12 +870,11 @@ export function poseHero(
   if (rig.stowed) {
     for (const weapon of rig.stowed) weapon.setEnabled(true);
     rig.stowed = undefined;
-    for (const {leg} of legs) leg.rotation.y = 0;
+    for (const {leg} of legs) leg.rotation.setAll(0);
   }
   const action: Action | undefined = root.metadata.action;
   const age = action ? root.metadata.actionProgress : 1;
   const active = action && age < 1 ? action : undefined;
-  const casting = root.metadata.castId as string | undefined;
   const skill = active?.skill ?? (casting ? techniques[casting] : undefined);
   const motion = skill?.motion;
   const contact = skill?.contact ?? 0.42;
@@ -1145,24 +1153,81 @@ export function poseHero(
       foot.rotation.x += weight * (-.55 - foot.rotation.x);
     }
   }
-  if (casting === "emberfall_warhorse") {
-    // Look towards the incoming horse, crouch and vault into the saddle.
-    // Only the server's completed cast can reveal the horse and stow weapons.
-    const cast = root.metadata.castProgress ?? 0;
-    const glance = smooth(cast/.3)*(1-smooth((cast-.47)/.31));
-    const crouch = smooth((cast-.62)/.19)*(1-smooth((cast-.81)/.09));
-    const rise = smooth((cast-.83)/.17);
-    const lift = rise*(kind==="rogue" ? 1.94 : .974)-.138*crouch;
-    chest.position.y += lift;
-    chest.rotation.x -= .27*crouch+.09*rise;
-    chest.rotation.y += .26*glance;
-    neck.rotation.y += .38*glance;
-    if (robedHeroes[kind]) rig.cloak.position.y += lift;
-    for (const {leg,knee,foot,d} of legs) {
-      leg.position.y += lift;
-      leg.rotation.x += .57*crouch+.82*rise;
-      knee.rotation.x -= 1.14*crouch+(.95+.22*d)*rise;
-      foot.rotation.x += .57*crouch;
+  // A short hero still needs air while casting or attacking in the lake.
+  if (swimming && kind==="rogue") chest.position.y+=.61*swimming;
+}
+
+function poseBattleground(rig:Rig,kind:string,phase:number,move:number,mounting:boolean,banner:boolean,p:number,depth:number) {
+  const {chest,neck,cloak,arms,legs}=rig;
+  const short=kind==="rogue";
+  const swimming=!mounting && !banner;
+  const stroke=phase*.53;
+  const roll=Math.sin(stroke);
+  const run=depth*move;
+  // Whistle, beckon the horse, then shift weight onto the near stirrup
+  // and swing the trailing leg across. A cancelled cast never shows a horse.
+  const call=smooth(p/.2)*(1-smooth((p-.34)/.22));
+  const reach=smooth((p-.22)/.27)*(1-smooth((p-.59)/.32));
+  const bend=smooth((p-.53)/.22)*(1-smooth((p-.76)/.13));
+  const vault=smooth((p-.76)/.24);
+  // The ten-second capture uses alternating pulls and a final locking tug.
+  const pull=Math.sin(p*16*Math.PI);
+  const brace=smooth(p*15);
+  const finish=smooth((p-.93)/.07);
+  if(mounting) {
+    chest.position.set(0,.806+(short?1.95:.98)*vault-.19*bend,0);
+    chest.rotation.set(-.04-.33*bend-.08*vault,.44*call-.38*reach,.19*reach-.27*bend);
+    neck.rotation.set(.26*bend+.11*call,.43*call-.19*reach,-.09*call);
+  } else if(banner) {
+    chest.position.set(0,.806-brace*(.15+.062*pull+.08*finish),-.12*brace);
+    chest.rotation.set(-.06-brace*(.29+.11*pull-.21*finish),.29*pull*brace,.09*pull);
+    neck.rotation.set(.21+.08*pull+.27*finish,-.21*pull,-.054*pull);
+  } else {
+    // Keep the head above the surface as the trunk flattens into a crawl.
+    // The short character has a separate, vertically compressed rig.
+    const height=short?1.37+.41*move:.81+.32*move;
+    chest.position.set(0,.806+depth*(height-.806+.052*Math.cos(2*stroke)),0);
+    chest.rotation.set(-.12-1.03*run,.06*roll,.23*roll*run);
+    neck.rotation.set(.17+.86*run,.32*roll*run,-.21*roll*run);
+  }
+  if(robedHeroes[kind]) {
+    cloak.position.y=chest.position.y;
+    cloak.scaling.set(1+.48*vault*(mounting?1:0),mounting?1-.37*vault-.2*bend:banner?.8:1,1+.2*run);
+    cloak.rotation.set(-1.07*run,.17*chest.rotation.y,.04*roll);
+  } else cloak.rotation.set(-.12-.43*run-.38*(mounting?vault:0),0,.09*roll);
+  for(const {arm,elbow,hand,d} of arms) {
+    arm.rotationQuaternion=elbow.rotationQuaternion=hand.rotationQuaternion=null;
+    if(mounting) {
+      const whistle=d>0?call:0, wave=d<0?reach:0;
+      arm.rotation.set(.21+.79*whistle+1.91*wave+.66*bend+.13*vault,d*(.86*whistle+.39*vault),d*(.14+.92*wave-.32*vault));
+      elbow.rotation.x=.1+1.18*whistle+.41*wave+.45*vault;
+    } else if(banner) {
+      const draw=(1+d*pull)*.5;
+      arm.rotation.set(.16+brace*(1.59-.98*draw-.31*finish),d*.48,d*(.14+.37*draw));
+      elbow.rotation.x=brace*(1.13*draw-.39+.31*finish);
+    } else {
+      const recover=Math.max(0,d*Math.cos(stroke));
+      arm.rotation.set(.18+depth*(.53+.26*roll)+run*(.72+1.39*d*roll),d*.19,d*(.09+.84*depth+run*(recover*1.14-.69)));
+      elbow.rotation.x=.33*depth+run*(recover*.91-.74);
+    }
+    hand.rotation.set(-.42,0,0);
+  }
+  for(const {leg,knee,foot,d} of legs) {
+    leg.position.y=chest.position.y-.061;
+    if(swimming) {
+      const kick=d*Math.sin(2*stroke);
+      leg.rotation.set(depth*(.15+.24*kick)-1.21*run,0,d*.12*depth);
+      knee.rotation.x=depth*(-.58-.24*kick)+run*.32;
+      foot.rotation.set(-.6*depth,0,0);
+    } else {
+      const drop= Math.max(.19,Math.min(.66,leg.position.y-.085));
+      const stride=d*(banner?.15*brace:.08);
+      const half=Math.acos(Math.min(1,Math.hypot(stride,drop)/.66));
+      const hip=half+Math.atan2(stride,drop);
+      const seat=mounting?vault:0;
+      leg.rotation.set(hip+(1.145-hip)*seat,-d*(.87*seat+(d>0?.71:0)*Math.sin(seat*Math.PI)),0);
+      knee.rotation.x=-2*half*(1-seat)-.95*seat;
+      foot.rotation.set((-hip+2*half)*(1-seat)-.21*seat,d*.65*seat,0);
     }
   }
 }

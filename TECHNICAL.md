@@ -84,9 +84,9 @@ Full snapshots include the static class and ability data used for damage and cos
 | `ready` | `ready` | Toggle ready state |
 | `input` | `movement: {up, down, left, right}`, optional `direction` or `look` as `{x, z}` | World-space movement, or facing when stationary. Auto-walk sets the forward key. Left-dragging preserves the movement basis. |
 | `toggle_mount` | — | Battleground only. Start or cancel the two-second warhorse cast, or dismount. |
-| `jump` | — | Trigger jump animation |
+| `jump` | — | Jump with the current movement direction and a server-timed landing |
 | `select_target` | `targetId` | Click-select an enemy |
-| `cycle_target` | `ally: bool` | Cycle enemies or allies using G in battlegrounds and Tab elsewhere. Shift selects allies. |
+| `cycle_target` | `ally: bool` | Cycle enemies with Tab or allies with Y. |
 | `cast_ability` | `abilitySlot` | Cast spell in slot 1–7 |
 | `choose_upgrade` | `upgradeId` | Level-up choice |
 | `vote_end_match` | `vote` (boolean) | Vote to end a running game or withdraw the vote. All connected human participants must agree. |
@@ -395,7 +395,7 @@ Runs every render frame:
 - **Auto-attack swing**: Right arm swings forward in arc
 - **Whirlwind spin**: `node.rotation.y += 0.34` per frame while active
 - **Shield bubble pulse**: `1 + sin(t×8) × 0.045` scaling
-- **Jump**: Parabolic arc `y = 4 × t × (1-t) × 0.9` over 0.36 seconds, max height 0.9 units
+- A jump retains the takeoff heading. Its vertical displacement is `7.6t - 9.75t²` metres for time `t` in seconds. A flat jump lasts about 0.78 s. The server updates the landing time as the floor changes. The client keeps the ground ring at the supporting surface.
 
 ### 8.4 Visual Effects
 
@@ -439,9 +439,10 @@ Entirely procedural using Web Audio API oscillators and noise buffers — no aud
 |---|---|
 | WASD | Movement |
 | Space | Jump |
-| G in battlegrounds, Tab elsewhere | Cycle enemy target |
-| Shift+G in battlegrounds, Shift+Tab elsewhere | Cycle ally target |
-| M, Tab | Toggle the battleground map and live scoreboard respectively |
+| Tab | Cycle enemy target |
+| Y | Cycle ally target |
+| M | Toggle the battleground map |
+| Shift+Tab | Toggle live match statistics in every mode |
 | T, B | Interact with a battleground objective or toggle the warhorse respectively |
 | 1–7, Q, E, F, R, `<` | Ability slots 1–12 |
 | G, C, X, T, B, H, N, K | Additional slots 13–20 in Endless Waves and raids |
@@ -494,7 +495,7 @@ All objects respect minimum spacing (1.1 units) and arena bounds (radius 28).
 - Auto-attack timer behavior
 - Enemy wandering patrol
 - Target selection (enemy vs ally clearing)
-- Shift+Tab ally cycling
+- Y ally cycling and Shift+Tab match statistics
 - Wall line-of-sight blocking
 - Wall movement collision
 - Name setting/truncation

@@ -43,14 +43,14 @@
   box-shadow: inset 0 1px 2px #03131e8f, 0 0 0 1px #bde6f82b;
 }
 #target.friendly .targetHealth { --health: #138874; }
-.enemyResource {
+.enemyResource, .allyResource {
   --resource-color: #338af0;
   background: linear-gradient(#ffffff33, transparent 60%, #00132933),
     linear-gradient(90deg, var(--resource-color) var(--resource-fill), #081220 var(--resource-fill));
 }
-.enemyResource[data-resource="rage"] { --resource-color: #ee5d30; }
-.enemyResource[data-resource="energy"] { --resource-color: #f0c538; }
-.enemyResource[data-resource="focus"] { --resource-color: #df893b; }
+:is(.enemyResource, .allyResource)[data-resource="rage"] { --resource-color: #ee5d30; }
+:is(.enemyResource, .allyResource)[data-resource="energy"] { --resource-color: #f0c538; }
+:is(.enemyResource, .allyResource)[data-resource="focus"] { --resource-color: #df893b; }
 .enemyHpBar .enemyResource {
   height: 4px;
   margin-top: 1px;
@@ -66,6 +66,27 @@
   white-space: nowrap;
   text-shadow: 0 1px 2px #071120, 0 0 3px #071120;
   font: 800 10px/13px system-ui, sans-serif;
+}
+/* Ground placement owns the playfield until the spell lands or is cancelled. */
+body[data-mode="running"] #renderCanvas:not([data-aim]) ~ #hud #overhead :is(.playerNameLabel, .enemyHpBar) {
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover:hover) {
+  #overhead :is(.playerNameLabel, .enemyHpBar):hover {
+    outline: 1px solid #ffe6a9;
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}
+@media (pointer:coarse) {
+  #overhead .enemyHpBar.bgMeterOnly::before {
+    content:"";
+    position:absolute;
+    inset:-7px 0;
+  }
 }
 /* Fit both meters inside the existing frame so the effects tray stays put. */
 #hud #target:not(.idle,.aiming):has(.targetResource:not([hidden])) { padding-block: 4px; }

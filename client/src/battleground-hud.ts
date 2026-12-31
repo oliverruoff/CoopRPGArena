@@ -100,7 +100,8 @@ function setupBases(bases: BattlegroundBase[]) {
   for (const base of bases) {
     const mark = document.createElement("span");
     mark.dataset.base = base.id;
-    mark.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${baseGlyph(base.id)}" fill="currentColor" fill-rule="evenodd"/></svg>`;
+    const path = baseGlyph(base.id);
+    mark.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24" fill-rule="evenodd"><path d="${path}" fill="currentColor"/><path class="bgNeutralHalf" d="${path}" fill="#e1e4ef"/></svg>`;
     const row = document.createElement("div");
     row.innerHTML = mark.innerHTML + `<b></b><span></span><small></small>` + direction;
     label(row.querySelector("b")!, base.name);
@@ -238,7 +239,7 @@ export function installBattlegroundHud(send: (message: Record<string,unknown>) =
   hud.insertAdjacentHTML("beforeend", `
     <div id="bgScore" data-testid="pvp-score" hidden>
       ${flagPanel("blue")}${resourcePanel("blue")}
-      <button id="bgStats" title="Match statistics · Tab" aria-label="Match statistics" aria-controls="bgLive" aria-expanded="false">
+      <button id="bgStats" title="Match statistics · Shift+Tab" aria-label="Match statistics" aria-controls="bgLive" aria-expanded="false">
         <span id="bgBases"></span>
         <span><time></time><small class="bgGoal">Goal 3</small><small>Stats</small></span>
       </button>
@@ -340,7 +341,7 @@ export function installBattlegroundHud(send: (message: Record<string,unknown>) =
         (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches("input,textarea,select")))) return;
     const expanded = map.classList.contains("expanded");
     const close = event.key === "Escape" && (expanded || !live.hidden);
-    if (!close && event.code !== "KeyM" && event.code !== "Tab") return;
+    if (!close && event.code !== "KeyM" && !(event.code === "Tab" && event.shiftKey)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     if (event.repeat) return;

@@ -1,8 +1,8 @@
 import { smooth } from "./techniques";
 
-// Both game modes send a normalized 360 ms jump. The last part of the
-// animation absorbs the landing with the feet already on the ground.
-const duration = 360;
+// Match the server's 7.6 m/s impulse and 19.5 m/s² gravity. Flats take
+// about 780 ms. On a drop the server keeps sending the original takeoff.
+const duration = 2 * 7.6 / 19.5 * 1000;
 export type JumpFrame = {
   height: number;
   tuck: number;
@@ -11,18 +11,20 @@ export type JumpFrame = {
   cape: number;
 };
 
-export function jumpFrame(ms: number): JumpFrame | undefined {
-  if (ms < 0 || ms >= duration + 230) return;
-  const flight = Math.max(0, Math.min(1, (ms - 42) / (duration - 42)));
-  const lift = 4 * flight * (1 - flight);
-  const push = smooth(ms / 34) * (1 - smooth((ms - 34) / 42));
-  const land = smooth((ms - duration) / 65) * (1 - smooth((ms - duration - 65) / 165));
+export function jumpFrame(ms: number, base: number, floor: number, lift: number, landingMs?: number): JumpFrame | undefined {
+  if (ms < 0 || (landingMs !== undefined && landingMs >= 235)) return;
+  const seconds = ms * .001;
+  const height = landingMs === undefined ? Math.max(0,base - floor + seconds * (lift - 9.75 * seconds)) : 0;
+  const falling = lift === 0;
+  const tuck = smooth(ms / (falling ? 220 : 255)) * (.34 + .66 * smooth(height / .86));
+  const push = falling ? 0 : .46 * (1 - smooth(ms / 85));
+  const land = landingMs === undefined ? 0 : smooth(landingMs / 61) * (1 - smooth((landingMs - 61) / 174));
   return {
-    height: .9 * lift,
-    tuck: smooth(flight / .42) * (1 - smooth((flight - .52) / .48)),
-    pitch: lift * (1 - 2 * flight),
-    compress: push * .52 + land,
-    cape: smooth(ms / 170) * (1 - smooth((ms - 280) / 245)),
+    height,
+    tuck: tuck * (1 - smooth((landingMs ?? 0) / 80)),
+    pitch: Math.max(-.37,Math.min(.46, (lift - seconds * 19.5) * .072)) * tuck,
+    compress: push + land,
+    cape: smooth(ms / 210) * (1 - smooth((landingMs ?? 0) / 198)),
   };
 }
 
@@ -53,8 +55,8 @@ export function leapFrame(ms: number): JumpFrame | undefined {
   };
 }
 
-export function jumpStart(received: number, progress: number, previous?: number) {
-  const start = received - progress * duration;
+export function jumpStart(received: number, progress: number, previous?: number, elapsed?: number) {
+  const start = received - (elapsed === undefined ? progress * duration : elapsed * 1000);
   // Keep the arc continuous through snapshot jitter. Repeated jumps start a new arc.
   return previous !== undefined && Math.abs(start - previous) < 120 ? previous : start;
 }

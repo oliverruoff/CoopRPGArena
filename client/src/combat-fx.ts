@@ -96,14 +96,45 @@ export function combatFx(scene: Scene, low: boolean) {
     casting.set(actor, tint);
   }
   function focus(actor: TransformNode, tint: Color3, now: number) {
-    const arms = actor.metadata.rig.arms;
-    const mage = actor.metadata.classId === "mage";
+    const banner = actor.metadata.banner;
+    const mounting = actor.metadata.castId === "emberfall_warhorse";
+    const mage = actor.metadata.classId === "mage" && !mounting && !banner;
     const p = actor.metadata.castProgress;
     const intensity = Math.min(1, p * 6) * (0.44 + 0.56 * p);
+    if(mounting) {
+      // The hoof circle also signals a druid calling a horse in animal form.
+      const o=actor.position, r=.85+.27*Math.sin(p*Math.PI);
+      const steps=small?18:32;
+      for(let i=0;i<steps;i++) {
+        const a=tau*(p+i/steps);
+        line(ring(o,a,r,.08),ring(o,a+tau/steps,r,.08),.032,tint,.64*intensity);
+        if(i%3===0) {
+          const h=.12+(1.46*p)*(.5+.5*Math.cos(a*4));
+          line(ring(o,a,r,h),ring(o,a,r,h+.23),.038,tint,intensity,0);
+        }
+      }
+    }
+    const arms = actor.metadata.rig?.arms;
+    if(!arms) return;
     const hand = (index: number, x: number, y: number) =>
       V.TransformCoordinates(new V(x, y, 0), arms[index].hand.computeWorldMatrix(true));
-    const a = hand(0, 0, 0.2),
-      b = mage ? hand(1, 0.14, 0.92) : hand(1, 0, 0.22);
+    const a = hand(0, 0, banner || mounting ? 0 : .2),
+      b = mage ? hand(1, 0.14, 0.92) : hand(1, 0, banner || mounting ? 0 : .22);
+    if(banner) {
+      // A pair of bright strands links the pulling wrists to the mast.
+      const anchor=new V(banner.x,banner.y+1.6+p*4.6,banner.z);
+      for(const grip of [a,b]) {
+        let last=grip;
+        for(let i=1;i<=9;i++) {
+          const u=i/9;
+          const point=V.Lerp(grip,anchor,u);
+          point.y+=Math.sin(u*Math.PI)*(.26+.13*Math.cos(u*6-now*.006));
+          line(last,point,.019,tint,.72);
+          last=point;
+        }
+      }
+      glow(anchor,tint,.85,.86);
+    }
     const axis = b.subtract(a).normalize();
     const side = V.Cross(axis, up).normalize(),
       normal = V.Cross(side, axis);
@@ -134,12 +165,31 @@ export function combatFx(scene: Scene, low: boolean) {
       line(point, V.Lerp(point, b, 0.34), 0.021, tint, intensity, 0);
     }
   }
+  const nextRipple=new WeakMap<TransformNode,number>();
+  const foam=new Color3(.64,.94,1);
+  function wake(actor:TransformNode,time:number,move:number,depth:number) {
+    if(time<(nextRipple.get(actor)??0) || V.DistanceSquared(actor.position,eye)>60*60) return;
+    nextRipple.set(actor,time+(move>.3?.18:.47));
+    const o=new V(actor.position.x,.039,actor.position.z);
+    const n=small?12:20;
+    add(690,t=>{
+      const radius=.23+t*(.84+.24*move);
+      for(let i=0;i<n;i++) {
+        if((i%5)===0) continue;
+        const a=i*tau/n+time*2;
+        line(ring(o,a,radius,0),ring(o,a+tau/n,radius,0),.044*(1-t),foam,depth*(1-t)*.67);
+      }
+    });
+  }
   scene.onBeforeRenderObservable.add(() => {
     count = 0;
     const now = performance.now();
     eye = scene.activeCamera!.globalPosition;
     for (const [actor, tint] of casting) {
-      if (!actor.isDisposed() && actor.isEnabled() && actor.metadata.castId) focus(actor, tint, now);
+      if (count >= max) break;
+      if (!actor.isDisposed() && actor.isEnabled() && actor.metadata.castId && V.DistanceSquared(actor.position,eye)<90*90) {
+        focus(actor, tint, now);
+      }
     }
     casting.clear();
     for (let i = strokes.length - 1; i >= 0; i--) {
@@ -375,5 +425,5 @@ export function combatFx(scene: Scene, low: boolean) {
       }
     });
   }
-  return { trail, impact, shield, charge, levelUp, gather };
+  return { trail, impact, shield, charge, levelUp, gather, wake };
 }

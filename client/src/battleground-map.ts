@@ -25,11 +25,20 @@ const basinY = (z:number) => basinSize / 2 - z;
 
 function pennant(ctx:CanvasRenderingContext2D, base:BattlegroundBase, expanded:boolean) {
   const team = base.attacker ?? base.owner;
-  const color = team ? colors[team] : "#ffeab4";
-  const ink = !team ? "#37291e" : team === "blue" ? "#063468" : "#721327";
   const r = expanded ? 27 : 52;
   ctx.save();
   ctx.translate(basinX(base.x),basinY(base.z));
+  const paint = (teamColour:string, grey:string, centre=0) => {
+    if (!team) return grey;
+    if (!base.attacker) return teamColour;
+    const split=ctx.createLinearGradient(centre-1,0,centre+1,0);
+    split.addColorStop(.5,teamColour);
+    split.addColorStop(.5,grey);
+    return split;
+  };
+  const ink = paint(team === "blue" ? "#063468" : "#721327","#414450");
+  const teamColour = colors[team ?? "blue"];
+  const color = paint(teamColour,"#e1e4ef");
   if (expanded) {
     ctx.beginPath();
     ctx.moveTo(-10,-50); ctx.lineTo(0,0); ctx.lineTo(10,-50);
@@ -71,7 +80,7 @@ function pennant(ctx:CanvasRenderingContext2D, base:BattlegroundBase, expanded:b
   ctx.scale(s,s);
   ctx.translate(-12,-12);
   if (!symbols.has(base.id)) symbols.set(base.id,new Path2D(baseGlyph(base.id)));
-  ctx.fillStyle = color;
+  ctx.fillStyle = paint(teamColour,"#e1e4ef",12);
   ctx.fill(symbols.get(base.id)!, "evenodd");
   ctx.restore();
 }

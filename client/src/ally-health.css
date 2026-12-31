@@ -9,7 +9,7 @@
 
 .allyHpTrack {
   display: block;
-  height: 7px;
+  height: 12px;
   margin-top: 1px;
   box-sizing: border-box;
   overflow: hidden;
@@ -17,6 +17,14 @@
   border-radius: 2px;
   background: #102931;
   box-shadow: 0 0 0 1px #b4ffed42;
+}
+
+.playerNameLabel .allyResource {
+  display: block;
+  height: 4px;
+  margin-top: 1px;
+  border: 1px solid #071c1f;
+  border-radius: 2px;
 }
 
 .allyHpFill {

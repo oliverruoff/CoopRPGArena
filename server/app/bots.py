@@ -4,7 +4,7 @@ import random
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from . import bot_roles, tactics, emberfall_bots, suncrest, suncrest_bots
+from . import battleground, bot_roles, tactics, emberfall_bots, suncrest, suncrest_bots
 from .encounters import danger_clearance, in_danger
 
 HEALING = {
@@ -564,6 +564,9 @@ def drive(game, bot, now, pvp):
         reach = 1.65
     elif not pvp and bot.bot_role == "damage" and bot.class_id in RANGED:
         reach = 12
+    if bg and reach >= 9 and (bot.class_id in battleground.CASTERS or hurt and bot.class_id == "paladin"):
+        # Preserve the preferred distance as a fraction of the new spell range.
+        reach *= battleground.SPELL_REACH
     if order:
         if not frozen:
             steer(bot, *emberfall_bots.advance(game, bot, order, goal, visible and distance <= reach))

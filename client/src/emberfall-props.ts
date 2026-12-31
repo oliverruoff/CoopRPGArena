@@ -34,6 +34,7 @@ varying vec2 tex;
 varying float fold;
 uniform vec3 tint;
 uniform float red;
+uniform float contested;
 uniform float opacity;
 float ink(float d) { return 1.-smoothstep(-.004,.004,d); }
 void main() {
@@ -43,8 +44,10 @@ void main() {
   float frame=min(1.56*min(tex.x,1.-tex.x),.5-q.y);
   float diamonds=abs(fract(tex.x*11.+.5)-.5)*.135+abs(.421-q.y);
   vec3 gold=mix(vec3(.79,.43,.105),vec3(1.,.89,.44),.5+.5*cos(frame*195.));
-  vec3 shadow=tint*.32;
-  vec3 silk=tint*(.81+tex.y*.25+.12*cos(q.x*6.));
+  // Both halves reach the mast, even when the tail is offscreen in portrait.
+  vec3 dye=mix(tint,vec3(.55,.58,.64),contested*step(.5,tex.y));
+  vec3 shadow=dye*.32;
+  vec3 silk=dye*(.81+tex.y*.25+.12*cos(q.x*6.));
   silk=mix(silk,shadow,.52*ink(frame-.092));
   silk=mix(silk,gold,ink(frame-.043));
   silk=mix(silk,gold,ink(min(abs(frame-.075)-.006,diamonds-.024)));
@@ -86,9 +89,10 @@ function pennant(scene: Scene, pole: TransformNode, team: Side) {
   geometry.applyToMesh(mesh);
   const mat = new ShaderMaterial("brocade-" + team, scene, {
     vertexSource: silkVertex, fragmentSource: silkFragment
-  }, { attributes: ["position", "uv"], uniforms: ["worldViewProjection", "time", "tint", "red", "opacity"] });
+  }, { attributes: ["position", "uv"], uniforms: ["worldViewProjection", "time", "tint", "red", "contested", "opacity"] });
   mat.setColor3("tint", Color3.FromHexString(team === "neutral" ? "#765332" : team === "blue" ? "#1356ee" : "#df0e30"));
   mat.setFloat("red", team === "red" ? 1 : 0);
+  mat.setFloat("contested",0);
   mat.backFaceCulling = false;
   mesh.material = mat;
   mesh.parent = pole;
@@ -130,13 +134,11 @@ export function basinBanner(scene:Scene,parent:TransformNode,id:string) {
   standard(scene,pole,"neutral");
   for(const part of pole.getChildMeshes()) part.metadata={flag:id};
   const {silk,staff}=standards.get(pole)!;
-  const neutral=Color3.FromHexString("#815327"),blue=Color3.FromHexString("#155fec"),red=Color3.FromHexString("#e31935");
-  const tint=new Color3();
+  const neutral=Color3.FromHexString("#8c94a3"),blue=Color3.FromHexString("#155fec"),red=Color3.FromHexString("#e31935");
   return (time:number,team:Side,contested:boolean,base:{x:number;y:number;z:number})=>{
     pole.position.set(base.x,base.y,base.z);
     const color=team==="neutral" ? neutral : team==="blue" ? blue : red;
-    Color3.LerpToRef(color,neutral,contested ? .29+.28*Math.sin(time*4) : 0,tint);
-    silk.setColor3("tint",tint).setFloat("red",team==="red"?1:0);
+    silk.setColor3("tint",color).setFloat("red",team==="red"?1:0).setFloat("contested",contested?1:0);
     // Swing broadside as the viewer moves around the mast. The same
     // emblem is readable from the road and the flanking paths.
     const camera=scene.activeCamera!;

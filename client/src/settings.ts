@@ -87,14 +87,14 @@ export function installSettings({ apply, opened, syncProfile, openProfile, vote 
     <label><input id="setting-lighting" type="checkbox" ${settings.lighting ? "checked" : ""}> Spell lighting & glow</label>
     <label><input id="setting-shake" type="checkbox" ${settings.shake ? "checked" : ""}> Camera shake</label>
     <label><input id="setting-arcHud" type="checkbox" aria-label="ArcHUD" aria-describedby="arcHudDescription" ${settings.arcHud ? "checked" : ""}> ArcHUD<br>
-      <small id="arcHudDescription">Show your health and resource as arcs around your hero.</small></label>
+      <small id="arcHudDescription">Show your health and resource, target health and cast progress as arcs around your hero.</small></label>
     <h3>Controls</h3>
     <label><input id="setting-autoWalk" type="checkbox" aria-label="Auto-walk" ${settings.autoWalk ? "checked" : ""}> Auto-walk<br>
       <small>Press J or tap Walk to keep moving forward. Press again, use W or S, or move the stick to stop.</small></label>
-    <p>WASD to move · Space to jump · V to toggle allied health bars. Cycle enemies with Tab (G in battlegrounds). Hold Shift to cycle allies.</p>
+    <p>WASD to move · Space to jump · V to toggle allied health and resource bars. Cycle enemies with Tab and allies with Y. Shift + Tab opens live match statistics.</p>
     <p>Use 1–7, Q, E, F, R and &lt; for skills. Co-op adds G, C, X, T, B, H, N and K. Drag skills to swap slots.</p>
-    <p>Left-drag to look around. Right-drag to steer. Hold both buttons to run. On touch, drag to steer. Pinch or scroll to zoom. Tap the compass or press Home to reset.</p>
-    <p>Battlegrounds · M opens the map. Tab opens live standings. Tap the map or the score to do the same on touch. Press T or tap the nearby banner to interact.</p>
+    <p>Left-drag to look around. Right-drag to aim while moving. Hold both buttons to run and steer. On touch, drag to steer. Pinch or scroll to zoom. Tap the compass or press Home to reset.</p>
+    <p>Battlegrounds · M opens the map. Tap the map or the score to see tactics or live stats on touch. Press T or tap the nearby banner to interact.</p>
     <p>Press B or tap Mount. Stand still for 2 seconds to ride at double speed. Interacting with a flag, deep water or taking 20% of your maximum health in damage dismounts you.</p>
     <p>Stand still to cast or channel. Moving or jumping interrupts the spell. Instant skills work while moving.</p>
     <p>For ground spells, aim at green ground. Press Esc or tap the spell again to cancel. Avoid red stripes, including any inside a ring.</p>

@@ -170,6 +170,7 @@ class RaidExpedition(Game):
         self._tick_stat_buffs_locked(player, math.inf)
         self._clear_shapeshift_locked(player)
         player.shield = player.shield_until = player.stealth_until = player.jump_until = 0
+        player.jump = player.look = None
         player.auto_attack_haste_until = 0
         player.auto_attack_haste_multiplier = 1
         player.global_cooldown_until = player.think_at = 0

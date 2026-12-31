@@ -16,7 +16,8 @@ from .casting import stop_cast, swing_state
 from . import dark_classes as dark, tactics
 from .charge import Charge, HeroicLeap
 from .food import collect_roll, conjure_rolls, tick_roll
-from .inputs import PVP_ACTION_SLOTS, combat_events, ground_coordinates, input_direction, is_moving, movement_keys, movement_vector
+from .inputs import PVP_ACTION_SLOTS, combat_events, ground_coordinates, input_direction, is_moving, movement_keys
+from . import motion
 from .legacy import PROFILE_ACTIONS, Legacy, ProfileStore, profiles
 from .reconnect import RECONNECT_SECONDS, empty_since, new_ticket, returning_player
 
@@ -198,6 +199,8 @@ class PvPPlayer:
     think_at: float = 0
     cover: bots.CoverPlan = field(default_factory=bots.CoverPlan)
     jump_until: float = 0
+    jump: motion.Jump | None = None
+    look: float | None = None
     mount_health: float = 0
     battle: tactics.Battle = field(default_factory=tactics.Battle)
     bond: dark.Bond = field(default_factory=dark.Bond)
@@ -219,9 +222,14 @@ class PvPPlayer:
 class PvPGame:
     """Team skirmishes and free-for-all share targeting, builds and combat."""
 
+    @property
+    def abilities(self):
+        return self._battleground_spells if self.mode == "battleground" else self._arena_spells
+
     def __init__(self, store: ProfileStore | None = None) -> None:
+        self.mode = "teams"
         self.classes = load_json("classes.json")
-        self.abilities = load_json("abilities.json")
+        self._arena_spells = load_json("abilities.json")
         # Local copies feed both combat and the client tooltips. Co-op keeps
         # its own unmodified data, including level growth and healing.
         balance = load_json("pvp_balance.json")
@@ -242,6 +250,7 @@ class PvPGame:
                 effect.update(overrides.get(effect["type"], {}))
         for spell, description in balance["descriptions"].items():
             self.abilities[spell]["description"] = description
+        self._battleground_spells = battleground.spell_book(self._arena_spells)
         self.constants = load_json("constants.json")
         self.players: dict[str, PvPPlayer] = {}
         self.profiles = store or ProfileStore()
@@ -250,7 +259,6 @@ class PvPGame:
         self.countdown_until: float | None = None
         self.gates_open_at: float | None = None
         self.winner: str | None = None
-        self.mode = "teams"
         self.bg: battleground.Battleground | None = None
         self.arena_choice = "random"
         self.selected_arena = "blade_ridge"
@@ -515,16 +523,15 @@ class PvPGame:
                     return
                 player.input = movement_keys(msg.get("movement"))
                 player.direction = input_direction(msg.get("direction")) if is_moving(player.input) else None
-                if (not player.charge and now >= max(player.stun_until, player.fear_until)
-                        and not is_moving(player.input) and (look := input_direction(msg.get("look")))):
-                    player.facing = math.atan2(*look)
+                player.look = motion.aim(player, msg, now)
                 if is_moving(player.input) and not tactics.frozen(player, now):
                     self._interrupt_movement_locked(player)
             elif typ == "jump" and self.match_state == "running" and not player.dead and not player.spectator:
                 now = time.monotonic()
-                if now >= max(player.stun_until, self.gates_open_at or 0) and not tactics.frozen(player, now):
+                if (not player.charge and now >= max(player.jump_until, player.stun_until, player.fear_until, self.gates_open_at or 0)
+                        and not tactics.frozen(player, now) and not (self.selected_arena == "suncrest" and player.y < -.8)):
                     self._interrupt_movement_locked(player)
-                    player.jump_until = now + 0.36
+                    motion.begin(player, now, player.y)
             elif typ == "clear_target" and self.match_state == "running":
                 player.target_id = player.ally_target_id = None
             elif typ == "select_target" and self.match_state == "running":
@@ -532,6 +539,8 @@ class PvPGame:
             elif typ == "cycle_target" and self.match_state == "running":
                 self._cycle_target_locked(player, bool(msg.get("ally")))
             elif typ == "cast_ability" and self.match_state == "running" and type(msg.get("abilitySlot", 1)) is int:
+                if not player.dead and not player.spectator:
+                    motion.aim(player, msg, time.monotonic())
                 ground = msg.get("groundPosition")
                 if ground is None or isinstance(ground, dict):
                     self._cast_locked(player, msg.get("abilitySlot", 1), ground)
@@ -779,6 +788,7 @@ class PvPGame:
             player.bond = dark.Bond()
             player.shapeshift_form = None
             player.jump_until = 0
+            player.jump = player.look = None
             player.mount_health = 0
             player.charge = None
             player.damage_dealt = player.healing_done = player.damage_taken = 0
@@ -881,10 +891,9 @@ class PvPGame:
             if now >= player.stun_until:
                 dark.tick_demon(self, player, now, True, dt)
         if gates_open and now >= player.stun_until:
-            previous_x, previous_z = player.x, player.z
-            dx, dz = movement_vector(player.input, player.direction)
+            previous_x, previous_z, previous_y = player.x, player.z, player.y
+            dx, dz = motion.heading(player, now)
             if dx or dz:
-                player.facing = math.atan2(dx, dz)
                 if frozen:
                     dx = dz = 0
                 elif player.casting and now < player.casting["endAt"]:
@@ -892,13 +901,21 @@ class PvPGame:
                     self._interrupt_movement_locked(player)
             slow = 1 - player.slow_percent if now < player.slow_until else 1
             speed = player.move_speed * slow
-            if self.selected_arena == "suncrest" and player.y < 0:
+            if self.selected_arena == "suncrest" and player.y < 0 and not player.jump:
                 speed *= suncrest.SWIM_FACTOR
             if tactics.moving_away(self, player, dx, dz, now, True):
                 speed *= 1.10
             player.x += dx * speed * dt
             player.z += dz * speed * dt
             self._resolve_arena_position_locked(player, dt, previous_x, previous_z)
+            if not player.jump and not player.is_bot and dt > 0 and previous_y - player.y > max(.35, speed * dt * 1.15):
+                # Leaving a ledge without pressing Space starts a fall with no upward impulse.
+                player.jump = motion.Jump(now-dt, previous_y, (dx, dz), 0.)
+                player.jump_until = now + dt
+            if player.jump:
+                motion.land(player, now, player.y)
+                if not player.jump and self.selected_arena == "suncrest" and player.y < -.8:
+                    player.mount_health = 0
         if (gates_open and now >= player.stun_until and now >= player.auto_attack_at and player.target_id
                 and not player.casting and not player.mounted):
             target = self.players.get(player.target_id)
@@ -1310,6 +1327,8 @@ class PvPGame:
         if ability.get("globalCooldown") and not started:
             player.global_cooldown_until = now + self.constants["globalCooldown"] * (1 - cdr)
         event = {"type": "cast_complete", "sourceId": player.id, "targetId": target.id if target else None, "abilityId": ability_id}
+        if any(e["type"] == "cone_damage" for e in ability["effects"]):
+            event["facing"] = player.facing
         if ground and ability["targetType"] == "ground":
             event.update(x=ground["x"], z=ground["z"])
         if ability_id != "warrior_charge":
@@ -1994,8 +2013,8 @@ class PvPGame:
             "charging": isinstance(p.charge, Charge),
             **({"mounted": p.mounted, "mountHealth": round(p.mount_health, 1)} if self.bg else {}),
             **({"leapTime": round(p.charge.elapsed, 3)} if isinstance(p.charge, HeroicLeap) else {}),
-            "jumping": now < p.jump_until,
-            "jumpProgress": max(0, min(1, 1 - max(0, p.jump_until - now) / 0.36)) if now < p.jump_until else 0,
+            **motion.flight(p, now),
+            **({"aiming": True} if p.look is not None else {}),
             **p.bond.snapshot(), **tactics.summons(p, now),
             "feared": now < p.fear_until,
             "stealthed": now < p.stealth_until, "form": p.shapeshift_form,

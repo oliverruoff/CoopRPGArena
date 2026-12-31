@@ -1,6 +1,7 @@
 import type { Danger } from "./danger";
 import { Scene, TransformNode, Vector3 as V } from "@babylonjs/core";
 import { spriteBatch, Stamp as S } from "./spell-atlas";
+import { frostVortex } from "./frost-vortex";
 import { techniques, type Technique } from "./techniques";
 
 const tau = Math.PI * 2;
@@ -15,6 +16,7 @@ type Sequence = { start: number; life: number; paint: (t: number) => void };
 
 export function spellEffects(scene: Scene, small: boolean) {
   const batch = spriteBatch(scene, small);
+  const vortex = frostVortex(scene,small);
   const { draw, ray } = batch;
   const live: Sequence[] = [];
   const fields = new Map<TransformNode, { type: string; r: number }>();
@@ -120,8 +122,9 @@ export function spellEffects(scene: Scene, small: boolean) {
   }
   function breath(origin: V, facing: number, fire: boolean, radius: number, angle: number) {
     const p = origin.clone();
-    const n = num(96),
-      duration = fire ? 910 : 750;
+    if (!fire) vortex(p,facing,radius,angle);
+    const n = num(fire?96:74),
+      duration = fire ? 910 : 925;
     add(duration, (t) => {
       for (let i = n - 1; i >= 0; i--) {
         const u = (t - (i / n) * 0.42) / 0.58;
@@ -139,8 +142,13 @@ export function spellEffects(scene: Scene, small: boolean) {
           draw(S.Fire, x, y, z, r, r * 1.29, u > 0.42 ? 0xff3005 : 0xff750e, 0.49 * f, i + u * 4);
           draw(S.Spark, x, y + u * 1.4, z, 0.043, 0.19, 0xffb52b, f, i + u * 5);
         } else {
-          draw(S.Mist, x, y, z, r, r, 0x40a3ef, 0.51 * f, i + u * 2);
-          draw(S.Ice, x, y, z, 0.055 + u * 0.06, 0.24 + 0.26 * u, 0x8defff, f, a * 4 + u * 9);
+          const swirl = i*2.39996 + u*6.7;
+          const arc = facing + .5*angle*Math.cos(swirl) * (.5+.5*rand(i));
+          const px = p.x + Math.sin(arc)*d, pz = p.z + Math.cos(arc)*d;
+          const py = p.y + 1.17 + u*(Math.sin(swirl)*.96-.19);
+          draw(S.Mist, x, y, z, r*.65, r*.52, 0x268bea, .16*f, i+u*3);
+          draw(S.Ice, px,py,pz, .035 + u*.054, .095 + .22*u, 0xbaffff, f, swirl+u*4);
+          if (i%5===0) draw(S.Star,px,py,pz,.16,.16,0xeaffff,f*1.3,swirl);
         }
       }
     });

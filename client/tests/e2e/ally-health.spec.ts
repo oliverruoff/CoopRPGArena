@@ -31,13 +31,20 @@ test("V toggles an allied health meter that follows healing, targeting and death
   await expect(bar).toHaveCount(1);
   await expect(bar).toBeVisible();
   await expect(bar).toHaveAttribute("data-player-id", playerId!);
-  await expect(bar).toHaveCSS("pointer-events", "none");
+  await expect(bar).toHaveCSS("pointer-events", "auto");
+  const resource = page.getByTestId("ally-resource-bar");
+  await expect(resource).toHaveAttribute("data-resource","rage");
+  expect((await bar.boundingBox())!.height).toBeGreaterThan(7);
+  expect((await resource.boundingBox())!.height).toBeLessThan((await bar.boundingBox())!.height);
   await debug("set_player_hp", {playerId, hp: 51});
   await expect(bar).toHaveAttribute("aria-valuenow", "51");
   const max = Number(await bar.getAttribute("aria-valuemax"));
   const fill = bar.locator(".allyHpFill");
   expect(await fill.evaluate(node => parseFloat((node as HTMLElement).style.width))).toBeCloseTo(5100 / max, 2);
-  await debug("set_ally_target", {playerId: hero, targetId: playerId});
+  await bar.click();
+  await expect(page.locator("#target")).toHaveAttribute("data-unit",playerId!);
+  await expect(page.getByTestId("target-resource-bar")).toHaveText(/Rage \d+\/\d+/);
+  await expect.poll(async () => (await (await request.get(api + "/state")).json()).players[hero!].allyTargetId).toBe(playerId);
   await expect(ally).toContainText("◆");
   await debug("set_player_hp", {playerId, hp: max});
   await expect(bar).toHaveAttribute("aria-valuenow", String(max));
@@ -48,7 +55,24 @@ test("V toggles an allied health meter that follows healing, targeting and death
   await expect(bar).toBeVisible();
   await page.keyboard.press("v");
   await expect(bar).toHaveCount(0);
+  await expect(resource).toHaveCount(0);
   await expect(ally).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#target")).toHaveClass(/idle/);
+  await ally.click();
+  await expect(page.locator("#target")).toHaveAttribute("data-unit",playerId!);
+  // Starting an orbit on the name must not count as another click.
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#target")).toHaveClass(/idle/);
+  const plate = (await ally.boundingBox())!;
+  const heading = () => page.getByTestId("arena").evaluate(canvas => (canvas as any).scene.activeCamera.alpha);
+  const before = await heading();
+  await page.mouse.move(plate.x + plate.width / 2, plate.y + plate.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(plate.x + plate.width / 2 + 72, plate.y + plate.height / 2, {steps: 3});
+  await page.mouse.up();
+  await expect.poll(heading).toBeLessThan(before - .1);
+  await expect(page.locator("#target")).toHaveClass(/idle/);
 });
 
 test("PvP keeps opponent health and resource bars separate from the green allied meter", async ({page, request}) => {

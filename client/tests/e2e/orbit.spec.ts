@@ -206,6 +206,29 @@ test("both mouse buttons run and steer without releasing keyboard W", async ({ p
   await expect.poll(() => inputs.at(-1)).toEqual({ x:0, z:0 });
 });
 
+test("right drag can aim sideways while running, and Shift+Tab shows wave stats", async ({page,request}) => {
+  await start(page);
+  const hero = async () => Object.values<any>((await (await request.get(api+"/state")).json()).players)[0];
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.locator("#liveMatch tbody tr").first()).toBeVisible();
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.locator("#liveMatch")).toBeHidden();
+  await page.mouse.move(350,370);
+  await page.keyboard.down("w");
+  await page.mouse.down({button:"right"});
+  const origin = (await hero()).position;
+  await page.mouse.move(570,370,{steps:5});
+  await expect.poll(async () => (await hero()).facing).toBeCloseTo(Math.PI/2,1);
+  await expect.poll(async () => (await hero()).position.z).toBeGreaterThan(origin.z+.5);
+  expect((await hero()).position.x).toBeCloseTo(origin.x,1);
+  await expect.poll(() => page.getByTestId("arena").evaluate(canvas=>{
+    const node=(canvas as any).scene.transformNodes.find((n:any)=>n.metadata?.rig && n.metadata.footingMesh);
+    return node?.metadata?.lean ?? 0;
+  })).toBeGreaterThan(.5);
+  await page.keyboard.up("w");
+  await page.mouse.up({button:"right"});
+});
+
 test("Space lifts the hero while the selection ring stays on the floor", async ({ page }) => {
   await start(page);
   await page.evaluate(() => {

@@ -24,6 +24,22 @@
   box-shadow: var(--hud-shadow);
 }
 
+#liveMatch:not([hidden]) {
+  position:fixed; z-index:21; inset:0; pointer-events:auto; display:grid; place-items:center;
+  padding:12px; color:#ffe2af; background:#080d19a3;
+}
+#liveMatch > div {
+  width:min(940px,94vw); overflow:hidden; background:linear-gradient(145deg,#183245,#061120);
+  border:1px solid #b89359; border-radius:12px; box-shadow:0 12px 50px #010615b0;
+}
+#liveMatch header {
+  display:flex; align-items:center; justify-content:space-between; padding:8px 14px;
+  font:700 19px Georgia,serif;
+}
+#liveMatch button { padding:9px 16px; border:1px solid #cfac6b; background:#372418; color:#fff1cf; border-radius:6px; }
+#liveMatchTable { max-height:calc(88dvh - 60px); overflow:auto; overscroll-behavior:contain; touch-action:pan-x pan-y; }
+#liveMatch th { position:sticky; top:0; background:#0d192b; color:#ffdda0; }
+
 /* Health and skills no longer compete for the same vertical space. */
 #hud #party {
   top: var(--hud-top);

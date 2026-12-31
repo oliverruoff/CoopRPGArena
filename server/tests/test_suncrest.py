@@ -378,3 +378,31 @@ def test_all_charted_roads_are_rideable_in_both_directions(match):
                     nav.resolve(rider, .1, *before)
                     assert (rider.x, rider.z) == pytest.approx(target)
                     assert rider.mounted
+
+
+def test_cached_sight_matches_detailed_rays_across_the_basin():
+    import random
+    from app.battleground import Point
+
+    def detailed(a, b):
+        dx, dz, dy = b.x-a.x, b.z-a.z, b.y-a.y
+        steps = math.ceil(max(abs(dx), abs(dz), abs(dy)) * 1.25)
+        for k in range(1, steps):
+            t = k/steps
+            x, z, y = a.x+dx*t, a.z+dz*t, a.y+dy*t+1.35
+            deck = nav.deck(x, z)
+            if (nav.terrain(x, z) > y or nav.wall(x, z, y)
+                    or deck is not None and deck-1 <= y <= deck):
+                return True
+        return False
+
+    rng = random.Random(529)
+    centers = [*nav.layout()["boxes"], *nav.layout()["bridges"], *nav.layout()["starts"].values()]
+    for x, z, *_ in centers:
+        for _ in range(5):
+            pair = []
+            for side in (-1, 1):
+                u, v = x + side*rng.uniform(3, 35), z + rng.uniform(-20, 20)
+                pair.append(Point(u, nav.surface(u, v, rng.choice((-1, 4))), v))
+            a, b = pair
+            assert nav.blocks(a, b) == nav.blocks(b, a) == detailed(a, b)

@@ -137,11 +137,13 @@ Leg **Shadow Word: Pain** auf einen Gegner und aktiviere **Vampiric Embrace**. D
 | Automatisch laufen | **J** zum Starten und Stoppen | Auf **Walk** oder **Stop** tippen |
 | Schlachtross im Battleground | **B** zum Auf- und Absatteln | Auf **Mount** oder **Dismount** tippen |
 | Banner oder Flagge | **T** oder anklicken | Aktion am Ziel antippen |
-| Karte und Live-Statistik im Battleground | **M** für Karte, **Tab** für Statistik | Karte oder Punktestand antippen |
-| Ziel wählen | Im Battleground **G**, sonst **Tab**. Mit **Umschalt** für Verbündete | Figur oder Gruppenrahmen antippen, **Target** oder **Ally** zum Wechseln |
+| Karte und Live-Statistik im Battleground | **M** für Karte, **Umschalt+Tab** für Statistik | Karte oder Punktestand antippen |
+| Ziel wählen | **Tab** für Gegner, **Y** für Verbündete oder auf Name und Balken klicken | Figur oder Gruppenrahmen antippen, **Target** oder **Ally** zum Wechseln |
 | Fähigkeiten einsetzen | Taste oben auf dem Symbol drücken | Mit dem zweiten Daumen auf die Fähigkeit tippen |
 | Bodenzauber platzieren | Position anklicken, Esc zum Abbrechen | Grünen Zielkreis ausrichten und loslassen |
-| Kamera | Links ziehen zum Umschauen, rechts ziehen zum Lenken, beide Tasten zum Laufen. Mausrad zum Zoomen, Pos1 zum Zentrieren | Mit einem Finger drehen, mit zwei Fingern zoomen, Kompass zum Zentrieren |
+| Kamera | Links ziehen zum Umschauen, rechts ziehen zum Zielen, beide Tasten zum Laufen und Lenken. Mausrad zum Zoomen, Pos1 zum Zentrieren | Mit einem Finger drehen, mit zwei Fingern zoomen, Kompass zum Zentrieren |
+
+**Umschalt+Tab** öffnet in allen Modi die laufende Spielstatistik. Mit **V** siehst du Leben und Ressourcen der Verbündeten. Das optionale **ArcHUD** zeigt links außen das Leben des Ziels und rechts außen den Fortschritt deines Zaubers.
 
 Schalte **Auto-walk** bei Bedarf über das Zahnrad ein. Die Funktion ist anfangs ausgeschaltet. Das Grundtempo beträgt in Suncrest Basin 7 m/s, sonst 5 m/s. Fähigkeiten und Buffs können das Tempo im Spiel verändern. Im Koop liegt der 20. Aktionsplatz auf **K**.
 

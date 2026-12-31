@@ -52,15 +52,17 @@ import { botRoleLabel, installBotPicker } from "./bot-picker";
 import { installRejoin } from "./rejoin";
 import { Soundtrack, type Sample } from "./soundtrack";
 import { settings, installSettings, mobileGraphics, type EndMatchVote } from "./settings";
-import { installArcHud } from "./arc-hud";
+import { installArcHud, type ArcTarget } from "./arc-hud";
 import { allyBarHeight, toggleAllyHealthBars, updateAllyHealthBar } from "./ally-health";
 import { FrameBudget } from "./frame-budget";
 import { tree, rock, groundedShadows } from "./grove";
+import { waveFighter } from "./foliage";
+import { BridgeCutout, waveCutout } from "./arena-visibility";
 import { createParticles } from "./particles";
 import "./sunfall.css";
 import "./combat-hud.css";
 import "./target-hud.css";
-import { showTarget, showEnemyResource, resourceLabel, sweep, remainingTime, numberKind, portraitNumbers } from "./target-hud";
+import { showTarget, showResource, resourceLabel, sweep, remainingTime, numberKind, portraitNumbers } from "./target-hud";
 import { slamFrame, leapFrame, jumpFrame, jumpStart } from "./jump";
 import { makeFooting, paintFooting, pickFooting } from "./footing";
 import { fearSkull, finishFearFrame } from "./fear";
@@ -79,14 +81,14 @@ type Vec = { x: number; z: number; y?: number };
 type CastState = { name?: string; hint?: string; abilityId: string; targetId: string | null; duration: number; remaining: number; progress: number };
 type AutoAttackState = { remaining: number; interval: number; progress: number };
 type ActiveEffect = { id: string; abilityId: string; sourceId: string; kind: "buff" | "debuff"; duration: number | null; remaining: number | null; permanent: boolean; stacks: number };
-type PlayerState = { mounted?: boolean; mountHealth?: number; executeReady?: boolean; isBot?: boolean; randomClass?: boolean; botRole?: string; team?: string | null; summons?: Summon[]; occluded?: boolean; leapTime?:number; petPosition?:Vec; petFacing?:number; presence?:string; pet?:string; feared?:boolean; stunRemaining?: number; damageDealt?: number; waveDamage?: number; charging?: boolean; nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; xpToNextLevel?: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
+type PlayerState = { mounted?: boolean; mountHealth?: number; executeReady?: boolean; isBot?: boolean; randomClass?: boolean; botRole?: string; team?: string | null; summons?: Summon[]; occluded?: boolean; leapTime?:number; petPosition?:Vec; petFacing?:number; presence?:string; pet?:string; feared?:boolean; stunRemaining?: number; damageDealt?: number; waveDamage?: number; charging?: boolean; nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; xpToNextLevel?: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; jumpBase?: number; jumpTime?: number; jumpLift?: number; aiming?: boolean; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
 type EnemyState = { hitRadius?: number; modelSize?: number; feared?:boolean; stunRemaining?: number; elite?: boolean; phase?: number; targetId?: string; id: string; type: string; name: string; hp: number; maxHealth: number; position: Vec; boss: boolean; alerted?: boolean; facing?: number; activeEffects?: ActiveEffect[]; casting?: CastState | null };
 type MapObject = { id: string; type: string; x: number; z: number; radius?: number; width?: number; depth?: number; blocksSight?: boolean; variant?: number; rotation?: number };
 type GroundEffect = Danger & { id: string; type: string; sourceId?: string; abilityId?: string; x: number; z: number; radius: number; remaining?: number; totemType?: string };
 type Upgrade = { rank?: number; maxRank?: number; id: string; name: string; choiceType?: string; abilityId?: string; description?: string; stat?: string; mode?: string; value?: number };
 type ClassData = { id: string; name: string; description: string; resourceType: string; startingResource: number; baseStats: Record<string, number>; statGrowth: Record<string, number>; startingAbilities: string[]; arenaDamageMultiplier?: number; damageMultipliers?: { auto: number; ability: number } };
 type Ability = { pveLevel?: number; formSkill?: boolean; id: string; name: string; classId: string; slot: number; targetType: string; cooldown: number; resourceCost?: { type: string; amount: number }; castTime?: number; range?: number; requiredForm?: string; description?: string; effects?: Array<{ type: string; amount?: number; percent?: number; school?: string; scaling?: { stat: string; coefficient: number }; duration?: number; tickInterval?: number; slowPercent?: number; angle?: number; radius?: number; multiplier?: number; add?: number; stat?: string; center?: string; behindDistance?: number; stopDistance?: number; stunDuration?: number; form?: string; statMultipliers?: Record<string, number>; statAdds?: Record<string, number> }> };
-type CombatEvent = Partial<Danger> & { action?: string; team?: string; kind?:string; y?:number; firstBlood?:boolean; streak?:number; killerClass?:string; id: number; type: string; sourceId?: string; targetId?: string; abilityId?: string; castTime?: number; duration?: number; amount?: number; mana?: number; school?: string; status?: string; critical?: boolean; x?: number; z?: number; radius?: number };
+type CombatEvent = Partial<Danger> & { facing?: number; action?: string; team?: string; kind?:string; y?:number; firstBlood?:boolean; streak?:number; killerClass?:string; id: number; type: string; sourceId?: string; targetId?: string; abilityId?: string; castTime?: number; duration?: number; amount?: number; mana?: number; school?: string; status?: string; critical?: boolean; x?: number; z?: number; radius?: number };
 type MatchStats = { name: string; classId: string | null; spectator: boolean; level: number; damageDealt: number; healingDone: number; damageTaken: number; kills: number; deaths: number; biggestHit: number };
 type Snapshot = { endMatchVote?: EndMatchVote; raid?: RaidState; raidGuide?: RaidChapter[]; mode?: string; arenaRadius?: number; enemyVision?: {range: number; halfAngle: number}; legacy?: LegacyState; type: string; you: string; reconnectToken?: string; matchState: string; countdown: number | null; players: Record<string, PlayerState>; enemies: Record<string, EnemyState>; mapObjects: MapObject[]; mapRevision?: number; groundEffects?: GroundEffect[]; wave: Wave & { zone?: Region }; abilities: Record<string, Ability>; classes: Record<string, ClassData>; upgrades: Upgrade[]; events: CombatEvent[]; matchStats: Record<string, MatchStats> };
 type IncomingSnapshot = Omit<Snapshot, "mapObjects" | "abilities" | "classes" | "upgrades" | "matchStats"> & { mapObjects?: MapObject[]; abilities?: Record<string, Ability>; classes?: Record<string, ClassData>; upgrades?: Upgrade[]; matchStats?: Record<string, MatchStats>; reconnectToken?: string; profileData?: ProfileData | null };
@@ -242,6 +244,10 @@ root.innerHTML = `
     <div id="party" data-testid="party"></div>
     <div id="target" data-testid="target-frame"><span class="targetPortrait" role="img"></span><div class="targetSummary">No target</div><div class="targetHealth"></div><div class="targetResource enemyResource" data-testid="target-resource-bar" hidden></div><div id="targetEffects"></div></div>
     <div id="wave" data-testid="wave-counter">Wave 0</div>
+    <section id="liveMatch" aria-label="Live match statistics" hidden>
+      <div><header>Live stats <button type="button" aria-label="Close match statistics">Close</button></header>
+      <div id="liveMatchTable"></div></div>
+    </section>
     <button id="endMatch" data-testid="end-match-button">End game…</button>
     <div id="bars">
       <div id="selfEffects" data-testid="self-effects"></div>
@@ -620,7 +626,7 @@ const groundAim = installGroundAim(scene, canvas, (slot, id) => {
 }, (abilitySlot, groundPosition) => send({ type: "cast_ability", abilitySlot, groundPosition }));
 
 const orbit = installOrbit(camera, canvas, () => !raidCinematic && state?.matchState === "running", () => !!groundAim.slot, pickTarget,
-  () => send({ type: "input", movement: input }), isRaidMode && !inSpire ? .80 : undefined);
+  () => send({ type: "input", movement: input }), isRaidMode && !inSpire ? .80 : undefined, movementHeld);
 
 function isLocalhostOnlyUrl(url: string): boolean {
   try {
@@ -934,6 +940,7 @@ document.addEventListener("pointerdown", event => {
   if (hoveredEffect && !(event.target as Element).closest("#effectTooltip")) hideEffectTooltip();
 }, true);
 const arcHud = installArcHud(document.getElementById("overhead")!);
+let arcTarget: ArcTarget | null = null;
 hud.addEventListener("pointerover", (event) => {
   const icon = (event.target as HTMLElement).closest<HTMLElement>(".effectIcon");
   if (icon && event.pointerType !== "touch") showEffectTooltip(icon);
@@ -1189,6 +1196,23 @@ function isTypingInTextField(): boolean {
   return (el as HTMLElement).isContentEditable === true;
 }
 
+const liveMatch = document.querySelector<HTMLElement>("#liveMatch")!;
+let statsContent = "";
+let statsRefresh = 0;
+function refreshMatchStats() {
+  if (!state || state.matchState !== "running" || state.mode === "battleground") liveMatch.hidden = true;
+  if (liveMatch.hidden || !state || performance.now() < statsRefresh) return;
+  const table = document.querySelector<HTMLElement>("#liveMatchTable")!;
+  const html = renderScoreboard(state.matchStats, state.players, state.you);
+  if (statsContent !== html) {
+    table.innerHTML = html;
+    statsContent = html;
+  }
+  statsRefresh = performance.now() + 330;
+}
+liveMatch.onclick = e => {
+  if (e.target === liveMatch || (e.target as Element).closest("button")) liveMatch.hidden = true;
+};
 window.addEventListener("keydown", (event) => {
   if (raidCinematic) {
     if (event.key === "Escape" || event.code === "Escape") {
@@ -1197,9 +1221,19 @@ window.addEventListener("keydown", (event) => {
     }
     return;
   }
-  if (state?.players[state.you]?.spectator) return;
   if (isTypingInTextField() || document.querySelector("dialog[open]")) return;
   if (state?.matchState !== "running") return;
+  if (state.mode !== "battleground" && !event.ctrlKey && !event.metaKey && !event.altKey &&
+      ((event.code === "Tab" && event.shiftKey) || (event.code === "Escape" && !liveMatch.hidden))) {
+    event.preventDefault();
+    if (!event.repeat) {
+      liveMatch.hidden = !liveMatch.hidden;
+      statsRefresh = 0;
+      refreshMatchStats();
+    }
+    return;
+  }
+  if (state.players[state.you]?.spectator) return;
   unlockAudio();
   if (!event.ctrlKey && !event.metaKey && !event.altKey &&
       ((event.code === "KeyJ" && settings.autoWalk) || (event.code === "KeyB" && state.mode === "battleground"))) {
@@ -1238,9 +1272,9 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
     if (!event.repeat) send({ type: "jump" });
   }
-  if (event.code === (state.mode === "battleground" ? "KeyG" : "Tab") && !event.ctrlKey && !event.metaKey && !event.altKey) {
+  if ((event.code === "Tab" || event.key.toLowerCase() === "y") && !event.ctrlKey && !event.metaKey && !event.altKey) {
     event.preventDefault();
-    if (!event.repeat) cycleTarget(event.shiftKey);
+    if (!event.repeat) cycleTarget(event.code !== "Tab");
   }
   const slot = actionSlot(event, slotKeys);
   if (slot > 0 && !event.altKey && !event.metaKey && !event.ctrlKey) {
@@ -1320,16 +1354,52 @@ function clearTarget() {
   send({ type: "clear_target" });
 }
 
-function pickTarget(x: number, y: number, secondary: boolean) {
+// Share the range checks and the flag mesh raycast for a click and a hover.
+// Picking is skipped entirely away from a usable objective.
+function flagAt(x:number,y:number) {
+  if(state?.mode!=="battleground" || groundAim.slot) return;
+  const flag=interactableFlag(state as unknown as PvpState);
+  if(!flag) return;
+  const me=state.players[state.you];
+  if(me.iceBlocked || (me.shield??0)>10000 || me.stunRemaining || me.feared) return;
+  if("base" in flag && (me.casting || me.jumping || me.charging || movementHeld())) return;
+  if(flag.team!==me.team && (me.stealthed || (me.form && me.form!=="none") ||
+    me.activeEffects?.some(e=>e.abilityId==="emberfall_recent_drop"))) return;
+  return scene.pick(x,y,m=>m.metadata?.flag===flag.team && m.isEnabled() && m.isVisible && m.isPickable)
+    ?.pickedMesh ? flag.team : undefined;
+}
+
+if(isPvpMode) {
+  let pointer:{x:number;y:number}|undefined, last=0;
+  canvas.addEventListener("pointermove",e=>{
+    if(e.pointerType!=="mouse") return;
+    pointer={x:e.offsetX,y:e.offsetY};
+    last=0;
+  });
+  canvas.addEventListener("pointerleave",()=>{
+    pointer=undefined;
+    canvas.classList.remove("flagReady");
+  });
+  scene.onAfterRenderObservable.add(()=>{
+    // The camera, banner and player can move beneath a stationary pointer.
+    if(!pointer || performance.now()-last<65) return;
+    last=performance.now();
+    canvas.classList.toggle("flagReady",!!flagAt(pointer.x,pointer.y));
+  });
+}
+
+function pickTarget(x: number, y: number, secondary: boolean, plateId?: string) {
   if (state?.players[state.you]?.spectator) return;
   if (secondary && state?.mode !== "battleground") return;
   unlockAudio();
-  if (state?.mode === "battleground") {
-    const pole=scene.pick(x,y,m=>!!m.metadata?.flag && m.isEnabled())?.pickedMesh;
-    if (pole && interactableFlag(state as unknown as PvpState)?.team===pole.metadata.flag) {
-      send({type:"interact_flag",team:pole.metadata.flag});
-      return;
-    }
+  if (plateId && !secondary) {
+    if (playerNameLabels.has(plateId) || enemyBars.has(plateId)) selectUnit(plateId);
+    return;
+  }
+  const flag=flagAt(x,y);
+  if (flag) {
+    send({type:"interact_flag",team:flag});
+    return;
   }
   if (secondary) return;
   const me = state?.players[state.you];
@@ -1345,6 +1415,10 @@ function pickTarget(x: number, y: number, secondary: boolean) {
   const id = pick?.pickedMesh?.metadata?.summonId ?? pick?.pickedMesh?.metadata?.entityId
     ?? (isRaidMode && !inSpire ? pickFooting(scene, x, y, meshes.values()) : undefined);
   if (!id) return clearTarget();
+  selectUnit(id);
+}
+
+function selectUnit(id: string) {
   if (state?.players[id]) {
     targetPartyPlayer(id);
     return;
@@ -1413,7 +1487,7 @@ function movementDirection() {
   const cos = Math.cos(orbit.movementYaw) / norm, sin = Math.sin(orbit.movementYaw) / norm;
   return { x: x * cos - z * sin, z: x * sin + z * cos };
 }
-let lastInputYaw = 0, lastInputAt = 0;
+let lastInputYaw = 0, lastLookYaw = 0, lastInputAt = 0;
 function updateCamera(immediate = false) {
   const portrait = document.body.classList.contains("mobilePortrait");
   const me = state?.players[state.you];
@@ -1430,7 +1504,11 @@ function updateCamera(immediate = false) {
   const radius = vale ? (portrait ? 34 : 26) : close ? (portrait ? 54 : 42)
     : spireBoss ? (spireBoss.room >= 9 ? 59 : 48) + (portrait ? 10 : 0)
     : portrait ? PORTRAIT_CAMERA_RADIUS : DESKTOP_CAMERA_RADIUS;
-  const floor = playing && !me?.spectator ? me?.position.y ?? 0 : 0;
+  const ground = playing && !me?.spectator ? me?.position.y ?? 0 : 0;
+  // Follow the airborne body over a ledge, without bobbing the camera for a normal jump.
+  const elapsed = (me?.jumpTime ?? 0) + Math.min(.09,(performance.now()-snapshotReceivedAt)/1000);
+  const floor = me?.jumping && me.jumpBase !== undefined
+    ? Math.max(ground,me.jumpBase + Math.min(0,elapsed * ((me.jumpLift ?? 7.6)-9.75*elapsed))) : ground;
   const lift = playing && me && !me.dead && me.leapTime !== undefined
     ? leapFrame(leapElapsed(me))?.height : 0;
   orbit.update(engine.getDeltaTime(), radius, vale ? floor + (me?.spectator ? 21 : me?.mounted ? 2.25 : 1.62) : floor, immediate || !playing, lift);
@@ -1440,7 +1518,8 @@ function updateCamera(immediate = false) {
   // Refresh projection before the world-space HUD, ground reticle and terrain update.
   camera.getViewMatrix();
   if (playing && !me?.spectator && (movementHeld() || orbit.steering)
-      && Math.abs(orbit.movementYaw - lastInputYaw) > .003 && performance.now() - lastInputAt >= 45) {
+      && (Math.abs(orbit.movementYaw - lastInputYaw) > .003 || (orbit.steering && Math.abs(orbit.yaw - lastLookYaw) > .003))
+      && performance.now() - lastInputAt >= 45) {
     send({ type: "input", movement: input });
   }
 }
@@ -1680,8 +1759,9 @@ function renderUi() {
   updateTravel(me, state.mode === "battleground", state.matchState === "running" && !me.spectator, settings.autoWalk, autoWalking);
   const selectedAllyId = me.allyTargetId || (!me.targetId ? optimisticAllyTargetId : null);
   syncPartyFrames(Object.values(state.players).filter((p) => !p.spectator && (!isPvpMode || (p as any).team === (me as any).team)), selectedAllyId);
-  const pet = isPvpMode && me.targetId && !state.players[me.targetId]
-    ? Object.values(state.players).flatMap(p => p.summons ?? []).find(s => s.id === me.targetId) : undefined;
+  const petOwner = isPvpMode && me.targetId && !state.players[me.targetId]
+    ? Object.values(state.players).find(p => p.summons?.some(s => s.id === me.targetId)) : undefined;
+  const pet = petOwner?.summons?.find(s => s.id === me.targetId);
   const opponent = isPvpMode && me.targetId ? state.players[me.targetId] : undefined;
   const visibleOpponent = opponent && !concealedFrom(opponent, me.id) ? opponent : undefined;
   const target = pet ? { ...pet, name: state.abilities[pet.abilityId]?.name ?? pet.kind, activeEffects: [] }
@@ -1689,10 +1769,13 @@ function renderUi() {
   for (const [id, node] of companionMeshes) {
     if (node.metadata?.footing) paintFooting(node, id === pet?.id ? "enemy" : "none");
   }
+  const friendly = !!target && target.id === selectedAllyId;
+  arcTarget = target ? {hp:target.hp, maxHealth:target.maxHealth, friendly} : null;
   if (!groundAim.slot) {
-    const friendly = !!target && target.id === selectedAllyId;
     const mobileBg = touchControls && state.mode === "battleground";
-    showTarget(targetFrame, target, friendly, mobileBg && friendly ? state.players[target.id] : visibleOpponent);
+    // Mirror images show the same mana as their caster above the model and in the portrait.
+    const pool = pet?.kind === "image" ? petOwner : target ? state.players[target.id] : undefined;
+    showTarget(targetFrame, target, friendly, pool);
     const portrait = targetFrame.querySelector<HTMLElement>(".targetPortrait")!;
     if (mobileBg && target) {
       const {x,z} = target.position;
@@ -1816,6 +1899,7 @@ function renderUi() {
   endMatchButton.style.display = state.matchState === "running" && !isSpectator && !(isPvpMode && me.dead) ? "inline-block" : "none";
   end.style.display = endTitle.textContent ? "grid" : "none";
   const scoreboard = document.querySelector<HTMLElement>("#endScoreboard")!;
+  refreshMatchStats();
   if (state.mode !== "battleground") scoreboard.innerHTML = endTitle.textContent ? renderScoreboard(state.matchStats, state.players, state.you) : "";
   if (isPvpMode && state.matchState === "victory") {
     const pvp = state as unknown as PvpState;
@@ -2398,7 +2482,7 @@ function releaseTechniques(now: number) {
     const beast = actor.metadata.beastRig && id === "druid_auto";
     const cone = state?.abilities[id]?.effects?.find(e => e.type === "cone_damage");
     if (cone) {
-      spells.breath(actor.position, state?.players[event.sourceId!]?.facing ?? angle,
+      spells.breath(actor.position, event.facing ?? state?.players[event.sourceId!]?.facing ?? angle,
         id === "mage_dragons_breath", cone.radius ?? skill.radius, (cone.angle ?? 80) * Math.PI / 180);
       lighting.pulse(actor.position,color,2);
       continue;
@@ -2508,6 +2592,15 @@ function processEvents(events: CombatEvent[]) {
     }
     if (!isPvpMode && event.type === "death" && event.targetId) defeatedEnemies.add(event.targetId);
     const source = event.sourceId && state.players[event.sourceId];
+    // Keep global announcements and local effects. Distant battles should
+    // not allocate particles, animate weapons or play sound at the camera.
+    if (state.mode === "battleground" && source && source.id !== state.you &&
+        event.type !== "death" && event.type !== "damage_leader" && event.targetId !== state.you) {
+      const target = event.targetId && state.players[event.targetId];
+      const far = (p: Vec) => (camera.position.x-p.x)**2 + (camera.position.z-p.z)**2 > 130**2;
+      if (far(source.position) && (!target || far(target.position)) &&
+          (event.x == null || event.z == null || far({x:event.x,z:event.z}))) continue;
+    }
     const hidden = isPvpMode && source && concealedFrom(source, state.you) &&
       (source as any).team !== (state.players[state.you] as any)?.team;
     if (!hidden || event.status==="summon_attack" || event.status==="summon_fear") magic.event(event);
@@ -3167,20 +3260,25 @@ function renderWorld() {
     node.position.x = position.x;
     node.position.z = position.z;
     const meta = node.metadata;
-    if (p.dead || p.iceBlocked) meta.jumpStart = undefined;
-    else if (p.jumping) meta.jumpStart = jumpStart(snapshotReceivedAt, p.jumpProgress, meta.jumpStart);
+    if (p.dead || p.iceBlocked || p.charging) meta.jumpStart = undefined;
+    else if (p.jumping) {
+      meta.jumpStart = jumpStart(snapshotReceivedAt, p.jumpProgress, meta.jumpStart, p.jumpTime);
+      meta.landedAt = undefined;
+    } else if (meta.jumpStart !== undefined) meta.landedAt ??= performance.now();
     const leapMs=p.leapTime!==undefined ? leapElapsed(p)
       : 720+performance.now()-(meta.leapLanding??-Infinity);
     const action=actions.get(p.id);
     const slam=action?.id==="warrior_concussive_slam" ? slamFrame(performance.now()-action.start) : undefined;
-    const jump = p.dead ? undefined : leapFrame(leapMs) ?? slam ?? (meta.jumpStart === undefined ? undefined : jumpFrame(performance.now() - meta.jumpStart));
-    if (!jump) meta.jumpStart = undefined;
-    const landed = meta.jump?.height > 0 && jump?.height === 0;
-    meta.jump = jump;
     const floor = state.mode==="battleground" ? battlegroundSurface.footing(position.x,position.z,position.y ?? p.position.y ?? 0) : null;
     const terrainY = floor?.height ?? p.position.y ?? 0;
     const floorBlend = floor ? 1 : .3;
     meta.floorY = lerpValue(meta.floorY ?? terrainY, terrainY + (p.dead ? .45 : 0), floorBlend);
+    const jump = p.dead ? undefined : leapFrame(leapMs) ?? slam ?? (meta.jumpStart === undefined ? undefined
+      : jumpFrame(performance.now() - meta.jumpStart, p.jumpBase ?? meta.floorY, meta.floorY,
+          p.jumpLift ?? 7.6, meta.landedAt === undefined ? undefined : performance.now()-meta.landedAt));
+    if (!jump) meta.jumpStart = undefined;
+    const landed = meta.jump?.height > 0 && jump?.height === 0;
+    meta.jump = jump;
     const height = jump?.height ?? 0;
     node.position.y = meta.floorY + height;
     meta.footingMesh.position.y = .045 - height;
@@ -3220,14 +3318,15 @@ function renderWorld() {
     const serverMoving = Math.hypot(serverDx, serverDz) > 0.025;
     const moving = !p.dead && (inputMoving || serverMoving);
     let targetFacing = Number(node.metadata?.visualFacing ?? node.rotation.y);
+    meta.aiming = p.id === state.you ? orbit.steering : p.aiming;
     if (p.charging || p.leapTime!==undefined) {
       targetFacing = p.facing;
-    } else if (inputMoving) {
+    } else if (inputMoving && !p.jumping) {
       targetFacing = Math.atan2(inputDx, inputDz);
     } else if (serverMoving) {
       targetFacing = Math.atan2(serverDx, serverDz);
     } else {
-      targetFacing = p.facing;
+      targetFacing = p.id === state.you && orbit.steering ? -orbit.yaw : p.facing;
     }
     const visualFacing = p.charging ? targetFacing : lerpAngle(Number(node.metadata?.visualFacing ?? node.rotation.y), targetFacing, moving ? 0.28 : 0.16);
     node.rotation.y = visualFacing + Math.PI;
@@ -3237,6 +3336,7 @@ function renderWorld() {
     } else meta.footingMesh.rotation.setAll(0);
     node.rotation.x = lerpValue(node.rotation.x, p.dead ? Math.PI / 2 : 0, 0.22);
     Object.assign(meta, { x: position.x, z: position.z, moving, visualFacing, entityId: p.id, classId: p.classId, form: p.form || null });
+    if (distant) continue;
     const targetKind = meTargetKind(p.id);
     updateSelectionRing(node, targetKind === "enemy" ? "enemy" : targetKind === "ally" ? "ally" : p.id === state.you ? "self" : "none");
     updateActiveShield(node, p);
@@ -3280,69 +3380,16 @@ function renderWorld() {
   updateCoverHighlights();
 }
 
-let lastCoverHighlightAt = 0;
-const fadedCoverMaterials = new Map<StandardMaterial, { alpha: number; transparencyMode: number | null }>();
-
-function updateCoverHighlights(force = false) {
-  if (isPvpMode) return;
-  const now = performance.now();
-  if (!state || (!force && now - lastCoverHighlightAt < 90)) return;
-  lastCoverHighlightAt = now;
-  for (const [material, original] of fadedCoverMaterials) {
-    material.unfreeze();
-    material.alpha = original.alpha;
-    material.transparencyMode = original.transparencyMode;
+function updateCoverHighlights() {
+  if (isPvpMode || isRaidMode) return;
+  const me = state?.players[state.you];
+  const body = me && meshes.get(me.id);
+  if (!body || me?.spectator || me?.dead || state?.matchState !== "running") {
+    waveFighter.set(0,-100,0);
+    return;
   }
-  fadedCoverMaterials.clear();
-  for (const node of meshes.values()) {
-    for (const mesh of (node.metadata?.coverMeshes || []) as Mesh[]) mesh.renderOutline = false;
-  }
-  if (state.matchState !== "running") return;
-  const occluderIds = new Set<string>();
-  for (const [id, node] of meshes) {
-    const actor = state.players[id] || state.enemies[id];
-    if (!actor || ("spectator" in actor && actor.spectator)) continue;
-    const blockers = coverObjectsBetween(node.position);
-    if (!blockers.length) continue;
-    blockers.forEach((object) => occluderIds.add(object.id));
-    for (const mesh of (node.metadata?.coverMeshes || []) as Mesh[]) {
-      if (mesh.isDisposed() || !mesh.isVisible) continue;
-      mesh.renderOutline = true;
-      mesh.outlineColor = new Color3(0.75, 0.92, 1);
-      mesh.outlineWidth = 0.055;
-    }
-  }
-  for (const id of occluderIds) {
-    const cover = mapMeshes.get(id);
-    if (!cover) continue;
-    for (const mesh of cover.getChildMeshes() as Mesh[]) {
-      if (mesh.name.endsWith("-shadow")) continue;
-      const material = mesh.material as StandardMaterial | null;
-      if (!material) continue;
-      if (!fadedCoverMaterials.has(material)) fadedCoverMaterials.set(material, { alpha: material.alpha, transparencyMode: material.transparencyMode });
-      material.unfreeze();
-      material.alpha = 0.28;
-      material.transparencyMode = StandardMaterial.MATERIAL_ALPHABLEND;
-    }
-  }
-}
-
-function coverObjectsBetween(position: Vector3) {
-  const ax = camera.position.x;
-  const az = camera.position.z;
-  const dx = position.x - ax;
-  const dz = position.z - az;
-  const lengthSq = dx * dx + dz * dz;
-  if (lengthSq < 0.01) return [];
-  return (state?.mapObjects || []).filter((object) => {
-    if (object.type !== "tree" && object.type !== "rock") return false;
-    const t = ((object.x - ax) * dx + (object.z - az) * dz) / lengthSq;
-    // A distant tree along the xz projection can be far below the camera ray.
-    if (t <= 0 || t >= 1 || (1-t)*Math.sqrt(lengthSq) > (object.type==="tree" ? 5.1 * (object.radius || 1) : 1.65)) return false;
-    const closestX = ax + dx * t;
-    const closestZ = az + dz * t;
-    return Math.hypot(object.x - closestX, object.z - closestZ) < (object.radius || 1) * (object.type === "tree" ? 1.48 : 0.95);
-  });
+  waveFighter.copyFrom(body.position);
+  waveFighter.y += 1.2;
 }
 (canvas as any).updateCoverHighlights = updateCoverHighlights;
 
@@ -3614,6 +3661,10 @@ function renderMapObjects() {
     mapMeshes.set(object.id, node);
     node.getChildMeshes().forEach((mesh) => {
       mesh.receiveShadows = false;
+      if (mesh.material instanceof StandardMaterial && !mesh.name.endsWith("-shadow") &&
+          !mesh.material.pluginManager?.getPlugin("BridgeCutout")) {
+        new BridgeCutout(mesh.material, waveFighter, waveCutout);
+      }
       const animated = mesh.name.endsWith("-crystal") || mesh.name.endsWith("-water") || mesh.name.endsWith("-rune");
       if (!animated) {
         mesh.freezeWorldMatrix();
@@ -3840,6 +3891,7 @@ function updateSelectionRing(node: TransformNode, kind: "self" | "enemy" | "ally
 function animateWorld() {
   const t = performance.now() / 1000;
   const dt = Math.min(0.05, engine.getDeltaTime() / 1000);
+  const bases = state?.mode==="battleground" ? (state as unknown as PvpState).battleground?.bases : undefined;
   const poseBlend = Math.min(1, dt * 18);
   let playerIsMoving = false;
   for (const [id, node] of meshes) {
@@ -3850,7 +3902,12 @@ function animateWorld() {
     if ((charging || player.leapTime!==undefined) && node.isEnabled()) ribbons.charge(node);
     node.metadata.charging = charging;
     const moving = charging || Boolean(node.metadata?.moving);
-    if (id === state.you && moving && !node.metadata.jump?.height && state.matchState === "running") playerIsMoving = true;
+    // The lake is at y=0. Use the rendered height so a jump, bridge or
+    // drop into the water can cross the surface in between snapshots.
+    const swimming = bases && !player.dead && !player.iceBlocked && !player.mounted
+      ? smooth((-node.position.y-.8)/.35) : 0;
+    node.metadata.swimming=swimming;
+    if (id === state.you && moving && !swimming && !node.metadata.jump?.height && state.matchState === "running") playerIsMoving = true;
     const spinning = (spinVisuals.get(id) || 0) > performance.now();
     let action = actions.get(id);
     let progress = action ? (t * 1000 - action.start) / action.skill.ms : 1;
@@ -3877,12 +3934,15 @@ function animateWorld() {
     node.metadata.castProgress = cast
       ? Math.min(1, Math.max(0, 1 - (cast.remaining - (t * 1000 - snapshotReceivedAt) / 1000) / Math.max(.01, cast.duration)))
       : windingUp ? 1 : 0;
-    const aim = meshes.get(action?.target ?? player.casting?.targetId ?? "")?.position ?? action?.point;
+    const banner = cast?.abilityId==="suncrest_capture" ? bases?.find(b=>
+      Math.hypot(player.position.x-b.x,player.position.z-b.z)<=5.01) : undefined;
+    node.metadata.banner=banner;
+    const aim = banner ?? meshes.get(action?.target ?? player.casting?.targetId ?? "")?.position ?? action?.point;
     const base = Number(node.metadata.visualFacing ?? player.facing) + Math.PI;
     node.rotation.y = base;
-    if (aim && Vector3.DistanceSquared(aim, node.position) > 0.04) {
+    if (!node.metadata.aiming && aim && Math.hypot(aim.x - node.position.x, aim.z - node.position.z) > .2) {
       const face = Math.atan2(aim.x - node.position.x, aim.z - node.position.z) + Math.PI;
-      const weight = action
+      const weight = banner ? smooth(node.metadata.castProgress*25) : action
         ? smooth(progress / 0.18) * (1 - smooth((progress - 0.7) / 0.3))
         : smooth(node.metadata.castProgress * 5);
       node.rotation.y = lerpAngle(base, face, weight);
@@ -3907,11 +3967,31 @@ function animateWorld() {
     node.metadata.moveBlend = moveBlend;
     node.metadata.gaitPhase = gaitPhase;
     if (node.metadata.beastRig) animateBeast(node, t, gaitPhase, moveBlend, autoSwing);
-    else poseHero(node, t, gaitPhase, moveBlend, spinning, false);
+    else {
+      poseHero(node, t, gaitPhase, moveBlend, spinning, false);
+      const rig=node.metadata.rig;
+      if (rig && !player.dead && !player.iceBlocked && !spinning) {
+        const aiming = node.metadata.aiming && !player.charging;
+        const yaw = id === state.you ? -orbit.yaw : player.facing;
+        const delta = yaw - node.metadata.visualFacing;
+        const side = Math.max(-1,Math.min(1,Math.atan2(Math.sin(delta),Math.cos(delta)) / 1.4));
+        const ease = 1 - Math.exp(-dt * 17);
+        const lean = node.metadata.lean = lerpValue(node.metadata.lean ?? 0, aiming ? side : 0, ease);
+        const hold = node.metadata.hold = lerpValue(node.metadata.hold ?? 0, aiming ? 1 : 0, ease);
+        rig.chest.rotation.y += lean * .36;
+        rig.chest.rotation.z += lean * .085;
+        rig.chest.rotation.x -= hold * .055;
+        rig.neck.rotation.y += lean * .49;
+        rig.neck.rotation.x -= hold * Math.max(-.17,Math.min(.18,(camera.beta-1.08)*.4));
+      }
+    }
     const focus = techniques[node.metadata.castId];
-    if (focus && node.metadata.rig && player.classId !== "hunter") {
+    if (banner || cast?.abilityId==="emberfall_warhorse") {
+      ribbons.gather(node,Color3.FromHexString(!banner?"#ffbf57":player.team==="blue"?"#4ad2ff":"#ff663d"));
+    } else if (focus && node.metadata.rig && player.classId !== "hunter") {
       ribbons.gather(node, Color3.FromHexString(focus.tint));
     }
+    if(swimming>.15) ribbons.wake(node,t,moveBlend,swimming);
     if (action) ribbons.trail(node, action, progress);
     const shield = cachedChild(node, "activeShield", (mesh) => mesh.name.endsWith("-active-shield"));
     if (shield) {
@@ -4107,7 +4187,9 @@ function updateOverheadUi() {
     // Reserve the local hero's projected body before stacking nearby health bars.
     const bottom = projectToScreen(hero.position);
     const top = projectToScreen(hero.position.add(new Vector3(0,playerNameHeight(me),0)));
-    if (settings.arcHud && state.matchState === "running") arcHud.show(me, bottom, top);
+    if (settings.arcHud && state.matchState === "running") {
+      arcHud.show(me, bottom, top, arcTarget, me.casting ? castBarVisualProgress : null);
+    }
     else arcHud.hide();
     bottom.y += me.form ? 28 : 15;
     placeNameplate(bottom,bottom.y-top.y+7);
@@ -4128,6 +4210,11 @@ function updateOverheadUi() {
     }
     const node = meshes.get(player.id);
     if (!node) continue;
+    if (state.mode === "battleground" && !node.isEnabled()) {
+      removePlayerNameLabel(player.id);
+      removeEnemyBar(player.id);
+      continue;
+    }
     const opponent = isPvpOpponent(player);
     const enemyTargeted = opponent && me?.targetId === player.id;
     if(opponent&&!player.dead){
@@ -4231,7 +4318,7 @@ function updateActorHealthBar(actor: EnemyState | PlayerState, node: TransformNo
     }
     if (previousPercent !== currentPercent) element.dataset.hpPercent = `${currentPercent}`;
     element.classList.toggle("targetedEnemy", targeted);
-    if (owner) showEnemyResource(element.querySelector<HTMLElement>(".enemyResource")!, owner);
+    if (owner) showResource(element.querySelector<HTMLElement>(".enemyResource")!, owner);
     const label = element.querySelector<HTMLElement>(".enemyHpName")!;
     const elapsed = (performance.now() - snapshotReceivedAt) / 1000;
     const stun = "iceBlocked" in actor && actor.iceBlocked ? 0 : (actor.stunRemaining ?? 0) - elapsed;
@@ -5274,12 +5361,18 @@ function flushSendQueue() {
 function send(msg: unknown) {
   // A stale cast, move or vote should never replay after reconnection.
   if (state && ws.readyState !== WebSocket.OPEN) return;
+  if (msg && typeof msg === "object" && "type" in msg && msg.type === "cast_ability" && orbit.steering) {
+    // Include the pointer heading in the cast itself. A fast flick can land
+    // between two regular movement packets.
+    msg = {...msg, look:{x:-Math.sin(orbit.yaw), z:Math.cos(orbit.yaw)}};
+  }
   if (msg && typeof msg === "object" && "type" in msg && msg.type === "input") {
     lastInputYaw = orbit.movementYaw;
+    lastLookYaw = orbit.yaw;
     lastInputAt = performance.now();
     const {x, z} = movementDirection();
     msg = { ...msg, movement: { ...input, up: forwardHeld() },
-      look: orbit.steering && !x && !z ? { x: -Math.sin(lastInputYaw), z: Math.cos(lastInputYaw) } : undefined,
+      look: orbit.steering ? { x: -Math.sin(lastLookYaw), z: Math.cos(lastLookYaw) } : undefined,
       direction: { x: Math.round(x*10000)/10000, z: Math.round(z*10000)/10000 } };
   }
   sendQueue.push(msg);

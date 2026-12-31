@@ -113,9 +113,17 @@ export class Kit extends Scenery {
   barrel(x:number,y:number,z:number,r=.74) {
     this.cone(oak,x,y,z,r*.85,r*1.25,r,10,planks);
     this.cone(oak,x,y+r*1.25,z,r,r*1.25,r*.86,10,planks);
-    for(const h of [.11,.72,1.78,2.38]) {
+    for(const h of [.11,.72,1.78]) {
       const d=r*(1.056-.12*Math.abs(h-1.25));
       this.cone(iron,x,y+h*r,z,d,.12*r,d,10);
+    }
+    // An open hoop leaves only one lid. A capped cylinder here would put
+    // a second surface exactly on top of the planks.
+    const at=(i:number,d:number,h:number):Point=>[x+r*d*cos(i*tau/10),y+h*r,z+r*d*sin(i*tau/10)];
+    for(let i=0;i<10;i++) {
+      this.face(iron,[at(i,.92,2.38),at(i,.92,2.54),at(i+1,.92,2.54),at(i+1,.92,2.38)]);
+      this.face(iron,[at(i,.92,2.54),at(i,.82,2.54),at(i+1,.82,2.54),at(i+1,.92,2.54)]);
+      this.face(iron,[at(i,.82,2.54),at(i,.82,2.49),at(i+1,.82,2.49),at(i+1,.82,2.54)]);
     }
   }
   // Side wall of a wheel or circular medallion. The axle runs along +Z.

@@ -1,5 +1,20 @@
-import { Color3, DynamicTexture, Mesh, Scene, ShaderMaterial, TransformNode, VertexData } from "@babylonjs/core";
+import { Color3, DynamicTexture, Mesh, Scene, ShaderMaterial, TransformNode, Vector3, VertexData } from "@babylonjs/core";
+import { waveCutout } from "./arena-visibility";
 import type { Point } from "./sculpt";
+
+export const waveFighter = new Vector3(0,-100,0);
+const sightWindow = `
+varying vec3 worldPoint;
+uniform vec3 fighter,eye;
+${waveCutout}
+bool blocksView(){
+  return worldPoint.y > fighter.y - 1.15 && coversFighter(worldPoint,eye,fighter,1.56,4.);
+}`;
+function bindSight(mat: ShaderMaterial) {
+  const effect = mat.getEffect();
+  effect.setVector3("fighter", waveFighter);
+  effect.setVector3("eye", mat.getScene().activeCamera!.globalPosition);
+}
 
 // A single mipmapped brush sheet is painted once per scene and shared by
 // every tree, vine and fern. Alpha testing keeps the leaves in the opaque
@@ -125,6 +140,7 @@ attribute vec4 color;
 attribute vec2 uv;
 uniform mat4 world,worldViewProjection;
 uniform vec3 weather;
+varying vec3 worldPoint;
 varying vec4 tint;
 varying vec2 tex;
 void main(){
@@ -135,6 +151,7 @@ void main(){
   float flutter=sin(t*3.1+q.x*2.72-q.y*2.);
   p.x+=color.a*(branch*.056+flutter*.017);
   p.y+=color.a*flutter*.023;
+  worldPoint=(world*vec4(p,1.)).xyz;
   tex=uv;
   tint=vec4(color.rgb*vec3(1.+weather.y*.19-weather.z*.06,1.-weather.y*.19,1.+weather.z*.23-weather.y*.17),color.a);
   gl_Position=worldViewProjection*vec4(p,1.);
@@ -144,14 +161,14 @@ precision highp float;
 varying vec4 tint;
 varying vec2 tex;
 uniform sampler2D brushes;
-uniform float opacity;
+${sightWindow}
 void main(){
   vec4 leaf=texture2D(brushes,tex);
-  if (leaf.a<.43) discard;
+  if (leaf.a<.43 || blocksView()) discard;
   float v=leaf.r;
   vec3 pigment=tint.rgb*(.12+v*1.27)+vec3(.066,.14,.21)*(.85-v*.84);
   pigment+=vec3(.54,.42,.12)*max(0.,v-.76)*tint.a;
-  gl_FragColor=vec4(pigment,opacity);
+  gl_FragColor=vec4(pigment,1.);
 }`;
 
 // Updated with the water/lava shader. One shared clock per scene, no
@@ -221,7 +238,7 @@ export class Foliage {
       { vertexSource, fragmentSource },
       {
         attributes: ["position", "uv", "color"],
-        uniforms: ["worldViewProjection", "world", "weather", "opacity"],
+        uniforms: ["worldViewProjection", "world", "weather", "fighter", "eye"],
         samplers: ["brushes"],
       },
       false,
@@ -233,7 +250,7 @@ export class Foliage {
       const effect = mat.getEffect();
       effect.setTexture("brushes", atlas);
       effect.setFloat3("weather", weather[0], weather[1], weather[2]);
-      effect.setFloat("opacity", mat.alpha < 1 ? mat.alpha * 0.23 : 1);
+      bindSight(mat);
     });
     mesh.material = mat;
   }
@@ -252,9 +269,11 @@ export function lightScenery(mesh: Mesh) {
       precision highp float;
       attribute vec3 position,normal;
       attribute vec4 color;
-      uniform mat4 worldViewProjection;
+      uniform mat4 world,worldViewProjection;
+      varying vec3 worldPoint;
       varying vec3 pigment;
       void main(){
+        worldPoint=(world*vec4(position,1.)).xyz;
         float lit=smoothstep(-.4,.91,dot(normal,vec3(-.5,.79,-.35)));
         float edge=max(0.,dot(normal,vec3(.69,.46,.56)));
         float top=max(0.,normal.y);
@@ -263,15 +282,18 @@ export function lightScenery(mesh: Mesh) {
         gl_Position=worldViewProjection*vec4(position,1.);
       }`,
       fragmentSource: `
-      precision mediump float;
+      precision highp float;
       varying vec3 pigment;
-      uniform float opacity;
-      void main(){ gl_FragColor=vec4(pigment,opacity); }`,
+      ${sightWindow}
+      void main(){
+        if (blocksView()) discard;
+        gl_FragColor=vec4(pigment,1.);
+      }`,
     },
-    { attributes: ["position", "normal", "color"], uniforms: ["worldViewProjection", "opacity"] },
+    { attributes: ["position", "normal", "color"], uniforms: ["world", "worldViewProjection", "fighter", "eye"] },
     false,
   );
-  mat.onBindObservable.add(() => mat.getEffect().setFloat("opacity", mat.alpha));
+  mat.onBindObservable.add(() => bindSight(mat));
   mesh.material = mat;
   old?.dispose();
   mesh.isPickable = false;

@@ -22,22 +22,23 @@ export function resourceLabel(resourceType: string | null) {
   return resourceType.charAt(0).toUpperCase() + resourceType.slice(1);
 }
 
-export function showEnemyResource(bar: HTMLElement, pool: ResourcePool, labeled = false) {
+export function showResource(bar: HTMLElement, pool: ResourcePool, labeled = false) {
   const type = pool.resourceType || "resource";
   const percent = pool.maxResource > 0 ? Math.max(0, Math.min(100, 100 * pool.resource / pool.maxResource)) : 0;
   if (bar.dataset.resource !== type) bar.dataset.resource = type;
-  bar.style.setProperty("--resource-fill", percent + "%");
+  const fill = percent + "%";
+  if (bar.style.getPropertyValue("--resource-fill") !== fill) bar.style.setProperty("--resource-fill", fill);
   if (labeled) {
     const label = `${resourceLabel(type)} ${Math.round(pool.resource)}/${Math.round(pool.maxResource)}`;
     if (bar.textContent !== label) bar.textContent = label;
   }
 }
 
-export function showTarget(frame: HTMLElement, target: Unit | null | undefined, friendly: boolean, enemyPool?: ResourcePool) {
+export function showTarget(frame: HTMLElement, target: Unit | null | undefined, friendly: boolean, pool?: ResourcePool) {
   const title = frame.querySelector<HTMLElement>(".targetSummary")!;
   const resource = frame.querySelector<HTMLElement>(".targetResource")!;
-  resource.toggleAttribute("hidden", !enemyPool);
-  if (enemyPool) showEnemyResource(resource, enemyPool, true);
+  resource.toggleAttribute("hidden", !pool);
+  if (pool) showResource(resource, pool, true);
   else if (resource.textContent) resource.textContent = "";
   frame.classList.toggle("idle", !target);
   frame.classList.toggle("friendly", friendly);

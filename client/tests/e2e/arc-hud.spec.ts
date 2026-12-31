@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-const coop = "http://127.0.0.1:8000/debug";
+const api = process.env.ARENA_TEST_API ?? "http://127.0.0.1:8000";
+const coop = api + "/debug";
 const pvp = coop + "/pvp";
 
 function actions(request: APIRequestContext, api: string) {
@@ -25,7 +26,7 @@ async function checkArcs(page: Page, resource: string) {
   await expect(arcs).toHaveAttribute("id", "arcHud");
   await expect(arcs).toHaveAttribute("data-resource", resource);
   await expect(page.getByTestId("cast-bar")).toHaveCount(1);
-  await expect(arcs.locator("[data-meter]")).toHaveCount(2);
+  await expect(arcs.locator("[data-meter]")).toHaveCount(4);
   await expect(arcs.locator("span, text")).toHaveCount(0);
   await expect(arcs).not.toContainText(/\d/);
   for (const meter of ["health", "resource"]) {
@@ -111,6 +112,61 @@ test("ArcHUD can be enabled and disabled mid-wave and tracks partial health and 
 
 test.describe("ArcHUD on touch devices", () => {
   test.use({hasTouch: true, isMobile: true, viewport: {width: 390, height: 844}});
+
+  test("tapping plates changes the outer target arc, and the casting arc tracks a mount", async ({page,request}) => {
+    test.setTimeout(60_000);
+    const debug = actions(request, pvp);
+    await debug("reset_match");
+    await page.addInitScript(() => localStorage.setItem("sunfall-settings", JSON.stringify({arcHud:true})));
+    await page.goto("/pvp?q=low");
+    await page.getByTestId("pvp-mode-battleground").tap();
+    await page.locator(".pvpMobileTeams [data-team=red]").tap();
+    await page.getByTestId("pvp-class-mage").tap();
+    await page.getByTestId("pvp-quick-build").tap();
+    const others: WebSocket[] = [];
+    try {
+      for (const [team,classId] of [["blue","priest"],["red","warrior"]]) {
+        const ws = new WebSocket(api.replace(/^http/,"ws") + "/ws/pvp");
+        others.push(ws);
+        await new Promise(resolve => ws.addEventListener("message",resolve,{once:true}));
+        for (const data of [{type:"select_team",team},{type:"select_class",classId},{type:"quick_build"},{type:"ready",ready:true}])
+          ws.send(JSON.stringify(data));
+      }
+      await expect(page.locator("#renderCanvas")).toHaveAttribute("data-emberfall","ready",{timeout:30000});
+      await page.getByTestId("pvp-ready").tap();
+      await expect(page.getByTestId("pvp-score")).toBeVisible({timeout:15000});
+      await debug("set_elapsed",{seconds:2});
+      const state = async () => (await request.get(pvp + "/state")).json();
+      const players = Object.values<any>((await state()).players);
+      const me = players.find(p => p.classId === "mage");
+      const enemy = players.find(p => p.classId === "priest");
+      const ally = players.find(p => p.classId === "warrior");
+      for (const [index,p] of [enemy, ally].entries()) {
+        await debug("place_player",{playerId:p.id, x:me.position.x + (index ? -3 : 3), y:me.position.y, z:me.position.z + 5});
+      }
+      await debug("set_player_hp",{playerId:enemy.id,hp:50});
+      await page.keyboard.press("v");
+      const arcs = page.getByTestId("arc-hud");
+      const target = arcs.locator('[data-meter="target"]'), cast = arcs.locator('[data-meter="cast"]');
+      await expect(target).toBeHidden();
+      await expect(cast).toBeHidden();
+      await page.locator(".enemyHpTrack").tap();
+      await expect(page.getByTestId("target-resource-bar")).toHaveText(/Mana \d+\/\d+/);
+      await expect(target).toBeVisible();
+      await expect(target).toHaveCSS("color","rgb(255, 69, 64)");
+      await expect.poll(async () => Number(await target.getAttribute("stroke-dashoffset"))).toBeCloseTo(100-5000/enemy.maxHealth,1);
+      await page.getByTestId("ally-hp-bar").tap();
+      await expect(page.getByTestId("target-resource-bar")).toHaveText(/Rage \d+\/\d+/);
+      await expect(target).toHaveCSS("color","rgb(255, 224, 65)");
+      await page.getByTestId("mount-button").tap();
+      await expect(cast).toBeVisible();
+      await expect(cast).toHaveCSS("color","rgb(255, 224, 65)");
+      await expect.poll(async () => Number(await cast.getAttribute("stroke-dashoffset"))).toBeLessThan(75);
+      await expect(cast).toBeHidden();
+      await page.keyboard.press("Escape");
+      await expect(target).toBeHidden();
+    } finally { others.forEach(ws => ws.close()); }
+  });
 
   for (const [hero, resource] of [["rogue", "energy"], ["hunter", "focus"], ["warrior", "rage"]]) {
     test(hero + " sees the right resource and can still target opponents in PvP", async ({page, request}) => {

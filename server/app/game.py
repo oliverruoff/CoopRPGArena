@@ -19,7 +19,8 @@ from .encounters import (
 from . import dark_classes as dark, tactics
 from .charge import Charge, HeroicLeap
 from .food import collect_roll, conjure_rolls, tick_roll
-from .inputs import combat_events, ground_coordinates, input_direction, is_moving, movement_keys, movement_vector
+from .inputs import combat_events, ground_coordinates, input_direction, is_moving, movement_keys
+from . import motion
 from .legacy import PROFILE_ACTIONS, Legacy, ProfileStore, Run, profiles, rebuild_lobby_stats
 from .reconnect import RECONNECT_SECONDS, empty_since, new_ticket, returning_player
 
@@ -67,6 +68,8 @@ class Player:
     last_cast_error: float = 0
     auto_attack_at: float = 0
     jump_until: float = 0
+    jump: motion.Jump | None = None
+    look: float | None = None
     on_rock: dict[str, Any] | None = None
     battle: tactics.Battle = field(default_factory=tactics.Battle)
     bond: dark.Bond = field(default_factory=dark.Bond)
@@ -381,14 +384,14 @@ class Game:
                     self._interrupt_movement_locked(player)
                 player.input = movement if not player.dead else {}
                 player.direction = input_direction(msg.get("direction")) if is_moving(player.input) else None
-                if (not player.dead and not player.charge and self.match_state == "running"
-                        and not is_moving(player.input) and (look := input_direction(msg.get("look")))):
-                    player.facing = math.atan2(*look)
+                if not player.dead and self.match_state == "running":
+                    player.look = motion.aim(player, msg, time.monotonic())
             elif typ == "jump" and self.match_state == "running" and not player.dead and self._is_present_locked(player):
-                if self._is_ice_blocked_locked(player, time.monotonic()):
+                now = time.monotonic()
+                if player.charge or now < player.jump_until or self._is_ice_blocked_locked(player, now):
                     return
                 self._interrupt_movement_locked(player)
-                player.jump_until = time.monotonic() + 0.36
+                motion.begin(player, now, motion.rock_height(player))
             elif typ == "clear_target" and self.match_state == "running" and self._is_present_locked(player):
                 player.target_id = player.ally_target_id = None
                 # Stay untargeted through contact and retaliation until the next deliberate selection or attack.
@@ -412,6 +415,8 @@ class Game:
             elif typ == "cancel_buff" and self.match_state == "running" and self._is_present_locked(player):
                 tactics.cancel_buff(self, player, msg.get("abilityId"), time.monotonic(), False)
             elif typ == "cast_ability" and self._is_present_locked(player):
+                if not player.dead and self.match_state == "running":
+                    motion.aim(player, msg, time.monotonic())
                 ground = msg.get("groundPosition")
                 slot = msg.get("abilitySlot", 1)
                 if type(slot) is int:
@@ -510,6 +515,7 @@ class Game:
             player.global_cooldown_until = 0
             player.auto_attack_at = 0
             player.jump_until = 0
+            player.jump = player.look = None
             player.on_rock = None
             player.charge = None
             player.stats = {}
@@ -917,14 +923,12 @@ class Game:
             if player.charge:
                 self._advance_charge_locked(player, dt)
                 continue
-            dx, dz = movement_vector(player.input, player.direction)
+            dx, dz = motion.heading(player, now)
             if self._is_ice_blocked_locked(player, now):
                 dx = 0
                 dz = 0
                 player.input = {}
                 player.direction = None
-            if dx or dz:
-                player.facing = math.atan2(dx, dz)
             speed = player.stats.get("moveSpeed", 5)
             for effect in player.active_effects:
                 if "speedFactor" in effect and now < effect["endAt"]:
@@ -934,6 +938,8 @@ class Game:
             player.x += dx * speed * dt
             player.z += dz * speed * dt
             self._push_out_of_map_objects_locked(player, jumping=now < player.jump_until)
+            if player.jump:
+                motion.land(player, now, motion.rock_height(player))
             arena = self.constants["arenaRadius"] - 1
             dist = math.hypot(player.x, player.z)
             if dist > arena:
@@ -958,7 +964,8 @@ class Game:
                     self._break_stealth_locked(player)
                     dx = enemy.x - player.x
                     dz = enemy.z - player.z
-                    player.facing = math.atan2(dx, dz)
+                    if player.look is None:
+                        player.facing = math.atan2(dx, dz)
                     wand = self.constants["pveWands"].get(player.class_id, {})
                     raw = player.stats["autoAttackDamage"] + max(
                         player.stats.get("attackPower", 0) * 0.35,
@@ -1796,7 +1803,10 @@ class Game:
         if ability.get("globalCooldown") and not started_cast:
             player.global_cooldown_until = now + self.constants["globalCooldown"] * (1 - cdr)
         if ability_id != "warrior_charge":
-            self._emit_locked({"type": "cast_complete", "sourceId": player.id, "targetId": getattr(target, "id", None), "abilityId": ability_id})
+            event = {"type": "cast_complete", "sourceId": player.id, "targetId": getattr(target, "id", None), "abilityId": ability_id}
+            if any(e["type"] == "cone_damage" for e in ability["effects"]):
+                event["facing"] = player.facing
+            self._emit_locked(event)
         if ability["effects"][0]["type"] in ("tactical", "silence"):
             return tactics.apply(self, player, target, ability, now, False)
         if ability_id == "paladin_blessing_of_might":
@@ -2878,7 +2888,7 @@ class Game:
             "wave": wave,
             "mapRevision": self._map_revision,
             "groundEffects": self._ground_effects_dict(now),
-            "matchStats": self.match_stats,
+            "matchStats": self._compute_match_stats_locked() if self.match_state == "running" else self.match_stats,
         }
 
     def _personalize_locked(self, snapshot: dict, player_id: str | None, include_static: bool) -> dict:
@@ -2915,11 +2925,7 @@ class Game:
         known, slots = tactics.action_bar(p, self.form_skills)
         position = {"x": round(p.x, 2), "z": round(p.z, 2)}
         if p.on_rock and not isinstance(p.charge, HeroicLeap):
-            rock = p.on_rock
-            distance = math.hypot(p.x - rock["x"], p.z - rock["z"])
-            # Slope down to floor level as the player's feet leave the top.
-            support = min(1., max(0., (rock["radius"] + .35 - distance) / (.65 * rock["radius"] + .35)))
-            position["y"] = round(rock.get("height", rock["radius"]) * support, 2)
+            position["y"] = round(motion.rock_height(p), 2)
         return {
             "id": p.id, "name": p.name, "classId": p.class_id, "ready": p.ready, "isBot": p.is_bot,
             **({"botRole": p.bot_role} if p.is_bot else {}),
@@ -2936,8 +2942,8 @@ class Game:
             **({"leapTime": round(p.charge.elapsed, 3)} if isinstance(p.charge, HeroicLeap) else {}),
             "damageDealt": round(p.damage_dealt, 1),
             "waveDamage": round(p.wave_damage, 1),
-            "jumping": now < p.jump_until,
-            "jumpProgress": max(0, min(1, 1 - max(0, p.jump_until - now) / 0.36)) if now < p.jump_until else 0,
+            **motion.flight(p, now),
+            **({"aiming": True} if p.look is not None else {}),
             "abilities": known, "abilitySlots": slots, "cooldowns": {ability: max(0, round(ends_at - now, 1)) for ability, ends_at in p.cooldowns.items()},
             "globalCooldown": max(0, math.ceil((p.global_cooldown_until - now) * 10) / 10),
             "autoAttack": self._auto_attack_dict(p, now),

@@ -27,6 +27,7 @@ class Connection:
     dirty: asyncio.Event = field(default_factory=asyncio.Event)
     closed: asyncio.Event = field(default_factory=asyncio.Event)
     workers: tuple[asyncio.Task, ...] = ()
+    patches: bool = False
 
     def stop(self) -> None:
         for task in self.workers:
@@ -60,6 +61,27 @@ class Broadcast:
         return dict(self.state, you=player_id, players=players, events=events)
 
 
+def actor_delta(snapshot: dict, previous: dict) -> None:
+    """Keep the complete roster and local controls, patch only remote fields.
+
+    Compare personalized packets, never the public broadcast. Restoring sight
+    can remove occluded/hiddenSummons even when neither actor moved this tick.
+    """
+    changes, removed = {}, {}
+    for pid, actor in snapshot["players"].items():
+        old = previous.get(pid)
+        if pid == snapshot["you"] or old is None:
+            changes[pid] = actor
+        elif old == actor:
+            changes[pid] = {}
+        else:
+            changes[pid] = {k: v for k, v in actor.items() if k not in old or v != old[k]}
+            if cleared := old.keys() - actor.keys():
+                removed[pid] = sorted(cleared)
+    snapshot["players"] = changes
+    snapshot["actorDelta"] = removed
+
+
 class Connections:
     """One reader and one serial writer per socket. Ticks only signal fresh state."""
 
@@ -79,6 +101,7 @@ class Connections:
         revision = cursor = None
         last_ticket = None
         last_profile = None
+        previous = None
         while self.clients.get(player_id) is client:
             await client.dirty.wait()
             client.dirty.clear()
@@ -105,6 +128,11 @@ class Connections:
                     snapshot.pop("reconnectToken", None)
             if self.clients.get(player_id) is not client:
                 return
+            current = None
+            if client.patches and snapshot.get("battleground") and snapshot["matchState"] == "running":
+                current = snapshot["players"]
+                if not full and previous is not None:
+                    actor_delta(snapshot, previous)
             async with asyncio.timeout(SEND_TIMEOUT):
                 try:
                     await client.ws.send_json(snapshot)
@@ -118,6 +146,7 @@ class Connections:
             # tokens, hidden enemies or event cursors in the common frame.
             revision, cursor, last_ticket = frame.revision, newest, ticket
             last_profile = profile
+            previous = current
 
     async def _read(self, player_id: str, client: Connection) -> None:
         while self.clients.get(player_id) is client:
@@ -131,7 +160,7 @@ class Connections:
 
     async def serve(self, ws: WebSocket) -> None:
         await ws.accept()
-        client = Connection(ws)
+        client = Connection(ws, patches=isinstance(self.world, PvPGame) and ws.query_params.get("actors") == "delta1")
         # Registration and removal share one lock. Never hold it over socket I/O.
         try:
             async with self.ownership:

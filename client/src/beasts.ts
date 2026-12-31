@@ -566,7 +566,10 @@ export function animateBeast(root: TransformNode, time: number, phase: number, b
   const jump: JumpFrame | undefined = root.metadata.jump;
   const tuck = jump?.tuck ?? 0;
   const landing = (jump?.compress ?? 0) * (bear ? .16 : .105);
-  blend *= 1 - tuck;
+  const swim = root.metadata.swimming ?? 0;
+  const paddle = phase * .76;
+  const float = swim * ((bear ? .34 : .57) + .038 * Math.sin(2 * paddle));
+  blend *= (1 - tuck) * (1 - swim);
   if (bash) blend *= 1 - smooth(bash / .34) * (1 - smooth((bash - 1.08) / .72));
   const sway = Math.sin(phase) * blend;
   const bob = 0.016 * Math.sin(time * 2.7) * (1 - blend) + 0.032 * Math.cos(phase * 2) * blend;
@@ -583,6 +586,11 @@ export function animateBeast(root: TransformNode, time: number, phase: number, b
   tail.rotation.x = bear ? 0 : 0.092 * Math.sin(time * 2.77) - 0.15 * blend;
   tail.rotation.x += tuck * (bear ? .28 : .68);
   head.rotation.x -= (jump?.pitch ?? 0) * .28 + pitch * .65;
+  // The head stays above water as opposing paws pull beneath the body.
+  spine.position.y += float;
+  spine.rotation.x += .095 * swim;
+  spine.rotation.z += .074 * swim * Math.sin(paddle);
+  head.rotation.x += .09 * swim;
   // A diagonal two-beat gait. Resolve both bones relative to a paw target
   // so feet stay level and do not tunnel through the floor at full stride.
   for (const { upper, lower, paw, height, length, front, side } of legs) {
@@ -601,5 +609,11 @@ export function animateBeast(root: TransformNode, time: number, phase: number, b
     upper.rotation.x = Math.atan2(-z, drop) + sign * halfBend + (front && side===1 ? swipe*.98 : 0);
     lower.rotation.x = -sign * halfBend * 2;
     paw.rotation.x = -(upper.rotation.x + lower.rotation.x) - lift * 0.146;
+    if (swim) {
+      upper.position.y += float - upper.position.z * swim * .095;
+      upper.rotation.x += swim * (stride * .64 * Math.sin(paddle) - .32);
+      lower.rotation.x += swim * stride * .56 * Math.cos(paddle);
+      paw.rotation.x -= swim * .42;
+    }
   }
 }

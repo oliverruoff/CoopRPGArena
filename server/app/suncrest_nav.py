@@ -90,12 +90,42 @@ def downhill_only(x, z):
     return any(y - terrain(x+dx, z+dz) > 2*GRADE for dx, dz in ((2, 0), (-2, 0), (0, 2), (0, -2)))
 
 
+@lru_cache(maxsize=16384)
+def _ceiling(i, j):
+    """Conservative maximum blocker height in a 4 m cell of the static map."""
+    x, z = i*4, j*4
+    if not (-EDGE <= x < EDGE and -EDGE <= z < EDGE):
+        return math.inf
+    k = (j*2+240)*N+i*2+240
+    heights = field()
+    # Bilinear interpolation cannot exceed the highest of these nine samples.
+    top = max(max(heights[p:p+3]) for p in (k, k+N, k+2*N)) * .01
+    for left, right, bottom, upper, y in boxes().get((i//4, j//4), ()):
+        if x <= right and x+4 >= left and z <= upper and z+4 >= bottom:
+            top = max(top, y)
+    for cx, cz, width, depth, y in layout()["bridges"]:
+        if abs(cx-x-2) <= width/2+2 and abs(cz-z-2) <= depth/2+2:
+            top = max(top, y)
+    return top
+
+
 def blocks(a, b):
-    dx, dz, dy = b.x-a.x, b.z-a.z, b.y-a.y
+    # A moving endpoint invalidates its own entry. Reuse reverse rays and
+    # repeated targeting/visibility checks at exactly the same coordinates.
+    start, end = (a.x, a.z, a.y), (b.x, b.z, b.y)
+    return _blocked(start, end) if start <= end else _blocked(end, start)
+
+
+@lru_cache(maxsize=2048)
+def _blocked(start, end):
+    ax, az, ay = start
+    dx, dz, dy = end[0]-ax, end[1]-az, end[2]-ay
     samples = math.ceil(max(abs(dx), abs(dz), abs(dy)) * 1.25)
     for k in range(1, samples):
         t = k/samples
-        x, z, y = a.x+dx*t, a.z+dz*t, a.y+dy*t+1.35
+        x, z, y = ax+dx*t, az+dz*t, ay+dy*t+1.35
+        if y > _ceiling(math.floor(x*.25), math.floor(z*.25)):
+            continue
         if terrain(x, z) > y or wall(x, z, y):
             return True
         bridge = deck(x, z)
@@ -127,7 +157,7 @@ def resolve(player, dt, previous_x=None, previous_z=None):
                     break
     player.x, player.z = x, z
     player.y = max(y, player.y-20*dt) if dt else y
-    if player.y < DEEP_WATER and getattr(player, "mounted", False):
+    if player.y < DEEP_WATER and getattr(player, "mounted", False) and not getattr(player, "jump", None):
         player.mount_health = 0
 
 

@@ -15,7 +15,11 @@
 #arcHud svg { display: block; width: 100%; height: 100%; overflow: visible; }
 #arcHud g.health { color: #51e648; }
 #arcHud g.resource { color: var(--arc-resource); }
+#arcHud g.target { color: #ff4540; }
+#arcHud g.target.friendly, #arcHud g.cast { color: #ffe041; }
 #arcHud [data-meter] { transition: stroke-dashoffset .13s ease-out; }
+/* The ordinary cast bar already interpolates progress on every frame. */
+#arcHud [data-meter="cast"] { transition: none; }
 @media (orientation: landscape) and (max-height: 440px) {
   #arcHud { min-width: 122px; max-width: clamp(122px, 36vh, 148px); }
 }

@@ -4,7 +4,9 @@ Open `/pvp` on the same server as your friends. Everyone shares one PvP lobby. C
 
 ## Battleground controls
 
-Select **Battleground** and open the map picker by clicking the current map name. In either battleground, **M** toggles the map and **Tab** toggles the live scoreboard. On touch, tap the minimap or score. Cycle enemies with **G** and allies with **Shift+G**. Press **B** to mount or dismount and **T** to interact with the nearby objective.
+Select **Battleground** and open the map picker by clicking the current map name. In either battleground, **M** toggles the map and **Shift+Tab** toggles the live scoreboard. On touch, tap the minimap or score. Cycle enemies with **Tab** and allies with **Y**. Press **B** to mount or dismount and **T** to interact with the nearby objective.
+
+In battlegrounds, ranged spells for mages, priests, warlocks, shamans and druids and friendly paladin spells gain 12% reach. Melee attacks, bows, area radii and movement abilities keep their regular ranges.
 
 ## Suncrest Basin
 
@@ -82,7 +84,7 @@ Bear Form grants Bear Bash, which stuns nearby enemies within 3 m for 1.5 second
 
 Warriors can use Execute only below 35% target health. The action button glows gold when your selected enemy is in reach, you have enough rage and the strike is ready. A priest can cast Barrier on an ally or themselves. Frost Shield protects only the mage and slows melee attackers by 25% for 2.5 seconds. The blue shield icon next to your health shows how much damage you can still absorb.
 
-Move with WASD, jump with Space and press Tab (G in battlegrounds) to cycle opponents. Hold Shift to select allies. Select a character directly by clicking or tapping. The twelve action slots use 1–7, Q, E, F, R and `<`. Press V to show or hide green health bars above teammates. They start hidden. Drag abilities between slots to change the order. The minimap shows your position in gold, allies in blue and visible opponents in red. A white ring identifies your target.
+Move with WASD, jump with Space and press Tab to cycle opponents. Press Y to cycle allies and Shift+Tab to toggle the live scoreboard. Select a character directly by clicking or tapping the model, nameplate or health bar. The twelve action slots use 1–7, Q, E, F, R and `<`. Press V to show or hide health and resource bars above teammates. They start hidden. Drag abilities between slots to change the order. The minimap shows your position in gold, allies in blue and visible opponents in red. A white ring identifies your target.
 
 Click or tap an enemy portrait below the minimap to target a fighter, even off-screen. A greyed-out portrait means the fighter is down or hidden from you. The target frame shows their current and maximum resource. A matching bar under their overhead health bar tracks mana, rage, energy or focus.
 

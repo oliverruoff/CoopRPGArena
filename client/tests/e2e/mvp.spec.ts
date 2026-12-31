@@ -669,7 +669,7 @@ test("desktop stats panel stays expanded across live updates", async ({ page }) 
   await expect(content).toBeVisible();
 });
 
-test("cover highlighting outlines actors without including enemy view cones", async ({ page, request }) => {
+test("wave cover uses the circular fighter cutout and keeps tree materials opaque", async ({ page, request }) => {
   await startMage(page);
   const state = await (await request.get("http://127.0.0.1:8000/debug/state")).json();
   const playerId = Object.keys(state.players)[0];
@@ -687,16 +687,18 @@ test("cover highlighting outlines actors without including enemy view cones", as
     player.position.set(tree.position.x + dx / distance * 3, 0, tree.position.z + dz / distance * 3);
     canvas.updateCoverHighlights(true);
     const bodyMeshes = player.metadata.coverMeshes as any[];
-    const fadedTree = tree.getChildMeshes().some((mesh: any) => mesh.material?.alpha < 0.5);
+    const materials = tree.getChildMeshes().filter((mesh:any) => !mesh.name.endsWith("-shadow")).map((mesh:any) => mesh.material);
+    const cutout = materials.some((m:any) => m.shaderPath?.fragmentSource?.includes("coversFighter"));
+    const fadedTree = materials.some((m:any) => m.alpha < 1);
     const result = {
       outlined: bodyMeshes.some((mesh) => mesh.renderOutline),
-      fadedTree,
+      fadedTree, cutout,
       containsFov: bodyMeshes.some((mesh) => mesh.name.endsWith("-fov")),
       fovOutlined: scene.meshes.some((mesh: any) => mesh.name.endsWith("-fov") && mesh.renderOutline),
     };
     player.position.copyFrom(original);
     return result;
-  }, playerId)).toEqual({ outlined: true, fadedTree: true, containsFov: false, fovOutlined: false });
+  }, playerId)).toEqual({ outlined: false, fadedTree: false, cutout: true, containsFov: false, fovOutlined: false });
 });
 
 test("mobile actions work with a second pointer while joystick movement continues", async ({ page, request }) => {

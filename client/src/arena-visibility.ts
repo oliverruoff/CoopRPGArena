@@ -23,9 +23,23 @@ bool coversFighter(vec3 point, vec3 eye, vec3 center, float radius, float spacin
     && mod(gl_FragCoord.x + 2. * gl_FragCoord.y, spacing) >= 1.;
 }`;
 
+// Near the camera, dense crowns can fill the screen. Scale the hole by depth
+// so its projection stays circular, with only a narrow feathered edge.
+export const waveCutout = `
+bool coversFighter(vec3 point, vec3 eye, vec3 center, float radius, float spacing) {
+  if (center.y < 0.) return false;
+  vec3 ray = eye - center;
+  vec3 delta = point - center;
+  float t = dot(delta, ray) / max(dot(ray, ray), .0001);
+  if (t <= 0. || t >= 1.) return false;
+  float r = length(delta - t * ray) / max(.001, (1. - t) * radius);
+  float edge = smoothstep(.91, 1.18, r);
+  return mod(gl_FragCoord.x + 2. * gl_FragCoord.y, spacing) + .5 > edge * spacing;
+}`;
+
 // Keep Babylon's lighting on the bridge's pillars, trim and braziers.
 export class BridgeCutout extends MaterialPluginBase {
-  constructor(material: StandardMaterial, private readonly center: Vector3) {
+  constructor(material: StandardMaterial, private readonly center: Vector3, private readonly cutout = fighterCutout) {
     super(material, "BridgeCutout", 200, {}, true, true);
   }
   getClassName() { return "BridgeCutout"; }
@@ -37,7 +51,7 @@ export class BridgeCutout extends MaterialPluginBase {
   }
   getCustomCode(stage: string) {
     return stage === "fragment" ? {
-      CUSTOM_FRAGMENT_DEFINITIONS: fighterCutout,
+      CUSTOM_FRAGMENT_DEFINITIONS: this.cutout,
       CUSTOM_FRAGMENT_MAIN_BEGIN: "if (vPositionW.y > fighter.y - 1.15 && coversFighter(vPositionW, vEyePosition.xyz, fighter, 1.56, 4.)) discard;",
     } : null;
   }

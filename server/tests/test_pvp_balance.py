@@ -106,3 +106,58 @@ def test_arena_riptide_pulses_for_nearby_teammates_but_not_foes_or_distant_allie
     assert ally.hp > shaman.hp
     game._tick_periodics_locked(shaman, now + 1.01)
     assert ally.hp == shaman.hp
+
+
+@pytest.mark.parametrize("arena", ["emberfall", "suncrest"])
+def test_battleground_spell_reach_is_shared_by_the_catalog_and_combat(arena):
+    game = PvPGame()
+    a, b = game.add_player_locked(), game.add_player_locked()
+    original = game.abilities
+    game._select_mode_locked(a, "battleground")
+    game._choose_arena_locked(arena)
+    book = game._snapshot_locked(a.id)["abilities"]
+    for key in ("mage_fireball", "mage_blizzard", "priest_heal", "priest_barrier", "warlock_shadow_bolt",
+                "druid_rejuvenation", "druid_moonfire", "shaman_healing_wave", "shaman_lightning_bolt",
+                "paladin_flash_of_light"):
+        assert book[key]["range"] == round(original[key]["range"] * 1.12, 2)
+        assert book[key]["effects"] == original[key]["effects"]
+    for key in ("hunter_power_shot", "hunter_arrow_barrage", "warrior_charge", "priest_leap_of_faith",
+                "druid_wild_charge", "deathknight_death_grip", "rogue_shadowstep", "shaman_primal_strike",
+                "druid_rake", "mage_frost_nova", "paladin_hammer_of_justice"):
+        assert book[key] == original[key]
+    game._select_mode_locked(a, "teams")
+    assert game.abilities == original and game.abilities["mage_fireball"]["range"] == 20
+    game._select_mode_locked(a, "battleground")
+    game._choose_arena_locked(arena)
+    for player, side in ((a, "blue"), (b, "red")):
+        player.class_id, player.team, player.ready = "mage", side, True
+        game._equip_kit_locked(player)
+    game._start_match_locked()
+    game.gates_open_at = 0
+    a.x, a.z, a.y = 0, 0, 4
+    b.x, b.z, b.y = -22.41, 0, 4
+    a.target_id = b.id
+    # Isolate range from differences in landforms.
+    game._has_los_locked = lambda *_: True
+    game._cast_locked(a, a.ability_slots["mage_fireball"], None)
+    assert a.casting is None
+    b.x = -22.4
+    game._cast_locked(a, a.ability_slots["mage_fireball"], None)
+    assert a.casting["abilityId"] == "mage_fireball"
+    game._finish_cast_locked(a, "mage_fireball", b.id, None, True)
+    assert b.hp < b.stats["maxHealth"]
+
+
+def test_battleground_bot_uses_extra_range_on_stationary_cast():
+    game = PvPGame()
+    game.mode, game.arena_choice = "battleground", "suncrest"
+    mage = game._add_bot_locked("blue", "mage", None, True)
+    rival = game._add_bot_locked("red", "priest", None, True)
+    rival.is_bot = False
+    game._start_match_locked()
+    game.gates_open_at = time.monotonic()
+    mage.x, mage.z, mage.y = -123, 205, 22
+    rival.x, rival.z, rival.y = -102.95, 205, 22
+    game._drive_bot_locked(mage)
+    assert mage.casting and mage.casting["abilityId"] in ("mage_fireball", "mage_frostbolt")
+    assert not mage.input

@@ -9,6 +9,8 @@ from .casting import stop_cast
 from .inputs import is_moving
 
 TEAMS = ("blue", "red")
+CASTERS = frozenset(("mage", "priest", "warlock", "shaman", "druid"))
+SPELL_REACH = 1.12
 WAVE = 30
 FLAG_REACH = 5
 VIEW_DISTANCE = 120
@@ -28,6 +30,20 @@ CALLSIGNS = {
     "red": ("Korvik", "Ashfang", "Thraz", "Emberhide", "Dreka", "Brimscar", "Rukhar",
             "Korga", "Cindermaw", "Mornak", "Varesh", "Sootbane", "Wildtalon", "Orskar", "Bracken"),
 }
+
+
+def spell_book(abilities):
+    """Build once from balanced PvP spells. Pets, area radii and movement stay unchanged."""
+    catalog = abilities.copy()
+    for key, spell in abilities.items():
+        hero, target = spell["classId"], spell["targetType"]
+        if hero not in CASTERS and not (hero == "paladin" and target == "ally"):
+            continue
+        if (target not in ("ground", "ally", "enemy") or spell["range"] <= 3
+                or any(effect["type"] == "pull_ally" for effect in spell["effects"])):
+            continue
+        catalog[key] = dict(spell, range=round(spell["range"] * SPELL_REACH, 2))
+    return catalog
 
 
 @dataclass

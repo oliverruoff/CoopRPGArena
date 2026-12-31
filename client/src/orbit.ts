@@ -1,6 +1,6 @@
 import type { ArcRotateCamera } from "@babylonjs/core";
 
-type Contact = { x: number; y: number; dragged: boolean; pinch: boolean };
+type Contact = { x: number; y: number; dragged: boolean; pinch: boolean; plateId?: string };
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const desktopMaxTilt = 1.48; // About 5 degrees above the ground.
@@ -13,9 +13,10 @@ export function installOrbit(
   canvas: HTMLCanvasElement,
   playing: () => boolean,
   aiming: () => boolean,
-  select: (x: number, y: number, secondary: boolean) => void,
+  select: (x: number, y: number, secondary: boolean, plateId?: string) => void,
   runChanged: () => void,
   homeZoom = closestZoom,
+  hasMovement: () => boolean = () => false,
 ) {
   const home = camera.alpha, defaultPitch = camera.beta;
   let pitch = defaultPitch, start = home, touchMaxTilt = 1.1;
@@ -27,6 +28,7 @@ export function installOrbit(
   // Left drag can orbit indefinitely, including across key releases. Keep
   // travel in world space until the player deliberately steers again.
   let freeLookYaw: number | undefined;
+  let travelYaw: number | undefined;
   let steering = false;
   let running = false;
   function setRunning(next: boolean) {
@@ -35,8 +37,11 @@ export function installOrbit(
     runChanged();
   }
   function releaseMouse() {
-    setRunning(false);
+    const wasSteering = steering;
+    travelYaw = undefined;
     steering = false;
+    setRunning(false);
+    if (wasSteering) runChanged();
     mouseContact = undefined;
     canvas.classList.remove("turning");
   }
@@ -67,21 +72,29 @@ export function installOrbit(
     const [a, b] = contacts.values();
     return Math.hypot(a.x - b.x, a.y - b.y);
   }
-  canvas.addEventListener("pointerdown", e => {
+  // Capture on the canvas even if the gesture starts over a moving nameplate.
+  // A tap selects the original unit, while dragging and pinching still orbit.
+  const overhead = document.getElementById("overhead")!;
+  function begin(e: PointerEvent) {
     if (!playing() || aiming() || e.button === 1 || contacts.size >= 2) return;
     if (e.isTrusted) canvas.setPointerCapture(e.pointerId);
-    const point = { x: e.clientX, y: e.clientY, dragged: false, pinch: false };
+    const plate = (e.target as Element).closest<HTMLElement>(".playerNameLabel, .enemyHpBar");
+    const plateId = plate?.dataset.playerId ?? plate?.dataset.enemyId;
+    const point = { x: e.clientX, y: e.clientY, dragged: false, pinch: false, plateId };
     contacts.set(e.pointerId, point);
     if (e.pointerType === "mouse") {
       mouseContact = point;
       if (e.button === 2) {
+        travelYaw = hasMovement() ? (freeLookYaw ?? camera.alpha - home) : undefined;
         freeLookYaw = undefined;
         steering = true;
         runChanged();
       }
     }
     if (contacts.size === 2) for (const point of contacts.values()) point.pinch = true;
-  }, true);
+  }
+  canvas.addEventListener("pointerdown", begin, true);
+  overhead.addEventListener("pointerdown", begin, true);
   canvas.addEventListener("pointermove", e => {
     const point = contacts.get(e.pointerId);
     if (!point) return;
@@ -102,6 +115,7 @@ export function installOrbit(
     const right = mouse && (e.buttons & 2) !== 0;
     if (mouse) {
       steering = right;
+      if (!right || (e.buttons & 3) === 3) travelYaw = undefined;
       if (right) freeLookYaw = undefined;
       setRunning((e.buttons & 3) === 3);
     }
@@ -131,17 +145,20 @@ export function installOrbit(
     }
     if (e.type !== "pointerup" || point.pinch || point.dragged || (e.button !== 0 && e.button !== 2) || !playing() || aiming()) return;
     const rect = canvas.getBoundingClientRect();
-    select(e.clientX - rect.left, e.clientY - rect.top, e.button === 2);
+    select(e.clientX - rect.left, e.clientY - rect.top, e.button === 2, point.plateId);
   }
   canvas.addEventListener("pointerup", finish, true);
   canvas.addEventListener("pointercancel", finish, true);
   canvas.addEventListener("lostpointercapture", finish);
-  canvas.addEventListener("contextmenu", e => e.preventDefault());
-  canvas.addEventListener("wheel", e => {
+  function wheel(e: WheelEvent) {
     if (!playing() || e.ctrlKey) return;
     e.preventDefault();
     zoom = clamp(zoom * Math.exp(e.deltaY * (e.deltaMode ? .026 : .001)), closestZoom, farthestZoom);
-  }, { passive: false });
+  }
+  for (const layer of [canvas, overhead]) {
+    layer.addEventListener("contextmenu", e => e.preventDefault());
+    layer.addEventListener("wheel", wheel, { passive: false });
+  }
   window.addEventListener("keydown", e => {
     if (!playing() || e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open]") ||
         (e.target instanceof HTMLElement && e.target.matches("input,textarea,select,[contenteditable=true]"))) return;
@@ -170,7 +187,11 @@ export function installOrbit(
     },
     get running() { return running; },
     get yaw() { return camera.alpha - home; },
-    get movementYaw() { return freeLookYaw ?? camera.alpha - home; },
+    get movementYaw() {
+      if (steering && !running && hasMovement()) travelYaw ??= camera.alpha - home;
+      else travelYaw = undefined;
+      return travelYaw ?? freeLookYaw ?? camera.alpha - home;
+    },
     get steering() { return steering; },
     impact(strength: number, duration: number) {
       impact = strength;

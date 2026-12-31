@@ -1,4 +1,5 @@
 import "./ally-health.css";
+import { showResource } from "./target-hud";
 
 // Local to this game tab. The default name-only layout is preserved on load.
 let enabled = false;
@@ -13,14 +14,17 @@ type Player = {
   team?: string | null;
   hp: number;
   maxHealth: number;
+  resource: number;
+  maxResource: number;
+  resourceType: string | null;
   dead: boolean;
   spectator?: boolean;
 };
 
 // The nameplate owns the meter so jumping, transformations, culling and
 // removal all use the same projected position and lifetime as the name.
-export const allyBarHeight = 10;
-const bars = new WeakMap<HTMLElement, {meter: HTMLElement; fill: HTMLElement}>();
+export const allyBarHeight = 21;
+const bars = new WeakMap<HTMLElement, {meter: HTMLElement; fill: HTMLElement; resource: HTMLElement}>();
 
 export function updateAllyHealthBar(label: HTMLElement, player: Player, me: Player | undefined, pvp: boolean) {
   let bar = bars.get(label);
@@ -28,6 +32,7 @@ export function updateAllyHealthBar(label: HTMLElement, player: Player, me: Play
       player.spectator || player.maxHealth <= 0 || (pvp && (!me.team || player.team !== me.team))) {
     if (bar) {
       bar.meter.remove();
+      bar.resource.remove();
       bars.delete(label);
       label.classList.remove("withAllyHealth");
     }
@@ -44,10 +49,23 @@ export function updateAllyHealthBar(label: HTMLElement, player: Player, me: Play
     const fill = document.createElement("span");
     fill.className = "allyHpFill";
     meter.append(fill);
-    label.append(meter);
+    const resource = document.createElement("span");
+    resource.className = "allyResource";
+    resource.dataset.testid = "ally-resource-bar";
+    resource.setAttribute("role", "meter");
+    resource.setAttribute("aria-valuemin", "0");
+    label.append(meter,resource);
     label.classList.add("withAllyHealth");
-    bar = {meter, fill};
+    bar = {meter, fill, resource};
     bars.set(label, bar);
+  }
+  const type = player.resourceType || "resource";
+  if (bar.resource.ariaValueNow !== String(player.resource) || bar.resource.ariaValueMax !== String(player.maxResource) ||
+      bar.resource.dataset.resource !== type) {
+    bar.resource.ariaValueMax = String(player.maxResource);
+    bar.resource.ariaValueNow = String(player.resource);
+    bar.resource.setAttribute("aria-label", player.name + " " + type);
+    showResource(bar.resource, player);
   }
   const hp = Math.min(player.hp, player.maxHealth);
   if (bar.meter.ariaValueNow !== String(hp) || bar.meter.ariaValueMax !== String(player.maxHealth)) {

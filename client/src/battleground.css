@@ -206,11 +206,16 @@
 #bgBases { display:flex; justify-content:center; gap:3px; }
 #bgBases span {
   display:grid; place-items:center; border-radius:50%; width:21px; height:21px;
-  border:1px solid currentColor; background:#473e34; color:#e4d7b1;
+  border:1px solid currentColor; background:#414450; color:#e1e4ef;
 }
 #bgBases span[data-team=blue] { color:#96dcff; background:#114b7d; }
 #bgBases span[data-team=red] { color:#ffb291; background:#842233; }
 #bgBases span[data-contested] { position:relative; }
+#bgBases span[data-contested][data-team=red] { background:linear-gradient(to right,#842233 50%,#414450 50%); }
+#bgBases span[data-contested][data-team=blue] { background:linear-gradient(to right,#114b7d 50%,#414450 50%); }
+.bgNeutralHalf { display:none; }
+[data-contested] .bgNeutralHalf { display:inline; clip-path:inset(0 0 0 50%); }
+#renderCanvas.flagReady:not(.turning):not([data-aim]) { cursor:pointer; }
 #bgBases span[data-contested]::before {
   content:""; position:absolute; inset:-3px; border-radius:50%;
   background:conic-gradient(#ffde66 var(--claim), #da813cb3 var(--claim));
