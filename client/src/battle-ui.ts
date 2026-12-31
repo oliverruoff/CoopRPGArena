@@ -29,7 +29,7 @@ type Encounter = {
   wave: Wave;
   enemies: Record<
     string,
-    { name: string; hp: number; maxHealth: number; boss: boolean; phase?: number; targetId?: string;
+    { name: string; hp: number; maxHealth: number; boss: boolean; distant?: boolean; phase?: number; targetId?: string;
       casting?: { abilityId: string; name?: string; hint?: string } | null }
   >;
 };
@@ -83,7 +83,7 @@ export function updateEncounter(state: Encounter, names: Record<string, string>,
   const alert = document.querySelector<HTMLElement>("#dangerAlert")!;
   const bossFrame = document.querySelector<HTMLElement>("#bossFrame")!;
   const intro = document.querySelector<HTMLElement>("#waveIntro")!;
-  const boss = Object.values(state.enemies).find((e) => e.boss);
+  const boss = Object.values(state.enemies).find((e) => e.boss && !e.distant);
   if (!state.raid) updateCounter(wave, wave.hazard ? names[wave.hazard] : "");
   const skip = document.querySelector<HTMLButtonElement>("#nextWave")!;
   skip.hidden = !running || !wave.canSkip || !!me?.spectator;

@@ -8,6 +8,8 @@ import pytest
 from app import tactics
 from app.encounters import in_danger
 from app.naxx import NaxxGame
+from app.naxx_dungeon import WINGS
+from app.naxx_nav import HALLS
 from app.naxx_attacks import ATTACKS, DANCE, LANES
 from app.naxx_data import (OPENING, RIDERS, ROOMS, SPIRITS, TWINS, WingSeals, npc)
 
@@ -77,7 +79,8 @@ def test_lobby_static_guide_includes_every_hostile_and_real_model_scale(clock):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("order", [range(1, 16), (10, 11, 12, 13, 4, 5, 6, 1, 2, 3, 7, 8, 9, 14, 15)])
+@pytest.mark.parametrize("order", [range(1, 16), (10, 11, 12, 13, 4, 5, 6, 1, 2, 3, 7, 8, 9, 14, 15),
+                                   (2, 3, 1, 6, 5, 4, 9, 7, 8, 13, 12, 10, 11, 14, 15)])
 async def test_real_kills_through_all_fifteen_rooms_health_gates_and_final_score(clock, order):
     game, (hero,) = party("warrior")
     for rank, number in enumerate(order, 1):
@@ -85,16 +88,23 @@ async def test_real_kills_through_all_fifteen_rooms_health_gates_and_final_score
         if game.choosing:
             # Choose by walking into the diagonal passage from the atrium.
             assert not game.enemies
-            hero.x, hero.z = {1: (36, 36), 4: (36, -36), 7: (-36, -36), 10: (-36, 36)}[number]
+            first = next(i for i, end in WINGS.items() if i <= number <= end)
+            hero.x, hero.z = {1: (36, 36), 4: (36, -36), 7: (-36, -36), 10: (-36, 36)}[first]
             game._tick_players_locked(clock[0], 0)
+        if game.wave["number"] != number:
+            hero.x, hero.z = game._local(HALLS[number]["spawn"])
+            game._populate(clock[0])
         assert game.wave["number"] == number and game.chamber == room
         assert all(obj["blocksSight"] and abs(obj["x"]) > obj["radius"] + .55 for obj in game.map_objects)
-        if room.packs:
+        if room.packs and game.stage != "boss":
             assert game.stage == "trash"
             hero.x = hero.z = 0
             clock[0] += .3
             game._tick_players_locked(clock[0], 0)
         assert game.stage == "boss" and game._boss().type == room.boss
+        if number == 14:
+            corridor = (*game._local((-128, 28)), *game._local((-141, 28)))
+            assert game._line_of_sight_blocked_locked(*corridor)
         assert tuple(e.type for e in game.enemies.values() if e.id not in game.posts)[1:] == OPENING.get(room.boss, ())
         hero.hp = hero.stats["maxHealth"] - 55
         for _ in range(5):
@@ -103,6 +113,11 @@ async def test_real_kills_through_all_fifteen_rooms_health_gates_and_final_score
             for enemy in list(game.enemies.values()):
                 kill(game, hero, enemy)
         assert not game.enemies and hero.legacy.run.waves == rank
+        if number == 14:
+            assert not game._line_of_sight_blocked_locked(*corridor)
+        dungeon = game._snapshot_locked(hero.id)["raid"]["dungeon"]
+        assert dungeon["defeated"] == sorted(order[:rank])
+        assert set(dungeon["bosses"]) == set(order[rank:])
         assert game.wave["rank"] == rank
         assert all(item["tier"] == min(3, 1+rank//5) for item in hero.legacy.run.offers)
         assert hero.stats["maxHealth"] - hero.hp == pytest.approx(55)
@@ -111,7 +126,7 @@ async def test_real_kills_through_all_fifteen_rooms_health_gates_and_final_score
         assert game.stage == "gate"
         await game.handle_message(hero.id, dict(type="raid_advance"))
         assert game.wave["number"] == number
-        if number in WingSeals.names:
+        if game.ritual.locked:
             hero.x, hero.z = 0, 0
             await game.handle_message(hero.id, dict(type="raid_quench", room=number))
             assert game.ritual.channeler is None

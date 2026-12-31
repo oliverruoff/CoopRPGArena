@@ -17,11 +17,7 @@ export function naxxWing(room:number) {
 }
 
 export function clearedRoom(raid:RaidState, room:number) {
-  if (!raid.dungeon) return room <= raid.cleared;
-  const wing = naxxWing(room);
-  return raid.dungeon.seals.includes(sheets[wing].last) ||
-    (!raid.dungeon.choosing && wing === naxxWing(raid.room) &&
-      (room < raid.room || (room === raid.room && (raid.stage === "gate" || raid.stage === "victory"))));
+  return raid.dungeon?.defeated?.includes(room) ?? (room <= raid.cleared);
 }
 
 const width=900, height=600;
@@ -175,6 +171,15 @@ export function naxxAtlas(map:HTMLElement, bosses:{boss:string}[], floors:NaxxFl
     yaw=angle;
     if (map.hidden || selected<0) return;
     const raid=live?.raid;
+    const floor=floors[selected===5 ? 1 : 0];
+    canvas.querySelectorAll("button").forEach(pin=>{
+      const room=Number(pin.dataset.index)+1;
+      const hall=floor.halls.find(h=>h.room===room)!;
+      const pos=raid?.dungeon?.bosses?.[room] ?? hall.spawn ?? hall.center;
+      const [x,y]=xy(...pos);
+      pin.style.left=x/width*100+"%";
+      pin.style.top=y/height*100+"%";
+    });
     legend.hidden=!raid?.dungeon || (raid.room>=14)!==(selected===5) ||
       (!raid.dungeon.choosing && selected!==0 && selected!==naxxWing(raid.room));
     const ctx=overlay.getContext("2d")!;

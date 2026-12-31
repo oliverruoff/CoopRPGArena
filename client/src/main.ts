@@ -83,7 +83,7 @@ type CastState = { name?: string; hint?: string; abilityId: string; targetId: st
 type AutoAttackState = { remaining: number; interval: number; progress: number };
 type ActiveEffect = { id: string; abilityId: string; sourceId: string; kind: "buff" | "debuff"; duration: number | null; remaining: number | null; permanent: boolean; stacks: number };
 type PlayerState = { mounted?: boolean; mountHealth?: number; executeReady?: boolean; isBot?: boolean; randomClass?: boolean; botRole?: string; team?: string | null; summons?: Summon[]; occluded?: boolean; leapTime?:number; petPosition?:Vec; petFacing?:number; presence?:string; pet?:string; feared?:boolean; stunRemaining?: number; damageDealt?: number; waveDamage?: number; charging?: boolean; nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; xpToNextLevel?: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; jumpBase?: number; jumpTime?: number; jumpLift?: number; aiming?: boolean; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
-type EnemyState = { hitRadius?: number; modelSize?: number; feared?:boolean; stunRemaining?: number; elite?: boolean; phase?: number; targetId?: string; id: string; type: string; name: string; hp: number; maxHealth: number; position: Vec; boss: boolean; alerted?: boolean; facing?: number; activeEffects?: ActiveEffect[]; casting?: CastState | null };
+type EnemyState = { distant?: boolean; hitRadius?: number; modelSize?: number; feared?:boolean; stunRemaining?: number; elite?: boolean; phase?: number; targetId?: string; id: string; type: string; name: string; hp: number; maxHealth: number; position: Vec; boss: boolean; alerted?: boolean; facing?: number; activeEffects?: ActiveEffect[]; casting?: CastState | null };
 type MapObject = { id: string; type: string; x: number; z: number; radius?: number; width?: number; depth?: number; blocksSight?: boolean; variant?: number; rotation?: number };
 type GroundEffect = Danger & { id: string; type: string; sourceId?: string; abilityId?: string; x: number; z: number; radius: number; remaining?: number; totemType?: string };
 type Upgrade = { rank?: number; maxRank?: number; id: string; name: string; choiceType?: string; abilityId?: string; description?: string; stat?: string; mode?: string; value?: number };
@@ -3222,7 +3222,7 @@ function renderWorld() {
       if (state.raid.links?.length) raidLinks ??= createRaidLinks(scene);
       raidLinks?.update(state.raid.links ?? [], !inSpire && !inNaxx);
       const phase = state.raid.stage === "boss"
-        ? Object.values(state.enemies).find(e => e.boss)?.phase ?? state.raid.phase ?? 1 : 0;
+        ? Object.values(state.enemies).find(e => e.boss && !e.distant)?.phase ?? state.raid.phase ?? 1 : 0;
       const dungeon = state.raid.dungeon;
       const floor = state.naxxFloors?.[state.raid.room < 14 ? 0 : 1];
       const key = [state.raid.room, state.mapRevision, open, phase, dungeon?.goal, dungeon?.choosing].join("/");
@@ -4191,7 +4191,7 @@ function createEnemy(e: EnemyState) {
       // hound's silhouette is much lower than a caster's at the same size.
       root.metadata.modelHeight = body.scaling.y + body.position.y;
     }
-    if (e.boss && !matchMedia("(prefers-reduced-motion: reduce)").matches) raidArrival(root, e.type, size, lowSpecMode);
+    if (e.boss && !e.distant && !matchMedia("(prefers-reduced-motion: reduce)").matches) raidArrival(root, e.type, size, lowSpecMode);
   } else sculptEnemy(root, e.type, size, !!e.elite);
   const hitRadius = isRaidMode && !inSpire ? e.hitRadius : undefined;
   makeFooting(root, hitRadius ?? size * .86, hitRadius != null);

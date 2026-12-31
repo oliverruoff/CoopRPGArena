@@ -136,7 +136,7 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
       <span></span><button aria-label="Close raid guide">×</button></header>
     <nav aria-label="Chambers"></nav>
     <article aria-live="polite"></article>
-    <footer>${inNaxx ? "Choose any open wing in the atrium. Stand at its seal for 2 s after the last boss. Four seals open the Frostwyrm Lair. Press M for the live map." : (inSpire ? "Quench the seals in chambers 3, 6, 10 and 13." : "Douse the seven runes from Magmadar through Golemagg to reach Executus.") + " Stand still while channeling."}
+    <footer>${inNaxx ? "Explore the wings in any order. Clear every boss in a wing and channel its seal for 2 s. Four seals open the Frostwyrm Lair. Press M for the live map." : (inSpire ? "Quench the seals in chambers 3, 6, 10 and 13." : "Douse the seven runes from Magmadar through Golemagg to reach Executus.") + " Stand still while channeling."}
       <br>Red stripes kill on impact. Move out or interrupt the cast. Bosses are immune to stuns.</footer>
   </dialog>`);
   const dialog = element("raidGuide") as HTMLDialogElement;
@@ -396,7 +396,7 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
       quench.style.setProperty("--quenched", (seal.progress || 0) * 100 + "%");
     }
     const key = [state, raid.room, raid.stage, raid.pack, raid.objective, spectator, dead, seal?.count, seal?.actor,
-                 raid.dungeon?.choosing, raid.dungeon?.seals].join("/");
+                 raid.dungeon?.choosing, raid.dungeon?.seals, raid.dungeon?.defeated].join("/");
     if (key === signature) return;
     signature = key;
     // The local picker is usable while the first socket snapshot is in flight.
@@ -416,7 +416,7 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
       gate.querySelector("small")!.textContent = seal?.locked
         ? `${raid.bossName} defeated · ${sealsUsed ? "Seal" : "Rune"} ${seal.count + 1} of ${seal.total}`
         : seal?.name ? `${seal.name} ${sealsUsed ? "seal quenched" : "rune doused"} · ${seal.count} / ${seal.total}`
-        : inNaxx ? `${raid.bossName} defeated · Follow the route to the exit`
+        : inNaxx ? `${raid.bossName} defeated · Keep exploring`
         : raid.bossName + (raid.bossId === "mc_12018" ? " surrendered" : " defeated") + (spectator ? "" : "  ·  +1 level");
       advance.textContent = raid.objective + "  →";
     }

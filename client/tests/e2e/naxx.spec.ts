@@ -24,6 +24,8 @@ test("the atrium leads into a populated wing on foot and M tracks the party",asy
   await expect(radar).toBeVisible();
   const atrium=await snapshot(request);
   expect(atrium.raid.dungeon.choosing).toBe(true);
+  expect(Object.keys(atrium.raid.dungeon.bosses)).toHaveLength(15);
+  expect(atrium.raid.dungeon.defeated).toEqual([]);
   expect(Object.keys(atrium.enemies)).toHaveLength(0);
   await page.screenshot({path:testInfo.outputPath("atrium.jpg")});
   await page.keyboard.press("m");
