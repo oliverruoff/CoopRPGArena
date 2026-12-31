@@ -129,7 +129,7 @@ Euer Anzeigename bleibt per Cookie im Browser. Öffnet auf dem Gerät mit euren 
 
 Für den Gerätewechsel schließt ihr die alte Lobby. Öffnet am anderen Gerät denselben Server und gebt den Token unter **Settings → Token → Restore** ein. Vorhandene Wiederherstellungsschlüssel aus dem Journal bleiben gültig. Das Profil enthält Name, Koop-Fortschritt, PvP-Siege, gespeicherte Builds mit Tastenbelegung und Einstellungen. Pro Profil ist eine Sitzung gleichzeitig möglich.
 
-Nach insgesamt 1, 5 und 15 geschafften Wellen bekommt ihr je einen Talentpunkt. Ihr könnt die drei Punkte in der Lobby neu verteilen. Im PvP haben Talente und Relikte keine Wirkung.
+Nach insgesamt 1, 5 und 15 geschafften Wellen bekommt ihr je einen Talentpunkt. Ihr könnt die drei Punkte in der Lobby neu verteilen. Talente und Relikte gelten ausschließlich in **Endless Waves**.
 
 ## PvP und schnelle Hilfe
 

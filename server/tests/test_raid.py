@@ -95,11 +95,10 @@ async def test_all_chambers_require_every_pack_then_boss_and_finish_once(clock):
             assert raid._boss().phase == 3 and raid.match_state == "running"
             defeat_pack(raid, hero)
         assert not raid.enemies and hero.legacy.run.waves == number
+        assert not hero.legacy.run.offers and hero.legacy.run.equipped is None
         if number == 10:
             break
-        assert raid.stage == "gate" and len(hero.legacy.run.offers) == 2
-        offer = hero.legacy.run.offers[0]
-        await raid.handle_message(hero.id, dict(type="equip_relic", offer=offer["offer"]))
+        assert raid.stage == "gate"
         clock[0] += 300
         await raid.tick()
         assert raid.stage == "gate" and raid.wave["nextWaveAt"] is None
@@ -111,7 +110,6 @@ async def test_all_chambers_require_every_pack_then_boss_and_finish_once(clock):
             assert raid.ritual.quenched
         await raid.handle_message(hero.id, {"type": "raid_advance"})
         assert raid._map_revision > snapshot["mapRevision"]
-        assert hero.legacy.run.equipped == offer
     assert len(layouts) == 10 and hero.level == 1 and hero.xp == 0 and not hero.pending_upgrades
     assert raid.match_state == raid.stage == "victory"
     assert raid._snapshot_locked()["raid"]["seals"] == {"count": 7, "total": 7}
@@ -259,7 +257,8 @@ def test_boss_patterns_have_visible_static_geometry_interrupts_and_two_phases(nu
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("team", [("hunter",), ("mage",), ("warrior", "mage", "priest")])
+@pytest.mark.parametrize("team", [("hunter",), ("mage",), ("mage", "warrior", "priest"),
+                                   ("warrior", "mage", "priest")])
 async def test_full_expedition_with_real_bot_decisions_without_debug_shortcuts(team, clock):
     state = random.getstate()
     try:
@@ -289,6 +288,12 @@ async def test_full_expedition_with_real_bot_decisions_without_debug_shortcuts(t
                 raid._dodge_boss_locked(hero, clock[0])
                 bots.drive(raid, hero, clock[0], False)
             await raid.tick()
+        if team == ("mage",):
+            # The same cloth build that clears with support cannot face-tank
+            # every encounter alone after the removal of relic bonuses.
+            assert raid.match_state == "defeat" and retries == 2
+            assert 0 < hero.legacy.run.waves < 10
+            return
         assert raid.match_state == "victory", (raid.chamber.name, raid.stage, raid.pack, [e.name for e in raid.enemies.values()])
         assert all(p.legacy.run.waves == 10 for p in raid.players.values())
     finally:
@@ -372,7 +377,7 @@ def test_thunderstorm_interrupts_a_lethal_cast_but_stuns_do_not(ability, interru
         assert hero.dead and raid.match_state == "defeat" and raid.wave["state"] == "failed"
 
 
-def test_high_health_heroes_take_individual_boss_floor_before_armor_and_absorption(clock):
+def test_health_does_not_increase_incoming_damage_and_armor_precedes_absorption(clock):
     raid, boss, (tank, caster) = boss_party(8, "warrior", "mage")
     tank.stats.update(maxHealth=10000, armor=50)
     caster.stats.update(maxHealth=3000, armor=0)
@@ -380,8 +385,8 @@ def test_high_health_heroes_take_individual_boss_floor_before_armor_and_absorpti
     raid._start_enemy_cast_locked(boss, tank, "boss_earthquake", clock[0])
     assert len(raid.ground_effects) == 1
     raid._resolve_warnings_locked(clock[0] + 2.65)
-    assert tank.hp == pytest.approx(10000 - (10000 * .48 / 1.5 - 100))
-    assert caster.hp == pytest.approx(3000 * .52)
+    assert tank.hp == pytest.approx(10000 - (210 / 1.5 - 100))
+    assert caster.hp == pytest.approx(3000 - 210)
 
 
 def test_guard_boss_basic_and_boss_special_multipliers_are_raid_only(clock):

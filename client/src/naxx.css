@@ -98,8 +98,8 @@ body.raidMode.naxxMode[data-mode="lobby"]:not(.pvpUnified)::after {
   font:700 11px/1.4 system-ui; padding:0 4px; border-radius:4px;
 }
 #hud:has(#raidPull:not([hidden])) #naxxMinimap:not([hidden]),
-#hud:has(:is(#learnLater,#legacyRelicToggle):not([hidden])) #naxxMinimap:not([hidden]) { top:128px }
-#hud:has(#raidPull:not([hidden])):has(:is(#learnLater,#legacyRelicToggle):not([hidden])) #naxxMinimap:not([hidden]) { top:181px }
+#hud:has(#learnLater:not([hidden])) #naxxMinimap:not([hidden]) { top:128px }
+#hud:has(#raidPull:not([hidden])):has(#learnLater:not([hidden])) #naxxMinimap:not([hidden]) { top:181px }
 .naxxMode #hud #raidGate #raidQuench:disabled { cursor:default }
 @media (max-width:900px),(max-height:650px),(pointer:coarse) {
   .naxxMode #hud #wave #naxxMinimap:not([hidden]) {

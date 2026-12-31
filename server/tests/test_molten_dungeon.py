@@ -85,6 +85,7 @@ async def test_progress_runes_surrender_and_submerge(raid, order):
                 hit(game, hero, actor)
         assert n not in game.residents and game.cleared == set(order[:rank])
         assert hero.legacy.run.waves == rank
+        assert not hero.legacy.run.offers and hero.legacy.run.equipped is None
         view = game._snapshot_locked(hero.id)["raid"]
         assert view["dungeon"]["defeated"] == sorted(order[:rank])
         assert set(view["dungeon"]["bosses"]) == set(order[rank:])
@@ -127,20 +128,43 @@ def test_visit_locked_arena_cannot_start_the_fight(raid, room):
     assert "Locked" in snapshot["raid"]["objective"]
 
 
-def test_heat_rewards_mitigation_and_tracks_real_abilities(raid):
+def test_heat_uses_resistance_and_spacing_instead_of_role_or_loadout(raid):
     game, hero, clock = raid
     approach(game, hero, 1, clock[0])
     boss = game._boss()
     boss.target_id = hero.id
     game._tick_heat(boss, clock[0])
     assert not hero.dots
-    hero.bot_role = "tank"
+    hero.bot_role = "damage"
+    hero.stats["resistance"] = 0
     game._tick_heat(boss, clock[0]+6)
-    exposed = hero.dots[0]["amount"]
-    hero.shapeshift_form = "bear"
+    baseline = hero.dots[0]["amount"]
+    before = hero.hp
+    game._tick_player_dots_locked(hero, clock[0]+9)
+    assert before - hero.hp == pytest.approx(baseline)
+    hero.bot_role = "tank"
+    hero.ability_slots["warrior_taunting_blow"] = 7
     game._tick_heat(boss, clock[0]+13)
-    assert 0 < hero.dots[0]["amount"] < exposed
-    assert len(hero.dots) == 1
+    assert len(hero.dots) == 1 and hero.dots[0]["amount"] == baseline
+    before = hero.hp
+    game._tick_player_dots_locked(hero, clock[0]+16)
+    assert before - hero.hp == pytest.approx(baseline)
+    hero.stats["resistance"] = 100
+    before = hero.hp
+    game._tick_player_dots_locked(hero, clock[0]+19)
+    assert before - hero.hp == pytest.approx(baseline / 2)
+
+    ally = game.add_player_locked(bot=True)
+    game._equip_bot_locked(ally, "warrior")
+    ally.was_active, ally.spectator = True, False
+    ally.x, ally.z = hero.x+7, hero.z
+    boss.target_id = ally.id
+    game._tick_heat(boss, clock[0]+20)
+    assert hero.dots[0]["amount"] == baseline + 8
+    assert ally.dots[0]["amount"] == baseline
+    ally.x = hero.x + 8
+    game._tick_heat(boss, clock[0]+27)
+    assert hero.dots[0]["amount"] == baseline
 
 
 def test_teleport_and_warning_both_land_in_the_real_fire_pit(raid):

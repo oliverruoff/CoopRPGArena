@@ -2,52 +2,52 @@
 import math
 
 
-def _spell(name, hint, radius, school="shadow", shape="target", windup=2.2, cooldown=5.8, floor=.34, **params):
+def _spell(name, hint, radius, school="shadow", shape="target", windup=2.2, cooldown=5.8, **params):
     return dict(name=name, hint=hint, radius=radius, school=school, shape=shape, windup=windup,
-                cooldown=cooldown, floor=floor, power=1.1, **params)
+                cooldown=cooldown, power=1.1, **params)
 
 
 ATTACKS = {"boss_nx_" + key: spell for key, spell in {
     "impale": _spell("Impale", "Clear the line all the way to the wall.", 1.8, "physical", "line"),
     "swarm": _spell("Locust Swarm", "Run along the wall. The three pulses silence anyone caught.", 9,
-                    "nature", "self", 2.8, 8, .16),
-    "rain": _spell("Rain of Fire", "Leave the burning ground until the rain ends.", 4, "fire", floor=.2),
+                    "nature", "self", 2.8, 8),
+    "rain": _spell("Rain of Fire", "Leave the burning ground until the rain ends.", 4, "fire"),
     "venom": _spell("Poison Bolt Volley", "Spread and dispel. Widow's Embrace suppresses poison.", 3, "nature"),
     "necrotic": _spell("Necrotic Poison", "Dispel the healing reduction on the tank.", 8, "nature", "cone",
                        halfAngle=.71),
-    "wrap": _spell("Web Wrap", "Break the cocoon against the outer wall.", 3.2, "nature", floor=.13),
-    "spray": _spell("Web Spray", "Heal up before the raid is stunned.", 60, "nature", "self", 3, 7, .14),
+    "wrap": _spell("Web Wrap", "Break the cocoon against the outer wall.", 3.2, "nature", carrierDamage=52),
+    "spray": _spell("Web Spray", "Heal up before the raid is stunned.", 60, "nature", "self", 3, 7, minDamage=48),
     "plague": _spell("Curse of the Plaguebringer", "Dispel or move 7 m away. The curse erupts in six seconds.", 4.3),
     "blink": _spell("Blink", "Reclaim threat after the teleport.", 5, "arcane", type="enemy_charge"),
-    "dance": _spell("Eruption", "Follow the open strip. Reverse at the walls.", 7, "nature", "self", 4, 6, .61),
+    "dance": _spell("Eruption", "Follow the open strip. Reverse at the walls.", 7, "nature", "self", 4, 6, minDamage=228),
     "blight": _spell("Poison Aura", "Move out of the ring. Rotate direct heals.", 8, "nature", "self"),
     "strike": _spell("Unbalancing Strike", "The strike follows the tank. Use an Understudy's Shield Wall now.",
-                     2, "physical", floor=.89),
-    "shout": _spell("Disrupting Shout", "Break line of sight behind a pillar.", 60, "physical", "self", 3.7, 7, .49),
+                     2, "physical", minDamage=290),
+    "shout": _spell("Disrupting Shout", "Break line of sight behind a pillar.", 60, "physical", "self", 3.7, 7),
     "harvest": _spell("Harvest Soul", "Step out before the shadow weakens you.", 4.7),
     "crossing": _spell("Shadow Gate", "Follow Gothik to the other side.", 5, type="enemy_charge"),
     "fire": _spell("Righteous Fire", "Move out before the flames ignite.", 4, "fire"),
-    "wrath": _spell("Holy Wrath", "Spread. Every nearby target increases the damage.", 5, "holy", floor=.22),
-    "meteor": _spell("Meteor", "Share the impact with allies or escape.", 6, "fire", floor=.68),
-    "void": _spell("Void Zone", "Leave this corner until the zone fades.", 4.5, floor=.22),
+    "wrath": _spell("Holy Wrath", "Spread. Every nearby target increases the damage.", 5, "holy"),
+    "meteor": _spell("Meteor", "Share the impact with allies or escape.", 6, "fire", minDamage=245),
+    "void": _spell("Void Zone", "Leave this corner until the zone fades.", 4.5),
     "hateful": _spell("Hateful Strike", "Heal the off-tank. Without another melee, both strikes hit the tank.",
-                      1.5, "physical", "target", 1.8, 4.8, .65),
+                      1.5, "physical", "target", 1.8, 4.8, minDamage=225),
     "slime": _spell("Slime Spray", "Leave the cone to prevent Fallout Slimes.", 12, "nature", "cone", halfAngle=.73),
     "injection": _spell("Mutating Injection", "Drop the cloud on the perimeter and leave it.", 4, "nature", "target",
-                        4, 7, .12),
+                        4, 7, carrierDamage=42),
     "wound": _spell("Mortal Wound", "Swap tanks before healing is shut down.", 7, "physical", "cone", halfAngle=.86),
     "polarity": _spell("Polarity Shift", "Read your sign. Stand near matching charges.", 60, "nature", "self", 3),
     "lightning": _spell("Chain Lightning", "Leave the lightning arcs.", 3.2, "nature"),
-    "drain": _spell("Life Drain", "Dispel the curse before Sapphiron heals.", 4, "frost", floor=.15),
-    "blizzard": _spell("Blizzard", "Move perpendicular to the storm.", 4, "frost", floor=.19),
-    "icebolt": _spell("Icebolt", "Spread. Take cover behind the frozen player for the next breath.", 4.5, "frost"),
+    "drain": _spell("Life Drain", "Dispel the curse before Sapphiron heals.", 4, "frost"),
+    "blizzard": _spell("Blizzard", "Move perpendicular to the storm.", 4, "frost"),
+    "icebolt": _spell("Icebolt", "Spread. Take cover behind the frozen player for the next breath.", 4.5, "frost", carrierDamage=100),
     "breath": _spell("Frost Breath", "Hide behind ice. A direct hit is lethal.", 96, "frost", "self", 4.5, 8,
                      lethal=True),
-    "frostbolt": _spell("Frostbolt", "Interrupt before the bolt hits your tank.", 3, "frost", floor=.78),
+    "frostbolt": _spell("Frostbolt", "Interrupt before the bolt hits your tank.", 3, "frost", minDamage=250),
     "fissure": _spell("Shadow Fissure", "Get out of the fissure immediately.", 3.7, windup=3, lethal=True),
-    "mana": _spell("Detonate Mana", "Carry the blast away from the group.", 8, "arcane", windup=4, floor=.53),
-    "blast": _spell("Frost Blast", "Spread ten metres apart. Heal frozen allies.", 10, "frost", floor=.1),
-    "chains": _spell("Chains of Kel'Thuzad", "Dispel control before allies reach the throne.", 4, floor=.12),
+    "mana": _spell("Detonate Mana", "Carry the blast away from the group.", 8, "arcane", windup=4),
+    "blast": _spell("Frost Blast", "Spread ten metres apart. Heal frozen allies.", 10, "frost", carrierDamage=36),
+    "chains": _spell("Chains of Kel'Thuzad", "Dispel control before allies reach the throne.", 4),
 }.items()}
 
 LANES = (-21, -7, 7, 21)

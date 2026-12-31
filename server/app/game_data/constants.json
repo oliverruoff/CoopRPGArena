@@ -14,6 +14,18 @@
   "pveEnemyAutoDamage": 0.25,
   "raidScaling": {
     "baseGrowth": 16,
+    "defenses": {
+      "mage": {"armor": 10, "resistance": 19},
+      "priest": {"armor": 12, "resistance": 24},
+      "warlock": {"armor": 13, "resistance": 21},
+      "rogue": {"armor": 17, "resistance": 14},
+      "hunter": {"armor": 23, "resistance": 21},
+      "shaman": {"armor": 30, "resistance": 32},
+      "druid": {"armor": 45, "resistance": 40},
+      "paladin": {"armor": 60, "resistance": 50},
+      "deathknight": {"armor": 73, "resistance": 44},
+      "warrior": {"armor": 80, "resistance": 41}
+    },
     "roomGrowth": 0.25,
     "soloHealthReduction": 0.40,
     "soloDamageReduction": 0.65,

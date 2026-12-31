@@ -165,6 +165,8 @@ class Enemy:
 class Game:
     manual_pulls = False
     mastery_enabled = True
+    heavy_hit_limit = .50
+    heavy_burst_limit = .56
 
     def __init__(self, store: ProfileStore | None = None) -> None:
         self.constants = load_json("constants.json")
@@ -353,7 +355,7 @@ class Game:
                 player.ready = False
                 self._update_countdown_locked()
             elif typ == "equip_relic" and self.match_state == "running" and self._is_present_locked(player):
-                if player.legacy.equip(player, msg.get("offer")) and player.mastery_enabled:
+                if player.legacy.equip(player, msg.get("offer")):
                     self.profiles.save(player)
             elif typ == "select_class" and self.match_state == "lobby" and not player.spectator:
                 class_id = msg.get("classId")
@@ -2558,8 +2560,8 @@ class Game:
         # A rolling window also handles staggered server ticks and curse damage.
         maximum = player.stats["maxHealth"]
         player.recent_hits = [(at, hit) for at, hit in player.recent_hits if now - at < .75]
-        room = .56 * maximum - sum(hit for _, hit in player.recent_hits)
-        bounded = min(damage, (.50 if heavy else .40) * maximum, max(0, room))
+        room = (self.heavy_burst_limit if heavy else .56) * maximum - sum(hit for _, hit in player.recent_hits)
+        bounded = min(damage, (self.heavy_hit_limit if heavy else .40) * maximum, max(0, room))
         if bounded <= 0 or self._is_ice_blocked_locked(player, now):
             return 0
         if melee:

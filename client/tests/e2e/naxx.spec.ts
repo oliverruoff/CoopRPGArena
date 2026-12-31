@@ -1,5 +1,6 @@
 import {expect, test, type APIRequestContext} from "@playwright/test";
 import { skipRaidIntro } from "./raid-intro";
+import { expectNoRaidRelics } from "./raid-relics";
 
 const api = (process.env.ARENA_TEST_API ?? "http://127.0.0.1:8000") + "/debug/raid/";
 async function debug(request:APIRequestContext, action:string, payload={}) {
@@ -125,6 +126,7 @@ test("Naxxramas renders all fifteen encounters, seals, hit discs and the last tw
       await expect(page.getByTestId("raid-quench")).toBeVisible();
       await page.getByTestId("raid-quench").click();
       await expect(page.getByTestId("raid-advance")).toBeVisible({timeout:7000});
+      if(room===3) await expectNoRaidRelics(page);
     }
   }
   await debug(request,"raid_clear");

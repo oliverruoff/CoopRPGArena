@@ -435,6 +435,16 @@ class NaxxEncounters(NaxxEffects, RaidExpedition):
             return -120
         if enemy.boss and self._protection_sources(enemy):
             return -110
+        if enemy.type == npc(16441):
+            # Finish Kel'Thuzad while a second tank picks up nearby Guardians.
+            # Don't chase fresh spawns to the rim or abandon the main tank.
+            if bot.bot_role != "tank":
+                return -55
+            boss = self._boss()
+            main = self.players.get(boss.target_id) if boss else None
+            if (main and main is not bot and self._frontline(main) and not main.dead
+                    and self._target_distance(bot, enemy) < 5 and enemy.target_id != bot.id):
+                return 105
         if enemy.type in RIDERS:
             mark = tactics.active(bot, "nx_mark_" + enemy.type, now)
             if mark and mark["stacks"] >= 2:

@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { skipRaidIntro } from "./raid-intro";
+import { expectNoRaidRelics } from "./raid-relics";
 
 const backend = process.env.ARENA_TEST_API ?? "http://127.0.0.1:8000";
 const api = backend + "/debug/raid";
@@ -84,7 +85,7 @@ test("Escape skips only the local prologue while the other player watches throug
   expect(errors).toEqual([]);
 });
 
-test("raid guide, animated hammer, ten encounters, relics, wipe recovery and victory", async ({page, request}) => {
+test("raid guide, animated hammer, ten encounters, wipe recovery and victory without relics", async ({page, request}) => {
   test.setTimeout(100_000);
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -188,13 +189,7 @@ test("raid guide, animated hammer, ten encounters, relics, wipe recovery and vic
       await expect(quench).toBeDisabled();
     }
     await expect(advance).toBeVisible({timeout: 6500});
-    if (room === 1) {
-      await page.locator("#raidLoot").click();
-      const offers = page.locator("#legacyLoot [data-offer]");
-      await expect(offers).toHaveCount(2);
-      await offers.first().click();
-      await expect(page.locator("#raidLoot")).toBeHidden();
-    }
+    if (room === 1) await expectNoRaidRelics(page);
     await advance.click();
     await expect(status).toContainText("Clear pack 1");
     if (room === 1) {

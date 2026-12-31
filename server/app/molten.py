@@ -11,6 +11,8 @@ from .raid_seals import SEALS
 
 
 class MoltenCore(CorePopulation, RaidGame):
+    boss_auto_multiplier = 3.0
+
     def __init__(self, store=None):
         self._preview = False
         super().__init__(store)
@@ -141,11 +143,14 @@ class MoltenCore(CorePopulation, RaidGame):
         super()._resolve_warnings_locked(now)
 
     def _warning_damage_locked(self, player, effect, source, scale, now):
-        if effect.get("_strike") or (not self._preview and source and source.boss
-                                     and effect["abilityId"] == "auto_attack"):
-            if not source or MESH.blocked(position(source), position(player)):
+        key = effect["abilityId"]
+        if effect.get("_strike") or (not self._preview and source and source.boss and key == "auto_attack"):
+            if not source or not source.boss or self.enemies.get(source.id) is not source:
                 return 0
-            scale *= .9 if self._frontline(player) else 2.
+            if MESH.blocked(position(source), position(player)):
+                return 0
+            if effect.get("_strike"):
+                scale *= 1.8
         return super()._warning_damage_locked(player, effect, source, scale, now)
 
     def _tick_heat(self, boss, now):
@@ -156,19 +161,15 @@ class MoltenCore(CorePopulation, RaidGame):
         # The chamber heats up during a pull. Healing and mitigation work
         # regardless of class or assigned role. Leaving its radius is safe.
         self._heat_at = now+6.25
-        intensity = .065 + min(.08, max(0, now-self._engaged_at-90)/850)
-        target = self.players.get(boss.target_id)
+        intensity = 20 + min(25, max(0, now-self._engaged_at-90)*.375)
         party = self._living()
-        guarded = any(self._frontline(hero) and self._target_distance(hero, boss) <= 8
-                      and not MESH.blocked(position(hero), position(boss)) for hero in party)
+        target = next((hero for hero in party if hero.id == boss.target_id), None)
         for hero in party:
             if self._distance(hero, boss) <= 42 and not tactics.protected(hero, now):
-                # Exposed threat holders radiate heat to nearby allies. A
-                # defensive stance or staying apart contains the eruption.
-                pulse = intensity if guarded else intensity*2
-                if target and not self._frontline(target) and self._distance(hero, target) < 8:
-                    pulse += .22 if hero is target else .12
-                self._dot_locked(hero, boss, "mc_heat", hero.stats["maxHealth"]*pulse, "fire", 3, 6.1, now)
+                # The threat holder can move the hot spot away from allies.
+                # Each tick uses the normal fire resistance and shield rules.
+                close = target and hero is not target and self._distance(hero, target) < 8
+                self._dot_locked(hero, boss, "mc_heat", intensity + (8 if close else 0), "fire", 3, 6.1, now)
 
     def _surface_locked(self, now):
         super()._surface_locked(now)
@@ -358,7 +359,7 @@ class MoltenCore(CorePopulation, RaidGame):
         elif self.stage == "gate" and not self.ritual.locked:
             raid.update(objective="Continue through the Core", hint="Follow the green route to the next encounter.")
         elif self.stage == "boss" and self._engaged_at is not None:
-            raid["hint"] += " · Core Heat: keep a tank on the boss or spread 8 m."
+            raid["hint"] += " · Core Heat burns within 42 m. Stay 8 m from the boss's target."
         return snapshot
 
     def _personalize_locked(self, snapshot, player_id, include_static):

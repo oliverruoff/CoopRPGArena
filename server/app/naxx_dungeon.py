@@ -5,7 +5,8 @@ from collections import Counter
 
 from . import bots
 from .naxx_data import GOTHIK, KEL, RIDERS, SPECTRAL, WingSeals, npc, team
-from .naxx_nav import BOSS_PATHS, DATA, FLOORS, HALLS, MESHES, NEAR, PATROLS, POISON, POSTS, WEIGHTS, cells
+from .naxx_nav import (BOSS_PATHS, CROSSINGS, DATA, FLOORS, HALLS, MESHES, NEAR, PATROLS,
+                       POISON, POSTS, WEIGHTS, cells)
 from .naxx_population import NaxxPopulation
 
 WINGS = {1: 3, 4: 6, 7: 9, 10: 13}
@@ -262,6 +263,9 @@ class NaxxDungeon(NaxxPopulation):
         for x, z in viewers:
             for cell in cells(x, z, x, z, 38):
                 near.update(i for i in NEAR.get(cell, ()) if math.dist((x, z), POSTS[i][1:]) <= 38)
+            # Keep each crossing active from either side of the junction,
+            # even if its original guard post is already out of range.
+            near.update(i for i, path in CROSSINGS.items() if any(math.dist((x, z), p) <= 38 for p in path))
         for eid, index in list(self.posts.items()):
             e = self.enemies.get(eid)
             if not e or (index not in near and not e.alerted and

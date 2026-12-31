@@ -169,6 +169,24 @@ def test_clouds_remain_on_the_kite_path(clock):
     assert all(w["x"] == 0 for w in game.ground_effects)
 
 
+def test_gluth_tank_bot_moves_to_flank_during_mortal_wound(clock):
+    game, boss, (tank, stationary, _) = fight(12)
+    tank.is_bot, tank.bot_role = True, "tank"
+    stationary.x, stationary.z = tank.x, tank.z
+    game._start_enemy_cast_locked(boss, tank, "boss_nx_wound", clock[0])
+    cone = game.ground_effects[-1]
+    assert in_danger(cone, tank.x, tank.z)
+    while clock[0] + .1 < cone["impactAt"]:
+        clock[0] += .1
+        game._tick_players_locked(clock[0], .1)
+        if cone["impactAt"] - clock[0] <= 1:
+            assert not in_danger(cone, tank.x, tank.z)
+    assert game._target_distance(tank, boss) <= tank.stats["autoAttackRange"]
+    land(game, boss, clock)
+    assert not tactics.active(tank, "boss_nx_wound", clock[0])
+    assert tactics.active(stationary, "boss_nx_wound", clock[0])
+
+
 def test_decimate_allows_healers_to_react_before_gluth_attacks_again(clock):
     game, boss, party = fight(12)
     game._phase = boss.phase = 2
@@ -189,6 +207,42 @@ def test_next_decimate_is_timed_from_first(clock):
     game._reinforce_locked(boss, clock[0])
     game._tick_encounter(boss, clock[0] + 35)
     assert [w["abilityId"] for w in game.ground_effects].count("nx_decimate") == 2
+
+
+def test_kel_off_tank_picks_up_nearby_guardians_while_group_finishes_boss(clock):
+    game, boss, (main, backup, damage) = fight(15)
+    game.enemies = {boss.id: boss}
+    main.is_bot = backup.is_bot = damage.is_bot = True
+    main.bot_role, backup.bot_role, damage.bot_role = "tank", "tank", "damage"
+    main.ability_slots["warrior_taunting_blow"] = 4
+    guard = game._summon(boss, npc(16441), clock[0], pos=(1, 6))
+    guard.target_id = damage.id
+    game._tick_players_locked(clock[0], .1)
+    assert main.target_id == damage.target_id == boss.id
+    assert backup.target_id == guard.id
+    guard.target_id = backup.id
+    assert game.raid_priority(backup, boss, clock[0]) > game.raid_priority(backup, guard, clock[0])
+
+
+@pytest.mark.parametrize("has_mana", [True, False])
+def test_kel_priest_spreads_and_shields_frost_blast_carrier_when_possible(clock, has_mana):
+    game, boss, (_, carrier, priest) = fight(15)
+    game.enemies = {boss.id: boss}
+    priest.is_bot, priest.bot_role = True, "healer"
+    game._equip_bot_locked(priest, "priest")
+    priest.x = carrier.x + 3
+    priest.resource = 100 if has_mana else 0
+    game._start_enemy_cast_locked(boss, carrier, "boss_nx_blast", clock[0])
+    blast = game.ground_effects[-1]
+    assert blast["_carrier"] == carrier.id and in_danger(blast, priest.x, priest.z)
+    game._tick_players_locked(clock[0], .1)
+    assert (carrier.shield > 0) == has_mana
+    while clock[0] + .1 < blast["impactAt"]:
+        clock[0] += .1
+        game._tick_players_locked(clock[0], .1)
+    assert not in_danger(blast, priest.x, priest.z)
+    land(game, boss, clock)
+    assert not tactics.active(priest, "boss_nx_blast", clock[0])
 
 
 def test_widows_embrace_consumes_one_worshipper_and_suppresses_venom(clock):

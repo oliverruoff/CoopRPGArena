@@ -22,7 +22,7 @@ export type RaidState = {
   links?: RaidLink[];
   room: number; total: number; roomName: string; bossId: string; bossName: string;
   stage: "trash" | "boss" | "gate" | "victory";
-  pack: number; packs: number; objective: string; hint: string; cleared: number; reward?: string;
+  pack: number; packs: number; objective: string; hint: string; cleared: number;
 };
 type Entry = { id: string; name: string };
 export type RaidChapter = Entry & {
@@ -51,7 +51,7 @@ const book = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="cu
 const num = (n: number) => String(n).padStart(2, "0");
 const element = (id: string) => document.getElementById(id)!;
 const moltenEffects: Record<string, string> = {
-  mc_heat: "Fire damage within 42 m. Keep a tank on the boss or spread 8 m to contain the extra heat.",
+  mc_heat: "Fire damage within 42 m. Stay 8 m away from the boss's target to avoid extra heat.",
   mc_rekindle: "Finish the pack before the fallen return.",
   mc_split: "Kill this Lava Spawn before it splits in two.",
   mc_banish: "Immune to damage while banished. Switch targets.",
@@ -126,7 +126,7 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
       </svg><span>Pull</span>
     </button>
     <div id="raidGate" hidden>
-    <small></small><div><button type="button" id="raidLoot">Choose relic</button>
+    <small></small><div>
     <button type="button" id="raidQuench" data-testid="raid-quench" hidden></button>
     <button type="button" data-testid="raid-advance"></button></div></div>`);
   element("restart").insertAdjacentHTML("beforebegin", `<button type="button" id="raidRetry" data-testid="raid-retry" hidden></button>`);
@@ -183,7 +183,6 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
     send({type: "raid_pull", target: pullTarget});
   };
   const advance = gate.querySelector<HTMLButtonElement>("[data-testid=raid-advance]")!;
-  const loot = element("raidLoot");
   const quench = element("raidQuench") as HTMLButtonElement;
   const retry = element("raidRetry");
   const status = element("raidStatus");
@@ -326,7 +325,6 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
     stop();
     send({type: "raid_quench", room: progress.room});
   };
-  loot.onclick = () => element("legacyRelicToggle").click();
   retry.onclick = () => send({type: "raid_retry"});
 
   function update(raid: RaidState, chapters: RaidChapter[] | undefined, state: string, spectator: boolean, dead: boolean,

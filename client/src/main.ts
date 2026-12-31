@@ -3318,7 +3318,7 @@ function renderWorld() {
       continue;
     }
     let node = meshes.get(p.id);
-    if (node && (node.metadata?.classId !== p.classId || node.metadata?.relic !== p.relic || node.metadata?.form !== (p.form || null))) {
+    if (node && (node.metadata?.classId !== p.classId || node.metadata?.relic !== waveRelic(p) || node.metadata?.form !== (p.form || null))) {
       node.dispose(false,true);
       meshes.delete(p.id);
       node = undefined;
@@ -4214,11 +4214,16 @@ function animateWorld() {
   }
 }
 
+function waveRelic(p: PlayerState) {
+  return isRaidMode || isPvpMode ? undefined : p.relic;
+}
+
 function createPlayer(p: PlayerState) {
   const root = new TransformNode(p.id, scene);
-  root.metadata = { entityId: p.id, classId: p.classId, form: p.form || null, relic:p.relic, modelSource: "shared-class-model" };
+  const relic = waveRelic(p);
+  root.metadata = { entityId: p.id, classId: p.classId, form: p.form || null, relic, modelSource: "shared-class-model" };
   if (p.classId === "druid" && p.form) createDruidFormModel(root, p.id, p.form);
-  else createHero(root, p.classId || "warrior", p.relic);
+  else createHero(root, p.classId || "warrior", relic);
   if (!p.id.startsWith("preview-")) makeFooting(root, p.form === "bear" ? 1.12 : p.form ? .95 : .82);
   meshes.set(p.id, root);
   markEntityMeshes(root, p.id);

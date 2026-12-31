@@ -85,7 +85,7 @@ body.raidMode[data-mode="lobby"]:not(.pvpUnified)::after {
 #raidPull svg { width:18px; height:18px; }
 #hud #raidPull:enabled:is(:hover,:focus-visible) { color:#ffe7b0; border-color:#f5d189; }
 #hud #raidPull:disabled { cursor:progress; filter:saturate(.6); }
-#hud:has(:where(#learnLater,#legacyRelicToggle):not([hidden])) #raidPull:not([hidden]) { top:calc(var(--hud-top) + 136px); }
+#hud:has(#learnLater:not([hidden])) #raidPull:not([hidden]) { top:calc(var(--hud-top) + 136px); }
 @media (max-width:900px) and (orientation:portrait), (pointer:coarse) and (orientation:portrait) {
   .raidMode #hud #raidPull:not([hidden]) { min-height:44px; top:calc(var(--hud-top) + 151px); }
   .raidMode #hud:has(#bossFrame:not([hidden])) #raidPull:not([hidden]) { top:calc(var(--hud-top) + 248px); }
@@ -217,11 +217,7 @@ body.raidMode[data-mode="lobby"]:not(.pvpUnified)::after {
   content:attr(data-points); position:absolute; bottom:2px; right:0; color:#ffe1a0;
   background:#251623; border-radius:12px; min-width:15px; padding:2px; font-size:11px;
 }
-.raidMode #hud #legacyRelicToggle { right:calc(var(--hud-right) + 52px); }
-.raidMode #hud:has(#raidGate:not([hidden])) #legacyRelicToggle,
-.raidMode #hud:not(:has(#legacyRelicToggle[data-new]:not([hidden]))) #raidLoot { display:none; }
-.raidMode #hud #raidLoot { color:#ffe0a6; background:linear-gradient(#573221,#2c1618); }
-.raidMode #hud:has(#legacyLoot:not([hidden])) #raidGate { visibility:hidden; }
+.raidMode #hud #raidGate > div:not(:has(button:not([hidden]))) { display:none; }
 .raidMode #hud #raidGate small { padding:4px 11px; background:#190d16d9; border-radius:5px; }
 @media (min-width:1060px) {
   .raidMode #hud:has(#bossFrame:not([hidden])) #target:not(.idle) { left:calc(50% - 170px); max-width:242px; }
@@ -241,7 +237,6 @@ body.raidMode[data-mode="lobby"]:not(.pvpUnified)::after {
   .raidMode #hud:has(#raidGate:not([hidden])) #learnLater { top:calc(var(--hud-top) + 70px); }
   .raidMode #hud #raidGate button { font-size:11px; }
   .raidMode #hud #raidGate { top:20%; }
-  .raidMode #hud #legacyLoot { top:50%; max-height:72dvh; }
 }
 #raidGuide .lethalStrike { border-block:1px solid #e2665455; background:#a92d2038; padding:7px; align-items:center; }
 #raidGuide .lethalStrike dt { color:#ffd2b8; }

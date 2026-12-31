@@ -5,6 +5,7 @@ import pytest
 
 from app.game import Game
 from app.legacy import TALENTS
+from app.molten import MoltenCore
 from app.naxx import NaxxGame
 from app.pvp_game import PvPGame
 from app.raid import RaidGame
@@ -368,9 +369,8 @@ async def test_raid_shares_profile_and_builds_but_not_mastery_or_relics(database
     await raid.handle_message(player.id, {"type": "quick_build"})
     raid._start_match_locked()
     await raid.debug_action("raid_room", {"stage": "gate"})
-    offer = player.legacy.run.offers[0]
-    await raid.handle_message(player.id, {"type": "equip_relic", "offer": offer["offer"]})
-    assert player.legacy.run.waves == 1 and player.legacy.run.equipped == offer
+    assert player.legacy.run.waves == 1
+    assert not player.legacy.run.offers and player.legacy.run.equipped is None
     await raid.handle_message(player.id, {"type": "set_name", "name": "Eira"})
     edited = {**prefs, "settings": {"music": 15}}
     await raid.handle_message(player.id, {"type": "save_preferences", "preferences": edited})
@@ -385,6 +385,46 @@ async def test_raid_shares_profile_and_builds_but_not_mastery_or_relics(database
     assert journal.waves == 5 and not journal.bosses and journal.talents == ["heart"]
     assert not journal.feats and not journal.collection
     game.profiles.db().close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", [MoltenCore, NaxxGame, SpireGame])
+async def test_raid_boss_and_retry_preserve_build_and_reject_wave_relics(kind):
+    raid = kind()
+    hero = await adventurer(raid)
+    await raid.handle_message(hero.id, {"type": "quick_build"})
+    raid._start_match_locked()
+    stats = hero.stats.copy()
+    await raid.debug_action("raid_room", {"room": 1, "stage": "boss"})
+    for enemy in list(raid.enemies.values()):
+        raid._kill_enemy_locked(enemy.id, hero.id)
+    assert raid.stage == "gate" and hero.legacy.run.waves == 1
+
+    async def verify_no_relic():
+        await raid.handle_message(hero.id, {"type": "equip_relic", "offer": "1:aegis"})
+        view = await raid.snapshot(hero.id)
+        assert not hero.legacy.run.offers and hero.legacy.run.equipped is None
+        assert not view["legacy"].get("offers") and not view["legacy"].get("equipped")
+        assert not view["players"][hero.id].get("relic")
+        assert "reward" not in view["raid"]
+        assert hero.stats == stats and not hero.legacy.journal.collection
+
+    await verify_no_relic()
+    await raid.debug_action("raid_room", {"room": 2})
+    hero.hp, hero.dead = 0, True
+    raid._check_end_states_locked()
+    assert raid.match_state == "defeat"
+    await raid.handle_message(hero.id, {"type": "raid_retry"})
+    assert raid.match_state == "running" and not hero.dead
+    assert hero.legacy.run.waves == 1
+    await verify_no_relic()
+
+    # Even a stale server-side offer left over from a wave must not make
+    # a replayed equip request valid in a raid.
+    hero.legacy.run.offers = [{"id": "aegis", "tier": 1, "offer": "1:aegis"}]
+    assert not hero.legacy.equip(hero, "1:aegis")
+    await raid.handle_message(hero.id, {"type": "equip_relic", "offer": "1:aegis"})
+    assert hero.legacy.run.equipped is None and hero.stats == stats
 
 
 @pytest.mark.asyncio
@@ -404,11 +444,11 @@ async def test_mid_match_profile_actions_preserve_combat_and_rejoin(database, ki
     assert game.match_state == "running"
     if kind is Game:
         clear(game)
-    elif kind is RaidGame:
-        await game.debug_action("raid_room", {"stage": "gate"})
-    if kind is not PvPGame:
         offer = guest.legacy.run.offers[0]
         await game.handle_message(guest.id, {"type": "equip_relic", "offer": offer["offer"]})
+    elif kind is RaidGame:
+        await game.debug_action("raid_room", {"stage": "gate"})
+        assert not guest.legacy.run.offers
     guest.hp -= 10
     before = (guest.hp, guest.stats.copy(), guest.ability_slots.copy(), guest.ready, guest.legacy.run.equipped)
     prefs = {"settings": {"voice": 50}, "builds": {}}

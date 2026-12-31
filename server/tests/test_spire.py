@@ -395,6 +395,7 @@ async def test_full_spire_from_lobby_with_normal_combat_and_no_skips(team, clock
     assert bosses == {r.boss for r in ROOMS} and seals == {3, 6, 10, 13}
     result = raid._snapshot_locked(hero.id)["raid"]
     assert result["cleared"] == hero.legacy.run.waves == 15
+    assert all(not p.legacy.run.offers and p.legacy.run.equipped is None for p in raid.players.values())
     assert result["seals"] == {"count": 4, "total": 4}
     assert all(p.damage_dealt > 0 for p in raid.players.values())
     assert all(p.healing_done > 0 for p in raid.players.values() if p.bot_role == "healer")

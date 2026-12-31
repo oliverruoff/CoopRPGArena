@@ -5,7 +5,7 @@ from itertools import chain, pairwise
 import pytest
 
 from app.dungeon_nav import edges, side
-from app.molten_guards import COMPANIONS, HOUND, IMP
+from app.molten_guards import ANNIHILATOR, ANCIENT, COMPANIONS, GIANT, HOUND, IMP, SURGER
 from app.molten_population import CIRCUITS, DATA, FLOORS, HALLS, MESH, PACK, PATROLS, POSTS, START, STATIONS
 from app.raid_data import CHAMBERS, GEDDON, SHAZZRAH
 
@@ -65,8 +65,8 @@ def test_spawns_and_patrol_waypoints_are_on_the_walkable_floor():
 
 def test_patrol_ownership_and_linked_packs():
     assert {GEDDON, SHAZZRAH} <= CIRCUITS.keys()
-    assert len(set(DATA["routes"].values())) == len(PATROLS)
-    assert len(PATROLS) + len(CIRCUITS) == len(DATA["patrols"])
+    assert len(set(DATA["routes"].values())) == len(DATA["routes"])
+    assert len(DATA["routes"]) + len(CIRCUITS) == len(DATA["patrols"])
     for index, route in DATA["routes"].items():
         assert POSTS[int(index)][0] == DATA["patrols"][route][0]
     for group in DATA["groups"]:
@@ -76,6 +76,32 @@ def test_patrol_ownership_and_linked_packs():
         if f"mc_{kind}" in (HOUND, IMP):
             assert len(PACK[index]) > 1
             assert all(POSTS[i][0] == kind for i in PACK[index])
+
+
+def test_bridge_and_junction_sweeps_extend_existing_routes_without_moving_bosses():
+    def distance(path):
+        return sum(math.dist(a, b) for a, b in pairwise([*path, path[0]]))
+
+    original = {int(i): DATA["patrols"][route][1] for i, route in DATA["routes"].items()}
+    assert original.keys() <= PATROLS.keys()
+    for kind in (ANCIENT, SURGER):
+        longer = [i for i, path in original.items() if f"mc_{POSTS[i][0]}" == kind
+                  and distance(PATROLS[i]) > distance(path) + 60]
+        assert len(longer) >= 3
+    for kind, path in DATA["patrols"]:
+        if f"mc_{kind}" in CIRCUITS:
+            assert CIRCUITS[f"mc_{kind}"] == path
+    added = PATROLS.keys() - original.keys()
+    assert {f"mc_{POSTS[i][0]}" for i in added} >= {GIANT, ANNIHILATOR}
+    for i in added:
+        assert distance(PATROLS[i]) > 75
+        assert all(math.dist(p, START) > 40 for p in PATROLS[i])
+        if i in PACK:
+            assert set(PACK[i]) <= added
+            for other in PACK[i]:
+                spacing = math.dist(POSTS[i][1:], POSTS[other][1:])
+                for a, b in zip(PATROLS[i], PATROLS[other], strict=True):
+                    assert math.dist(a, b) == pytest.approx(spacing)
 
 
 def test_every_patrol_can_reach_its_route_and_complete_a_full_lap():

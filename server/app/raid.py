@@ -23,13 +23,18 @@ ENTRY_Z = -20
 GUARD_DAMAGE = 1.30
 BOSS_BASIC_DAMAGE = 1.40
 BOSS_SPECIAL_DAMAGE = 1.55
-BOSS_SPECIAL_MIN_HEALTH = .48
+BOSS_SPECIAL_MIN_DAMAGE = 210
 
 
 class RaidExpedition(BuildRules, Game):
     """Party, checkpoints, guide, warnings and rewards shared with Hollow Spire."""
-    # Share profiles, but keep co-op talents and journal progress out of raids.
+    # Share profiles, but keep wave talents, relics and journal progress out of raids.
     mastery_enabled = False
+    # Two distinct missed warnings can kill. Keep simultaneous overlaps
+    # survivable, and keep normal weapon attacks on the regular PvE limits.
+    heavy_hit_limit = .84
+    heavy_burst_limit = .86
+    boss_auto_multiplier = 1.4
     manual_pulls = True
     heal_between_rooms = True
     ritual_type = SealRitual
@@ -52,9 +57,12 @@ class RaidExpedition(BuildRules, Game):
         self.upgrades = []
         for spell in load_json("pvp_balance.json")["excludedAbilities"]:
             self.abilities.pop(spell, None)
-        for hero in self.classes.values():
+        tuning = self.constants["raidScaling"]
+        for key, hero in self.classes.items():
             for stat, growth in hero["statGrowth"].items():
-                hero["baseStats"][stat] += growth * self.constants["raidScaling"]["baseGrowth"]
+                hero["baseStats"][stat] += growth * tuning["baseGrowth"]
+            # Display these values in the lobby and scale investment from them.
+            hero["baseStats"].update(tuning["defenses"][key])
         self.bosses = {room.boss: room.boss_stats() for room in self.rooms}
         self.enemies_data = self.guards.copy()
         self.enemy_attacks.update(self.guard_attacks)
@@ -213,7 +221,7 @@ class RaidExpedition(BuildRules, Game):
         self._spawn_pack_locked(1, now)
 
     def _restore_locked(self, player: Player, now: float, *, refill: bool) -> None:
-        """Reset combat, retaining the build, assigned keys and relics."""
+        """Reset combat, retaining the build and assigned keys."""
         self._tick_stat_buffs_locked(player, math.inf)
         self._clear_shapeshift_locked(player)
         player.shield = player.shield_until = player.stealth_until = player.jump_until = 0
@@ -607,9 +615,16 @@ class RaidExpedition(BuildRules, Game):
                 return 0
             taken, player.hp = player.hp, 0
             return taken
-        if ability in self.boss_attacks:
-            # Do not let a tank's health floor leak into the same cast's hit on a cloth wearer.
-            floor = self.boss_attacks[ability].get("floor", BOSS_SPECIAL_MIN_HEALTH) * player.stats["maxHealth"]
+        if ability == "auto_attack" and source and source.boss:
+            scale *= self.boss_auto_multiplier
+        elif ability in self.boss_attacks:
+            # The same raw hit for every target. Armor, resistance, defensive
+            # spells and health determine how much of a life bar it costs.
+            attack = self.boss_attacks[ability]
+            floor = attack.get("minDamage", BOSS_SPECIAL_MIN_DAMAGE)
+            if effect.get("_carrier") == player.id:
+                # The marked hero cannot dodge their own blast.
+                floor = attack.get("carrierDamage", floor)
             effect = dict(effect, damage=max(effect["damage"], floor))
         taken = super()._warning_damage_locked(player, effect, source, scale, now)
         if taken > 0 and player.hp > 0:
@@ -664,9 +679,7 @@ class RaidExpedition(BuildRules, Game):
         if stage == "gate" and self.ritual.locked:
             raid.update(objective=f"Quench the {self.ritual_type.names[self.ritual.room]} seal",
                         hint="Use Quench or stand in the glowing pool. Hold still for 2 seconds.")
-        if stage == "gate":
-            raid["reward"] = "Choose a relic"
-        elif stage == "victory":
+        if stage == "victory":
             raid["reward"] = f"{len(self.rooms)} bosses defeated"
         snapshot["raid"] = raid
         return snapshot

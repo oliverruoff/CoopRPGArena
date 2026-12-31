@@ -4,7 +4,7 @@ Open **Settings → Token** in any lobby or during a match, including raids. You
 
 The browser remembers a private profile token for this site. Use **Show token** or **Copy** and keep a copy somewhere private. Anyone with the token can use the profile. An existing journal recovery key still works.
 
-The profile keeps your display name, co-op journal, PvP wins, named PvP and raid builds, their hotkeys and game settings. Creating a profile copies your local builds. Older journals also import builds from the browser that remembers their key on first sign-in. Sign out in the lobby to restore the guest library and settings on that device. Raid relics stay in the current run. Raids do not use co-op mastery talents or advance the co-op journal.
+The profile keeps your display name, co-op journal, PvP wins, named PvP and raid builds, their hotkeys and game settings. Creating a profile copies your local builds. Older journals also import builds from the browser that remembers their key on first sign-in. Sign out in the lobby to restore the guest library and settings on that device. Raids do not use co-op mastery talents or advance the co-op journal.
 
 If the browser already remembers a different profile, a second key is kept in the current tab only. Copy that key before closing the tab so you can restore the second profile later.
 
@@ -32,7 +32,7 @@ All classes run at 7 m/s in Suncrest Basin and 5 m/s elsewhere. Older profiles g
 
 ## Relics
 
-Relic chests appear after wave 1, every five waves starting at wave 3 (3, 8, 13, …), and on each boss clear. Each player gets two personal choices. If a level-up is pending, spend that point first. You can close the chest and reopen it using the relic button above your health bar until another drop replaces the offer.
+Relics are exclusive to **Endless Waves**. Chests appear after wave 1, every five waves starting at wave 3 (3, 8, 13, …), and after each boss wave. Each player gets two personal choices. If a level-up is pending, spend that point first. You can close the chest and reopen it using the relic button above your health bar until another drop replaces the offer.
 
 You have one relic slot. Choosing a new item removes the previous bonus. Relics reach tier II at wave 5 and tier III at wave 10. Only your collection record carries over to the next run.
 

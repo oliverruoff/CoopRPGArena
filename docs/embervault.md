@@ -14,7 +14,9 @@ Alle zehn Bossgruppen sind ab dem Start in der Instanz. Baron Geddon und Shazzra
 
 Empfohlen sind **zwei Tanks, zwei Heiler und zwei Schadensausteiler**. Euer Build bleibt während des Raids fest. Mit jeder gewonnenen Begegnung werden die Gegner stärker. Größere Gruppen einschließlich Bots erhöhen zusätzlich die Lebenspunkte der Gegner.
 
-**Core Heat** fügt im Umkreis von 42 m um den aktiven Boss regelmäßig Feuerschaden zu. Haltet einen Tank in Nahkampfreichweite. Bärengestalt, Frostpräsenz, Taunting Blow oder Consecration helfen, die Hitze zu dämpfen. Wenn ein ungeschützter Spieler die Bedrohung übernimmt, haltet 8 m Abstand zu ihm. Bei langen Kämpfen steigt der Schaden.
+An den Brücken, am Kraterrand und auf dem Weg zu Executus kreuzen Patrouillen euren Weg. Beobachtet die Laufwege, bevor ihr eine Gruppe angreift. Weicht den markierten Bossflächen aus. Ein offensiv gespielter Magier überlebt zwei volle Treffer meist nur mit Heilung oder einem Schild. Rüstung mindert physischen Schaden, Magieresistenz schützt vor Zaubern.
+
+**Core Heat** fügt im Umkreis von 42 m um den aktiven Boss regelmäßig Feuerschaden zu. Haltet mindestens 8 m Abstand zum aktuellen Ziel des Bosses, sonst trifft euch zusätzliche Hitze. Magieresistenz und Schilde schützen euch. Nach 90 Sekunden steigt der Schaden.
 
 Der rote Zielring markiert die Trefferfläche von Bossen und anderen Gegnern. Auch ein Klick auf den Boden innerhalb des Rings wählt den Gegner an. Die Reichweite eurer Angriffe zählt ab der Ringkante. Bei Flächenzaubern reicht eine Überschneidung. Ihr könnt weiterhin durch den Kreis laufen. Beim Bosswechsel bleibt eure Kameraeinstellung erhalten.
 
@@ -53,9 +55,9 @@ Sobald eine Gegenmaßnahme verfügbar ist, erscheint die passende Schaltfläche 
 
 ## Runen und Fortschritt
 
-Nach einem Sieg könnt ihr ein Relikt wählen. **In Raum 2 bis 8** löscht ein lebender Spieler jeweils die Rune im Bossraum. Folgt dafür dem grünen Wegpunkt, nutzt **Douse** in höchstens 5 m Entfernung oder betretet das leuchtende Becken. Haltet zwei Sekunden still. Sobald Lucifron besiegt und alle sieben Runen gelöscht sind, könnt ihr Executus stellen. Seine Aufgabe gibt den Kampf gegen Ragnaros frei. Der Weg zurück zur zentralen Insel führt über die südliche Brücke.
+**In den Räumen 2 bis 8** löscht nach dem Sieg jeweils ein lebender Spieler die Rune im Bossraum. Folgt dafür dem grünen Wegpunkt, nutzt **Douse** in höchstens 5 m Entfernung oder betretet das leuchtende Becken. Haltet zwei Sekunden still. Sobald Lucifron besiegt und alle sieben Runen gelöscht sind, könnt ihr Executus stellen. Seine Aufgabe gibt den Kampf gegen Ragnaros frei. Der Weg zurück zur zentralen Insel führt über die südliche Brücke.
 
-Ihr lauft nach jedem Sieg selbst weiter. Heilt Verletzte bei Bedarf vor dem nächsten Kampf. Nach einer Niederlage startet **Retry** am letzten Kontrollpunkt mit vollem Leben, eurem Build und den bisherigen Relikten. Die gefallenen Bosse und besiegten Patrouillen bleiben bis zum Zurücksetzen der Instanz tot.
+Ihr lauft nach jedem Sieg selbst weiter. Heilt Verletzte bei Bedarf vor dem nächsten Kampf. Nach einer Niederlage startet ihr mit **Retry** am letzten Kontrollpunkt mit vollem Leben und eurem bisherigen Build. Die gefallenen Bosse und besiegten Patrouillen bleiben bis zum Zurücksetzen der Instanz tot.
 
 Molten Core und [Hollow Spire](hollow-spire.md) haben getrennte Gruppen und Kontrollpunkte. Der Fortschritt gilt für den laufenden Raid. Das Koop-Tagebuch bleibt unverändert.
 

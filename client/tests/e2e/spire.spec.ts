@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { skipRaidIntro } from "./raid-intro";
+import { expectNoRaidRelics } from "./raid-relics";
 
 const api = (process.env.ARENA_TEST_API ?? "http://127.0.0.1:8000") + "/debug/raid";
 async function debug(request: APIRequestContext, action: string, payload = {}) {
@@ -71,6 +72,10 @@ test("Hollow Spire guide, all encounters, seals, checkpoint and victory", async 
     await debug(request, "raid_clear");
     if (room===15) break;
     const advance = page.getByTestId("raid-advance");
+    if (room===1) {
+      await expect(advance).toBeVisible();
+      await expectNoRaidRelics(page);
+    }
     if ([3,6,10,13].includes(room)) {
       await expect(advance).toBeHidden();
       await page.getByTestId("raid-quench").click();
@@ -117,7 +122,7 @@ test("parallel raid groups, reconnection and independent checkpoints", async ({p
   await expect(second.locator("#bossFrame")).toContainText("Iska");
   await expect(second.getByTestId("ability-slot-1")).toBeVisible();
   expect(Object.keys((await state(request)).players)).toEqual(roster);
-  await expect(page.locator("#raidStatus")).toContainText("Clear pack 1 of 3");
+  await expect(page.locator("#raidStatus")).toContainText("Reach Lucifron");
   const core = await (await request.get(api + "/state")).json();
   expect(core.raid.room).toBe(1);
   expect(Object.keys(core.players)).toHaveLength(1);

@@ -119,7 +119,7 @@ async def test_real_kills_through_all_fifteen_rooms_health_gates_and_final_score
         assert dungeon["defeated"] == sorted(order[:rank])
         assert set(dungeon["bosses"]) == set(order[rank:])
         assert game.wave["rank"] == rank
-        assert all(item["tier"] == min(3, 1+rank//5) for item in hero.legacy.run.offers)
+        assert not hero.legacy.run.offers and hero.legacy.run.equipped is None
         assert hero.stats["maxHealth"] - hero.hp == pytest.approx(55)
         if number == 15:
             break

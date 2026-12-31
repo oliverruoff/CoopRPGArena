@@ -44,3 +44,22 @@ for unit, path in DATA["patrols"]:
                                      for i in matches for j, q in enumerate(path)), default=(math.inf, 0, 0))
         if distance <= 36:
             PATROLS.setdefault(index, path[step:] + path[:step])
+
+
+# One crossing guard in each quarter. Anchor to the actual post rather than
+# its array index, so a reordered catalogue cannot send a different mob.
+# The Deathknight's catalogue route contained the same point twice.
+CROSSINGS = {}
+for post, turns in (
+    # Carrion Spinner cuts across the two exits of the first octagonal hall.
+    ((15975, 85.02, 109.38), [(62, 95), (74, 74), (98, 65), (104, 83), (86, 87), (73, 101)]),
+    # Infectious Ghoul crosses the bridge approach, returning along the wall.
+    ((16244, 43.33, -97.78), [(54, -121), (92, -108), (75, -93)]),
+    # Deathknight circles the stables and passes the training yard.
+    ((16146, -193.46, -110.78), [(-194, -85), (-211, -78), (-228, -94),
+                                (-224, -119), (-204, -145), (-194, -127)]),
+    # Acolyte crosses the diagonal from Gluth towards the outer gallery.
+    ((16368, -282.43, 329.7), [(-310, 310), (-330, 289), (-339, 311), (-312, 333)]),
+):
+    index = POSTS.index(list(post))
+    CROSSINGS[index] = PATROLS[index] = [post[1:], *turns]

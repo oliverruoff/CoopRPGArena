@@ -33,7 +33,24 @@ These are repeatable bot tests for damage, healing, pathfinding and cooldown cha
 
 ## Raid difficulty
 
-Molten Core, Naxxramas and Hollow Spire share the PvP spell pool, twelve action slots and saved builds. A raid requires six spells and four attribute points. Raid characters use PvE values with 16 increments of class stat growth built into their starting stats. Builds lock at the start. There are no XP, levels or mastery bonuses. Players can still choose relics after bosses.
+Molten Core, Naxxramas and Hollow Spire share the PvP spell pool, twelve action slots and saved builds. A raid requires six spells and four attribute points. Raid characters use PvE values with 16 increments of class stat growth and raid-specific starting armor and resistance. Builds lock at the start. There are no XP, levels or mastery bonuses. Relic drops and bonuses apply only in Endless Waves.
+
+| Class | Armor | Magic resistance |
+|---|---:|---:|
+| Mage | 10 | 19 |
+| Priest | 12 | 24 |
+| Warlock | 13 | 21 |
+| Rogue | 17 | 14 |
+| Hunter | 23 | 21 |
+| Shaman | 30 | 32 |
+| Druid | 45 | 40 |
+| Paladin | 60 | 50 |
+| Death Knight | 73 | 44 |
+| Warrior | 80 | 41 |
+
+Most avoidable boss attacks deal at least 210 raw damage. Physical hits use armor, spells use resistance. Before shields, damage equals raw damage × 100 / (100 + defense). An unshielded damage Mage with 238 HP loses 191 HP to a 210-point physical hit or 176 HP to a magical hit. A Warrior with the tank build has 522 HP and loses 112 or 148 HP. Changing the role label alone has no effect on mitigation.
+
+Raid specials cap at 84% per hit and 86% in 750 ms to limit overlapping warnings. Lethal attacks, forced control, shared damage and marked targets retain separate mechanics. Boss auto-attacks between casts deal 75% of the damage stat in Molten Core and 35% in Naxxramas and Hollow Spire. Tracked basic strikes in Molten Core and Naxxramas multiply the normal boss swing by 1.8 and 1.2 respectively.
 
 The server applies [raidScaling](server/app/game_data/constants.json) to each encounter. Room progression adds 25% of the usual wave increases to health and damage. Each ally, including companions, adds 28% health for regular enemies and 86% for bosses. Solo reductions start at zero and reach 40% health and 65% damage reduction at the sixth encounter. Room stats, elite bonuses and scripted hazards keep their own rules.
 
@@ -43,7 +60,7 @@ The server applies [raidScaling](server/app/game_data/constants.json) to each en
 | Recurring Naxxramas adds | ×1.25 | ×1.80 |
 | Bosses | ×1.25 | ×1.80 |
 
-For two heroes, each opening Molten Giant has 380 HP. In Naxxramas, the party chooses its own wing order. Encounter scaling, elite spawns and relic tiers use the group's progress. Defeated posts persist through retries. Dense flocks have lower individual health and damage. Use [the offline playthrough](server/simulate_naxx.py) to compare a two-tank, two-healer party against groups missing a role.
+For two heroes, each opening Molten Giant has 380 HP. In Naxxramas, the party chooses its own wing order. Encounter scaling and elite spawns use the group's progress. Defeated posts persist through retries. Dense flocks have lower individual health and damage. Use [the offline playthrough](server/simulate_naxx.py) to compare a two-tank, two-healer party against groups missing a role.
 
 ## Current endless PvE rules
 
@@ -60,7 +77,7 @@ The server reads the roster, attack shapes and encounter schedule from [the game
 - The Warrior enters each fresh wave with at least 20 Rage, enough for Strike. Warriors and bears generate double damage threat. Taunting Blow takes the lead on a single target. Healing generates half the actual healing as threat, shared across engaged enemies.
 - In all modes, Mages and Priests have 14 m wands and Warlocks have 13 m wands. These weak attacks cost no mana and restore two mana per hit in PvE.
 - Divine Storm heals the Paladin for 10% of the health enemies lose to that cast. Other nearby allies keep the separate spell-power heal. Blood Presence heals the Death Knight for 2% of damage dealt while active, including attacks, spells and periodic damage. Absorbed and excess damage grant no healing.
-- In waves and raids, enemies also make direct single-target attacks between casts. These deal 25% of the enemy's damage stat before mitigation. Melee swings, arrows and bolts require range and a clear line of sight. They use the normal attack interval and never fire during a cast.
+- In waves, enemies also make direct single-target attacks between casts. These deal 25% of the enemy's damage stat before mitigation. Melee swings, arrows and bolts require range and a clear line of sight. They use the normal attack interval and never fire during a cast.
 - Patrols follow routes independent of player positions. Enemies spot visible players within 11 m in waves or 12.5 m in raids, up to 55° either side of their facing. Cover and stealth prevent detection. A hit can also start combat. Sight cones are hidden. Attack telegraphs remain visible.
 - A level jump takes 584 ms and peaks at 1.07 m. The first 6 m of a drop are safe. Each additional metre costs 4.5% of maximum health, measured between takeoff and landing surfaces. Landing in deep water on Suncrest prevents fall damage.
 - Arena surges hit players, regular enemies and bosses once per cast. Enemies take damage after armor or resistance and share the same impact geometry as players. They try to leave warnings at their normal movement speed once free to move. A timely Frost Nova can hold them in place. Environmental kills award party XP without adding player damage, threat or personal kills.

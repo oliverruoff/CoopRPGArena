@@ -3,6 +3,7 @@ import math
 import time
 
 from . import bots, tactics
+from .encounters import danger_clearance
 from .naxx_attacks import LANES
 from .naxx_data import FAERLINA, GLUTH, KEL, LOATHEB, MAEXXNA, RAZUVIOUS, RIDER_NAMES, SAPPHIRON, THADDIUS, npc
 
@@ -197,6 +198,23 @@ class NaxxActions:
         bots.steer(bot, *self._approach_direction(bot, tx, tz))
         bot.think_at = now + .1
 
+    def _prepare_frost_blast(self, bot, carrier, now):
+        # A frozen healer cannot cast. Put an instant shield or HoT on the
+        # marked player while the group is still in range and spreading out.
+        skill = {"priest": "priest_barrier", "druid": "druid_rejuvenation",
+                 "shaman": "shaman_riptide"}.get(bot.class_id)
+        if not skill or bot.casting or now < max(bot.global_cooldown_until, bot.cooldowns.get(skill, 0)):
+            return
+        _, slots = tactics.action_bar(bot, self.form_skills)
+        target = self.players.get(carrier)
+        if not slots.get(skill) or not target or target.dead or (skill == "priest_barrier" and target.shield):
+            return
+        ability = self.abilities[skill]
+        if (self._distance(bot, target) <= ability["range"] and tactics.can_see(self, bot, target, False)
+                and bot.resource >= tactics.ability_cost(bot, ability) and self._ability_form_allowed_locked(bot, ability)):
+            bot.ally_target_id = target.id
+            self._cast_ability_locked(bot, slots[skill])
+
     def _dodge_boss_locked(self, bot, now):
         if bot.dead or bot.charge or now < bot.think_at:
             return
@@ -206,9 +224,19 @@ class NaxxActions:
             if not effect.get("telegraph"):
                 continue
             key = effect["abilityId"]
+            if key == "boss_nx_blast" and bot.bot_role == "healer":
+                self._prepare_frost_blast(bot, effect.get("_carrier"), now)
             if key in ("boss_nx_breath", "boss_nx_shout"):
                 self._seek_shelter(bot, now, effect["x"], effect["z"])
                 return
+            elif key == "boss_nx_wound" and danger_clearance(effect, bot.x, bot.z) < .6:
+                # Move to the nearer flank before healing reduction stacks.
+                # Stay close enough to keep building threat on Gluth.
+                nx, nz, mx, mz = effect["cone"]
+                dx, dz = bot.x - effect["x"], bot.z - effect["z"]
+                if dx * mx + dz * mz > dx * nx + dz * nz:
+                    nx, nz = mx, mz
+                tx, tz = bot.x + 2 * nx, bot.z + 2 * nz
             elif key == "boss_nx_dance":
                 blocked = {e["_lane"] for e in self.ground_effects if e.get("abilityId") == key}
                 tx = next(x for x in LANES if x not in blocked)
@@ -240,6 +268,12 @@ class NaxxActions:
                 if not destinations:
                     continue
                 _, tx, tz = max(destinations)
+            elif key == "boss_nx_blast" and danger_clearance(effect, bot.x, bot.z) < .6:
+                # The last-second generic dodge cannot cover a 10 m radius.
+                dx, dz = bot.x - effect["x"], bot.z - effect["z"]
+                if not dx and not dz:
+                    dx = 1
+                tx, tz = bot.x + dx, bot.z + dz
             elif key == "nx_charge_arc" and (sign := self._sign(bot, now)):
                 # Keep fighters of the same sign together on opposite flanks.
                 if -bot.x * sign >= 4:

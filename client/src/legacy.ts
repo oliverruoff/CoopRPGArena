@@ -1,4 +1,5 @@
 import "./legacy.css";
+import { isRaidMode } from "./raid-campaign";
 import { browserData, rememberName, syncPreferences, useProfile, type ProfileData } from "./profile-data";
 
 type Relic = { id: string; offer: string; name: string; label: string; color: string; tier: number };
@@ -176,7 +177,7 @@ export function installLegacy(dispatch: typeof send, pvp = false) {
       <div id="legacyBody"></div>
     </dialog>`);
   const dialog = node<HTMLDialogElement>("legacyDialog");
-  if (!arena) node("legacyButton").onclick = () => openJournal(false);
+  if (!arena && !isRaidMode) node("legacyButton").onclick = () => openJournal(false);
   const token = node("profileButton");
   if (token) token.onclick = openProfile;
   dialog.addEventListener("close", () => { node("legacyBody").replaceChildren(); });
@@ -239,11 +240,12 @@ export function installLegacy(dispatch: typeof send, pvp = false) {
   if (arena) return;
   node("ready").insertAdjacentHTML("beforebegin", '<button id="joinParty" data-testid="join-party" hidden>Join party</button>');
   node("joinParty").onclick = () => send({ type: "join_party" });
+  node("restart").insertAdjacentHTML("beforebegin", '<div id="legacySummary" hidden></div>');
+  if (isRaidMode) return;
   const level = node("level");
   level.insertAdjacentHTML("beforebegin", '<div id="legacyLevel"><button id="legacyRelicToggle" hidden></button></div>');
   node("legacyLevel").prepend(level);
   node("hud").insertAdjacentHTML("beforeend", '<aside id="legacyLoot" hidden aria-label="Relic chest"></aside>');
-  node("restart").insertAdjacentHTML("beforebegin", '<div id="legacySummary" hidden></div>');
   node("legacyRelicToggle").onclick = () => {
     lootOpen = !lootOpen;
     node("legacyLoot").hidden = !lootOpen;
@@ -294,7 +296,7 @@ function account(j: LegacyState) {
     <div class="legacyField"><input id="legacySecret" aria-label="Profile token" type="password" placeholder="••••••••••••••••" readonly autocomplete="off" spellcheck="false"><button data-reveal>Show token</button><button data-copy>Copy</button></div>` : "";
   if (j.tag) return `
     <h3>Profile · ${j.tag}</h3>
-    <p>Your profile updates automatically with your name, journal, builds, settings and PvP wins. Relics last one run.</p>
+    <p>Your profile updates automatically with your name, journal, builds, settings and PvP wins.${arena || isRaidMode ? "" : " Relics last one run."}</p>
     ${secret}
     ${storageError ? "<p>Browser storage unavailable. Copy your key now to return later.</p>" : tabOnly ? "<p>Only this tab remembers your key. Copy it before closing this tab.</p>" : ""}
     ${lastView?.matchState === "lobby" ? `<footer>${confirmLogout ? "Have you saved your token?" : "Playing on a shared device?"}
@@ -341,9 +343,8 @@ function drawLoot(view: View, j: LegacyState) {
   const panel = node("legacyLoot");
   const item = j.equipped;
   const offer = j.offers[0]?.offer ?? "";
-  if (view.raid && view.raid.stage !== lastView?.raid?.stage) lootOpen = false;
   toggle.hidden = !running || (!item && !offer);
-  if (toggle.hidden || (me.pendingUpgrades.length && !view.raid)) {
+  if (toggle.hidden || me.pendingUpgrades.length) {
     panel.hidden = toggle.hidden = true;
     lootOpen = false;
     if (!running) seenOffer = "";
@@ -396,7 +397,7 @@ export function renderLegacy(view: View) {
       node("legacyButton").innerHTML = `${icon("book")} Journal${j.points > j.talents.length ? `<b>${j.points - j.talents.length}</b>` : j.error ? "<b>!</b>" : ""}`;
     }
   }
-  drawLoot(view, j);
+  if (!isRaidMode && !view.raid) drawLoot(view, j);
   const summary = node("legacySummary");
   summary.hidden = !["victory", "defeat"].includes(view.matchState);
   if (!summary.hidden && view.raid) {

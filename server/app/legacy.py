@@ -105,8 +105,11 @@ class Legacy:
 
     def clear_wave(self, player: Player, number: int, boss: bool, party_size: int, abilities: dict) -> None:
         self.run.waves += 1
-        if player.mastery_enabled:
-            self._record_wave(player, number, boss, party_size)
+        # Raids count defeated bosses for the run, but only wave mode has
+        # journal progression and relic drops.
+        if not player.mastery_enabled:
+            return
+        self._record_wave(player, number, boss, party_size)
         if number == 1 or number % 5 == 3 or boss:
             tier = min(3, 1 + number // 5)
             pool = list(RELICS)
@@ -124,6 +127,8 @@ class Legacy:
                 })
 
     def equip(self, player: Player, offer_id: str) -> bool:
+        if not player.mastery_enabled:
+            return False
         item = next((o for o in self.run.offers if o["offer"] == offer_id), None)
         if not item:
             return False
@@ -132,8 +137,6 @@ class Legacy:
         _apply_relic(player, item)
         self.run.equipped = item
         self.run.offers = []
-        if not player.mastery_enabled:
-            return True
         if item["id"] not in self.journal.collection:
             self.journal.collection.append(item["id"])
         if len(self.journal.collection) == len(RELICS):

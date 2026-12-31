@@ -14,14 +14,16 @@ Mit **M** öffnet ihr die Karte. Der gelbe Pfeil zeigt euch, blaue Punkte zeigen
 
 Alle 15 Bossgruppen sind ab Raidbeginn in der Instanz. Die nummerierten Markierungen folgen den Patrouillen. Im unteren Stockwerk bestimmt ihr die Reihenfolge selbst. Der grüne Wegpunkt schlägt eine Route vor. Bleibt als Gruppe zusammen, denn der Raid unterstützt jeweils einen aktiven Bosskampf. Besiegte Bosse bleiben bis zum Zurücksetzen der Instanz tot.
 
+In jedem Viertel kreuzt eine Wache die Wege an einem Abzweig. Wartet auf eine Lücke oder zieht sie vor der nächsten Gruppe heraus. Achtet bei Bossen auf die Warnflächen. Rüstung schützt vor physischen Treffern, Magieresistenz vor Zaubern.
+
 Sobald alle Bosse eines Viertels gefallen sind, erscheint das Siegel im zuletzt geräumten Saal. Ein Spieler muss es dort zwei Sekunden lang kanalisieren. Das Portal führt euch zurück ins Atrium. Mit vier Siegeln gelangt ihr zu Sapphiron auf der oberen Ebene. Sein Tod öffnet den Eisgang zu Kel’Thuzad.
 
 ## Vor dem nächsten Kampf
 
 - Achtet auf die Blickrichtung der Wachen. Sie können euch auf bis zu 12,5 Meter entdecken. Schickt eure Tankbots mit **Pull** zu einem sichtbaren Gegner. Nahe Wachen mit Sichtkontakt können mitkämpfen. Haltet die Sichtlinie zu euren Heilern frei.
 - Ein Krieger mit **Taunting Blow**, ein Paladin mit **Consecration**, ein Druide in Bärengestalt oder ein Todesritter mit Frostpräsenz kann die Front halten. Der zweite Tank übernimmt zusätzliche Gegner und löst den ersten bei hoher Verwundung ab.
-- Wählt vor dem Start sechs Fähigkeiten und verteilt vier Attributpunkte. Mit **My builds** könnt ihr auch PvP-Builds laden. Im Raid steigt ihr keine Stufen auf. Die Reihenfolge eurer Viertel beeinflusst die Stärke neuer Gegner und die angebotenen Relikte. Besiegt Bosse vor dem Berserkerzustand. Bei Flickwerk habt ihr 95 Sekunden, bei den anderen Bossen drei Minuten ab dem Kampf ohne anfänglichen Schutzschild.
-- Am Tor behaltet ihr fehlende Lebenspunkte. Nutzt die Zeit zum Heilen und für die Reliktwahl. Nach einem Wipe startet ihr mit vollem Leben am letzten Kontrollpunkt. Besiegte Wachen bleiben tot.
+- Wählt vor dem Start sechs Fähigkeiten und verteilt vier Attributpunkte. Mit **My builds** könnt ihr auch PvP-Builds laden. Im Raid steigt ihr keine Stufen auf. Die Reihenfolge eurer Viertel beeinflusst die Stärke neuer Gegner. Besiegt Bosse vor dem Berserkerzustand. Bei Flickwerk habt ihr 95 Sekunden, bei den anderen Bossen drei Minuten ab dem Kampf ohne anfänglichen Schutzschild.
+- Am Tor behaltet ihr fehlende Lebenspunkte. Nutzt die Zeit zum Heilen. Nach einem Wipe startet ihr mit vollem Leben am letzten Kontrollpunkt. Besiegte Wachen bleiben tot.
 - Achtet auf die situationsabhängige Aktion im Kampf. Sie ermöglicht zum Beispiel **Dispel**, **Widow’s Embrace** oder **Shield Wall**. Ein klappernder Totenkopf zeigt Furcht an.
 
 ## Begegnungen

@@ -196,12 +196,12 @@ class NaxxEffects(NaxxActions):
         if tactics.protected(player, now) or tactics.active(player, "paladin_divine_shield", now):
             return 0
         if effect.get("_targetOnly"):
+            if not source or not source.boss or self.enemies.get(source.id) is not source:
+                return 0
             if key == "enemy_bolt" and self._line_of_sight_blocked_locked(source.x, source.z, player.x, player.z):
                 return 0
             if key in ("enemy_swing", "enemy_bolt"):
-                scale *= 1.15 if self._frontline(player) else 1.65
-            if key == "boss_nx_hateful" and self._frontline(player):
-                scale *= .78
+                scale *= 1.2
         if key == "nx_decimate":
             damage = max(0, player.hp - player.stats["maxHealth"] * .05)
             player.hp -= damage

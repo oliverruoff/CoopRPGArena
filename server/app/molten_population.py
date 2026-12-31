@@ -17,8 +17,47 @@ POSTS = DATA["posts"]
 STATIONS = {"mc_"+key: points for key, points in DATA["stations"].items()}
 CIRCUITS = {"mc_"+str(key): path for key, path in DATA["patrols"]
             if any(r.boss == f"mc_{key}" for r in CHAMBERS)}
-PATROLS = {int(i): DATA["patrols"][route][1] for i, route in DATA["routes"].items()}
 PACK = {index: tuple(group) for group in DATA["groups"] for index in group}
+
+
+def _guard_patrols():
+    paths = {int(i): DATA["patrols"][route][1] for i, route in DATA["routes"].items()}
+
+    def sweep(index, waypoint, *points):
+        # Leave a circuit at a specific junction and retrace the same path
+        # on return. A direct shortcut would cross a lava channel.
+        path = paths.get(index, [POSTS[index][1:]])
+        split = waypoint + 1
+        excursion = [*points, *points[-2::-1]]
+        if len(path) > 1:
+            excursion.append(path[waypoint])
+        paths[index] = path[:split] + excursion + path[split:]
+
+    # Post IDs index the compiled floor population, never bosses or escorts.
+    # Lava Surgers cross the imp bridges and check the northern fork.
+    sweep(142, 2, (331, -48), (350, -55), (355, -73))
+    sweep(143, 2, (351, -73), (376, -76), (391, -83))
+    sweep(146, 1, (140, -67), (150, -55), (183, -50), (218, -25))
+    # Ancient Core Hounds double back from Garr, Golemagg and Sulfuron.
+    sweep(159, 1, (53, -307), (73, -294), (95, -292))
+    sweep(163, 4, (537, -187), (579, -214), (593, -238))
+    sweep(166, 2, (543, -399), (558, -374), (565, -335))
+    # Annihilators cover the formerly unguarded stretches of the caldera
+    # ledge, the Executus ramp and the western approach to Geddon's cave.
+    sweep(193, 0, (170, -260), (208, -298), (259, -320))
+    sweep(188, 0, (631, -372), (646, -362), (658, -334))
+    sweep(108, 0, (305, -375), (270, -381), (229, -348))
+    # Two linked pairs of giants move on parallel tracks, retaining their
+    # respective spacing across the basalt shelf and the first bridgehead.
+    for anchor, offsets in ((81, [(27, -18), (42, -18)]),
+                            (91, [(-14, 28), (-42, 45), (-57, 33)])):
+        for index in PACK[anchor]:
+            _, x, z = POSTS[index]
+            sweep(index, 0, *((x+dx, z+dz) for dx, dz in offsets))
+    return paths
+
+
+PATROLS = _guard_patrols()
 
 
 def position(unit):

@@ -6,7 +6,7 @@ import pytest
 
 from app.naxx import NaxxGame
 from app.naxx_data import OPENING, ROOMS, npc
-from app.naxx_nav import FLOORS, HALLS, MESHES, PATROLS, POSTS
+from app.naxx_nav import CROSSINGS, FLOORS, HALLS, MESHES, PATROLS, POSTS
 
 
 @pytest.fixture
@@ -116,6 +116,44 @@ def test_elite_scaling_follows_progress_even_if_construct_is_first(raid):
     game._travel(10)
     late = game.spawn_enemy_locked(npc(16018), dict(x=0, z=0), slot=4)
     assert late.elite and late.max_health > early.max_health
+
+
+@pytest.mark.parametrize("kind", [15975, 16244, 16146, 16368])
+def test_crossing_guard_covers_both_approaches_and_walks_a_full_circuit(raid, kind):
+    game, hero = raid
+    now = time.monotonic()
+    index = next(i for i in CROSSINGS if POSTS[i][0] == kind)
+    home = POSTS[index][1:]
+    path = PATROLS[index]
+    hero.x, hero.z = (math.copysign(36, v) for v in home)
+    game._tick_players_locked(now, 0)
+    assert index not in game.posts.values()
+    assert all(not game.mesh.blocked(a, b) for a, b in zip(path, path[1:] + path[:1]))
+
+    # Approach from the far end, beyond the usual 38 m activation distance.
+    end = max(path, key=lambda p: math.dist(home, p))
+    assert math.dist(home, end) > 38
+    hero.x, hero.z = game._local(end)
+    game._populate(now)
+    enemy = next(game.enemies[eid] for eid, post in game.posts.items() if post == index)
+    assert not enemy.alerted
+    seen = set()
+    distance = 0.
+    prev = game._world(enemy.x, enemy.z)
+    for step in range(1200):
+        seen.add(enemy.waypoint)
+        game._wander_enemy_locked(enemy, now+step*.1, .1)
+        pos = game._world(enemy.x, enemy.z)
+        assert not game.mesh.blocked(prev, pos)
+        assert math.dist(prev, pos) < .3
+        distance += math.dist(prev, pos)
+        prev = pos
+        if len(seen) == len(path) and enemy.waypoint == 1 and distance > 0:
+            break
+    assert seen == set(range(len(path)))
+    assert distance > 105 and math.dist(prev, home) < 1.5
+    game._populate(now+step*.1)
+    assert game.enemies[enemy.id] is enemy
 
 
 @pytest.mark.asyncio
