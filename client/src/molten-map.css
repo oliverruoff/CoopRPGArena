@@ -1,0 +1,98 @@
+.moltenMode #raidMap {
+  aspect-ratio:auto; overflow:hidden; background:#1b1118;
+  box-shadow:inset 0 0 0 1px #dd915938;
+}
+.moltenMap {
+  position:relative; isolation:isolate; aspect-ratio:900/660;
+  margin-inline:auto; max-width:calc((94dvh - 286px)*1.3636);
+  background:
+    repeating-linear-gradient(90deg,transparent 0 37px,#f9905809 37px 38px),
+    repeating-linear-gradient(0deg,transparent 0 37px,#f9905809 37px 38px),
+    radial-gradient(ellipse,#512219d9,#1d1118 68%,#130e15);
+}
+.moltenMap>svg,.moltenMap>canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+.moltenMap>canvas { z-index:2 }
+#raidMap .moltenMap button {
+  display:grid; place-items:center; touch-action:manipulation; min-height:0;
+  width:clamp(29px,4.7%,38px); border:2px solid #ffc06f;
+  box-shadow:0 0 0 2px #32141aed,0 3px 6px #270a11;
+  color:#ffe5bd; background:radial-gradient(ellipse at 50% 12%,#6a301f,#29131c);
+  font:bold clamp(12px,1.75vw,16px)/1 system-ui;
+}
+#raidMap .moltenMap .rune::after {
+  content:""; position:absolute; top:-4px; right:-3px; width:7px; height:7px; transform:rotate(45deg);
+  border:1px solid #220c18; background:#ff9148; box-shadow:0 0 3px #ffd6b0;
+}
+#raidMap .moltenMap .doused::after { background:#79f6dc }
+#raidMap .moltenMap .cleared {
+  border-color:#81e7cd; color:#b9ffea; background:#144036;
+}
+#raidMap .moltenMap .locked {
+  border-style:dashed; color:#ddc8be; border-color:#b78a70; background:#281d27;
+}
+#raidMap .moltenMap button:is([aria-pressed=true],:hover,:focus-visible) {
+  z-index:1; background:linear-gradient(#ffebae,#ffb75e); color:#401a0f;
+  box-shadow:0 0 0 3px #731e16,0 0 17px 5px #ff8e2080;
+  border-color:#fff1b1;
+}
+.moltenKey {
+  display:flex; flex-wrap:wrap; align-items:center; gap:5px 16px;
+  justify-content:center; padding:10px 12px; color:#ffe0ad;
+}
+.moltenKey strong { font:600 13px/1.35 system-ui }
+.moltenKey .naxxKey:not([hidden]) { gap:3px 12px; font-size:12px; color:#ecd8c7; padding:0 }
+.moltenMode #hud #wave { display:flex; align-items:center; background:#1b1019ed }
+.moltenMode #raidStatus { min-width:0; background:none }
+.moltenMode #hud #naxxMinimap:not([hidden]) {
+  border-color:#e4a654; background:radial-gradient(circle,#341817ec,#150b14ed);
+  box-shadow:0 0 0 2px #1c0c14f5,0 5px 20px #19040a88;
+}
+.moltenMode #hud #naxxMinimap:is(:hover,:focus-visible) { border-color:#fff3b1 }
+.moltenMode #naxxMinimap kbd { color:#ffe8b7; background:#240e18; border-color:#bb7740 }
+.moltenMode #raidGate #raidQuench:disabled { cursor:default }
+.moltenMode #naxxRoles span { color:#eed7b8 }
+.moltenMode .raidFormation div { grid-template-columns:52px auto }
+.moltenMode #lobby #naxxRoles button:not(.filled) { background:#3a201a }
+@media (max-width:900px),(max-height:650px),(pointer:coarse) {
+  .moltenMode #hud #wave #naxxMinimap:not([hidden]) {
+    position:static; flex:none; margin:1px 0 1px 3px; width:36px; border-width:1px;
+  }
+  .moltenMode #naxxMinimap kbd,.moltenMode #raidStatus i { display:none }
+  .moltenMode #hud #raidStatus { padding-inline:5px }
+  .moltenMode #raidGate button { min-height:38px; touch-action:manipulation }
+}
+@media (orientation:portrait) and (min-height:680px) and (max-width:900px) {
+  .moltenMode #hud #waveIntro { top:78px; max-width:66vw }
+  .moltenMode #hud #waveIntro span { display:none }
+  .moltenMode #hud:has(#party .partyFrame) #waveIntro { display:none }
+  .moltenMode #hud:not(:has(#bossFrame:not([hidden]), #damageRows:not([hidden]))) #wave #naxxMinimap:not([hidden]) {
+    position:absolute; width:clamp(88px,14dvh,114px); right:-37px; top:148px;
+  }
+  .moltenMode #hud:has(#raidPull:not([hidden])):not(:has(#bossFrame:not([hidden]), #damageRows:not([hidden]))) #wave #naxxMinimap:not([hidden]) {
+    top:204px;
+  }
+}
+@media (max-height:900px), (max-width:760px) {
+  .moltenMode #raidGuide:has(#raidMap:not([hidden])) :is(nav,footer,header small) { display:none }
+  .moltenMode #raidGuide:has(#raidMap:not([hidden])) header { padding-block:8px }
+  .moltenMode #raidGuide:has(#raidMap:not([hidden])) h2 { font-size:24px }
+  .moltenMode #raidGuide #raidMap { margin:5px 8px 8px }
+  .moltenMode .moltenMap { max-width:calc((94dvh - 154px)*1.3636) }
+}
+@media (orientation:portrait) and (max-width:640px) {
+  #raidMap .moltenMap button { width:clamp(28px,9vw,38px); border-width:1px }
+  .moltenMode .moltenKey { padding:9px 5px }
+  .moltenMode #raidGate:not([hidden]) { top:max(116px,16%) }
+  .moltenMode #raidGate button { padding:6px 9px }
+}
+@media (orientation:landscape) and (max-height:550px) {
+  .moltenMode #raidGuide #raidMap:not([hidden]) {
+    display:grid; grid-template-columns:minmax(0,1fr) clamp(116px,24vw,204px); align-items:center;
+  }
+  .moltenMode #raidGuide .moltenMap { width:100%; max-width:calc((94dvh - 74px)*1.3636) }
+  .moltenMode #raidMap .moltenMap button { width:clamp(25px,8.5dvh,36px); border-width:1px }
+  .moltenMode #raidGuide .moltenKey { padding:7px; gap:12px; text-align:center }
+  .moltenMode #raidGuide .moltenKey .naxxKey:not([hidden]) { gap:5px 9px; font-size:11px }
+  .moltenMode #raidGuide:has(#raidMap:not([hidden])) header span { display:none }
+  .moltenMode #raidGuide #raidMapToggle { margin-left:auto }
+}

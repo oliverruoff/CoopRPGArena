@@ -28,6 +28,11 @@ MODEL_SIZES = {
 class MoltenEncounters(MoltenEffects):
     _submerged: Enemy | None = None
     _opening_pending = False
+    fire_pit = (0., 0.)
+    ragnaros_site = (0., 5.)
+
+    def _encounter_size(self):
+        return len(self.enemies)
 
     def __init__(self, store: ProfileStore | None = None):
         super().__init__(store)
@@ -54,6 +59,9 @@ class MoltenEncounters(MoltenEffects):
 
     def spawn_enemy_locked(self, typ, position=None, *, slot=None):
         enemy = super().spawn_enemy_locked(typ, position, slot=slot)
+        return self._fit_unit(enemy)
+
+    def _fit_unit(self, enemy):
         size = MODEL_SIZES.get(enemy.type, 3.8 if enemy.boss else 1.15)
         enemy.model_size = round(size * (1.16 if enemy.elite else 1), 3)
         footprint = 1.02 if enemy.type in (MAGMADAR, HOUND, RAGER, ANCIENT) else .86
@@ -155,13 +163,13 @@ class MoltenEncounters(MoltenEffects):
                 return
         if enemy and not enemy.boss:
             self._guard_death_locked(enemy, now)
-            if enemy.type == SON and self._submerged and len(self.enemies) == 1:
+            if enemy.type == SON and self._submerged and self._encounter_size() == 1:
                 # Restore him before removing the last Son so there is no empty
                 # tick that could trigger victory or grant another pack reward.
                 self._surface_locked(now)
             elif enemy.type == FIRESWORN and (boss := self._boss()):
                 boss.attack_interval *= .92
-            elif enemy.type in (ELITE, HEALER) and len(self.enemies) == 2:
+            elif enemy.type in (ELITE, HEALER) and self._encounter_size() == 2:
                 boss = self._boss()
                 if boss and boss.type == EXECUTUS:
                     self._emit_locked(dict(type="status", sourceId=boss.id, targetId=boss.id,
@@ -206,7 +214,7 @@ class MoltenEncounters(MoltenEffects):
         self._tick_guards_locked(now)
         boss = self._boss()
         if boss and boss.type == RAGNAROS:
-            boss.x, boss.z = 0, 5
+            boss.x, boss.z = self.ragnaros_site
         if boss and boss.type == GOLEMAGG and boss.hp <= .1 * boss.max_health and boss.phase != 3:
             boss.phase = 3
             boss.attack_interval *= .55
@@ -300,10 +308,10 @@ class MoltenEncounters(MoltenEffects):
         if raid["stage"] == "boss":
             boss = self._boss()
             if self._submerged:
-                raid.update(objective=f"Sons of Flame · {len(self.enemies)} left", phase=2)
+                raid.update(objective=f"Sons of Flame · {self._encounter_size()} left", phase=2)
             elif not boss:
-                raid.update(objective=f"Finish the guards · {len(self.enemies)} left",
+                raid.update(objective=f"Finish the guards · {self._encounter_size()} left",
                             hint="Defeat the remaining guards to open the gate.")
             elif boss.type == EXECUTUS:
-                raid["objective"] = f"Guards defeated · {9 - len(self.enemies)} / 8"
+                raid["objective"] = f"Guards defeated · {9 - self._encounter_size()} / 8"
         return snapshot

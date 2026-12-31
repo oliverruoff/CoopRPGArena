@@ -32,10 +32,10 @@ function coverage(players: Record<string, Hero>) {
   return count;
 }
 
-export function naxxParty() {
+export function raidParty(molten:boolean) {
   const line = document.createElement("div");
   line.id = "naxxRoles";
-  line.dataset.testid = "naxx-roles";
+  line.dataset.testid = molten ? "molten-roles" : "naxx-roles";
   line.setAttribute("role", "group");
   line.setAttribute("aria-label", "Suggested raid party");
   line.innerHTML = `<span>Suggested party</span>` + jobs.map(job =>

@@ -14,6 +14,7 @@ export type NaxxLayout = {
   goal: XZ;
   seals: number[];
   defeated: number[];
+  locked?: number[];
   bosses: Record<number, XZ>;
   choosing: boolean;
 };

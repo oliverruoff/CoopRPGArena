@@ -26,10 +26,12 @@ import { inSpire, inNaxx, raidTitle } from "./raid-campaign";
 import { preloadRaidCinematic, startRaidCinematic } from "./raid-cinematic";
 import { sculptSpireEnemy } from "./spire-foes";
 import { createNaxxTerrain } from "./naxx-terrain";
+import { createMoltenTerrain } from "./molten-terrain";
 import { naxxSurface, type NaxxFloor } from "./naxx-layout";
 import { sculptNaxxEnemy } from "./naxx-foes";
 import "./spire.css";
 import "./naxx.css";
+import "./molten-map.css";
 import { moltenSize, sculptRaidEnemy } from "./raid-foes";
 import { createRaidTerrain } from "./raid-terrain";
 import { createRaidLinks } from "./raid-links";
@@ -91,7 +93,7 @@ type ClassData = { id: string; name: string; description: string; resourceType: 
 type Ability = { pveLevel?: number; formSkill?: boolean; id: string; name: string; classId: string; slot: number; targetType: string; cooldown: number; resourceCost?: { type: string; amount: number }; castTime?: number; range?: number; requiredForm?: string; description?: string; effects?: Array<{ type: string; amount?: number; percent?: number; school?: string; scaling?: { stat: string; coefficient: number }; duration?: number; tickInterval?: number; slowPercent?: number; angle?: number; radius?: number; multiplier?: number; add?: number; stat?: string; center?: string; behindDistance?: number; stopDistance?: number; stunDuration?: number; form?: string; statMultipliers?: Record<string, number>; statAdds?: Record<string, number> }> };
 type CombatEvent = Partial<Danger> & { facing?: number; action?: string; team?: string; kind?:string; y?:number; firstBlood?:boolean; streak?:number; killerClass?:string; id: number; type: string; sourceId?: string; targetId?: string; abilityId?: string; castTime?: number; duration?: number; amount?: number; mana?: number; school?: string; status?: string; critical?: boolean; x?: number; z?: number; radius?: number };
 type MatchStats = { name: string; classId: string | null; spectator: boolean; level: number; damageDealt: number; healingDone: number; damageTaken: number; kills: number; deaths: number; biggestHit: number };
-type Snapshot = { naxxFloors?: NaxxFloor[]; endMatchVote?: EndMatchVote; raid?: RaidState; raidGuide?: RaidChapter[]; mode?: string; arenaRadius?: number; enemyVision?: {range: number; halfAngle: number}; legacy?: LegacyState; type: string; you: string; reconnectToken?: string; matchState: string; countdown: number | null; players: Record<string, PlayerState>; enemies: Record<string, EnemyState>; mapObjects: MapObject[]; mapRevision?: number; groundEffects?: GroundEffect[]; wave: Wave & { zone?: Region }; abilities: Record<string, Ability>; classes: Record<string, ClassData>; upgrades: Upgrade[]; events: CombatEvent[]; matchStats: Record<string, MatchStats> };
+type Snapshot = { moltenFloors?: NaxxFloor[]; naxxFloors?: NaxxFloor[]; endMatchVote?: EndMatchVote; raid?: RaidState; raidGuide?: RaidChapter[]; mode?: string; arenaRadius?: number; enemyVision?: {range: number; halfAngle: number}; legacy?: LegacyState; type: string; you: string; reconnectToken?: string; matchState: string; countdown: number | null; players: Record<string, PlayerState>; enemies: Record<string, EnemyState>; mapObjects: MapObject[]; mapRevision?: number; groundEffects?: GroundEffect[]; wave: Wave & { zone?: Region }; abilities: Record<string, Ability>; classes: Record<string, ClassData>; upgrades: Upgrade[]; events: CombatEvent[]; matchStats: Record<string, MatchStats> };
 type IncomingSnapshot = Omit<Snapshot, "mapObjects" | "abilities" | "classes" | "upgrades" | "matchStats"> & { mapObjects?: MapObject[]; abilities?: Record<string, Ability>; classes?: Record<string, ClassData>; upgrades?: Upgrade[]; matchStats?: Record<string, MatchStats>; reconnectToken?: string; profileData?: ProfileData | null };
 
 const classInfo: Record<string, { name: string; description: string; stats: string[] }> = {
@@ -122,6 +124,7 @@ const enemyAbilityNames: Record<string, string> = {
   spire_restore: "Soul Wick", spire_fuse: "Short Fuse", spire_jaws: "Venom Maw",
   spire_pollen: "Moon Dust", spire_decay: "Last Bloom", spire_blight: "Blight",
   mc_frenzy: "Frenzy", mc_rekindle: "Rekindle", mc_split: "Split", mc_banish: "Banish",
+  mc_heat: "Core Heat",
   mc_reflection: "Magic Reflection", mc_reflected: "Reflected Spell", mc_pyro_burn: "Pyroblast",
   mc_mana_burn: "Mana Burn", mc_magma_bond: "Magma Bond", mc_inspire: "Inspire", mc_dampen: "Dampen Magic",
   enemy_swing: "Cleave", enemy_volley: "Piercing Shot", enemy_bolt: "Spellbolt",
@@ -155,7 +158,7 @@ root.innerHTML = `
   <canvas id="renderCanvas" data-testid="arena"></canvas>
   <section id="lobby" data-testid="lobby">
     <header class="lobbyHeader">
-      <div class="lobbyBrand"><span class="brandRune"><img src="/favicon.svg" alt="" /></span><div><h1>${isRaidMode ? raidTitle : "Coop RPG Arena"}</h1><p>${inNaxx ? "Four quarters and the Frostwyrm Lair" : inSpire ? "Fifteen-boss raid" : isRaidMode ? "Ten-chamber raid" : "Sunfall Citadel"}</p></div></div>
+      <div class="lobbyBrand"><span class="brandRune"><img src="/favicon.svg" alt="" /></span><div><h1>${isRaidMode ? raidTitle : "Coop RPG Arena"}</h1><p>${inNaxx ? "Four quarters and the Frostwyrm Lair" : inSpire ? "Fifteen-boss raid" : isRaidMode ? "Ten bosses · Seven runes" : "Sunfall Citadel"}</p></div></div>
       <nav class="modeNav" aria-label="Game mode">
         <a href="/" ${!isRaidMode && !isPvpMode ? 'aria-current="page"' : ""}><span class="modeLong">Endless </span>waves</a>
         <a href="/raid" title="Molten Core" data-testid="raid-mode" ${isRaidMode ? 'aria-current="page"' : ""}>${isRaidMode ? `<span>${raidTitle}&nbsp;·&nbsp;</span>Raid ▾` : "Raid"}</a>
@@ -400,6 +403,7 @@ const palette = {
 
 const sanctum = isPvpMode || isRaidMode ? null : createSanctum(scene, lowSpecMode);
 let raidTerrain: ReturnType<typeof createRaidTerrain> | undefined;
+let moltenTerrain: ReturnType<typeof createMoltenTerrain> | undefined;
 let raidLinks: ReturnType<typeof createRaidLinks> | undefined;
 let raidSeal: ReturnType<typeof createRaidSeal> | undefined;
 let sealName: string | undefined;
@@ -533,7 +537,7 @@ const sendQueue: unknown[] = [];
 let state: Snapshot | null = null;
 let previousState: Snapshot | null = null;
 function dungeonOriginChanged() {
-  if (!inNaxx) return false;
+  if (!isRaidMode) return false;
   const before = previousState?.raid?.dungeon?.origin;
   const after = state?.raid?.dungeon?.origin;
   return before?.[0] !== after?.[0] || before?.[1] !== after?.[1];
@@ -630,7 +634,7 @@ const groundAim = installGroundAim(scene, canvas, (slot, id) => {
   else if (me.globalCooldown > 0) unavailable = `Global cooldown · ${me.globalCooldown.toFixed(1)} s`;
   else if (shortfall > 0) unavailable = `${formatResourceAmount(shortfall)} more ${resourceLabel(me.resourceType)} required`;
   return { origin: me.position, map: state.mapObjects, arenaRadius: state.arenaRadius, pvp, unavailable,
-    dungeon: naxxSurface(state.naxxFloors, state.raid) };
+    dungeon: naxxSurface(state.naxxFloors ?? state.moltenFloors, state.raid) };
 }, (abilitySlot, groundPosition) => send({ type: "cast_ability", abilitySlot, groundPosition }));
 
 const orbit = installOrbit(camera, canvas, () => !raidCinematic && state?.matchState === "running", () => !!groundAim.slot, pickTarget,
@@ -1925,6 +1929,7 @@ function mergeSnapshot(incoming: IncomingSnapshot): Snapshot {
     // Cover changes (e.g. Icebolt) refresh the static packet. Reuse the
     // immutable floor and its wall index throughout this run.
     naxxFloors: stateBeforeDisconnect ? incoming.naxxFloors : state?.naxxFloors ?? incoming.naxxFloors,
+    moltenFloors: stateBeforeDisconnect ? incoming.moltenFloors : state?.moltenFloors ?? incoming.moltenFloors,
     arenaRadius: incoming.arenaRadius ?? state?.arenaRadius,
     enemyVision: incoming.enemyVision ?? state?.enemyVision,
     mapObjects: incoming.mapObjects ?? state?.mapObjects ?? [],
@@ -3213,6 +3218,8 @@ function renderWorld() {
     raidSeal?.update(seal?.progress || 0);
     if (state.matchState === "lobby") {
       raidTerrain?.dispose();
+      moltenTerrain?.dispose();
+      moltenTerrain = undefined;
       raidLinks?.dispose();
       raidLinks = undefined;
       raidTerrain = undefined;
@@ -3225,13 +3232,24 @@ function renderWorld() {
         ? Object.values(state.enemies).find(e => e.boss && !e.distant)?.phase ?? state.raid.phase ?? 1 : 0;
       const dungeon = state.raid.dungeon;
       const floor = state.naxxFloors?.[state.raid.room < 14 ? 0 : 1];
-      const key = [state.raid.room, state.mapRevision, open, phase, dungeon?.goal, dungeon?.choosing].join("/");
+      const cavern = dungeon && state.moltenFloors?.[0];
+      const key = [state.raid.room, state.mapRevision, open, phase, dungeon?.origin, dungeon?.goal,
+        dungeon?.choosing, dungeon?.seals, dungeon?.exit, !!cavern].join("/");
       if (key !== raidTerrainKey) {
-        raidTerrain ??= inNaxx ? createNaxxTerrain(scene, lowSpecMode) : createRaidTerrain(scene, lowSpecMode, inSpire);
-        if (dungeon && floor && inNaxx) {
-          (raidTerrain as ReturnType<typeof createNaxxTerrain>).update(
-            state.raid.room, open, state.mapObjects, phase, { ...dungeon, floor });
-        } else raidTerrain.update(state.raid.room, open, state.mapObjects, phase);
+        if (dungeon && cavern) {
+          raidTerrain?.dispose();
+          raidTerrain = undefined;
+          moltenTerrain ??= createMoltenTerrain(scene, lowSpecMode || mobileGraphics);
+          moltenTerrain.update(state.raid.room, open, state.mapObjects, phase, { ...dungeon, floor: cavern });
+        } else {
+          moltenTerrain?.dispose();
+          moltenTerrain = undefined;
+          raidTerrain ??= inNaxx ? createNaxxTerrain(scene, lowSpecMode) : createRaidTerrain(scene, lowSpecMode, inSpire);
+          if (dungeon && floor && inNaxx) {
+            (raidTerrain as ReturnType<typeof createNaxxTerrain>).update(
+              state.raid.room, open, state.mapObjects, phase, { ...dungeon, floor });
+          } else raidTerrain.update(state.raid.room, open, state.mapObjects, phase);
+        }
         raidTerrainKey = key;
       }
     }
@@ -3400,7 +3418,7 @@ function renderWorld() {
   };
   // Thin just the fill in large packs. Preserve the edge indicating visual range.
   const sightStrength = Math.max(.38, Math.min(1, Math.sqrt(4 / Math.max(1, enemies.filter(isPatrolling).length))));
-  const dungeon = naxxSurface(state.naxxFloors, state.raid);
+  const dungeon = naxxSurface(state.naxxFloors ?? state.moltenFloors, state.raid);
   for (const e of enemies) {
     const node = meshes.get(e.id) || createEnemy(e);
     if (isRaidMode) node.metadata.raidPhase = e.phase ?? 1;

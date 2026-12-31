@@ -12,7 +12,7 @@ from .game import Game, game
 from .inputs import combat_events
 from .legacy import profiles
 from .pvp_game import PvPGame, pvp_game
-from .raid import RaidGame
+from .molten import MoltenCore
 from .spire import SpireGame
 from .naxx import NaxxGame
 
@@ -218,7 +218,7 @@ class Connections:
 
 cooperative = Connections(game)
 competitive = Connections(pvp_game)
-raid_game = RaidGame(profiles)
+raid_game = MoltenCore(profiles)
 raiding = Connections(raid_game)
 spire_game = SpireGame(profiles)
 spire = Connections(spire_game)

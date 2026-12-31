@@ -68,7 +68,7 @@ class MoltenEffects:
             if victim and not self._is_ice_blocked_locked(victim, now) and not tactics.active(victim, "paladin_divine_shield", now):
                 self._interrupt_movement_locked(victim)
                 victim.charge = None
-                victim.x = victim.z = 0
+                victim.x, victim.z = self.fire_pit
 
     def _resolve_warnings_locked(self, now):
         # Caster effects resolve even if every player dodges the pulse. Interrupts

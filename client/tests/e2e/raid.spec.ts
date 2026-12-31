@@ -120,20 +120,20 @@ test("raid guide, animated hammer, ten encounters, relics, wipe recovery and vic
   await enter(page);
   const hero = Object.keys((await state(request)).players)[0];
   const status = page.locator("#raidStatus");
-  await expect(status).toContainText("Clear pack 1 of 3");
+  await expect(status).toContainText("Reach Lucifron");
   await expect(page.getByTestId("player-level")).toContainText("4");
-  await debug(request, "raid_clear");
-  await expect(status).toContainText("Clear pack 2 of 3");
-  await debug(request, "raid_clear");
-  await expect(status).toContainText("Clear pack 3 of 3");
+  const opening = await state(request);
+  expect(Object.keys(opening.raid.dungeon.bosses)).toHaveLength(10);
+  expect(opening.raid.dungeon.locked).toEqual([9, 10]);
+  expect(opening.raid.dungeon.defeated).toEqual([]);
+  await expect(page.getByTestId("molten-minimap")).toBeVisible();
   const pullRadius = await canvas.evaluate((el: any) => el.scene.activeCamera.radius);
   await expect(page.locator("#raidCompass")).toHaveCount(0);
   const bosses = ["Lucifron", "Magmadar", "Gehennas", "Garr", "Baron Geddon", "Shazzrah",
     "Sulfuron Harbinger", "Golemagg", "Majordomo Executus", "Ragnaros"];
   for (const [index, boss] of bosses.entries()) {
     const room = index + 1;
-    if (room === 1) await debug(request, "raid_clear");
-    else await debug(request, "raid_room", {room, stage: "boss"});
+    await debug(request, "raid_room", {room, stage: "boss"});
     await expect(page.locator("#bossFrame")).toContainText(boss);
     await expect(page.locator("#bossFrame small")).toHaveCount(0);
     await expect(status).toHaveAttribute("title", "Open raid guide");

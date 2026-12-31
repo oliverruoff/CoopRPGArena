@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, ClassVar
 if TYPE_CHECKING:
     from .game import Player
 
-# Traversal is linear. Entering a chamber proves every earlier seal was quenched.
+# The spatial raids track completed runes separately from the active channel.
 SEALS = {2: "Fang", 3: "Rain", 4: "Stone", 5: "Ash", 6: "Arcane", 7: "Flame", 8: "Magma"}
 QUENCH_SECONDS = 2.0
 ALTAR_Z = 17.
@@ -22,6 +22,7 @@ class SealRitual:
     started: float = 0.
     x: float = 0.
     z: float = 0.
+    site: tuple[float, float] = (0., ALTAR_Z)
 
     @property
     def locked(self) -> bool:
@@ -39,7 +40,7 @@ class SealRitual:
         if self.channeler is None:
             # Walking into the pool is the alternative to the action button.
             for player in active:
-                if hypot(player.x, player.z - ALTAR_Z) < 1.65:
+                if hypot(player.x - self.site[0], player.z - self.site[1]) < 1.65:
                     self.begin(player, now)
                     break
             return
@@ -55,7 +56,7 @@ class SealRitual:
         result = dict(count=count, total=len(self.names))
         if self.room in self.names and at_gate:
             result.update(name=self.names[self.room], locked=self.locked, actor=self.channeler,
-                          duration=QUENCH_SECONDS, x=0, z=ALTAR_Z,
+                          duration=QUENCH_SECONDS, x=self.site[0], z=self.site[1],
                           progress=round(min(1., (now - self.started) / QUENCH_SECONDS), 3)
                           if self.channeler else float(self.quenched))
         return result

@@ -4,6 +4,7 @@ import type { RaidState } from "./raid-mode";
 type Point = { x:number; z:number };
 export type NaxxView = {
   naxxFloors?: NaxxFloor[];
+  moltenFloors?: NaxxFloor[];
   you:string;
   raid?:RaidState;
   players:Record<string,{position:Point; dead:boolean; spectator?:boolean; classId:string|null; isBot?:boolean;
@@ -41,15 +42,27 @@ export function drawNaxxMarkers(ctx:CanvasRenderingContext2D,view:NaxxView,
     ctx.stroke(path);
     ctx.restore();
   };
-  if (raid.stage==="gate") {
+  const betweenPulls = view.moltenFloors && raid.stage==="gate" && !raid.seals?.locked;
+  if (raid.stage==="gate" && !betweenPulls) {
     const seal=raid.seals;
     const site=seal?.locked && seal.x!=null && seal.z!=null ? project(seal.x,seal.z) : project(...dungeon.exit);
     disc(site,10,"#211639","#d2a7ff");
     disc(site,5,"#dbafff");
   }
-  if (!dungeon.choosing && raid.stage!=="victory") {
+  if (!dungeon.choosing && raid.stage!=="victory" && !betweenPulls) {
     const [x,y]=project(...dungeon.goal);
     const d=Math.hypot(x,y);
+    if (view.moltenFloors && mini && d>28) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(x*14/d,y*14/d);
+      ctx.lineTo(x*(d-8)/d,y*(d-8)/d);
+      ctx.setLineDash([3,5]);
+      ctx.strokeStyle="#baffae";
+      ctx.lineWidth=2.2;
+      ctx.stroke();
+      ctx.restore();
+    }
     if (mini && d>radius-12) {
       glyph(pointer,[x*(radius-10)/d,y*(radius-10)/d],Math.atan2(x,-y),"#9af297");
     } else if (!mini || d>10) {
@@ -82,10 +95,10 @@ function outline(floor:NaxxFloor) {
   return path;
 }
 
-export function naxxMinimap(open:()=>void) {
+export function raidMinimap(open:()=>void, molten:boolean) {
   const button=document.createElement("button");
   button.id="naxxMinimap";
-  button.dataset.testid="naxx-minimap";
+  button.dataset.testid=molten ? "molten-minimap" : "naxx-minimap";
   button.type="button";
   button.hidden=true;
   button.title="Open raid map (M)";
@@ -99,7 +112,7 @@ export function naxxMinimap(open:()=>void) {
   const shapes=new WeakMap<NaxxFloor,Path2D>();
   return (view:NaxxView|undefined,yaw:number)=>{
     const raid=view?.raid, dungeon=raid?.dungeon;
-    const floor=raid && view?.naxxFloors?.[raid.room>=14 ? 1 : 0];
+    const floor=raid && (view?.naxxFloors ?? view?.moltenFloors)?.[raid.room>=14 ? 1 : 0];
     const me=view?.players[view.you];
     if (!view || !dungeon || !floor || !me || me.spectator) {
       if (!button.hidden) button.hidden=true;
@@ -123,9 +136,9 @@ export function naxxMinimap(open:()=>void) {
     ctx.save();
     ctx.translate(-ox,-oz);
     const walls=shapes.get(floor)!;
-    ctx.fillStyle="#224458";
+    ctx.fillStyle=molten ? "#713b2c" : "#224458";
     ctx.fill(walls,"evenodd");
-    ctx.strokeStyle="#91d0c8";
+    ctx.strokeStyle=molten ? "#ffbf77" : "#91d0c8";
     ctx.lineWidth=1.6/scale;
     ctx.stroke(walls);
     ctx.restore();
@@ -133,13 +146,13 @@ export function naxxMinimap(open:()=>void) {
       if (!object.radius) continue;
       ctx.beginPath();
       ctx.arc(object.x,object.z,object.radius,0,Math.PI*2);
-      ctx.fillStyle="#0a202d";
+      ctx.fillStyle=molten ? "#211019" : "#0a202d";
       ctx.fill();
     }
     ctx.restore();
     ctx.beginPath();
     ctx.arc(0,0,radius-7,0,Math.PI*2);
-    ctx.strokeStyle="#98dadd66";
+    ctx.strokeStyle=molten ? "#ffc28088" : "#98dadd66";
     ctx.lineWidth=2.8;
     ctx.setLineDash([1,8.13]);
     ctx.stroke();

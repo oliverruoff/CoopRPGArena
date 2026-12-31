@@ -318,7 +318,7 @@ body.raidMode[data-mode="lobby"]:not(.pvpUnified)::after {
 }
 #raidMap {
   margin:2px 26px 18px; position:relative; isolation:isolate; aspect-ratio:3/2;
-  background:#382018 url(/art/molten-faces/map.webp) center / cover;
+  background:#241519;
   border-radius:8px; box-shadow:inset 0 0 16px #2b0d06;
 }
 #raidMap button {
@@ -356,9 +356,6 @@ body.raidMode[data-mode="lobby"]:not(.pvpUnified)::after {
   #raidGuide header:has(#raidMapToggle) span { display:none; }
   #raidGuide #raidMapToggle { margin-left:auto; }
   #raidMap { margin-inline:9px; }
-  /* Separate the two nearby encounters on the southern shelf for touch. */
-  #raidMap button[data-index="4"] { translate:5px 2px; }
-  #raidMap button[data-index="5"] { translate:-5px -2px; }
   #raidGuide .raidRoster { display:contents; }
   #raidGuide .raidRoster figure { width:88px; }
   #raidGuide article:has(.raidRoster) { display:flex; flex-direction:column; gap:0; align-items:stretch; position:relative; }

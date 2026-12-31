@@ -4,9 +4,10 @@ import type { RaidLink } from "./raid-links";
 
 import { inSpire, inNaxx, raidTitle, spireWings, wingOf } from "./raid-campaign";
 import { clearedRoom, naxxAtlas, naxxWing } from "./naxx-atlas";
+import { moltenAtlas } from "./molten-atlas";
 import type { NaxxLayout } from "./naxx-layout";
-import { naxxMinimap, type NaxxView } from "./naxx-minimap";
-import { naxxParty } from "./naxx-party";
+import { raidMinimap, type NaxxView } from "./naxx-minimap";
+import { raidParty } from "./naxx-party";
 export { isRaidMode } from "./raid-campaign";
 export type SealStatus = {
   count: number; total: number; name?: string; locked?: boolean; actor?: string;
@@ -32,19 +33,15 @@ export type RaidChapter = Entry & {
   attacks: (Entry & { hint: string; lethal?: boolean; windup?: number })[];
 };
 
-// Boss pins from the supplied 1002 x 668 catalog map, including the two scripted encounters.
-const locations = [[667.53,220.77], [704.81,125.52], [328.86,320.84], [291.28,484.9], [558.62,584.77],
-  [506.51,570.07], [830.56,556.11], [687.27,403.87], [828.65,431.73], [555.11,368.2]];
-
 function formation(room: RaidChapter) {
   if (!room.packs) return "";
   // The travelling raid can meet these guards in any order along the route.
-  const packs = inNaxx ? [Object.fromEntries(room.packs.flatMap(group =>
+  const packs = !inSpire ? [Object.fromEntries(room.packs.flatMap(group =>
     Object.keys(group).map(id => [id, 1])))] : room.packs;
   const rows = [...packs, room.companions ?? {}].map((group, i) => {
     const text = Object.entries(group).map(([id, count]) =>
       (count > 1 ? count + "× " : "") + room.guards.find(g => g.id === id)?.name).join(" · ");
-    const label = i < packs.length ? (inNaxx ? "Patrols" : "Pull " + (i + 1)) : room.id === "mc_11502" ? "Dive" : "Boss";
+    const label = i < packs.length ? (!inSpire ? "Patrols" : "Pull " + (i + 1)) : room.id === "mc_11502" ? "Dive" : "Boss";
     return text ? `<div><b>${label}</b><span>${text}</span></div>` : "";
   });
   return `<section class="raidFormation" aria-label="Enemy groups">${rows.join("")}</section>`;
@@ -54,6 +51,7 @@ const book = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="cu
 const num = (n: number) => String(n).padStart(2, "0");
 const element = (id: string) => document.getElementById(id)!;
 const moltenEffects: Record<string, string> = {
+  mc_heat: "Fire damage within 42 m. Keep a tank on the boss or spread 8 m to contain the extra heat.",
   mc_rekindle: "Finish the pack before the fallen return.",
   mc_split: "Kill this Lava Spawn before it splits in two.",
   mc_banish: "Immune to damage while banished. Switch targets.",
@@ -79,6 +77,7 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
   document.body.classList.toggle("spireMode", inSpire);
   document.body.classList.toggle("naxxMode", inNaxx);
   const sealsUsed = inSpire || inNaxx;
+  document.body.classList.toggle("moltenMode", !sealsUsed);
   document.title = raidTitle + " · Coop RPG Arena";
   const switcher = document.createElement("dialog");
   switcher.id = "raidSelect";
@@ -136,7 +135,7 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
       <span></span><button aria-label="Close raid guide">×</button></header>
     <nav aria-label="Chambers"></nav>
     <article aria-live="polite"></article>
-    <footer>${inNaxx ? "Explore the wings in any order. Clear every boss in a wing and channel its seal for 2 s. Four seals open the Frostwyrm Lair. Press M for the live map." : (inSpire ? "Quench the seals in chambers 3, 6, 10 and 13." : "Douse the seven runes from Magmadar through Golemagg to reach Executus.") + " Stand still while channeling."}
+    <footer>${inNaxx ? "Explore the wings in any order. Clear every boss in a wing and channel its seal for 2 s. Four seals open the Frostwyrm Lair. Press M for the live map." : (inSpire ? "Quench the seals in chambers 3, 6, 10 and 13." : "Tap the compass or press M for the map. Defeat Lucifron and douse all seven runes to reach Executus.") + " Stand still while channeling."}
       <br>Red stripes kill on impact. Move out or interrupt the cast. Bosses are immune to stuns.</footer>
   </dialog>`);
   const dialog = element("raidGuide") as HTMLDialogElement;
@@ -167,7 +166,8 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
     toggle.onclick = () => {
       map.hidden = !map.hidden;
       article.hidden = !map.hidden;
-      if (!map.hidden && atlas) atlas.choose(progress.dungeon?.choosing ? 0 : naxxWing(chapter+1));
+      if (!map.hidden && atlas) atlas.choose(!inNaxx || progress.dungeon?.choosing ? 0 : naxxWing(chapter+1));
+      dialog.scrollTop = 0;
       toggle.textContent = map.hidden ? "Map" : "Tactics";
       toggle.setAttribute("aria-expanded", String(!map.hidden));
       preview();
@@ -230,10 +230,6 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
       el.classList.toggle("current", i + 1 === progress.room && match === "running" && !progress.dungeon?.choosing);
     });
     if (atlas) atlas.refresh(chapter,progress);
-    else map.querySelectorAll("button").forEach((el, i) => {
-      el.setAttribute("aria-pressed", String(i === chapter));
-      el.classList.toggle("cleared", i < progress.cleared);
-    });
     swap.hidden = match !== "lobby" && !watching;
     const seals = progress.seals?.total ?? 0;
     const label = sealsUsed ? "seals" : "runes";
@@ -299,7 +295,7 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
     preview();
     dialog.scrollTop = 0;
   };
-  const roles = inNaxx ? naxxParty() : undefined;
+  const roles = inSpire ? undefined : raidParty(!inNaxx);
   function showMap() {
     if (match !== "running" || !atlas || document.body.classList.contains("raid-cinematic-active")) return;
     if (!dialog.open) {
@@ -309,8 +305,8 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
     if (map.hidden) toggle.click();
     else dialog.close();
   }
-  const minimap = inNaxx ? naxxMinimap(showMap) : undefined;
-  if (inNaxx) window.addEventListener("keydown",event=>{
+  const minimap = inSpire ? undefined : raidMinimap(showMap,!inNaxx);
+  if (!inSpire) window.addEventListener("keydown",event=>{
     if (event.code !== "KeyM" || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
         event.defaultPrevented || (event.target as Element)?.closest?.("input,textarea,select,[contenteditable]")) return;
     showMap();
@@ -342,14 +338,10 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
       route.innerHTML = guide.map((room, i) =>
         `<button data-index="${i}" aria-label="${room.boss}" title="${room.name} · ${room.boss}">
           <i style='background:${raidPortrait(room.id)}'></i><b>${num(i + 1)}</b></button>`).join("");
-      if (!inNaxx && !inSpire) map.innerHTML = guide.map((room, i) => {
-        const [x, y] = locations[i];
-        return `<button title="${room.boss}" aria-label="${room.boss}" data-index="${i}"
-          style="left:${x / 10.02}%;top:${y / 6.68}%">${i + 1}</button>`;
-      }).join("");
     }
-    if (inNaxx) {
+    if (!inSpire) {
       if (!atlas && guide.length && view.naxxFloors) atlas = naxxAtlas(map,guide,view.naxxFloors);
+      if (!atlas && guide.length && view.moltenFloors?.[0]) atlas = moltenAtlas(map,guide,view.moltenFloors[0]);
       if (state === "lobby") roles?.(view.players, view.you);
       const active = state === "running" ? view : undefined;
       minimap?.(active,yaw);
@@ -387,9 +379,9 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
     if (seal?.locked && !spectator && !dead) {
       const remaining = (seal.duration || 0) * (1 - (seal.progress || 0));
       const pos = view.players[view.you]?.position;
-      const distance = inNaxx && pos && seal.x!=null && seal.z!=null ? Math.hypot(pos.x-seal.x,pos.z-seal.z) : 0;
+      const distance = raid.dungeon && pos && seal.x!=null && seal.z!=null ? Math.hypot(pos.x-seal.x,pos.z-seal.z) : 0;
       const label = seal.actor ? `Hold still · ${remaining.toFixed(1)}s` : distance > 5
-        ? `Reach the ${seal.name} seal · ${Math.ceil(distance)} m`
+        ? `Reach the ${seal.name} ${sealsUsed ? "seal" : "rune"} · ${Math.ceil(distance)} m`
         : sealsUsed ? `Quench ${seal.name} seal` : `Douse ${seal.name} rune`;
       if (quench.textContent !== label) quench.textContent = label;
       quench.disabled = !!seal.actor || distance > 5;
@@ -411,12 +403,12 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
     status.querySelector("small")!.textContent = raid.objective;
     gate.hidden = state !== "running" || raid.stage !== "gate";
     if (!gate.hidden) {
-      advance.hidden = spectator || dead || !!seal?.locked || (inNaxx && !seal?.name);
+      advance.hidden = spectator || dead || !!seal?.locked || (inNaxx && !seal?.name) || (!sealsUsed && !!raid.dungeon);
       quench.hidden = spectator || dead || !seal?.locked;
       gate.querySelector("small")!.textContent = seal?.locked
         ? `${raid.bossName} defeated · ${sealsUsed ? "Seal" : "Rune"} ${seal.count + 1} of ${seal.total}`
         : seal?.name ? `${seal.name} ${sealsUsed ? "seal quenched" : "rune doused"} · ${seal.count} / ${seal.total}`
-        : inNaxx ? `${raid.bossName} defeated · Keep exploring`
+        : raid.dungeon ? `${raid.bossName} ${raid.bossId === "mc_12018" ? "surrendered" : "defeated"} · Keep exploring`
         : raid.bossName + (raid.bossId === "mc_12018" ? " surrendered" : " defeated") + (spectator ? "" : "  ·  +1 level");
       advance.textContent = raid.objective + "  →";
     }
