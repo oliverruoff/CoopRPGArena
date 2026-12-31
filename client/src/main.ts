@@ -3274,7 +3274,7 @@ function renderWorld() {
       const dungeon = state.raid.dungeon;
       const floor = state.naxxFloors?.[state.raid.room < 14 ? 0 : 1];
       const cavern = dungeon && state.moltenFloors?.[0];
-      const key = [state.raid.room, state.mapRevision, open, phase, dungeon?.origin, dungeon?.goal,
+      const key = [state.raid.room, state.mapRevision, open, phase, dungeon?.origin,
         dungeon?.choosing, dungeon?.seals, dungeon?.exit, !!cavern].join("/");
       if (key !== raidTerrainKey) {
         if (dungeon && cavern) {
@@ -3449,12 +3449,8 @@ function renderWorld() {
     node.position.z = source.position.z;
   }
   const enemies = Object.values(state.enemies);
-  const players = state.players;
-  if (inSpire && raidUI) {
-    const hero = players[state.you];
-    raidUI.navigate(!hero || hero.spectator || hero.dead ? undefined : hero.position, enemies, orbit.yaw);
-  }
   /* Patrol sight overlays disabled. Attack telegraphs and server detection remain active.
+  const players = state.players;
   const isPatrolling = (enemy: EnemyState) => {
     const target = enemy.targetId && players[enemy.targetId];
     return !target || target.dead || target.spectator || target.stealthed;

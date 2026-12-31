@@ -115,7 +115,7 @@ export function moltenAtlas(map:HTMLElement, guide:RaidChapter[], floor:NaxxFloo
   const hint = document.createElement("strong");
   const legend = document.createElement("div");
   legend.className = "naxxKey";
-  legend.innerHTML = "<span>You</span><span>Party</span><span>Enemy</span><span>Route</span><span>Rune</span>";
+  legend.innerHTML = "<span>You</span><span>Party</span><span>Enemy</span><span>Rune</span>";
   caption.append(hint,legend);
   map.replaceChildren(chart,caption);
   let live:NaxxView|undefined;

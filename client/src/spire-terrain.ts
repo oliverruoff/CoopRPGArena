@@ -32,9 +32,6 @@ void main(){
   col+=accent*(.08+.04*sin(.8*time-r*.3))*exp(-1.6*abs(r-19.85));
   col+=accent*exp(-1.55*abs(r-27.8))*.66;
   col+=gate*vec3(.16,.88,.93)*exp(-.38*distance(p.xz,vec2(0.,22.)));
-  float phase=fract((p.z+abs(p.x)*.55-time*2.)/3.);
-  float path=(1.-smoothstep(.025,.069,abs(phase-.5)))*(1.-smoothstep(.77,1.04,abs(p.x)));
-  col+=gate*vec3(.19,1.,.83)*path*.73*smoothstep(-18.,-10.,p.z)*(1.-smoothstep(18.,20.,p.z));
   gl_FragColor=vec4(atmosphere(col),1.);
 }`;
 

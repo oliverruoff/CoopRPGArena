@@ -528,7 +528,7 @@ class NaxxDungeon(NaxxPopulation):
             _, remaining = self._remaining(self.wave["number"])
             raid.update(objective=f"Explore toward {self.rooms[remaining[0]-1].name}",
                         hint="Keep walking or take another passage.")
-        raid["dungeon"] = dict(origin=self.origin, exit=self.exit, goal=self.exit,
+        raid["dungeon"] = dict(origin=self.origin, exit=self.exit,
                                defeated=sorted(self.cleared), bosses=self._resident_snapshot(snapshot),
                                choosing=self.choosing, seals=sorted(seals))
         return snapshot
@@ -537,21 +537,6 @@ class NaxxDungeon(NaxxPopulation):
         snapshot = super()._personalize_locked(snapshot, player_id, include_static)
         if include_static:
             snapshot["naxxFloors"] = FLOORS
-        raid = snapshot["raid"]
-        if "dungeon" not in raid:
-            return snapshot
-        hero = self.players.get(player_id)
-        pos = self._world(hero.x, hero.z) if hero and not hero.spectator else self.origin
-        if self.stage == "gate":
-            end = self._world(0, 17) if self.ritual.locked else self._world(*self.exit)
-        elif boss := self._boss():
-            end = self._world(boss.x, boss.z)
-        elif group := self.residents.get(self.wave["number"]):
-            end = group.position(group.members[0])
-        else:
-            end = HALLS[self.wave["number"]]["spawn"]
-        goal = self._local(self.mesh.toward(pos, end))
-        snapshot["raid"] = dict(raid, dungeon=dict(raid["dungeon"], goal=[round(v, 2) for v in goal]))
         return snapshot
 
     def _gate_action_locked(self, player, msg):

@@ -7,7 +7,7 @@ import pytest
 
 from app.molten import MoltenCore
 from app.molten_guards import COMPANIONS, GIANT, HOUND, IMP, SON
-from app.molten_population import FLOORS, HALLS, MESH, PACK, START, STATIONS, position
+from app.molten_population import FLOORS, HALLS, PACK, START, STATIONS, position
 from app.raid_data import CHAMBERS
 from app.raid_seals import SEALS
 from simulate_molten import run
@@ -33,7 +33,8 @@ def test_initial_raid_residents_and_map(raid):
     assert len(game.sentries) == 206
     dungeon = snapshot["raid"]["dungeon"]
     assert dungeon["locked"] == [9, 10] and set(dungeon["bosses"]) == set(HALLS)
-    assert not MESH.blocked(START, dungeon["goal"])
+    assert "goal" not in dungeon
+    assert "goal" not in game._snapshot_locked(hero.id, include_static=False)["raid"]["dungeon"]
     ids = {e.id for e in game.sentries.values()}
     for n, actors in game.residents.items():
         expected = CHAMBERS[n-1].boss

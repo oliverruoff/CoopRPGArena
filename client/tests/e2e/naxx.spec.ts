@@ -23,6 +23,7 @@ test("the atrium leads into a populated wing on foot and M tracks the party",asy
   await skipRaidIntro(page);
   const radar=page.getByTestId("naxx-minimap");
   await expect(radar).toBeVisible();
+  await expect(page.locator("#raidCompass")).toHaveCount(0);
   const atrium=await snapshot(request);
   expect(atrium.raid.dungeon.choosing).toBe(true);
   expect(Object.keys(atrium.raid.dungeon.bosses)).toHaveLength(15);
@@ -32,6 +33,7 @@ test("the atrium leads into a populated wing on foot and M tracks the party",asy
   await page.keyboard.press("m");
   await expect(page.locator("#raidMap")).toBeVisible();
   await expect(page.locator(".naxxMap svg")).toBeVisible();
+  await expect(page.locator("#raidMap .naxxKey span")).toHaveText(["You","Party","Enemy","Exit"]);
   await page.screenshot({path:testInfo.outputPath("map.jpg")});
   await page.keyboard.press("Escape");
   await page.keyboard.down("w");
@@ -46,6 +48,7 @@ test("the atrium leads into a populated wing on foot and M tracks the party",asy
   const wing=await snapshot(request);
   expect(wing.raid.room).toBe(1);
   expect(wing.raid.stage).toBe("trash");
+  expect(wing.raid.dungeon).not.toHaveProperty("goal");
   const hero:any=Object.values(wing.players)[0];
   const [x,z]=wing.raid.dungeon.origin;
   expect(Math.hypot(x+hero.position.x,z+hero.position.z)).toBeGreaterThan(49);

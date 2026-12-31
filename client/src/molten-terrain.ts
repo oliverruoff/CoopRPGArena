@@ -19,7 +19,7 @@ export function createMoltenTerrain(scene:Scene,lowSpec:boolean){
     const m=new ShaderMaterial("mc-"+name,scene,{vertexSource,fragmentSource},{
       attributes:["position","normal","color"],
       uniforms:["world","worldViewProjection","viewProjection","focus","eye","haze","origin",
-        "time","pressure","surge","mapUV","portal","gate","guiding","goal","heart","exterior","room","shrine"],
+        "time","pressure","surge","mapUV","portal","gate","heart","exterior","room","shrine"],
       samplers:name==="shelf"?["grain","lightMap"]:["grain"],
       needAlphaBlending:additive,
     });
@@ -131,7 +131,7 @@ export function createMoltenTerrain(scene:Scene,lowSpec:boolean){
     update(room:number,open:boolean,objects:RaidObstacle[],phase:number,layout:NaxxLayout){
       if(disposed)return;
       if(layout.floor!==chart)rebuild(layout.floor);
-      const {origin,goal,exit}=layout;
+      const {origin,exit}=layout;
       terrain.position.set(-origin[0],0,-origin[1]);
       const next=phase>=3?1:phase===2?.6:phase===1?.21:0;
       if(room===10 && next!==target && (phase===1 || phase===3))surge=1;
@@ -142,8 +142,7 @@ export function createMoltenTerrain(scene:Scene,lowSpec:boolean){
       for(const m of materials)m.setVector2("origin",offset);
       const [x,z]:XZ=layout.floor.halls.find(h=>h.room===room)?.center??origin;
       paving.setFloat("room",room).setVector2("shrine",new Vector2(x,z));
-      paving.setFloat("gate",+open).setFloat("guiding",phase?.21:1)
-        .setVector2("portal",new Vector2(...exit)).setVector2("goal",new Vector2(...goal));
+      paving.setFloat("gate",+open).setVector2("portal",new Vector2(...exit));
 
       const key=objects.length?JSON.stringify([room,objects.map(o=>[o.id,o.type,o.x,o.z,o.radius])]):"";
       if(key!==fixturesKey){
@@ -169,7 +168,7 @@ export function createMoltenTerrain(scene:Scene,lowSpec:boolean){
           const angle=Math.atan2(exit[0]+origin[0]-x,exit[1]+origin[1]-z);
           const arch=approach(exit,angle,true);
           batch(threshold,arch.frameStone,exterior,"arch");
-          batch(threshold,arch.sparks,embers,"waypoint");
+          batch(threshold,arch.sparks,embers,"embers");
         }
       }
     },

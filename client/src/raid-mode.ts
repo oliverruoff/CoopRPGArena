@@ -135,7 +135,7 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
       <span></span><button aria-label="Close raid guide">×</button></header>
     <nav aria-label="Chambers"></nav>
     <article aria-live="polite"></article>
-    <footer>${inNaxx ? "Explore the wings in any order. Clear every boss in a wing and channel its seal for 2 s. Four seals open the Frostwyrm Lair. Press M for the live map." : (inSpire ? "Quench the seals in chambers 3, 6, 10 and 13." : "Tap the compass or press M for the map. Defeat Lucifron and douse all seven runes to reach Executus.") + " Stand still while channeling."}
+    <footer>${inNaxx ? "Explore the wings in any order. Clear every boss in a wing and channel its seal for 2 s. Four seals open the Frostwyrm Lair. Press M for the live map." : (inSpire ? "Quench the seals in chambers 3, 6, 10 and 13." : "Tap the minimap or press M for the map. Defeat Lucifron and douse all seven runes to reach Executus.") + " Stand still while channeling."}
       <br>Red stripes kill on impact. Move out or interrupt the cast. Bosses are immune to stuns.</footer>
   </dialog>`);
   const dialog = element("raidGuide") as HTMLDialogElement;
@@ -186,11 +186,6 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
   const quench = element("raidQuench") as HTMLButtonElement;
   const retry = element("raidRetry");
   const status = element("raidStatus");
-  const compass = document.createElement("div");
-  compass.id = "raidCompass";
-  compass.hidden = true;
-  compass.setAttribute("aria-hidden", "true");
-  if (inSpire) element("hud").append(compass);
   const swap = document.createElement("button");
   swap.className = "chooseRaid";
   swap.textContent = "Change raid";
@@ -408,34 +403,14 @@ export function installRaid(send: (message: unknown) => void, stop: () => void, 
         : seal?.name ? `${seal.name} ${sealsUsed ? "seal quenched" : "rune doused"} · ${seal.count} / ${seal.total}`
         : raid.dungeon ? `${raid.bossName} ${raid.bossId === "mc_12018" ? "surrendered" : "defeated"} · Keep exploring`
         : raid.bossName + (raid.bossId === "mc_12018" ? " surrendered" : " defeated");
-      advance.textContent = raid.objective + "  →";
+      advance.textContent = raid.objective;
     }
     retry.hidden = state !== "defeat" || spectator;
     if (!retry.hidden) retry.textContent = "Retry " + raid.roomName;
-  }
-  // Point toward the next pull when the group has moved out of view. Leave
-  // the area around the player clear throughout the fight.
-  type Point = { x: number; z: number };
-  function navigate(origin: Point | undefined, enemies: {position: Point; targetId?: string}[], yaw: number) {
-    let nearest = Infinity, angle = 0;
-    if (origin && match === "running") {
-      for (const enemy of enemies) {
-        if (enemy.targetId) { nearest = 0; break; }
-        const x = enemy.position.x - origin.x, z = enemy.position.z - origin.z;
-        const distance = Math.hypot(x, z);
-        if (distance < nearest) {
-          nearest = distance;
-          angle = Math.atan2(x, z) + yaw;
-        }
-      }
-    }
-    const hidden = !isFinite(nearest) || nearest < 8 || (nearest < 17 && Math.cos(angle) > .66);
-    if (compass.hidden !== hidden) compass.hidden = hidden;
-    if (!hidden) compass.style.transform = "translate(-50%,-50%) rotate(" + angle + "rad)";
   }
   function description(id: string) {
     return moltenEffects[id] ?? guide[progress?.room - 1]?.attacks.find(a => a.id === id)?.hint
       ?? guide[progress?.room - 1]?.phaseHint;
   }
-  return { update, navigate, description };
+  return { update, description };
 }

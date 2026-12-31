@@ -109,8 +109,7 @@ export function createRaidTerrain(scene: Scene, lowSpec: boolean, spire = false,
     floor.setFloat("eruption", eruption);
     phaseLight += (targetLight - phaseLight) * (1 - Math.exp(-dt * 2.8));
     const focus = camera.getTarget?.() ?? Vector3.ZeroReadOnly;
-    // Hide the threshold on the near side of the player. Keep floor guidance
-    // even when a reverse angle would put the portal across the entire view.
+    // Hide the threshold when a reverse angle puts it across the entire view.
     const dx = focus.x - camera.globalPosition.x, dz = focus.z - camera.globalPosition.z;
     const depth = ((22.5 - focus.z) * dz - focus.x * dx) / Math.max(.001, Math.hypot(dx, dz));
     const gateView = Math.min(1, Math.max(0, .45 + depth * .51));

@@ -11,7 +11,6 @@ export type NaxxLayout = {
   floor: NaxxFloor;
   origin: XZ;
   exit: XZ;
-  goal: XZ;
   seals: number[];
   defeated: number[];
   locked?: number[];

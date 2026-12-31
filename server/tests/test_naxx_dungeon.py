@@ -91,7 +91,8 @@ def test_choose_by_walking_without_moving_the_party_or_repeating_geometry(raid, 
     assert "naxxFloors" not in view
     marker = view["raid"]["dungeon"]
     assert marker["origin"] == HALLS[room]["center"]
-    assert not game.mesh.blocked((x, z), game._world(*marker["goal"]))
+    assert "goal" not in marker
+    assert "goal" not in game._snapshot_locked(hero.id)["raid"]["dungeon"]
 
 
 def test_walk_and_shots_stop_at_the_atrium_wall(raid):

@@ -1,6 +1,6 @@
 import { crescentStaff } from "./druid";
 import { glaive } from "./rogue";
-import { greataxe, sunShield, warhammer } from "./illustrated-weapons";
+import { greataxe, sunShield, warhammer } from "./forged-weapons";
 import type { TransformNode } from "@babylonjs/core";
 import { Sculpt, type Point, type Row } from "./sculpt";
 

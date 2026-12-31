@@ -142,7 +142,7 @@ export function naxxAtlas(map:HTMLElement, bosses:{boss:string}[], floors:NaxxFl
   overlay.setAttribute("aria-hidden","true");
   const legend=document.createElement("div");
   legend.className="naxxKey";
-  legend.innerHTML=`<span>You</span><span>Party</span><span>Enemy</span><span>Route</span><span>Exit</span>`;
+  legend.innerHTML=`<span>You</span><span>Party</span><span>Enemy</span><span>Exit</span>`;
   legend.hidden=true;
   map.replaceChildren(tabs,canvas,legend);
   const buttons=sheets.map((sheet,i)=>{

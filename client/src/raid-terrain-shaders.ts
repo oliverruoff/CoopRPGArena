@@ -105,7 +105,6 @@ void main(){
   float ember=.8+.14*sin(time*1.7+coarse.g*8.)+.06*sin(time*3.1+q.x);
   float edge=smoothstep(21.-phaseLight*7.,28.,r)*ember;
   rock=rock*(1.-edge*.34)+vec3(.48,.102,.016)*edge*edge*(.47+height);
-  float x=abs(p.x);
   vec3 col=rock;
   if(stone.a<.998) {
     vec3 lava=magma(q*1.26,1.);
@@ -128,16 +127,11 @@ void main(){
     }
     col+=accent*phaseLight*smoothstep(13.,25.,r)*(.08+.21*height)*ember;
   }
-  // An unbroken procession of turquoise arrows points to the unlocked door.
-  vec2 towards=q-vec2(0.,22.);
-  float center=length(towards);
+  float center=distance(q,vec2(0.,22.));
   float pulse=.87+.13*sin(time*3.6);
-  float track=smoothstep(-18.,-10.,q.y)*(1.-smoothstep(18.,20.,q.y));
-  float phase=fract((q.y+x*.55-time*2.)/3.);
-  float chevron=(1.-smoothstep(.025,.069,abs(phase-.5)))*(1.-smoothstep(.77,1.04,x));
   vec3 exitTint=vec3(.19,1.,.83);
   float rune=1.-smoothstep(.041,.14,abs(center-2.42));
-  col+=gate*exitTint*(track*chevron*.64 + pulse*(rune*.89+.35*exp(-center*.47)));
+  col+=gate*exitTint*pulse*(rune*.89+.35*exp(-center*.47));
   if(room<9.5) col+=vec3(.3,.054,.003)*(1.-gate)*exp(-center*.68);
   gl_FragColor=vec4(atmosphere(col),1.);
 }`;

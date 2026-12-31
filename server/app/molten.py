@@ -366,15 +366,14 @@ class MoltenCore(CorePopulation, RaidGame):
                         snapshot["enemies"][unit.id] = dict(self._enemy_dict(unit), distant=True)
         raid["cleared"] = len(self.cleared)
         raid["seals"]["count"] = len(self.sealed)
-        goal = self._destination()
-        raid["dungeon"] = dict(origin=[0, 0], exit=goal, goal=goal, choosing=False, bosses=markers,
+        raid["dungeon"] = dict(origin=[0, 0], exit=self._destination(), choosing=False, bosses=markers,
                                defeated=sorted(self.cleared), seals=sorted(self.sealed), locked=self._locked())
         if self.rekindle:
             seconds = min(end for end, _ in self.rekindle.values()) - time.monotonic()
             raid.update(objective=f"Rekindle in {max(1, math.ceil(seconds))}s · Finish the pack")
         elif self.stage == "trash":
             raid.update(objective=f"Reach {self.chamber.boss_name}",
-                        hint="Follow the route or explore another branch. Pull one patrol at a time.")
+                        hint="Explore the caverns together. Pull one patrol at a time.")
             if any(math.dist(v, HALLS[room]["center"]) < 42 for room in self._locked() for v in viewers):
                 if len(self.sealed) < len(SEALS):
                     raid.update(objective=f"Locked · {len(self.sealed)} of 7 runes doused")
@@ -383,7 +382,7 @@ class MoltenCore(CorePopulation, RaidGame):
                 else:
                     raid.update(objective="Locked · Defeat Executus")
         elif self.stage == "gate" and not self.ritual.locked:
-            raid.update(objective="Continue through the Core", hint="Follow the green route to the next encounter.")
+            raid.update(objective="Continue through the Core", hint="Regroup and choose your next encounter.")
         elif self.stage == "boss" and self._engaged_at is not None:
             raid["hint"] += " · Core Heat burns within 42 m. Stay 8 m from the boss's target."
         return snapshot
@@ -392,10 +391,4 @@ class MoltenCore(CorePopulation, RaidGame):
         snapshot = super()._personalize_locked(snapshot, player_id, include_static)
         if include_static:
             snapshot["moltenFloors"] = FLOORS
-        raid = snapshot["raid"]
-        hero = self.players.get(player_id)
-        if hero and "dungeon" in raid:
-            dungeon = raid["dungeon"]
-            goal = MESH.toward(position(hero), dungeon["goal"])
-            snapshot["raid"] = dict(raid, dungeon=dict(dungeon, goal=goal))
         return snapshot

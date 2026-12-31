@@ -158,8 +158,7 @@ export function paveCrypt(scene: Scene, room: number, low: boolean, objects: Rai
     return texture;
   }
 
-  // Processional inlays lead from the entrance to the medallion. They sit
-  // either side of the centre line so the exit arrows can pass between them.
+  // Processional inlays flank the centre line from entrance to medallion.
   const radius = room === 5 ? 4.8 : room === 15 ? 11 : 7 + room % 3;
   const divided = room === 5 || room === 8 || room === 13;
   for(const sign of divided ? [] : [-1,1]){

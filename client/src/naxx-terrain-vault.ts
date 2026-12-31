@@ -22,7 +22,7 @@ export function createNecropolis(scene:Scene,low:boolean) {
     const material=new ShaderMaterial("naxx-"+name,scene,{vertexSource,fragmentSource},{
       attributes:vertexSource===surfaceVertex?["position"]:["position","normal","color"],
       uniforms:["world","worldViewProjection","viewProjection","eye","focus","accent","lightTint","haze","time",
-        "gate","room","outer","phaseLight","origin","wardUV","threshold","goal","guiding","hasAtrium"],
+        "gate","room","outer","phaseLight","origin","wardUV","threshold","hasAtrium"],
       defines:["#define NECROPOLIS"],
       samplers:name==="floor"?["grain","masonry","ward","atriumMap"]:["grain"],
       needAlphaBlending:additive,
@@ -166,15 +166,14 @@ export function createNecropolis(scene:Scene,low:boolean) {
   });
   return {
     update(room:number,open:boolean,objects:RaidObstacle[],phase:number,layout:NaxxLayout) {
-      const {origin,seals,goal,choosing}=layout;
+      const {origin,seals,choosing}=layout;
       const key=[room,...origin,choosing].join("/");
       if(key!==revision||chart!==layout.floor){
         revision=key;
         rebuild(room,layout,objects);
       }
       target=phase>=3?1:phase===2?.63:phase===1?.21:0;
-      paving.setFloat("gate",+open).setFloat("guiding",choosing?0:phase?.21:1)
-        .setVector2("threshold",new Vector2(...layout.exit)).setVector2("goal",new Vector2(...goal));
+      paving.setFloat("gate",+open).setVector2("threshold",new Vector2(...layout.exit));
       // Icebolt can add a new shelter several times during a pull. Cover
       // changes never invalidate glasswork, paving, or the wing light map.
       const signature=JSON.stringify(objects.map(o=>[o.id,o.type,o.x,o.z,o.radius]));

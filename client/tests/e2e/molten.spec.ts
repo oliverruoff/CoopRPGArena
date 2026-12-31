@@ -32,6 +32,7 @@ for (const touch of [false,true]) test.describe(touch ? "Touch" : "Desktop", () 
     const radar=page.getByTestId("molten-minimap");
     await expect(radar).toBeVisible();
     const atStart=await view();
+    expect(atStart.raid.dungeon).not.toHaveProperty("goal");
     const hero=Object.keys(atStart.players)[0];
     const pos=atStart.players[hero].position;
     const distance=async()=>{
@@ -55,6 +56,7 @@ for (const touch of [false,true]) test.describe(touch ? "Touch" : "Desktop", () 
     }
     await expect(page.locator("#raidMap .moltenMap svg").first()).toBeVisible();
     await expect(page.locator("#raidMap button[data-index]")).toHaveCount(10);
+    await expect(page.locator("#raidMap .naxxKey span")).toHaveText(["You","Party","Enemy","Rune"]);
     await page.screenshot({path:info.outputPath("atlas.jpg")});
     await press('#raidGuide header button[aria-label]');
     await expect(page.locator("#raidGuide")).toBeHidden();

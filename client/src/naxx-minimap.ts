@@ -16,7 +16,6 @@ export type NaxxView = {
 const radius=100;
 const dial=new Path2D("M0 -12L-9 10L0 6L9 10Z");
 const diamond=new Path2D("M0 -8L7 0L0 8L-7 0Z");
-const pointer=new Path2D("M-13 6L0 -6L13 6L0 1Z");
 
 export function drawNaxxMarkers(ctx:CanvasRenderingContext2D,view:NaxxView,
                                project:(x:number,z:number)=>XZ,yaw:number,mini:boolean) {
@@ -48,26 +47,6 @@ export function drawNaxxMarkers(ctx:CanvasRenderingContext2D,view:NaxxView,
     const site=seal?.locked && seal.x!=null && seal.z!=null ? project(seal.x,seal.z) : project(...dungeon.exit);
     disc(site,10,"#211639","#d2a7ff");
     disc(site,5,"#dbafff");
-  }
-  if (!dungeon.choosing && raid.stage!=="victory" && !betweenPulls) {
-    const [x,y]=project(...dungeon.goal);
-    const d=Math.hypot(x,y);
-    if (view.moltenFloors && mini && d>28) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(x*14/d,y*14/d);
-      ctx.lineTo(x*(d-8)/d,y*(d-8)/d);
-      ctx.setLineDash([3,5]);
-      ctx.strokeStyle="#baffae";
-      ctx.lineWidth=2.2;
-      ctx.stroke();
-      ctx.restore();
-    }
-    if (mini && d>radius-12) {
-      glyph(pointer,[x*(radius-10)/d,y*(radius-10)/d],Math.atan2(x,-y),"#9af297");
-    } else if (!mini || d>10) {
-      glyph(diamond,[x,y],0,"#9af297");
-    }
   }
   for (const unit of Object.values(view.enemies)) {
     const pos=project(unit.position.x,unit.position.z);
@@ -168,10 +147,7 @@ export function raidMinimap(open:()=>void, molten:boolean) {
       ctx.fillStyle=color;
       ctx.fillText(title,x,y);
     };
-    // Keep north legible when the route arrow points straight along a gallery.
-    const [gx,gz]=dungeon.goal;
-    const north=!dungeon.choosing && Math.abs(gx-me.position.x)*scale<19 && (gz-me.position.z)*scale>74 ? 61 : 84;
-    label("N",sin*north,-cos*north,"#dff6ff");
+    label("N",sin*84,-cos*84,"#dff6ff");
     if (dungeon.choosing) {
       for (const [title,last,x,z,tint] of [["Spider",3,1,1,"#82ecdc"],["Plague",6,1,-1,"#bcdf88"],
         ["Military",9,-1,-1,"#eca491"],["Construct",13,-1,1,"#a4caff"]] as const) {

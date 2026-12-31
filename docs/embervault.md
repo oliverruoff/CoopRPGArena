@@ -4,11 +4,11 @@
 
 In der Lobby zeigt **Raid guide → Map** alle zehn Begegnungen. Wählt einen Kartenpunkt, um die Gegnergruppen des Raums zu sehen. Klickt auf einen Gegner unter den Bossfähigkeiten, um sein Modell und seine Taktik aufzurufen. Mit Maus, Finger oder Pfeiltasten dreht ihr die Figur. Im Kampf öffnet ein Klick auf den Raumnamen die Taktikübersicht. Die Zeit läuft dabei weiter.
 
-![Live-Karte von Molten Core mit Brücken, Patrouillen und Laufziel](spielbilder/molten-live.jpg)
+![Live-Karte von Molten Core mit Brücken und Bossen](spielbilder/molten-live.jpg)
 
 ## Auf dem Weg zum Boss
 
-Die Höhle ist durchgehend begehbar. Fünf Brücken verbinden die Felsplateaus über der Lava. Folgt mit **WASD** oder dem linken Stick den grünen Pfeilen. Öffnet die Live-Karte mit **M** oder tippt auf das Radar. Der gelbe Pfeil zeigt euch, blaue Punkte zeigen eure Gruppe. Die nummerierten Markierungen folgen den Bossen. Die Raute kennzeichnet eine Rune, der gestrichelte Rand einen gesperrten Kampf.
+Die Höhle ist durchgehend begehbar. Fünf Brücken verbinden die Felsplateaus über der Lava. Erkundet die Wege mit **WASD** oder dem linken Stick. Öffnet die Live-Karte mit **M** oder tippt auf das Radar. Der gelbe Pfeil zeigt eure Blickrichtung, blaue Punkte zeigen eure Gruppe. Die nummerierten Markierungen folgen den Bossen. Die Raute kennzeichnet eine Rune, der gestrichelte Rand einen gesperrten Kampf.
 
 Alle zehn Bossgruppen sind ab dem Start in der Instanz. Baron Geddon und Shazzrah bewegen sich auf eigenen Routen. Die ersten acht Begegnungen könnt ihr in beliebiger Reihenfolge angehen. Pro Gruppe ist ein Bosskampf gleichzeitig aktiv. Erkundet die Wege gemeinsam und schickt mit **Pull** einen Tankbot zum nächsten sichtbaren Gegner. Felswände unterbrechen auch die Sicht zu euren Heilern.
 
@@ -55,7 +55,7 @@ Sobald eine Gegenmaßnahme verfügbar ist, erscheint die passende Schaltfläche 
 
 ## Runen und Fortschritt
 
-**In den Räumen 2 bis 8** löscht nach dem Sieg jeweils ein lebender Spieler die Rune im Bossraum. Folgt dafür dem grünen Wegpunkt, nutzt **Douse** in höchstens 5 m Entfernung oder betretet das leuchtende Becken. Haltet zwei Sekunden still. Sobald Lucifron besiegt und alle sieben Runen gelöscht sind, könnt ihr Executus stellen. Seine Aufgabe gibt den Kampf gegen Ragnaros frei. Der Weg zurück zur zentralen Insel führt über die südliche Brücke.
+**In den Räumen 2 bis 8** löscht nach dem Sieg jeweils ein lebender Spieler die Rune im Bossraum. Sucht das leuchtende Becken. Nutzt **Douse** in höchstens 5 m Entfernung oder betretet das Becken. Haltet zwei Sekunden still. Sobald Lucifron besiegt und alle sieben Runen gelöscht sind, könnt ihr Executus stellen. Seine Aufgabe gibt den Kampf gegen Ragnaros frei. Der Weg zurück zur zentralen Insel führt über die südliche Brücke.
 
 Ihr lauft nach jedem Sieg selbst weiter. Heilt Verletzte bei Bedarf vor dem nächsten Kampf. Nach einer Niederlage startet ihr mit **Retry** am letzten Kontrollpunkt mit vollem Leben und eurem bisherigen Build. Die gefallenen Bosse und besiegten Patrouillen bleiben bis zum Zurücksetzen der Instanz tot.
 

@@ -1,14 +1,13 @@
 import { common, stoneHeader } from "./raid-terrain-shaders";
 
-// Keep tactical marks quiet. All movement on the floor is reflected light
-// or a guide to an open exit. Hazard geometry belongs to the combat renderer.
+// Keep tactical marks quiet. Hazard geometry belongs to the combat renderer.
 export const marble = `${common}
 uniform sampler2D masonry;
 #ifdef NECROPOLIS
 uniform sampler2D ward,atriumMap;
 uniform vec3 wardUV;
-uniform vec2 origin,goal,threshold;
-uniform float guiding,hasAtrium;
+uniform vec2 origin,threshold;
+uniform float hasAtrium;
 
 // World-space joints remain continuous when the server changes the
 // encounter origin. The second, coarser texture carries baked lamp pools,
@@ -32,19 +31,6 @@ vec3 flagstone(vec2 q, vec4 dark, vec4 fleck) {
   return mix(c,base,.65*smoothstep(29.,73.,length(eye-p)));
 }
 
-// A pair of small, slowly pulsing vanes points down the next unobstructed
-// stretch. Keep the centre and all distant combat telegraphs clear.
-float compass(vec2 q){
-  vec2 to=goal-focus.xz;
-  float d=length(to);
-  vec2 dir=to/max(.01,d), rel=q-focus.xz;
-  float forward=dot(rel,dir), lateral=abs(dot(rel,vec2(dir.y,-dir.x)));
-  float drift=.16*sin(time*2.7);
-  float pos=forward+lateral*.77-min(3.9,d)-drift;
-  float body=min(abs(pos-.18),abs(pos+.22));
-  return (1.-smoothstep(.025,.081,body))*(1.-smoothstep(.29,.64,lateral))
-       * smoothstep(1.7,3.8,d)*(.76+.18*sin(time*2.7));
-}
 #endif
 void main() {
   vec2 q=p.xz;
@@ -104,16 +90,12 @@ void main() {
   float beacon=distance(q,threshold);
   vec3 cyan=vec3(.27,1.,.86);
   col+=gate*cyan*(.68*exp(-beacon*.47)+.77*exp(-23.*abs(beacon-2.4)));
-  col+=guiding*vec3(1.,.82,.38)*compass(q);
   gl_FragColor=vec4(mix(col,haze,smoothstep(36.,98.,length(eye-p))*.94),1.);
 #else
   col+=accent*(.03+.048*phaseLight)*(.58+pool)*border;
   col+=accent*(.29+.08*sin(time*1.7))*exp(-1.68*abs(r-27.76));
   float beacon=distance(q,vec2(0.,22.));
-  float stripe=abs(fract((q.y+abs(q.x)*.71-time*2.)/3.)-.5);
-  float path=(1.-smoothstep(.026,.075,stripe))*(1.-smoothstep(.73,1.33,abs(q.x)));
-  vec3 guide=vec3(.39,.98,.91);
-  col+=gate*guide*(.89*exp(-beacon*.38)+path*.65*smoothstep(-18.,-10.,q.y)*(1.-smoothstep(17.,21.,q.y)));
+  col+=gate*vec3(.39,.98,.91)*.89*exp(-beacon*.38);
   gl_FragColor=vec4(mix(col,haze,smoothstep(34.,82.,length(eye-p))*.51),1.);
 #endif
 }`;

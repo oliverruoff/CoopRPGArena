@@ -1,5 +1,5 @@
 // All noise and the light map are anchored to the rock, even when the server
-// rebases the raid on another hall. Camera and the objective use local metres.
+// rebases the raid on another hall. Camera and gate use local metres.
 const cavern = `
 precision highp float;
 uniform sampler2D grain;
@@ -38,8 +38,8 @@ void main() {
 export const shelf=`${cavern}
 uniform sampler2D lightMap;
 uniform vec3 mapUV;
-uniform vec2 goal,portal,heart,shrine;
-uniform float gate,guiding,room;
+uniform vec2 portal,heart,shrine;
+uniform float gate,room;
 void main(){
   vec2 w=p.xz+origin;
   vec4 field=texture2D(lightMap,(w-mapUV.xy)*mapUV.z);
@@ -111,19 +111,9 @@ void main(){
     color+=vec3(.86,.23,.04)*(.71*exp(-abs(bank-pool))+wave);
   }
 
-  // Subtle cool inlay indicates the next visible turn. Stop at that corner:
-  // a direct line to the destination would pass through walls or lava.
-  vec2 delta=goal-focus.xz;
-  float span=length(delta);
-  vec2 axis=delta/max(.01,span);
-  vec2 off=p.xz-focus.xz;
-  float along=dot(axis,off), across=abs(dot(vec2(axis.y,-axis.x),off));
-  float phase=fract((along+.73*across-1.6*time)*.32);
-  float arrows=(1.-smoothstep(.014,.064,abs(.5-phase)))*(1.-smoothstep(.47,.67,across));
-  float lane=smoothstep(1.8,3.8,along)*(1.-smoothstep(11.,16.,along))*(1.-smoothstep(span-.78,span,along));
   float mark=length(p.xz-portal);
   float ring=1.-smoothstep(.037,.129,abs(mark-2.67));
-  color+=vec3(.19,.97,.81)*(arrows*lane*guiding*.53+gate*pulse*(ring+.26*exp(-.51*mark)));
+  color+=vec3(.19,.97,.81)*gate*pulse*(ring+.26*exp(-.51*mark));
   gl_FragColor=vec4(smoke(color),1.);
 }`;
 

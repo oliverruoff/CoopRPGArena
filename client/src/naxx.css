@@ -73,8 +73,7 @@ body.raidMode.naxxMode[data-mode="lobby"]:not(.pvpUnified)::after {
 }
 .naxxKey span:not(:first-child)::before { clip-path:none; background:#61dfff }
 .naxxKey span:nth-child(3)::before { background:#ff8b67 }
-.naxxKey span:nth-child(4)::before { background:#9af297; border-radius:1px; transform:rotate(45deg) }
-.naxxKey span:nth-child(5)::before { background:#d2a7ff }
+.naxxKey span:nth-child(4)::before { background:#d2a7ff }
 .naxxMode #hud #wave { border-color:#85d9d782; display:flex; align-items:center; background:#081927e6 }
 .naxxMode #raidStatus { min-width:0; color:#a0f1e4; background:none }
 .naxxMode #raidStatus small { color:#e4f2ff }

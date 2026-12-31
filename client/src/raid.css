@@ -54,14 +54,6 @@ body.raidMode[data-mode="lobby"]:not(.pvpUnified)::after {
 .raidMode #hud #wave { padding:0; pointer-events:auto; border-color:#b27a4c99; }
 .raidMode #waveIntro span { display:block; color:#ffe7c0; font:600 12px/1.35 system-ui; margin-top:5px; }
 .raidMode #hud:has(#raidGate:not([hidden])) #waveIntro { display:none; }
-#raidCompass {
-  position:absolute; pointer-events:none; top:50%; left:50%; width:26px;
-  height:clamp(124px,29vmin,230px); filter:drop-shadow(0 1px 3px #371200);
-}
-#raidCompass::before {
-  content:""; display:block; height:15px; background:linear-gradient(#fffad7,#ffad46);
-  clip-path:polygon(0 100%,50% 0,100% 100%,50% 66%);
-}
 #raidStatus {
   display:flex; align-items:center; gap:9px; max-width:100%; min-height:34px;
   padding:4px 9px 4px 5px; background:#1b1219e6; border:none; box-shadow:none;

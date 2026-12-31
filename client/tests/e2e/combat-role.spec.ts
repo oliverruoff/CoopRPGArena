@@ -6,7 +6,10 @@ const api = process.env.ARENA_TEST_API ?? "http://127.0.0.1:8000";
 async function equipment(page: Page, id: string, parts: string[]) {
   await expect.poll(() => page.getByTestId("arena").evaluate((canvas: any, {id, parts}) => {
     const root = canvas.scene.getTransformNodeByName(id);
-    return parts.every(part => root?.getChildMeshes().some((m: any) => m.name.endsWith("-" + part)));
+    return parts.every(part => {
+      const mesh = root?.getChildMeshes().find((m: any) => m.name.endsWith("-" + part));
+      return mesh?.getTotalVertices() > 0 && mesh.material.getActiveTextures().length === 0;
+    });
   }, {id, parts})).toBe(true);
 }
 

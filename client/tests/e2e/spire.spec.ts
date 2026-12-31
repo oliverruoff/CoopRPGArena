@@ -51,6 +51,7 @@ test("Hollow Spire guide, all encounters, seals, checkpoint and victory", async 
   const canvas = page.getByTestId("arena");
   const status = page.locator("#raidStatus");
   await expect(status).toContainText("Jade Landing");
+  await expect(page.locator("#raidCompass")).toHaveCount(0);
   const playerId = Object.keys((await state(request)).players)[0];
   await debug(request, "kill_player", {playerId});
   await page.getByTestId("raid-retry").click();

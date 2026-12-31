@@ -8,11 +8,11 @@ Wählt **Raid → Naxxramas** oder öffnet [die lokale Lobby](http://localhost:5
 
 Lauft vom Atrium aus mit **WASD** in eine der vier Passagen. Der erste Spieler, der die Schwelle überquert, wählt das Viertel für die ganze Gruppe. Auf der nach Norden ausgerichteten Karte liegt das Spinnenviertel rechts oben, das Seuchenviertel rechts unten, das Militärviertel links unten und das Konstruktviertel links oben.
 
-Mit **M** öffnet ihr die Karte. Der gelbe Pfeil zeigt euch, blaue Punkte zeigen eure Mitspieler. Grün markiert den nächsten Wegpunkt, Violett das Siegel oder den Ausgang. Die Nummern an den Bossen entsprechen dem Raidguide. Klickt dort ein Porträt an, um die Figur zu drehen und ihre Fähigkeiten nachzulesen.
+Mit **M** öffnet ihr die Karte. Der gelbe Pfeil zeigt eure Blickrichtung, blaue Punkte zeigen eure Mitspieler. Violett markiert das Siegel oder den Ausgang. Die Nummern an den Bossen entsprechen dem Raidguide. Klickt dort ein Porträt an, um die Figur zu drehen und ihre Fähigkeiten nachzulesen.
 
 ![Karte der Nekropole mit Spielerposition und vier Vierteln](spielbilder/naxx-live-map.jpg)
 
-Alle 15 Bossgruppen sind ab Raidbeginn in der Instanz. Die nummerierten Markierungen folgen den Patrouillen. Im unteren Stockwerk bestimmt ihr die Reihenfolge selbst. Der grüne Wegpunkt schlägt eine Route vor. Bleibt als Gruppe zusammen, denn der Raid unterstützt jeweils einen aktiven Bosskampf. Besiegte Bosse bleiben bis zum Zurücksetzen der Instanz tot.
+Alle 15 Bossgruppen sind ab Raidbeginn in der Instanz. Die nummerierten Markierungen folgen den Patrouillen. Im unteren Stockwerk bestimmt ihr die Reihenfolge selbst. Bleibt als Gruppe zusammen, denn der Raid unterstützt jeweils einen aktiven Bosskampf. Besiegte Bosse bleiben bis zum Zurücksetzen der Instanz tot.
 
 In jedem Viertel kreuzt eine Wache die Wege an einem Abzweig. Wartet auf eine Lücke oder zieht sie vor der nächsten Gruppe heraus. Achtet bei Bossen auf die Warnflächen. Rüstung verringert den Schaden von Nahkampftreffern und Zaubern gleichermaßen.
 
