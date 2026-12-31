@@ -638,8 +638,10 @@ Required areas:
 
 ### Damage
 
-- physical damage is reduced by armor
-- magical damage is reduced by resistance
+- equal physical and magical hits are reduced by the same armor formula
+- periodic damage, environmental hits and falls each use armor once
+- selecting a shield, entering Bear Form or activating Frost Presence changes armor and attack power
+- leaving a stance preserves attribute upgrades and restores normal threat
 - crits apply correct multiplier
 - dead targets cannot receive normal combat actions unless explicitly allowed
 

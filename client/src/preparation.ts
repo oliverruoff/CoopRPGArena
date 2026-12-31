@@ -1,6 +1,9 @@
+import type { CombatRole } from "./combat-role";
+
 type Bonus = { id: string; name: string };
 type Member = {
   classId: string | null;
+  combatRole?: CombatRole;
   ready: boolean;
   spectator?: boolean;
   lobbyUpgrades?: Bonus[];
@@ -10,15 +13,18 @@ type Step = 1 | 2 | 3;
 type View = { me: Member; members: Member[]; choices: Bonus[]; heroName: string };
 const suggested: Record<string, string[]> = {
   deathknight: ["attack_power","armor","max_health"], warlock: ["spell_power","regen","max_health"],
-  warrior: ["max_health", "armor", "attack_power"],
+  warrior: ["attack_power", "crit", "max_health"],
   hunter: ["attack_power", "max_health", "attack_speed"],
   priest: ["spell_power", "max_health", "regen"],
   mage: ["spell_power", "max_health", "cooldown_reduction"],
   rogue: ["attack_power", "crit", "max_health"],
   druid: ["max_health", "attack_power", "spell_power"],
   shaman: ["spell_power", "max_health", "regen"],
-  paladin: ["armor", "max_health", "attack_power"],
+  paladin: ["attack_power", "spell_power", "max_health"],
 };
+function recommendedStats(classId: string, role?: CombatRole) {
+  return role === "tank" ? ["armor", "max_health", "cooldown_reduction"] : suggested[classId];
+}
 const icons: Record<string, string> = {
   max_health: "M12 21 3 12C-2 5 7 0 12 7 17 0 26 5 21 12Z",
   armor: "M12 2 3 5Q3 18 12 22 21 18 21 5ZM12 6V17",
@@ -66,6 +72,7 @@ export function prepareHero(send: (message: object) => void, click: () => void) 
     const key = [
       step,
       classId,
+      me.combatRole,
       remaining,
       ...picks.map((b) => b.id),
       me.ready,
@@ -134,7 +141,7 @@ export function prepareHero(send: (message: object) => void, click: () => void) 
       })
       .join("");
     if (step === 2 && classId && !editing) {
-      const recommended = suggested[classId];
+      const recommended = recommendedStats(classId, me.combatRole);
       const shown = expanded ? next.choices : recommended.map((id) => next.choices.find((b) => b.id === id)!);
       const html = shown
         .map(
@@ -165,7 +172,7 @@ export function prepareHero(send: (message: object) => void, click: () => void) 
       choices.scrollTop = 0;
     } else if (button.id === "quickBlessings" && classId) {
       const chosen = view.me.lobbyUpgrades ?? [];
-      for (const id of suggested[classId]
+      for (const id of recommendedStats(classId, view.me.combatRole)
         .filter((id) => !chosen.some((b) => b.id === id))
         .slice(0, view.me.lobbyUpgradePoints))
         send({ type: "choose_lobby_upgrade", upgradeId: id });

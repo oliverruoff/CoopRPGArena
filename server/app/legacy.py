@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .inputs import PVP_ACTION_SLOTS
-from .tactics import stat_factor
+from .tactics import permanent_factor
 
 if TYPE_CHECKING:
     from .game import Player
@@ -165,11 +165,11 @@ def _apply_relic(player: Player, item: dict, remove: bool = False) -> None:
     amount = data["values"][item["tier"] - 1] / (100 if data.get("percent") else 1)
     for stat in data["stats"]:
         # Cast speed upgrades multiply. Other relic stats grow additively,
-        # with armor and auto damage additionally scaled by the druid's form.
+        # including the active stance and temporary buffs.
         if data.get("multiply"):
             player.stats[stat] *= (1 + amount) ** (-1 if remove else 1)
         else:
-            delta = amount * player.shapeshift_multipliers.get(stat, 1) * stat_factor(player, stat)
+            delta = amount * permanent_factor(player, stat)
             player.stats[stat] += -delta if remove else delta
 
 

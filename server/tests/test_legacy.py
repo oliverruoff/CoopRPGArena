@@ -145,7 +145,7 @@ async def test_loot_one_slot_replay_and_reset(database, monkeypatch):
     armor = hero.stats["armor"]
     for _ in range(3):
         await game.handle_message(hero.id, {"type": "equip_relic", "offer": "1:aegis"})
-    assert hero.stats["armor"] == pytest.approx(armor + 6 * 2.4)
+    assert hero.stats["armor"] == pytest.approx(armor + 6)
     assert not hero.legacy.run.offers
     game._clear_shapeshift_locked(hero)
     game._start_wave_locked(3)

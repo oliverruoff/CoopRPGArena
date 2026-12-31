@@ -21,12 +21,12 @@ def fight(request, hero):
         for player in (attacker, target):
             player.spectator = False
             game._preview_stats_locked(player)
-        target.stats.update(armor=0, resistance=0)
+        target.stats.update(armor=0)
     else:
         game._start_match_locked()
         game.map_objects.clear()
         target = game.spawn_enemy_locked("brute", {"x": 1, "z": 0})
-        target.armor = target.resistance = 0
+        target.armor = 0
     target.hp, target.x, target.z = 1000, 1, 0
     attacker.x = attacker.z = attacker.auto_attack_at = 0
     attacker.hp = attacker.resource = 100

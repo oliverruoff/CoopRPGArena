@@ -11,7 +11,7 @@ from app.spire import SpireGame
 
 
 REQUIRED_STATS = {
-    "maxHealth", "maxResource", "attackPower", "spellPower", "armor", "resistance",
+    "maxHealth", "maxResource", "attackPower", "spellPower", "armor",
     "critChance", "critMultiplier", "moveSpeed", "resourceRegen", "resourceCostMultiplier",
     "autoAttackDamage", "autoAttackInterval", "autoAttackRange", "cooldownReduction", "castSpeed",
 }
@@ -91,12 +91,12 @@ def test_power_crit_and_enemy_mitigation_compose_in_damage_formula():
     mage.stats["critChance"] = 1
     mage.stats["critMultiplier"] = 2
     enemy = game.spawn_enemy_locked("goblin", {"x": 1, "z": 0})
-    enemy.resistance = 100
+    enemy.armor = 100
     enemy.hp = enemy.max_health = 1000
 
     raw = 20 + mage.stats["spellPower"] * 0.5
     game._damage_enemy_locked(mage, enemy, raw, "arcane", 1)
-    expected = Game._mitigate(raw * mage.stats["critMultiplier"], enemy.resistance)
+    expected = Game._mitigate(raw * mage.stats["critMultiplier"], enemy.armor)
     assert math.isclose(1000 - enemy.hp, expected)
 
 

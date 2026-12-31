@@ -98,7 +98,7 @@ def test_later_waves_introduce_distinct_enemy_specialists():
 
 def test_sorcerer_special_is_a_visible_cast_in_enemy_snapshot():
     game = Game()
-    player = Player(id="target", name="Target", hp=100, stats={"armor": 0, "resistance": 0, "maxHealth": 100})
+    player = Player(id="target", name="Target", hp=100, stats={"armor": 0, "maxHealth": 100})
     game.players[player.id] = player
     game.wave["number"] = 5
     enemy = game.spawn_enemy_locked("sorcerer", {"x": 2, "z": 0})
@@ -115,7 +115,7 @@ def test_sorcerer_special_is_a_visible_cast_in_enemy_snapshot():
 
 def test_cultist_cast_applies_a_ticking_dot_to_its_target():
     game = Game()
-    player = Player(id="target", name="Target", hp=100, stats={"armor": 0, "resistance": 0, "maxHealth": 100})
+    player = Player(id="target", name="Target", hp=100, stats={"armor": 0, "maxHealth": 100})
     game.players[player.id] = player
     game.wave["number"] = 7
     enemy = game.spawn_enemy_locked("cultist", {"x": 2, "z": 0})
@@ -134,7 +134,7 @@ def test_cultist_cast_applies_a_ticking_dot_to_its_target():
 
 def test_enemy_cast_prevents_same_tick_auto_attack_and_is_cancelled_by_stun():
     game = Game()
-    player = Player(id="target", name="Target", hp=100, stats={"armor": 0, "resistance": 0, "maxHealth": 100})
+    player = Player(id="target", name="Target", hp=100, stats={"armor": 0, "maxHealth": 100})
     game.players[player.id] = player
     game.wave["number"] = 6
     enemy = game.spawn_enemy_locked("cultist", {"x": 1, "z": 0})
@@ -153,7 +153,7 @@ def test_enemy_cast_prevents_same_tick_auto_attack_and_is_cancelled_by_stun():
 
 def test_enemy_killed_by_dot_cannot_finish_a_pending_cast():
     game = Game()
-    player = Player(id="target", name="Target", hp=100, stats={"armor": 0, "resistance": 0, "maxHealth": 100})
+    player = Player(id="target", name="Target", hp=100, stats={"armor": 0, "maxHealth": 100})
     source = Player(id="source", name="Source", hp=100, stats={"critChance": 0, "critMultiplier": 1, "maxResource": 100})
     game.players = {player.id: player, source.id: source}
     game.wave["number"] = 6
@@ -170,7 +170,7 @@ def test_enemy_killed_by_dot_cannot_finish_a_pending_cast():
 
 def test_enemy_dot_death_counts_once_and_does_not_survive_wave_revival():
     game = Game()
-    player = Player(id="target", name="Target", hp=3, stats={"resistance": 0, "maxHealth": 100})
+    player = Player(id="target", name="Target", hp=3, stats={"armor": 0, "maxHealth": 100})
     game.players[player.id] = player
     player.dots.append({"sourceId": "enemy", "abilityId": "enemy_withering_curse", "amount": 5, "school": "shadow", "nextTick": 1, "endAt": 10, "tickInterval": 1})
     player.active_effects.append({"id": "curse", "sourceId": "enemy", "abilityId": "enemy_withering_curse", "kind": "debuff", "startAt": 0, "endAt": 10, "duration": 10, "permanent": False, "stacks": 1})
@@ -193,7 +193,6 @@ def test_lethal_enemy_dot_stops_remaining_player_actions_in_same_tick():
         name="Target",
         hp=3,
         stats={
-            "resistance": 0,
             "maxHealth": 100,
             "maxResource": 100,
             "resourceRegen": 0,
@@ -1738,7 +1737,7 @@ def test_mage_blink_is_learnable_and_lists_on_the_mage_level_up_choices():
     assert ability["classId"] == "mage"
     assert ability["targetType"] == "self"
     assert ability["resourceCost"]["amount"] == 25
-    player = Player(id="p", name="P", hp=100, stats={"armor": 0, "resistance": 0, "maxHealth": 100, "maxResource": 100})
+    player = Player(id="p", name="P", hp=100, stats={"armor": 0, "maxHealth": 100, "maxResource": 100})
     player.class_id = "mage"
     choices = game._level_choices_locked(player)
     assert any(choice["id"] == "learn:mage_blink" for choice in choices)

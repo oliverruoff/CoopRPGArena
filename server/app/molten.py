@@ -3,7 +3,8 @@ import math
 import time
 
 from . import bots, tactics
-from .molten_guards import RAGER
+from .encounters import danger_clearance
+from .molten_guards import DESTROYER, GIANT, RAGER
 from .molten_population import CorePopulation, FLOORS, HALLS, MESH, START, position
 from .raid import RaidGame
 from .raid_data import GOLEMAGG
@@ -12,6 +13,7 @@ from .raid_seals import SEALS
 
 class MoltenCore(CorePopulation, RaidGame):
     boss_auto_multiplier = 3.0
+    multi_target = (*RaidGame.multi_target, "boss_doom")
 
     def __init__(self, store=None):
         self._preview = False
@@ -111,28 +113,21 @@ class MoltenCore(CorePopulation, RaidGame):
     def attack_pattern(self, key, boss, mark, allies, cover):
         if key == "boss_teleport":
             return [dict(x=self.fire_pit[0], z=self.fire_pit[1])]
+        if key == "boss_doom":
+            # Everyone gets an escape route. Overlapping circles still apply
+            # a single debuff and there is a second chance to dispel it.
+            return [mark, *(dict(x=p.x, z=p.z) for p in allies if self._distance(boss, p) <= 42)]
         return super().attack_pattern(key, boss, mark, allies, cover)
-
-    @staticmethod
-    def _frontline(player):
-        return (player.shapeshift_form == "bear" or player.bond.presence == "frost"
-                or "warrior_taunting_blow" in player.ability_slots
-                or "paladin_consecration" in player.ability_slots)
-
-    def _damage_enemy_locked(self, player, enemy, raw, school, threat_multiplier, ability_id=None):
-        if not self._preview and self._frontline(player):
-            threat_multiplier *= 4 if player.class_id == "paladin" else 2
-        return super()._damage_enemy_locked(player, enemy, raw, school, threat_multiplier, ability_id)
 
     def _warn_locked(self, source_id, ability_id, shapes, damage, now):
         source = self.enemies.get(source_id)
-        if (not self._preview and source and source.boss and source.casting
+        if (not self._preview and source and (source.boss or source.type in (GIANT, DESTROYER)) and source.casting
                 and ability_id in ("enemy_swing", "enemy_bolt")):
-            shapes = [dict(shape, _strike=source.casting["targetId"]) for shape in shapes]
+            shapes = [dict(shape, _strike=source.casting["targetId"], _targetOnly=True) for shape in shapes]
         super()._warn_locked(source_id, ability_id, shapes, damage, now)
 
     def _resolve_warnings_locked(self, now):
-        # Ordinary boss strikes follow the tank. Only the marked hero can
+        # Boss and giant strikes follow the tank. Only the marked hero can
         # take this hit. Special attacks still use their own dodge shapes.
         for warning in self.ground_effects:
             if target := warning.get("_strike"):
@@ -145,13 +140,39 @@ class MoltenCore(CorePopulation, RaidGame):
     def _warning_damage_locked(self, player, effect, source, scale, now):
         key = effect["abilityId"]
         if effect.get("_strike") or (not self._preview and source and source.boss and key == "auto_attack"):
-            if not source or not source.boss or self.enemies.get(source.id) is not source:
+            if not source or self.enemies.get(source.id) is not source:
                 return 0
             if MESH.blocked(position(source), position(player)):
                 return 0
-            if effect.get("_strike"):
+            if effect.get("_strike") and source.boss:
                 scale *= 1.8
         return super()._warning_damage_locked(player, effect, source, scale, now)
+
+    def _dodge_boss_locked(self, bot, now):
+        if bot.dead or bot.charge or now < bot.think_at:
+            return
+        # A melee companion needs nearly two seconds to escape an explosion
+        # from the centre. Retreat beyond every imminent pulse, but exclude
+        # raid-wide curses, which are handled by the normal dispel action.
+        zones = [e for e in self.ground_effects if e.get("telegraph") and e["abilityId"] in self.boss_attacks
+                 and bot.id not in e["_hit"] and e["impactAt"] - now < 2.2
+                 and (e["radius"] <= 10 or "cone" in e)]
+        if self._preview or not zones:
+            return super()._dodge_boss_locked(bot, now)
+        clearance = min(danger_clearance(e, bot.x, bot.z) for e in zones)
+        if clearance > 1.1:
+            return super()._dodge_boss_locked(bot, now)
+        probe = max(.7, 1.3 - clearance)
+
+        def score(direction):
+            x, z = bot.x + direction[0]*probe, bot.z + direction[1]*probe
+            if MESH.blocked(position(bot), (x, z)):
+                return -math.inf
+            return min(danger_clearance(e, x, z) for e in zones)
+
+        self._interrupt_movement_locked(bot)
+        bots.steer(bot, *max(bots.DIRECTIONS, key=score))
+        bot.think_at = now + .1
 
     def _tick_heat(self, boss, now):
         if self._engaged_at is None:
@@ -167,15 +188,20 @@ class MoltenCore(CorePopulation, RaidGame):
         for hero in party:
             if self._distance(hero, boss) <= 42 and not tactics.protected(hero, now):
                 # The threat holder can move the hot spot away from allies.
-                # Each tick uses the normal fire resistance and shield rules.
+                # Each tick uses the normal armor and shield rules.
                 close = target and hero is not target and self._distance(hero, target) < 8
                 self._dot_locked(hero, boss, "mc_heat", intensity + (8 if close else 0), "fire", 3, 6.1, now)
 
     def _surface_locked(self, now):
         super()._surface_locked(now)
-        # The chamber cools while submerged. Give the tanks a chance to
-        # reclaim Ragnaros after his threat reset and the eight Sons.
+        # Defeating the last Son releases mana once. The drain still hurts
+        # during the intermission, but casters can sustain the final phase.
         if not self._preview:
+            for hero in self._living():
+                if self.classes[hero.class_id]["resourceType"] == "mana":
+                    maximum = hero.stats["maxResource"]
+                    hero.resource = min(maximum, hero.resource + .75 * maximum)
+            # Give tanks time to reclaim Ragnaros after the threat reset.
             self._engaged_at, self._heat_at = now, now+10
 
     def _clamp_actor_to_arena_locked(self, actor):

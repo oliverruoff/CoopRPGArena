@@ -25,8 +25,6 @@ class Bond:
     attack_at: float = 0
 
     def mitigate(self, damage):
-        if self.presence == "frost":
-            return damage * .88
         if self.pet == "warden":
             return damage * .90
         return damage
@@ -224,10 +222,19 @@ def flee(game, victim, now, dt, pvp):
         displace(game, victim, victim.facing, dt * 3.2, pvp, now=now)
 
 
+def set_presence(game, player, presence, pvp):
+    player.bond.presence = presence
+    if pvp:
+        game._rebuild_stats_locked(player)
+    else:
+        effect = game.abilities["deathknight_frost_presence"]["effects"][0] if presence == "frost" else None
+        game._set_stance_stats_locked(player, effect)
+
+
 def apply(game, source, enemies, ability, effect, amount, now, pvp):
     kind = effect["type"]
     if kind == "presence":
-        source.bond.presence = effect["form"]
+        set_presence(game, source, effect["form"], pvp)
     elif kind == "summon":
         source.battle.summons[:] = [s for s in source.battle.summons if s.kind != "succubus"]
         source.bond.pet = effect["pet"]

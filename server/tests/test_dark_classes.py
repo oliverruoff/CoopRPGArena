@@ -139,10 +139,17 @@ def test_death_grip_and_presence_auto_hits(pvp):
     for i in range(1, 4):
         tick(victim, now+i*1.05)
     assert before - victim.hp == pytest.approx(1.3 * damage)
+    previous = player.stats.copy()
     cast("frost_presence")
     assert [b["abilityId"] for b in player.bond.buffs(player.id)] == ["deathknight_frost_presence"]
     swing()
-    assert not victim.dots and player.hp == hp and player.bond.mitigate(100) == 88
+    assert not victim.dots and player.hp == hp and player.bond.mitigate(100) == 100
+    assert player.stats["armor"] > previous["armor"] * 2
+    assert player.stats["attackPower"] < previous["attackPower"] / 2
+    player.cooldowns.clear()
+    cast("blood_presence")
+    assert player.bond.presence == "blood"
+    assert player.stats == pytest.approx(previous)
 
 
 @pytest.mark.parametrize("pvp", [False, True])

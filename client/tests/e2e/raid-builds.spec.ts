@@ -64,6 +64,10 @@ test("PvP and raids share saved spells, ranks and key assignments on touch", asy
   await page.getByTestId("ready-button").tap();
   await skipRaidIntro(page, true);
   await expect(page.getByTestId("ability-slot-<")).toHaveAttribute("data-ability-id", "mage_fireball");
+  // The live dungeon shows a destination. Use the isolated room for pack progression.
+  await expect(page.locator("#raidStatus")).toContainText("Reach Lucifron");
+  await request.post(api + "/debug/raid/action", {data: {action: "raid_room", room: 1}});
+  await expect(page.locator("#raidStatus")).toContainText("Clear pack 1");
   await request.post(api + "/debug/raid/action", {data: {action: "raid_clear"}});
   await expect(page.locator("#raidStatus")).toContainText("Clear pack 2");
   await expect(page.getByTestId("level-up-panel")).toBeHidden();

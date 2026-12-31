@@ -12,12 +12,12 @@ class SpireSigils(SealRitual):
 CLAW, MOTH, POD = "spire_sickle", "spire_moth", "spire_pod"
 COG, BLADE, LAMP = "spire_cog", "spire_blade", "spire_lamp"
 GUARDS = {
-    CLAW: _guard("Sickle Nymph", 55, 11, 2.2, 2.1, 4.3, 5, 0, "enemy_swing", "enemy_charge"),
-    MOTH: _guard("Dustwing", 63, 10, 2.8, 10, 3.8, 0, 10, "enemy_bolt", "spire_pollen"),
-    POD: _guard("Carrion Bloom", 81, 13, 2.5, 4, 2.5, 5, 11, "spire_jaws", "spire_blight"),
-    COG: _guard("Clockling", 88, 12, 2.5, 11, 3.3, 15, 2, "enemy_volley", "spire_fuse"),
-    BLADE: _guard("Hollow Guard", 122, 18, 2.7, 2.2, 3.3, 23, 8, "enemy_pierce", "enemy_quake"),
-    LAMP: _guard("Ghostlight", 69, 10, 2.8, 12, 3.5, 2, 17, "enemy_bolt", "spire_restore"),
+    CLAW: _guard("Sickle Nymph", 55, 11, 2.2, 2.1, 4.3, 5, "enemy_swing", "enemy_charge"),
+    MOTH: _guard("Dustwing", 63, 10, 2.8, 10, 3.8, 0, "enemy_bolt", "spire_pollen"),
+    POD: _guard("Carrion Bloom", 81, 13, 2.5, 4, 2.5, 5, "spire_jaws", "spire_blight"),
+    COG: _guard("Clockling", 88, 12, 2.5, 11, 3.3, 15, "enemy_volley", "spire_fuse"),
+    BLADE: _guard("Hollow Guard", 122, 18, 2.7, 2.2, 3.3, 23, "enemy_pierce", "enemy_quake"),
+    LAMP: _guard("Ghostlight", 69, 10, 2.8, 12, 3.5, 2, "enemy_bolt", "spire_restore"),
 }
 HINTS = {
     CLAW: "Sidestep the charge, then focus the nymph before it can lunge again.",
@@ -57,7 +57,7 @@ def _cover(room: int):
 def _room(n, name, key, boss, hint, phase, packs, skills, hp, damage, reach):
     return Chamber(name, "spire_" + key, boss, hint, phase, packs, _cover(n),
                    tuple("boss_spire_" + s for s in skills.split()), hp, damage, reach,
-                   18 if reach < 5 else 8, 10 if reach < 5 else 18)
+                   18 if reach < 5 else 8)
 
 
 ROOMS = (

@@ -104,13 +104,15 @@ class CorePopulation:
             setattr(unit, key, value)
         self._scale_raid_enemy(unit)
         self._fit_unit(unit)
+        # Thin out very large linked packs without weakening a boss pulled
+        # early. Damage already scales with rank in _enemy_stats_locked.
+        unit.damage *= weight
         if unit.type == RAGNAROS:
             unit.move_speed = 0
         if unit.boss:
             room, rank = self.wave["number"], self.wave["rank"]
             weight *= (1+.13*(rank-1))/(1+.13*(room-1))
         unit.hp = unit.max_health = round(unit.max_health*weight, 1)
-        unit.damage *= weight
         unit.attack_at = now+1.4
         unit.special_attack_at = now+(1.3 if unit.boss else 2.5)
         self.enemies[unit.id] = unit

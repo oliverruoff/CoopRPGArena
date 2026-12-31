@@ -119,7 +119,7 @@ def test_warhorse_breaks_on_cumulative_unabsorbed_damage_and_resets_per_ride():
     red.stats["critChance"] = 0
     blue.shield = threshold
     def hit(amount, periodic=False):
-        raw = amount * (1 + blue.stats["resistance"]/100) / game.damage_multiplier
+        raw = amount * (1 + blue.stats["armor"]/100) / game.damage_multiplier
         game._damage_locked(red, blue, raw, "magic", "priest_smite", periodic=periodic)
     hit(threshold)
     assert blue.mount_health == pytest.approx(threshold)
@@ -340,7 +340,7 @@ def test_pickup_positions_effects_cooldowns_and_cancellation(index):
     else:
         blue.stats["critChance"] = red.stats["critChance"] = 0
         game._damage_locked(blue, red, 10, "magic", "auto_attack")
-        assert blue.damage_dealt == pytest.approx(13 * game.damage_multiplier * 100 / (100 + red.stats["resistance"]))
+        assert blue.damage_dealt == pytest.approx(13 * game.damage_multiplier * 100 / (100 + red.stats["armor"]))
     send(game, blue, "cancel_buff", abilityId=key)
     assert blue.stats["moveSpeed"] == speed and not tactics.active(blue, key, now) and not blue.hots
 

@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from math import atan2, sqrt
 
+from .combat_stats import mitigate
 from .inputs import input_direction, movement_vector
 
 # Keep the rendered arc and camera in client/src/jump.ts in sync.
@@ -72,9 +73,10 @@ def land(player, now, floor):
     return 0.
 
 
-def fall_damage(player, drop, tuning):
+def fall_damage(player, drop, tuning, armor):
     excess = max(0., drop - tuning["safeHeight"])
-    return min(player.hp, player.stats["maxHealth"] * excess * tuning["healthPerMeter"])
+    raw = player.stats["maxHealth"] * excess * tuning["healthPerMeter"]
+    return min(player.hp, mitigate(raw, armor))
 
 
 def flight(player, now):

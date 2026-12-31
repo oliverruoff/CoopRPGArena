@@ -4,6 +4,13 @@
     "hunter": {"auto": 0.918, "ability": 0.95},
     "rogue": {"auto": 0.85, "ability": 0.95}
   },
+  "tankGear": {
+    "warrior": {"attackPower": 0.47, "autoAttackDamage": 0.47},
+    "paladin": {"attackPower": 0.35, "spellPower": 0.35, "autoAttackDamage": 0.35}
+  },
+  "tankStances": {
+    "druid_bear_form": {"attackPower": 0.5, "spellPower": 0.3, "autoAttackDamage": 0.55}
+  },
   "excludedAbilities": ["paladin_lay_on_hands"],
   "baseStats": {
     "warrior": {"maxHealth": 148, "autoAttackDamage": 10},
@@ -41,7 +48,7 @@
   },
   "descriptions": {
     "mage_polymorph": "Turn an enemy into a wandering sheep for 6s. It slowly heals until damaged.",
-    "deathknight_death_pact": "Heal instantly for 25% of maximum health, then lose 12% of maximum health over 8s. The debt bypasses armor and shields.",
+    "deathknight_death_pact": "Heal instantly for 25% of maximum health, then lose 12% of maximum health over 8s. Armor reduces the debt. Shields do not absorb it.",
     "shaman_riptide": "Instantly heal your target and allies within 8 m, then continue healing them over time.",
     "shaman_healing_stream_totem": "Place a totem that heals allies within 6 m every 1.6 seconds for 15 seconds."
   }

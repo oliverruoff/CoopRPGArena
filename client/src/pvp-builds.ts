@@ -78,7 +78,8 @@ export function installSavedBuilds(lobby: HTMLElement, send: (msg: Record<string
       const { name, abilitySlots } = preset;
       // Refund retired speed ranks in both browser and profile presets. Keep
       // the original saved build until the player chooses to replace it.
-      const build = preset.build.filter(choice => choice !== "stat:move_speed");
+      const build = preset.build.filter(choice => choice !== "stat:move_speed")
+        .map(choice => choice === "stat:resistance" ? "stat:armor" : choice);
       load.setAttribute("aria-label", "Load " + name);
       load.querySelector("b")!.textContent = name;
       const summary = load.querySelector("small")!;

@@ -14,7 +14,7 @@ from . import battleground, bot_roles, bots, emberfall, end_match, suncrest
 from . import pvp_moonwake as moonwake
 from .builds import BUILD_ACTIONS, BUILD_POINTS, MAX_PVP_SPELLS, PVP_ATTRIBUTES, PVP_KITS, BuildRules
 from .casting import stop_cast, swing_state
-from . import dark_classes as dark, tactics
+from . import combat_stats, dark_classes as dark, tactics
 from .charge import Charge, HeroicLeap
 from .food import collect_roll, conjure_rolls, tick_roll
 from .inputs import combat_events, ground_coordinates, input_direction, is_moving, movement_keys
@@ -105,6 +105,7 @@ class PvPPlayer:
     rejoin_ticket: str | None = None
     team: str | None = None
     class_id: str | None = None
+    combat_role: str = "damage"
     ready: bool = False
     end_match_vote: bool = False
     spectator: bool = False
@@ -214,13 +215,18 @@ class PvPGame(BuildRules):
             self.classes[hero]["baseStats"].update(stats)
             if "maxResource" in stats and self.classes[hero]["startingResource"] > 0:
                 self.classes[hero]["startingResource"] = stats["maxResource"]
+        for hero, stats in balance["tankGear"].items():
+            self.classes[hero]["tankGear"]["statMultipliers"].update(stats)
+        for spell, stats in balance["tankStances"].items():
+            self.abilities[spell]["effects"][0]["statMultipliers"].update(stats)
         for spell, overrides in balance["effects"].items():
             for effect in self.abilities[spell]["effects"]:
                 effect.update(overrides.get(effect["type"], {}))
         for spell, description in balance["descriptions"].items():
             self.abilities[spell]["description"] = description
-        self._battleground_spells = battleground.spell_book(self._arena_spells)
         self.constants = load_json("constants.json")
+        combat_stats.fixed_build_stats(self.classes, self._arena_spells, self.constants["fixedBuildPowerShare"])
+        self._battleground_spells = battleground.spell_book(self._arena_spells)
         self.players: dict[str, PvPPlayer] = {}
         self.profiles = store or ProfileStore()
         self.profiles.rosters.append(self.players)
@@ -1490,10 +1496,10 @@ class PvPGame(BuildRules):
                 raw *= 1.30
             if tactics.active(target, battleground.BERSERK, now):
                 raw *= 1.10
-        mitigation = target.stats.get("armor" if school == "physical" else "resistance", 0)
         mark = .05 if tactics.active(target, tactics.MARK, now, source.id) else 0
         critical = random.random() < source.stats.get("critChance", 0) + mark
-        damage = raw * (source.stats.get("critMultiplier", 1.5) if critical else 1) * 100 / (100 + mitigation) * self.damage_multiplier
+        power = raw * (source.stats.get("critMultiplier", 1.5) if critical else 1)
+        damage = combat_stats.mitigate(power, target.stats.get("armor", 0)) * self.damage_multiplier
         if ability_id == "deathknight_plague_presence":
             damage, critical = raw, False
         else:
@@ -1533,7 +1539,7 @@ class PvPGame(BuildRules):
             self._eliminate_locked(target, source)
 
     def _fall_damage_locked(self, player: PvPPlayer, now: float, drop: float) -> None:
-        damage = motion.fall_damage(player, drop, self.constants["fallDamage"])
+        damage = motion.fall_damage(player, drop, self.constants["fallDamage"], player.stats["armor"])
         if not damage or tactics.protected(player, now) or player.shield > 10000:
             return
         if suncrest.opening(player):
@@ -1686,8 +1692,10 @@ class PvPGame(BuildRules):
         # Forms and temporary buffs may end in either order. Always derive
         # their combination from the original build to avoid permanent boosts.
         self._preview_stats_locked(player)
-        if player.shapeshift_form:
-            form = self.abilities[f"druid_{player.shapeshift_form}_form"]["effects"][0]
+        stance = (f"druid_{player.shapeshift_form}_form" if player.shapeshift_form else
+                  "deathknight_frost_presence" if player.bond.presence == "frost" else None)
+        if stance:
+            form = self.abilities[stance]["effects"][0]
             for stat, multiplier in form.get("statMultipliers", {}).items():
                 player.stats[stat] *= multiplier
             for stat, add in form.get("statAdds", {}).items():
@@ -1857,11 +1865,15 @@ class PvPGame(BuildRules):
         return {
             "id": p.id, "name": p.name, "team": p.team, "classId": p.class_id, "ready": p.ready,
             "isBot": p.is_bot, "wins": p.wins, "surrendered": p.surrendered,
+            **({"combatRole": p.combat_role} if p.class_id in combat_stats.SHIELD_CLASSES else {}),
             **({"botRole": p.bot_role} if p.is_bot else {}),
             **({"randomClass": True} if p.random_class else {}),
             **({"rejoinId": p.rejoin_ticket.split(".")[0]} if p.disconnected_at is not None and p.rejoin_ticket else {}),
             "spectator": p.spectator, "disconnected": p.disconnected_at is not None, "build": p.build,
             "stats": dict(p.stats, moveSpeed=p.move_speed) if p.mounted else p.stats,
+            # Other builds use the base values already sent in the class catalog.
+            **({"baseStats": combat_stats.equipped_stats(p, self.classes[p.class_id])}
+               if p.combat_role == "tank" and p.class_id in combat_stats.SHIELD_CLASSES else {}),
             "abilities": known, "abilitySlots": slots,
             "position": {"x": round(p.x, 2), "y": round(p.y, 2), "z": round(p.z, 2)}, "facing": round(p.facing, 2),
             "hp": round(p.hp, 1), "maxHealth": round(p.stats.get("maxHealth", 1), 1),
@@ -1957,7 +1969,7 @@ class PvPGame(BuildRules):
             return {"ok": True}
 
     def _equip_bot_locked(self, player: PvPPlayer, hero: str, name: str | None = None) -> None:
-        player.class_id = hero
+        combat_stats.equip(player, hero, player.bot_role)
         player.name = (name or f"Bot · {self.classes[hero]['name']}")[:18]
         player.ability_slots.clear()
         self._equip_kit_locked(player)

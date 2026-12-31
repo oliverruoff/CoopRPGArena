@@ -4,6 +4,7 @@ from __future__ import annotations
 import time
 
 from . import tactics
+from .encounters import in_danger
 from .molten_guards import ANNIHILATOR, ELEMENTAL, FIRESWORN, GUARD_DISPELS, REAVER, SURGER
 from .raid_data import GOLEMAGG, MAGMADAR, SHAZZRAH
 
@@ -51,7 +52,7 @@ class MoltenEffects:
         state = super()._player_dict(player, now)
         state["feared"] = bool(tactics.active(player, "boss_panic", now))
         if tactics.active(player, "boss_lucifron_curse", now):
-            state["stats"] = dict(player.stats, resourceCostMultiplier=2 * player.stats["resourceCostMultiplier"])
+            state["stats"] = dict(state["stats"], resourceCostMultiplier=2 * player.stats["resourceCostMultiplier"])
         return state
 
     def _heal_amount_locked(self, player, amount):
@@ -62,6 +63,11 @@ class MoltenEffects:
     def _start_enemy_cast_locked(self, enemy, target, ability_id, now):
         if not enemy.boss:
             target = self._guard_target_locked(enemy, target, ability_id, now)
+        elif ability_id == "boss_lava_bomb":
+            # Breath threatens the front. Aim the double impact at the
+            # closest visible ally instead of stacking both on the tank.
+            others = (p for p in self._visible_allies_locked(enemy, now) if self._distance(p, enemy) <= 30)
+            target = min(others, key=lambda p: self._distance(p, enemy), default=target)
         super()._start_enemy_cast_locked(enemy, target, ability_id, now)
         if ability_id == "boss_teleport" and enemy.casting:
             victim = self.players.get(enemy.casting["targetId"])
@@ -83,6 +89,12 @@ class MoltenEffects:
             if key == "boss_blink" and not tactics.frozen(boss, now):
                 boss.threat.clear()
                 boss.target_id = None
+            elif key == "boss_magma_splash":
+                # Leaving the blast cools the armor melted by Golemagg's
+                # melee hits. Standing inside with a shield does not.
+                for hero in self.players.values():
+                    if not in_danger(warning, hero.x, hero.z):
+                        hero.active_effects[:] = [e for e in hero.active_effects if e["abilityId"] != key]
             elif key == "boss_shazzrah_curse":
                 self._upsert_active_effect_locked(boss, boss.id, "mc_dampen", "buff", 8, now)
             elif key == "boss_reflection":
@@ -90,9 +102,9 @@ class MoltenEffects:
                     self._upsert_active_effect_locked(guard, boss.id, "mc_reflection", "buff", 4, now)
         super()._resolve_warnings_locked(now)
 
-    def _dot_locked(self, player, source, key, amount, school, interval, duration, now):
+    def _dot_locked(self, player, source, key, amount, school, interval, duration, now, *, heavy=False):
         player.dots[:] = [d for d in player.dots if d["abilityId"] != key]
-        player.dots.append(dict(abilityId=key, sourceId=source.id, amount=amount, school=school,
+        player.dots.append(dict(abilityId=key, sourceId=source.id, amount=amount, school=school, heavy=heavy,
                                 nextTick=now + interval, endAt=now + duration, tickInterval=interval))
         self._upsert_active_effect_locked(player, source.id, key, "debuff", duration, now)
 
@@ -114,6 +126,16 @@ class MoltenEffects:
         self._upsert_active_effect_locked(player, boss.id, key, "debuff", 8, now)
         player.active_effects[-1]["stacks"] = min(5, stacks + 1)
 
+    def _effective_armor(self, player, now):
+        # A cleanse or expiry also affects pending burns, without mutating
+        # the character's permanent equipment, attribute or form bonuses.
+        armor = super()._effective_armor(player, now)
+        if tactics.active(player, "mc_melt_armor", now):
+            armor *= .5
+        if debuff := tactics.active(player, "boss_magma_splash", now):
+            armor *= 1 - .18 * debuff["stacks"]
+        return armor
+
     def _warning_damage_locked(self, player, effect, source, scale, now):
         key = effect["abilityId"]
         if tactics.protected(player, now) or tactics.active(player, "paladin_divine_shield", now):
@@ -122,7 +144,8 @@ class MoltenEffects:
             self._upsert_active_effect_locked(player, source.id, key, "debuff", 10, now)
             return 0
         if key == "boss_doom":
-            self._dot_locked(player, source, key, player.stats["maxHealth"] * .4, "shadow", 5, 5.5, now)
+            self._dot_locked(player, source, key, self.boss_attacks[key]["minDamage"], "shadow", 5, 5.5, now,
+                             heavy=True)
             return 0
         if key == "boss_ignite_mana":
             if self.classes[player.class_id]["resourceType"] == "mana":
@@ -131,13 +154,10 @@ class MoltenEffects:
         if key == "boss_antimagic":
             player.shield = player.shield_until = 0
             player.active_effects[:] = [e for e in player.active_effects if e["abilityId"] != tactics.FROST_SHIELD]
-        scale *= self._guard_damage_scale(player, effect, now)
-        if effect["school"] != "physical":
-            if tactics.active(player, "boss_shazzrah_curse", now):
-                scale *= 2
-        elif debuff := tactics.active(player, "boss_magma_splash", now):
-            armor = player.stats.get("armor", 0)
-            scale *= (100 + armor) / (100 + armor * (1 - .18 * debuff["stacks"]))
+        if effect["school"] == "fire" and tactics.active(player, "mc_fire_vulnerability", now):
+            scale *= 1.5
+        if effect["school"] != "physical" and tactics.active(player, "boss_shazzrah_curse", now):
+            scale *= 2
         taken = super()._warning_damage_locked(player, effect, source, scale, now)
         if taken <= 0 or player.hp <= 0 or not source:
             return taken

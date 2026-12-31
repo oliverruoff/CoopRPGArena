@@ -186,7 +186,7 @@ def test_fort_ledge_damage_uses_the_actual_drop_once_at_landing(z, jump):
         if frame == 6:
             runner.input = {}
     assert not runner.jump and runner.y == pytest.approx(52.08)
-    expected = hp * .045 * max(0, height - runner.y - 6)
+    expected = hp * .045 * max(0, height - runner.y - 6) / (1 + runner.stats["armor"]/100)
     assert runner.hp == pytest.approx(hp - expected)
     assert runner.damage_taken == pytest.approx(expected)
     assert runner.damage_dealt == 0
@@ -203,7 +203,7 @@ def test_fear_off_a_ledge_does_not_skip_the_fall_while_stunned():
     runner.fear_angle = math.pi / 2
     for frame in range(1, 36):
         game._tick_player_locked(runner, 101+frame*.05, .05)
-    assert runner.damage_taken == pytest.approx(runner.stats["maxHealth"] * .045 * (62.68 - 52.08 - 6))
+    assert runner.damage_taken == pytest.approx(runner.stats["maxHealth"] * .045 * (62.68 - 52.08 - 6) / (1 + runner.stats["armor"]/100))
     assert not runner.jump
 
 

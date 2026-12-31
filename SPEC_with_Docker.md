@@ -332,17 +332,12 @@ Default:
 - Crit multiplier is 1.5x by default.
 - Crit applies to damage and healing unless specified otherwise.
 
-### Armor and Resistance
+### Armor
 
-Use simple mitigation:
-
-- Armor reduces physical damage.
-- Resistance reduces magical damage.
-
-Exact formula can be simple and tunable. Suggested formula:
+All incoming damage uses the target's effective armor. Warriors and Paladins choose their weapons and shield in the lobby. Druids gain tank armor in Bear Form and Death Knights gain it in Frost Presence. The same rules apply to waves, raids and PvP.
 
 ```text
-finalDamage = rawDamage * (100 / (100 + mitigationValue))
+finalDamage = rawDamage * 100 / (100 + max(0, armor))
 ```
 
 ---
@@ -364,7 +359,7 @@ Default values:
 ```text
 1 damage = 1 threat
 1 healing = 0.5 threat
-Tank threat modifier = 2.0x
+Tank threat modifier = 4.0x
 ```
 
 ### Enemy Target Selection
@@ -712,7 +707,7 @@ Upgrade options can include:
 - reduce cast time
 - increase resource regeneration
 - increase max health
-- increase armor/resistance
+- increase armor
 - increase crit chance
 - unlock new ability
 - add slow effect
@@ -733,7 +728,6 @@ maxResource
 attackPower
 spellPower
 armor
-resistance
 critChance
 critMultiplier
 moveSpeed

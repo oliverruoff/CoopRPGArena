@@ -578,7 +578,7 @@ def test_intervene_once_and_not_on_periodics(arena):
     assert before < priest.stats["maxHealth"] and warrior.hp == warrior.stats["maxHealth"]
     game._damage_locked(enemy, priest, 10, "physical", "auto_attack")
     assert before == priest.hp
-    assert warrior.stats["maxHealth"] - warrior.hp == pytest.approx(10 * .7 * .64 / 1.32)
+    assert warrior.stats["maxHealth"] - warrior.hp == pytest.approx(10 * .7 * .64 / (1 + warrior.stats["armor"]/100))
     game._damage_locked(enemy, priest, 10, "physical", "auto_attack")
     assert priest.hp < before
 

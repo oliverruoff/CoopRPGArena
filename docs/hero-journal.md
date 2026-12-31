@@ -38,7 +38,7 @@ You have one relic slot. Choosing a new item removes the previous bonus. Relics 
 
 | Relic | Tier I / II / III |
 | --- | --- |
-| Ember Aegis | +6 / 9 / 12 armor and resistance |
+| Ember Aegis | +6 / 9 / 12 armor |
 | Moonfang | +2 / 3 / 4 auto-attack damage |
 | Rift Prism | +4 / 6 / 8 percentage points of critical chance |
 | Sun Dial | +3 / 4 / 5 percentage points of cooldown reduction |

@@ -1,4 +1,8 @@
-type Hero = { classId: string | null; spectator?: boolean; isBot?: boolean; botRole?: string; ready: boolean };
+import type { CombatRole } from "./combat-role";
+type Hero = {
+  classId: string | null; spectator?: boolean; isBot?: boolean; botRole?: string; ready: boolean;
+  combatRole?: CombatRole; tankStanceLearned?: boolean;
+};
 const jobs = [
   { role: "tank", name: "Tank", need: 2, shape: "M12 2 4 5V11Q4 18 12 22Q20 18 20 11V5ZM12 6V17" },
   { role: "healer", name: "Healer", need: 2, shape: "M9 3H15V9H21V15H15V21H9V15H3V9H9Z" },
@@ -16,9 +20,10 @@ function coverage(players: Record<string, Hero>) {
       const role = hero.botRole;
       count[role === "tank" || role === "healer" ? role : "damage"]++;
     } else if (hero.classId) {
-      if (["paladin", "druid"].includes(hero.classId)) flexible++;
-      else if (["warrior", "deathknight"].includes(hero.classId)) tanks++;
-      else if (["priest", "shaman"].includes(hero.classId)) healers++;
+      if (hero.combatRole === "tank") count.tank++;
+      else if (hero.tankStanceLearned && hero.classId === "druid") flexible++;
+      else if (hero.tankStanceLearned) tanks++;
+      else if (["priest", "shaman", "druid"].includes(hero.classId)) healers++;
       else count.damage++;
     }
   }

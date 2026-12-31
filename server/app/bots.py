@@ -4,7 +4,7 @@ import random
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from . import battleground, bot_roles, tactics, emberfall_bots, suncrest, suncrest_bots
+from . import battleground, bot_roles, combat_stats, tactics, emberfall_bots, suncrest, suncrest_bots
 from .encounters import danger_clearance, in_danger
 
 HEALING = {
@@ -60,7 +60,7 @@ def upgrade(game, bot):
             order = healing[:1] + skills[:2] + healing[1:] + skills[2:]
             priority = ["learn:" + hero + "_" + skill for skill in order]
             power = "spell_power" if bot.stats["spellPower"] > bot.stats["attackPower"] else "attack_power"
-            priority += ["max_health", power, "armor", "crit", "regen", "attack_speed", "resistance"]
+            priority += ["max_health", power, "armor", "crit", "regen", "attack_speed"]
         else:
             priority = bot_roles.upgrades(bot)
         choices = {item["id"] for item in bot.pending_upgrades}
@@ -368,7 +368,11 @@ def actions(bot, enemy, distance, hurt, pvp=False):
         if role == "tank" and fraction(bot) < .75 and not bot.shield:
             yield "bone_aegis"
         if distance > 4:
-            yield "death_grip"
+            # Keep Grip for a cast or a pull into allied reach. A long
+            # opening pull strands the Death Knight away from the party.
+            hold_grip = pvp and role == "tank" and enemy.bot_role == "healer" and distance > 10
+            if not hold_grip or enemy.casting:
+                yield "death_grip"
             if role in ("damage", "tank"):
                 yield "chains_of_ice"
         if role == "damage" and fraction(enemy) <= .35:
@@ -412,7 +416,7 @@ def protect(game, bot, foe, now, pvp):
             # Buff the front line first, then yourself. Leave mana for an emergency heal.
             if bot.resource < 60:
                 return False
-            target = next((p for p in allies(game, bot, pvp) if p.bot_role == "tank"
+            target = next((p for p in allies(game, bot, pvp) if combat_stats.is_tank(p)
                            and not tactics.active(p, key, now) and game._distance(p, bot) <= 18), bot)
         if tactics.active(target, key, now):
             return False
@@ -443,6 +447,12 @@ def role_priority(game, bot, foe, pvp):
         # hold the boss instead of following damage dealers onto small adds.
         friendly = game.players.get(foe.target_id)
         priority = 8 if not pvp and foe.boss else 0
+        if pvp and bot.class_id == "deathknight":
+            # Frost can disrupt a heal and pull its caster into the group.
+            if casting_at(game, foe, "ally"):
+                priority += 25
+            elif foe.bot_role == "healer":
+                priority += 13
         if friendly and friendly is not bot and (not pvp or friendly.team == bot.team):
             priority += 13 if friendly.bot_role == "healer" else 9
         return priority

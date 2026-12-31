@@ -61,7 +61,7 @@ def _room(n, name, boss, title, hint, phase, packs, cover, rotation, hp, damage,
                     for i, (x, z, radius) in enumerate(cover) for sign in (-1, 1))
     return Chamber(name, boss, title, hint, phase, tuple(team(*pack) for pack in packs), objects,
                    tuple("boss_nx_" + spell for spell in rotation.split()), hp, damage, reach,
-                   18 if reach < 5 else 8, 11 if reach < 5 else 20)
+                   18 if reach < 5 else 8)
 
 
 ROOMS = (
@@ -122,7 +122,7 @@ ROOMS = (
           ((17, -8, 1.7), (10, 2, 1.7), (16, 13, 1.9)), "slime injection", 1990, 32),
     _room(12, "Kennel of Bones", GLUTH, "Gluth",
           "Keep Zombie Chow away from Gluth. Hunters can soothe Frenzy.",
-          "Decimate reduces the living and the zombies to 5%. Heal the tank and finish the wave.",
+          "Armor softens Decimate. Zombies drop to 5%. Heal the tank and finish the wave.",
           ((16020, 16022, 16018), (16021, 16029, 16024)),
           ((11, -12, 2.1), (14, -2, 1.6), (9, 9, 1.8)), "wound", 2180, 33),
     _room(13, "Tesla Platforms", THADDIUS, "Thaddius",

@@ -64,7 +64,7 @@ const moltenEffects: Record<string, string> = {
   mc_inspire: "Pull the Priest more than 6 m from Sulfuron to stop the damage and speed boost.",
   mc_magma_bond: "Separate the Rager from Golemagg by more than 6 m to stop the damage and speed boost.",
   mc_fire_vulnerability: "Fire hits deal 50% more damage. Dispel the mark.",
-  mc_melt_armor: "Armor is halved. Dispel or avoid physical hits.",
+  mc_melt_armor: "Armor is halved. Dispel or avoid incoming damage.",
   mc_ignite: "Dispel the fire damage over time.",
   mc_dominate_mind: "Dispel to regain control.",
   mc_stomp: "Stunned by Ground Stomp.",

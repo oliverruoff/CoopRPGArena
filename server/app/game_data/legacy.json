@@ -8,7 +8,7 @@
     "aegis": {"name": "Bastion", "label": "+2 armor", "stat": "armor", "mode": "add", "value": 2}
   },
   "relics": {
-    "aegis": {"name": "Ember Aegis", "label": "+{0} armor & resistance", "stats": ["armor", "resistance"], "values": [6, 9, 12], "color": "#ffa866"},
+    "aegis": {"name": "Ember Aegis", "label": "+{0} armor", "stats": ["armor"], "values": [6, 9, 12], "color": "#ffa866"},
     "fang": {"name": "Moonfang", "label": "+{0} auto damage", "stats": ["autoAttackDamage"], "values": [2, 3, 4], "color": "#b2cbff"},
     "prism": {"name": "Rift Prism", "label": "+{0}% critical chance", "stats": ["critChance"], "values": [4, 6, 8], "percent": true, "color": "#ff9ab3"},
     "dial": {"name": "Sun Dial", "label": "+{0}% cooldown reduction", "stats": ["cooldownReduction"], "values": [3, 4, 5], "percent": true, "color": "#ffd578"},

@@ -803,7 +803,7 @@ export function createHero(root: TransformNode, kind: string, relic?: string) {
   }
   const arms = sides.map((d) => makeArm(upper, kind, d, relic));
   const legs = sides.map((d) => makeLeg(model, kind, d));
-  equip(kind, arms[0].hand, arms[1].hand);
+  equip(kind, arms[0].hand, arms[1].hand, root.metadata.combatRole === "tank");
   const prop = (suffix:string) => root.getChildMeshes().find(m=>m.name.endsWith("-"+suffix))!;
   const archery = kind==="hunter" ? {bow:prop("bow"),arrow:prop("arrow"),string:prop("bow-string")} : undefined;
   root.metadata.rig = { chest, neck, cloak: cape, arms, legs, archery } satisfies Rig;
@@ -825,6 +825,8 @@ export function poseHero(
   if (!rig) return;
   const { chest, neck, arms, legs } = rig;
   const kind = root.metadata.classId;
+  const twoHanded = kind === "deathknight" ||
+    (root.metadata.combatRole !== "tank" && (kind === "paladin" || kind === "warrior"));
   const horse: TransformNode | undefined = root.metadata.warhorse;
   const casting = root.metadata.castId as string | undefined;
   const mounting = casting === "emberfall_warhorse";
@@ -984,7 +986,7 @@ export function poseHero(
     skirt.scaling.set(1, Math.min(1, chest.position.y / .806) - .22 * tuck, 1 + .32 * move + .26 * tuck);
   }
   for (const { arm, elbow, hand: grip, d } of arms) {
-    if (kind === "paladin" || kind === "deathknight") arm.rotationQuaternion = elbow.rotationQuaternion = grip.rotationQuaternion = null;
+    if (twoHanded) arm.rotationQuaternion = elbow.rotationQuaternion = grip.rotationQuaternion = null;
     const lead = d === side || motion === "cross";
     const idle = Math.sin(time * 2.14 + 0.6 * d);
     const guard = kind === "deathknight" || kind === "warrior" || kind === "paladin" ? 0.21 : kind === "rogue" ? 0.25 : 0.04;
@@ -1027,8 +1029,8 @@ export function poseHero(
       flex = 0.45 - 1.11 * release;
       y = d * 0.24;
       pitch = -0.48 - 1.09 * release;
-    } else if (motion === "brace" || (kind === "warrior" && !lead)) {
-      const guardBack = kind === "warrior" && cut;
+    } else if (motion === "brace" || (!twoHanded && (kind === "warrior" || kind === "paladin") && !lead)) {
+      const guardBack = cut;
       x = guardBack ? -0.38 : 0.67;
       flex = 0.53;
       y = guardBack ? 0.51 : d * 0.44;
@@ -1118,15 +1120,15 @@ export function poseHero(
     sword.elbow.rotation.x = .18;
     sword.hand.rotation.set(1.38,0,-.08);
   }
-  if (kind === "paladin" || kind === "deathknight") {
-    const blade = kind === "deathknight";
+  if (twoHanded) {
+    const blade = kind !== "paladin";
     const striking = chop || cut || motion === "spin";
     if(casting==="deathknight_army_of_the_dead"){
       const plant=smooth(progress*13);
       chest.rotation.set(-.164*plant,0,0);
       neck.rotation.x=.096*plant+.029*Math.sin(time*12.566);
-      poseTwoHanded(rig,plant,plant,"army",0,1,true);
-    }else poseTwoHanded(rig, striking || blade ? weight : 0, release, motion, step * move, striking || blade ? 1 : 1 - weight, blade);
+      poseTwoHanded(rig,plant,plant,"army",0,1,kind);
+    }else poseTwoHanded(rig, striking || blade ? weight : 0, release, motion, step * move, striking || blade ? 1 : 1 - weight, kind);
   }
   if (rig.archery) poseBow(rig, aim ? weight : 0, release, up);
   // Place the feet along travel even when the hips face partly across it.
@@ -1241,8 +1243,9 @@ function poseBattleground(rig:Rig,kind:string,phase:number,move:number,mounting:
 
 // The haft defines both wrist targets in chest space. Bend each elbow outwards,
 // using the two actual bone lengths so the hands stay on the shaft during impact.
-function poseTwoHanded(rig: Rig, swing: number, release: number, motion: string | undefined, stride: number, hold: number, blade: boolean) {
+function poseTwoHanded(rig: Rig, swing: number, release: number, motion: string | undefined, stride: number, hold: number, kind: string) {
   if (hold <= 0) return;
+  const blade = kind !== "paladin";
   const sweep = motion === "cut" || motion === "spin";
   const casting = blade && !sweep && motion !== "chop" && motion !== "stomp";
   const strikePitch = motion==="army" ? -2.96 : casting ? (motion === "pull" ? -1.28 + release * .94 : -.32)
@@ -1252,9 +1255,10 @@ function poseTwoHanded(rig: Rig, swing: number, release: number, motion: string 
   const restTilt = blade ? -.72 : -.94;
   const tilt = restTilt + swing * ((sweep ? -.52 + .83 * release : -.16) - restTilt);
   // Turn the cutting edge into the arc of an overhead strike.
-  const roll = blade && !sweep ? -Math.PI / 2 : 0;
+  const roll = blade && !sweep ? (kind === "warrior" ? 1 : -1) * Math.PI / 2 : 0;
+  const restRoll = kind === "warrior" ? .53 : blade ? -.37 : -.83;
   const orientation = Quaternion.FromEulerAngles(pitch, 0, tilt)
-    .multiply(Quaternion.RotationAxis(Vector3.Up(), (blade ? -.37 : -.83) * (1 - swing) + roll * swing));
+    .multiply(Quaternion.RotationAxis(Vector3.Up(), restRoll * (1 - swing) + roll * swing));
   const axis = Vector3.Up().applyRotationQuaternion(orientation);
   const center = new Vector3(.026,(blade ? 1.073 : 1.055) + stride * .024, blade ? -.343 : -.401);
   const targetHeight = sweep ? 1.17 : 1.423 - release * .347;

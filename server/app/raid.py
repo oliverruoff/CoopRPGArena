@@ -5,7 +5,7 @@ import math
 import time
 from typing import Any
 
-from . import bots, tactics
+from . import bots, combat_stats, tactics
 from .encounters import in_danger
 from .builds import BUILD_ACTIONS, BUILD_POINTS, MAX_PVP_SPELLS, PVP_ATTRIBUTES, BuildRules
 from .game import Enemy, Game, Player, load_json
@@ -63,6 +63,8 @@ class RaidExpedition(BuildRules, Game):
                 hero["baseStats"][stat] += growth * tuning["baseGrowth"]
             # Display these values in the lobby and scale investment from them.
             hero["baseStats"].update(tuning["defenses"][key])
+        combat_stats.fixed_build_stats(self.classes, self.abilities, self.constants["fixedBuildPowerShare"],
+                                       tuning["baseGrowth"])
         self.bosses = {room.boss: room.boss_stats() for room in self.rooms}
         self.enemies_data = self.guards.copy()
         self.enemy_attacks.update(self.guard_attacks)
@@ -89,7 +91,7 @@ class RaidExpedition(BuildRules, Game):
 
     def _preview_stats_locked(self, player: Player) -> None:
         super()._preview_stats_locked(player)
-        player.base_stats = dict(self.classes[player.class_id]["baseStats"]) if player.class_id else {}
+        player.base_stats = combat_stats.equipped_stats(player, self.classes[player.class_id]) if player.class_id else {}
 
     def _profile_changed_locked(self, player: Player, action: str) -> None:
         if action == "logout_profile":
@@ -99,16 +101,19 @@ class RaidExpedition(BuildRules, Game):
         return super()._valid_build_locked(player) and len(player.abilities) == MAX_PVP_SPELLS
 
     def _equip_bot_locked(self, bot: Player, hero: str) -> None:
-        bot.class_id = hero
+        combat_stats.equip(bot, hero, bot.bot_role)
         bot.name = f"Bot · {self.classes[hero]['name']}"[:18]
         bot.ability_slots.clear()
         self._equip_kit_locked(bot)
-        if hero == "warrior" and bot.bot_role == "tank":
-            bot.build[bot.build.index("spell:warrior_intervene")] = "spell:warrior_taunting_blow"
-            self._sync_loadout_locked(bot)
         self._preview_stats_locked(bot)
         bot.think_at = 0
         bot.ready = True
+
+    def _equip_kit_locked(self, player: Player) -> None:
+        super()._equip_kit_locked(player)
+        if player.class_id == "warrior" and player.combat_role == "tank":
+            player.build[player.build.index("spell:warrior_intervene")] = "spell:warrior_taunting_blow"
+            self._sync_loadout_locked(player)
 
     def _start_match_locked(self) -> None:
         if any(self._is_present_locked(p) and not self._valid_build_locked(p) for p in self.players.values()):
@@ -123,6 +128,8 @@ class RaidExpedition(BuildRules, Game):
     def _player_dict(self, player, now):
         result = super()._player_dict(player, now)
         result["build"] = player.build
+        if self.match_state == "lobby" and player.class_id in combat_stats.TANK_STANCES:
+            result["tankStanceLearned"] = combat_stats.TANK_STANCES[player.class_id] in player.abilities
         return result
 
     @property
@@ -451,6 +458,10 @@ class RaidExpedition(BuildRules, Game):
             bot.target_id = None
             if self.stage == "gate" or not self.enemies:
                 continue
+            if bot.bot_role == "tank" and not combat_stats.is_tank(bot):
+                stance = combat_stats.TANK_STANCES.get(bot.class_id)
+                if stance in bot.ability_slots and now >= bot.global_cooldown_until:
+                    self._cast_ability_locked(bot, bot.ability_slots[stance])
             if pull and bot.bot_role == "tank":
                 # Move through ordinary collision and sight checks. From behind,
                 # a tank can still open with its regular melee auto attack.
@@ -537,7 +548,7 @@ class RaidExpedition(BuildRules, Game):
                 self._phase = boss.phase
                 self.wave["hint"] = self.chamber.phase_hint
                 if boss.type == "spire_stag" and boss.phase == 3:
-                    boss.armor = boss.resistance = 0
+                    boss.armor = 0
                 if boss.phase == 2:
                     if boss.type == "spire_eagle":
                         boss.threat.clear()
@@ -613,12 +624,14 @@ class RaidExpedition(BuildRules, Game):
             # shared death, credit, wipe and revive handling in Game.
             if tactics.protected(player, now) or tactics.active(player, "paladin_divine_shield", now):
                 return 0
-            taken, player.hp = player.hp, 0
+            raw = self.constants["raidScaling"]["lethalDamage"]
+            taken = min(player.hp, self._mitigate(raw, self._effective_armor(player, now)))
+            player.hp -= taken
             return taken
         if ability == "auto_attack" and source and source.boss:
             scale *= self.boss_auto_multiplier
         elif ability in self.boss_attacks:
-            # The same raw hit for every target. Armor, resistance, defensive
+            # The same raw hit for every target. Armor, defensive
             # spells and health determine how much of a life bar it costs.
             attack = self.boss_attacks[ability]
             floor = attack.get("minDamage", BOSS_SPECIAL_MIN_DAMAGE)

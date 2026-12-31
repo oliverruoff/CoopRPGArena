@@ -1,5 +1,6 @@
 import { crescentStaff } from "./druid";
 import { glaive } from "./rogue";
+import { greataxe, sunShield, warhammer } from "./illustrated-weapons";
 import type { TransformNode } from "@babylonjs/core";
 import { Sculpt, type Point, type Row } from "./sculpt";
 
@@ -615,7 +616,7 @@ function sunforgeHammer(hand: TransformNode) {
 }
 
 import { runeBlade, demonFocus } from "./dark-heroes";
-export function equip(classId: string, left: TransformNode, right: TransformNode): void {
+export function equip(classId: string, left: TransformNode, right: TransformNode, tank: boolean): void {
   switch (classId) {
     case "deathknight":
       runeBlade(right);
@@ -625,8 +626,10 @@ export function equip(classId: string, left: TransformNode, right: TransformNode
       tome(left,false);
       break;
     case "warrior":
-      bulwark(left);
-      longsword(right);
+      if (tank) {
+        bulwark(left);
+        longsword(right);
+      } else greataxe(right);
       break;
     case "hunter":
       arrow(left);
@@ -653,7 +656,10 @@ export function equip(classId: string, left: TransformNode, right: TransformNode
       tideGuard(right);
       break;
     case "paladin":
-      sunforgeHammer(right);
+      if (tank) {
+        sunShield(left);
+        warhammer(right);
+      } else sunforgeHammer(right);
       break;
   }
 }

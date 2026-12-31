@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 
 from .casting import stop_cast
-from . import dark_classes as dark
+from . import combat_stats, dark_classes as dark
 from .inputs import ground_coordinates
 
 REFLECT = "warrior_spell_reflection"
@@ -47,7 +47,7 @@ WEAPONS = {
 # Ratios apply to attributes a player can train, not reach, crit multiplier or geometry.
 KING_STATS = {stat: 1.1 for stat in (
     "maxHealth", "maxResource", "attackPower", "spellPower", "moveSpeed", "critChance",
-    "armor", "resistance", "resourceRegen", "cooldownReduction", "castSpeed", "autoAttackDamage",
+    "armor", "resourceRegen", "cooldownReduction", "castSpeed", "autoAttackDamage",
 )}
 KING_STATS.update(resourceCostMultiplier=.9, autoAttackInterval=1 / 1.1)
 
@@ -228,6 +228,10 @@ def stat_factor(player, stat):
     return math.prod(b["multiplier"] for b in player.stat_buffs if b.get("stat") == stat)
 
 
+def permanent_factor(player, stat):
+    return player.stance_multipliers.get(stat, 1) * stat_factor(player, stat)
+
+
 def cap_resources(player, old_health):
     if old_health and player.stats["maxHealth"] != old_health:
         player.hp *= player.stats["maxHealth"] / old_health
@@ -279,7 +283,7 @@ def cancel_buff(game, player, key, now, pvp):
     if not isinstance(key, str) or player.dead or player.spectator or player.disconnected_at is not None:
         return
     if player.bond.presence and key == f"deathknight_{player.bond.presence}_presence":
-        player.bond.presence = None
+        dark.set_presence(game, player, None, pvp)
         return
     if not any(e["kind"] == "buff" and e["abilityId"] == key and
                (e.get("permanent") or (e.get("endAt") or 0) > now) for e in player.active_effects):
@@ -354,8 +358,10 @@ def auto_attack(game, player, *, pvp):
     if wand and not pvp:
         scaling = wand["pveScaling"]
         player.resource = min(stats["maxResource"], player.resource + wand["pveMana"])
-    damage = stats.get("autoAttackDamage", 5) + max(
-        stats.get("attackPower", 0) * .35, stats.get("spellPower", 0) * scaling)
+    power = stats.get("attackPower", 0) * .35
+    if player.class_id not in combat_stats.SHIELD_CLASSES and player.class_id not in combat_stats.TANK_STANCES:
+        power = max(power, stats.get("spellPower", 0) * scaling)
+    damage = stats.get("autoAttackDamage", 5) + power
     return damage, wand.get("school", "physical")
 
 
@@ -461,7 +467,8 @@ def debt_tick(game, player, dot, now, pvp):
         dot["nextTick"] += 1
         if protected(player, now):
             continue
-        amount = min(dot["amount"], player.hp)
+        armor = player.stats["armor"] if pvp else game._effective_armor(player, now)
+        amount = min(combat_stats.mitigate(dot["amount"], armor), player.hp)
         player.hp -= amount
         if pvp:
             game._damage_mount_locked(player, amount)

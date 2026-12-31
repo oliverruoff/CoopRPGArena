@@ -19,6 +19,7 @@ def clock(monkeypatch):
 def fight(n):
     game = NaxxGame()
     party = [game.add_player_locked() for _ in range(3)]
+    party[0].bot_role = party[1].bot_role = "tank"
     for hero, role in zip(party, ("warrior", "paladin", "priest")):
         game._equip_bot_locked(hero, role)
     game._start_match_locked()
@@ -31,7 +32,7 @@ def fight(n):
     for index, hero in enumerate(party):
         hero.x, hero.z = index, 7
         hero.hp = hero.stats["maxHealth"] = 1000
-        hero.stats.update(armor=0, resistance=0, critChance=0)
+        hero.stats.update(armor=0, critChance=0)
     return game, boss, party
 
 

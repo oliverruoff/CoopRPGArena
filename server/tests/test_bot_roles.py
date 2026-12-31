@@ -28,6 +28,20 @@ def lobby(kind):
     return game, human
 
 
+def test_frost_tank_saves_long_range_grip_to_disrupt_healing():
+    game, _ = lobby(PvPGame)
+    tank = game._add_bot_locked("blue", "deathknight", "Tank", True, "tank")
+    healer = game._add_bot_locked("red", "priest", "Healer", True, "healer")
+    fighter = game._add_bot_locked("red", "rogue", "Rogue", True, "damage")
+    tank.bond.presence = "frost"
+    assert bots.role_priority(game, tank, healer, True) > bots.role_priority(game, tank, fighter, True)
+    assert "death_grip" not in bots.actions(tank, healer, 14, None, True)
+    assert "death_grip" in bots.actions(tank, healer, 8, None, True)
+    assert "death_grip" in bots.actions(tank, fighter, 14, None, True)
+    healer.casting = {"abilityId": "priest_heal"}
+    assert "death_grip" in bots.actions(tank, healer, 14, None, True)
+
+
 async def recruit(game, human, hero, role, side="ally"):
     await game.handle_message(human.id, dict(type="add_training_bot", side=side, classId=hero, botRole=role))
     return list(game.players.values())[-1]
@@ -170,7 +184,7 @@ async def test_random_roles_restrict_the_roll_on_change_and_rematch(kind, ffa, m
             assert game._valid_build_locked(bot) and not bot.lobby_upgrades
             game._restart_to_lobby_locked()
         else:
-            assert {u["id"] for u in bot.lobby_upgrades} == {"max_health", "armor", "resistance"}
+            assert {u["id"] for u in bot.lobby_upgrades} == {"max_health", "armor", "cooldown_reduction"}
             game._restart_to_lobby_locked()
 
 

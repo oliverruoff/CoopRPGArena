@@ -10,13 +10,14 @@ def _lethal(name, hint, radius, **options):
     return _cast(name, "Lethal! " + hint, radius, 4, lethal=True, cooldown=9, **options)
 
 
-BOSS_ATTACKS = {
+BOSS_ATTACKS = {key: {"minDamage": 285, **spell} for key, spell in {
     "boss_lucifron_curse": _cast("Lucifron's Curse", "Dispel to restore normal ability costs", 17, 1.8,
                                  power=0, school="shadow", shape="self"),
-    "boss_doom": _cast("Impending Doom", "Dispel before the delayed shadow burst", 5, 2.25, 0, "shadow"),
+    "boss_doom": _cast("Impending Doom", "Leave the circles or dispel before the shadow burst",
+                       5, 2.25, 0, "shadow"),
     "boss_magma_breath": _cast("Lava Breath", "Step behind Magmadar or leave the cone", 17, 2.3,
                                shape="cone", halfAngle=.56),
-    "boss_panic": _cast("Panic", "Move out of fear range", 9, 2.4, .45, "shadow", shape="self", minDamage=62),
+    "boss_panic": _cast("Panic", "Move out of fear range", 9, 2.4, .45, "shadow", shape="self", minDamage=105),
     "boss_lava_bomb": _cast("Lava Bomb", "Leave the burning ground until both bursts fade", 3.8, 2.1),
     "boss_rain_of_fire": _cast("Rain of Fire", "Leave the burning pools", 3.7, 2.15),
     "boss_gehennas_curse": _cast("Gehennas' Curse", "Dispel to remove the 75% healing penalty", 16, 1.85,
@@ -37,9 +38,9 @@ BOSS_ATTACKS = {
                                   0, "arcane", shape="self"),
     "boss_flamespear": _cast("Flamespear", "Step across the spear's path", 1.7, 2, shape="line", travel=1.5),
     "boss_demoralizing_shout": _cast("Demoralizing Shout", "Keep out or lose 25% physical damage", 9, 2,
-                                     .85, "physical", shape="self", minDamage=88),
+                                     .85, "physical", shape="self", minDamage=125),
     "boss_pyroblast": _cast("Pyroblast", "Move clear or take a lingering burn", 3.7, 2.35),
-    "boss_magma_splash": _cast("Magma Splash", "Back out to prevent armor loss", 5, 1.9,
+    "boss_magma_splash": _cast("Magma Splash", "Leave the blast to restore your armor", 5, 1.9,
                                 shape="self"),
     "boss_earthquake": _cast("Earthquake", "Move clear of the quake", 9, 2.65, school="physical", shape="self"),
     "boss_teleport": _cast("Teleport", "Run out of the central fire pit", 4.5, 2.65),
@@ -49,7 +50,7 @@ BOSS_ATTACKS = {
     "boss_wrath": _cast("Wrath of Ragnaros", "Back out before the knockback and threat drop", 8.5, 2.5,
                          shape="self"),
     "boss_hand": _cast("Hand of Ragnaros", "Stay 8 m apart and leave the marked areas", 4, 2.4),
-}
+}.items()}
 
 
 def pattern(key, boss, mark, allies, cover):

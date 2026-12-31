@@ -290,6 +290,7 @@ def test_oracle_mend_can_be_interrupted_and_is_capped():
 
 def test_taunt_can_recover_aggro_and_healing_threat_is_shared():
     game, (tank, damage, priest) = party("warrior", "mage", "priest")
+    tank.combat_role = "tank"
     enemy = game.spawn_enemy_locked("brute", {"x": 4, "z": 0})
     game.spawn_enemy_locked("goblin", {"x": -4, "z": 0})
     for foe in game.enemies.values():
@@ -299,7 +300,7 @@ def test_taunt_can_recover_aggro_and_healing_threat_is_shared():
     game._damage_enemy_locked(damage, enemy, 100, "physical", 1)
     game._damage_enemy_locked(tank, enemy, 10, "physical", 1)
     assert enemy.target_id == damage.id
-    assert enemy.threat[tank.id] == pytest.approx(game._mitigate(10, enemy.armor) * 2)
+    assert enemy.threat[tank.id] == pytest.approx(game._mitigate(10, enemy.armor) * game.constants["tankThreatMultiplier"])
     game._damage_enemy_locked(tank, enemy, 10, "physical", 3, "warrior_taunting_blow")
     assert enemy.target_id == tank.id
     tank.stealth_until = time.monotonic() + 10
@@ -539,7 +540,7 @@ def test_arena_rotation_preserves_timing_and_hits_once(number, name):
         if name == "maelstrom":
             assert not in_danger(zone, zone["x"], zone["z"])
         game._tick_ground_effects_locked(zone["expiresAt"])
-        assert hp - player.hp == pytest.approx(game._mitigate(zone["damage"], player.stats["armor" if name == "fault" else "resistance"]))
+        assert hp - player.hp == pytest.approx(game._mitigate(zone["damage"], player.stats["armor"]))
         assert not game.ground_effects
     game._tick_arena_surge_locked(game._surge_at)
     assert all(z["abilityId"] == "arena_" + name for z in game.ground_effects)
@@ -731,7 +732,7 @@ def test_moving_arena_wave_hits_each_enemy_only_at_the_crest_and_only_once():
     assert enemy.hp == enemy.max_health
     for offset in (1.2, 1.21, 1.25, 2.4):
         game._tick_ground_effects_locked(start + offset)
-        assert enemy.hp == pytest.approx(enemy.max_health - game._mitigate(42, enemy.resistance))
+        assert enemy.hp == pytest.approx(enemy.max_health - game._mitigate(42, enemy.armor))
     assert not enemy.threat and not enemy.alerted
 
 

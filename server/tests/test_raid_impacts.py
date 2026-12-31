@@ -56,13 +56,13 @@ def test_two_separate_impacts_kill_unhealed_mage_but_tank_survives(kind, room, k
     assert not tank.dead and 0 < tank.hp < first
 
 
-@pytest.mark.parametrize("kind,room,key,defence", [
-    (NaxxGame, 1, "boss_nx_impale", "armor"),
-    (NaxxGame, 13, "boss_nx_lightning", "resistance"),
-    (MoltenCore, 6, "boss_arcane_explosion", "resistance"),
-    (SpireGame, 1, "boss_spire_ribbon", "armor"),
+@pytest.mark.parametrize("kind,room,key", [
+    (NaxxGame, 1, "boss_nx_impale"),
+    (NaxxGame, 13, "boss_nx_lightning"),
+    (MoltenCore, 6, "boss_arcane_explosion"),
+    (SpireGame, 1, "boss_spire_ribbon"),
 ])
-def test_build_mitigation_and_shields_work_independently_of_role_label(kind, room, key, defence):
+def test_build_mitigation_and_shields_work_independently_of_role_label(kind, room, key):
     raid, boss, mage, tank = encounter(kind, room)
     end = impact(raid, boss, mage, key, time.monotonic())
     losses = [p.stats["maxHealth"] - p.hp for p in (mage, tank)]
@@ -72,7 +72,7 @@ def test_build_mitigation_and_shields_work_independently_of_role_label(kind, roo
     end = impact(raid, boss, mage, key, end + 1)
     assert [p.stats["maxHealth"] - p.hp for p in (mage, tank)] == pytest.approx(losses)
 
-    mage.stats[defence] += 100
+    mage.stats["armor"] += 100
     tank.shield, tank.shield_until = 30, end + 20
     for p in (mage, tank):
         p.hp = p.stats["maxHealth"]
@@ -103,7 +103,7 @@ def test_wave_boss_uses_ordinary_mitigation_and_original_half_health_cap():
     boss.damage = 25
     end = impact(game, boss, hero, key, time.monotonic())
     raw = boss.damage * game.enemy_attacks[key]["power"]
-    assert hero.damage_taken == pytest.approx(game._mitigate(raw, hero.stats["resistance"]))
+    assert hero.damage_taken == pytest.approx(game._mitigate(raw, hero.stats["armor"]))
     boss.damage *= 100
     hp = hero.hp
     impact(game, boss, hero, key, end + 1)
@@ -113,38 +113,38 @@ def test_wave_boss_uses_ordinary_mitigation_and_original_half_health_cap():
 @pytest.mark.parametrize("kind", [MoltenCore, NaxxGame, SpireGame])
 def test_defensive_raid_builds_stay_distinct_without_hidden_role_mitigation(kind):
     game = kind()
-    def effective_health(hero, stat):
-        return hero.stats["maxHealth"] * (1 + hero.stats[stat] / 100)
+    def effective_health(hero):
+        return hero.stats["maxHealth"] * (1 + hero.stats["armor"] / 100)
 
     tanks = []
     for name in ("warrior", "paladin", "deathknight", "druid"):
         tank = game.add_player_locked(bot=True)
         tank.bot_role = "tank"
         game._equip_bot_locked(tank, name)
+        if name == "druid":
+            game._apply_shapeshift_locked(tank, game.abilities["druid_bear_form"]["effects"][0])
+        if name == "deathknight":
+            tank.resource = tank.stats["maxResource"]
+            game._finish_cast_locked(tank, "deathknight_frost_presence", tank.id)
         tanks.append(tank)
-    for name in ("mage", "priest", "warlock", "rogue"):
+    for name in ("mage", "priest", "warlock", "rogue", "warrior", "paladin", "deathknight", "druid"):
         hero = game.add_player_locked(bot=True)
         hero.bot_role = "damage"
         game._equip_bot_locked(hero, name)
         spells = [item for item in hero.build if item.startswith("spell:")]
         for health in range(5):
-            for armor in range(5 - health):
-                hero.build = (spells + ["stat:max_health"] * health + ["stat:armor"] * armor
-                              + ["stat:resistance"] * (4 - health - armor))
-                assert game._valid_build_locked(hero)
-                game._preview_stats_locked(hero)
-                for stat in ("armor", "resistance"):
-                    assert hero.stats[stat] < min(t.stats[stat] for t in tanks)
-                    assert effective_health(hero, stat) < min(effective_health(t, stat) for t in tanks)
+            hero.build = spells + ["stat:max_health"] * health + ["stat:armor"] * (4 - health)
+            assert game._valid_build_locked(hero)
+            game._preview_stats_locked(hero)
+            assert hero.stats["armor"] < min(t.stats["armor"] for t in tanks)
+            assert effective_health(hero) < min(effective_health(t) for t in tanks)
 
 
 def test_raid_defenses_do_not_change_arena_or_wave_class_stats():
     arena, waves = PvPGame(), Game()
     raid = MoltenCore()
-    for name, armor, resistance in [("mage", 6, 16), ("warlock", 8, 13),
-                                    ("priest", 8, 18), ("rogue", 10, 8)]:
+    for name, armor in [("mage", 6), ("warlock", 8), ("priest", 8), ("rogue", 10)]:
         for game in (arena, waves):
-            base = game.classes[name]["baseStats"]
-            assert (base["armor"], base["resistance"]) == (armor, resistance)
+            assert game.classes[name]["baseStats"]["armor"] == armor
         assert raid.classes[name]["baseStats"]["armor"] < armor + 16
     assert arena.damage_multiplier == .64

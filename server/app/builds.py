@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from . import bot_roles
+from . import bot_roles, combat_stats
 from .inputs import PVP_ACTION_SLOTS
 
 if TYPE_CHECKING:
@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
     Hero = Player | PvPPlayer
 
-BUILD_ACTIONS = ("select_class", "toggle_build", "load_build", "refund_stat", "reset_build", "quick_build")
+BUILD_ACTIONS = ("select_class", "select_role", "toggle_build", "load_build", "refund_stat", "reset_build", "quick_build")
 BUILD_POINTS = 10
 MAX_PVP_SPELLS = 6
 
@@ -22,7 +22,6 @@ PVP_ATTRIBUTES: dict[str, dict[str, Any]] = {
     "attack_power": {"name": "Attack Power", "stat": "attackPower", "mode": "mult", "value": 1.08},
     "spell_power": {"name": "Spell Power", "stat": "spellPower", "mode": "mult", "value": 1.08},
     "armor": {"name": "Armor", "stat": "armor", "mode": "mult", "value": 1.10},
-    "resistance": {"name": "Magic Resistance", "stat": "resistance", "mode": "mult", "value": 1.10},
     "crit": {"name": "Critical Strike", "stat": "critChance", "mode": "add", "value": 0.02},
     "resource_regen": {"name": "Resource Regeneration", "stat": "resourceRegen", "mode": "mult", "value": 1.12},
     "resource_cost": {"name": "Resource Efficiency", "stat": "resourceCostMultiplier", "mode": "mult", "value": 0.96},
@@ -33,9 +32,9 @@ PVP_ATTRIBUTES: dict[str, dict[str, Any]] = {
 # Six spells in hotkey order plus four attributes. Recommendations always use
 # the same ten-point budget as manual builds and can be edited afterwards.
 PVP_KITS = {
-    "deathknight": ("rune_strike death_grip blood_presence plague_presence frost_presence howling_blast", "attack_power armor max_health resistance"),
+    "deathknight": ("rune_strike death_grip blood_presence plague_presence frost_presence howling_blast", "attack_power armor max_health crit"),
     "warlock": ("shadow_bolt corruption fear summon_imp immolate soul_harvest", "spell_power cast_speed max_health resource_regen"),
-    "warrior": ("strike charge concussive_slam thunder_clap shield_wall execute", "attack_power armor max_health resistance"),
+    "warrior": ("strike charge concussive_slam thunder_clap shield_wall execute", "attack_power armor max_health crit"),
     "hunter": ("quick_shot power_shot explosive_shot snare_trap disengage arrow_barrage", "attack_power max_health crit resource_regen"),
     "priest": ("smite shadow_word_pain heal renew barrier holy_nova", "spell_power max_resource armor max_health"),
     "mage": ("fireball frostbolt frost_nova blink meteor ice_block", "spell_power cast_speed max_health resource_regen"),
@@ -55,7 +54,10 @@ class BuildRules:
             return self._toggle_build_locked(player, str(msg.get("choice", "")))
         if typ == "load_build":
             return self._load_build_locked(player, msg)
-        if typ == "refund_stat":
+        if typ == "select_role":
+            if not combat_stats.choose_role(player, msg.get("combatRole")):
+                return
+        elif typ == "refund_stat":
             choice = str(msg.get("choice", ""))
             if not choice.startswith("stat:") or choice not in player.build:
                 return
@@ -65,7 +67,7 @@ class BuildRules:
                 class_id = msg.get("classId")
                 if not isinstance(class_id, str) or class_id not in self.classes or class_id == player.class_id:
                     return
-                player.class_id = class_id
+                combat_stats.equip(player, class_id, msg.get("combatRole"))
             player.build.clear()
             player.abilities.clear()
             player.ability_slots.clear()
@@ -81,7 +83,8 @@ class BuildRules:
                 and sum(choice.startswith("spell:") for choice in player.build) <= MAX_PVP_SPELLS)
 
     def _equip_kit_locked(self, player: Hero) -> None:
-        kits = bot_roles.KITS[player.bot_role] if player.bot_role != bot_roles.BALANCED else PVP_KITS
+        role = "tank" if player.combat_role == "tank" else player.bot_role
+        kits = bot_roles.KITS[role] if role != bot_roles.BALANCED else PVP_KITS
         spells, stats = kits[player.class_id]
         player.build = [f"spell:{player.class_id}_{ability}" for ability in spells.split()]
         player.build.extend(f"stat:{stat}" for stat in stats.split())
@@ -165,7 +168,7 @@ class BuildRules:
         if not player.class_id:
             player.stats = {}
             return
-        base = self.classes[player.class_id]["baseStats"]
+        base = combat_stats.equipped_stats(player, self.classes[player.class_id])
         stats = dict(base)
         for choice in player.build:
             if not choice.startswith("stat:") or not self._choice_available_locked(player, choice):

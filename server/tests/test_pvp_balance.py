@@ -52,7 +52,17 @@ def test_pvp_overrides_reach_combat_and_tooltips_without_changing_coop():
             original, = [e for e in coop.abilities[key]["effects"] if e["type"] == kind]
             tuned, = [e for e in effects if e["type"] == kind]
             assert fields.keys() <= original.keys() | {"radius"}
-            assert tuned == original | fields
+            expected = original | fields
+            if tuned.get("scaling") != expected.get("scaling"):
+                # Power-based hits are reweighted after arena overrides.
+                hero = arena.abilities[key]["classId"]
+                base = arena.classes[hero]["baseStats"][expected["scaling"]["stat"]]
+                def at_base(effect):
+                    return effect["amount"] + base * effect["scaling"]["coefficient"]
+                assert at_base(tuned) == pytest.approx(at_base(expected))
+                assert tuned["scaling"]["coefficient"] > expected["scaling"]["coefficient"]
+                expected.update(amount=tuned["amount"], scaling=tuned["scaling"])
+            assert tuned == expected
     assert arena.abilities["warrior_shield_wall"] != coop.abilities["warrior_shield_wall"]
     assert arena.classes["mage"]["baseStats"] != coop.classes["mage"]["baseStats"]
 

@@ -221,7 +221,7 @@ for (const mobile of [false, true]) {
           await expect.poll(async () => (await hero()).jumping).toBe(true);
           await page.keyboard.up("d");
         }
-        const amount = full * .045 * (62.68 - 52.08 - 6);
+        const amount = full * .045 * (62.68 - 52.08 - 6) / (1 + (await hero()).stats.armor / 100);
         const impact = page.locator('[data-testid="floating-damage"][data-kind="incoming"][data-unit="' + playerId + '"]');
         await expect(impact).toHaveText(String(Math.round(amount)));
         const landed = await hero();

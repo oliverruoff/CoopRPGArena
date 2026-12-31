@@ -199,7 +199,14 @@ class MoltenEncounters(MoltenEffects):
                 raw *= .5
         elif tactics.active(player, "boss_demoralizing_shout", now):
             raw *= .75
+        previous = enemy.threat.get(player.id, 0)
         super()._damage_enemy_locked(player, enemy, raw, school, threat_multiplier, ability_id)
+        # Executus is immune until his retinue falls. Let attacks against
+        # those guards earn threat on him too, otherwise only healing does.
+        if enemy.type in (ELITE, HEALER) and (boss := self._boss()) and boss.type == EXECUTUS:
+            gained = enemy.threat.get(player.id, 0) - previous
+            if gained > 0:
+                boss.threat[player.id] = boss.threat.get(player.id, 0) + gained
         if enemy.type == RAGNAROS and enemy.phase == 1:
             enemy.hp = max(enemy.hp, enemy.max_health * .5)
         if enemy.type == RAGER and enemy.hp < enemy.max_health * .5 and self._boss():

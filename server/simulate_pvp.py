@@ -7,18 +7,22 @@ from collections import Counter
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from app import pvp_game
+from app import bot_roles, pvp_game
 
 
-def duel(game, blue, red, arena, seed, allies=()):
+def duel(game, blue, red, arena, seed, allies=(), *, tank_team=None, totals=None):
     random.seed(seed)
     game._reset_locked()
     game._choose_arena_locked(arena)
-    left = game._add_bot_locked("blue", blue, blue, True)
-    game._add_bot_locked("red", red, red, True)
+    roles = {"blue": bot_roles.BALANCED, "red": bot_roles.BALANCED}
+    if tank_team:
+        roles = {side: "tank" if side == tank_team else "damage" for side in roles}
+    left = game._add_bot_locked("blue", blue, blue, True, roles["blue"])
+    right = game._add_bot_locked("red", red, red, True, roles["red"])
     for hero in allies:
+        role = ("healer" if hero == "priest" else "damage") if tank_team else bot_roles.BALANCED
         for side in ("blue", "red"):
-            game._add_bot_locked(side, hero, hero, True)
+            game._add_bot_locked(side, hero, hero, True, role)
     # A real match needs at least one connected human to start.
     left.is_bot = False
     step = 1 / game.constants["serverTickRate"]
@@ -32,11 +36,39 @@ def duel(game, blue, red, arena, seed, allies=()):
             now = 100 + i * step
             for fighter in game.players.values():
                 game._tick_player_locked(fighter, now, step)
+            if totals is not None and now >= gates:
+                for fighter in (left, right):
+                    if not fighter.dead:
+                        totals[fighter.bot_role, "alive"] += step
             game._tick_ground_effects_locked(now)
             game._check_winner_locked()
             if game.winner:
                 break
+    if totals is not None:
+        for fighter in (left, right):
+            totals[fighter.bot_role, "damage"] += fighter.damage_dealt
+        # A mirror match needs team IDs to distinguish two copies of the class.
+        totals[roles.get(game.winner, "draw")] += 1
     return {"blue": blue, "red": red}.get(game.winner), now - gates
+
+
+def tank_matchups(game, args):
+    allies = ("mage", "priest")[:args.size - 1]
+    print(f"{args.size}v{args.size} specialist builds, tank vs {args.tanks} damage opponents, paired side swaps")
+    print("Tank          W    L    D    Tank/DD DPS    Tank/DD seconds alive")
+    for hero in bot_roles.KITS["tank"]:
+        opponents = [hero] if args.tanks == "mirror" else bot_roles.KITS["damage"]
+        totals = Counter()
+        for opponent, arena, i in itertools.product(opponents, args.arenas, range(args.rounds)):
+            seed = f"{hero}-{opponent}-{arena}-{i}"
+            for side, blue, red in (("blue", hero, opponent), ("red", opponent, hero)):
+                duel(game, blue, red, arena, seed, allies, tank_team=side, totals=totals)
+        matches = len(opponents) * len(args.arenas) * args.rounds * 2
+        roles = ("tank", "damage")
+        dps = [totals[r, "damage"] / totals[r, "alive"] for r in roles]
+        alive = [totals[r, "alive"] / matches for r in roles]
+        print(f"{hero:<12} {totals['tank']:3}  {totals['damage']:3}  {totals['draw']:3}    "
+              f"{dps[0]:4.1f}/{dps[1]:4.1f}      {alive[0]:4.1f}/{alive[1]:4.1f}", flush=True)
 
 
 def main():
@@ -44,10 +76,15 @@ def main():
     parser.add_argument("--rounds", type=int, default=3, help="Pairs of games per matchup and map, swapping sides")
     parser.add_argument("--size", type=int, choices=[1, 2, 3], default=1, help="Team size, with identical allies on both teams")
     parser.add_argument("--arenas", nargs="+", choices=pvp_game.ARENA_POOLS["teams"], default=pvp_game.ARENA_POOLS["teams"])
+    parser.add_argument("--tanks", choices=("mirror", "all"), nargs="?", const="mirror",
+                        help="Compare tank specialists with their own or every damage class. "
+                             "Both teams add a damage mage at size 2 and a healer priest at size 3.")
     args = parser.parse_args()
     if args.rounds < 1:
         parser.error("--rounds must be positive")
     game = pvp_game.PvPGame()
+    if args.tanks:
+        return tank_matchups(game, args)
     heroes = sorted(game.classes)
     scores = Counter()
     times = []

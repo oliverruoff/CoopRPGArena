@@ -97,19 +97,17 @@ def test_wave_17_waits_for_the_last_enemy_and_awards_both_clears():
 @pytest.mark.parametrize("size", range(1, 6))
 def test_pack_durability_has_no_heavy_roster_spikes(size):
     game, _ = party(size)
-    physical, magical = {}, {}
+    durability = {}
     for n in range(6, 121):
         if n % 5 == 0:
             continue
         game.enemies.clear()
         game._start_wave_locked(n)
         assert game.wave["nextWaveAt"] is None
-        physical[n] = sum(e.max_health * (1 + e.armor / 100) for e in game.enemies.values())
-        magical[n] = sum(e.max_health * (1 + e.resistance / 100) for e in game.enemies.values())
-    assert 1 < physical[22] / physical[21] < 1.04
-    for before, after in zip(physical, list(physical)[1:]):
-        assert 1 < physical[after] / physical[before] < (1.12 if after > 15 else 1.28)
-        assert magical[after] / magical[before] < (1.16 if after > 15 else 1.31)
+        durability[n] = sum(e.max_health * (1 + e.armor / 100) for e in game.enemies.values())
+    assert 1 < durability[22] / durability[21] < 1.04
+    for before, after in zip(durability, list(durability)[1:]):
+        assert 1 < durability[after] / durability[before] < (1.12 if after > 15 else 1.28)
 
 
 def test_late_wave_increases_are_gentle_and_do_not_spike_at_ascent_boundaries():

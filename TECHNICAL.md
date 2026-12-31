@@ -117,21 +117,21 @@ Event types: `cast`, `cast_complete`, `cast_cancelled`, `auto_attack`, `damage`,
 ### 3.1 Damage Mitigation
 
 ```python
-def _mitigate(raw: float, mitigation: float) -> float:
-    return raw * (100 / (100 + mitigation))
+def mitigate(raw, armor):
+    return raw * 100 / (100 + max(0, armor))
 ```
 
-100 armor = 50% physical damage reduction. Resistance works identically for magical damage. The formula is hyperbolic, so stacking armor has diminishing returns.
+Every damage school uses effective armor. At 100 armor, targets take half damage. Both server simulations use [combat_stats.py](server/app/combat_stats.py) for mitigation and equipment. A `select_role` lobby action with `combatRole` set to `damage` or `tank` changes the Warrior or Paladin weapon set and rebuilds spent points. The match locks that selection. Bear Form and Frost Presence change stats in combat. See [balance](BALANCE.md#equipment-and-armor) for attack scaling and test commands.
 
 ### 3.2 Auto-Attacks
 
-Every entity has an auto-attack timer. When the timer expires and a valid target is in range with line-of-sight, the auto-attack fires:
+When the swing timer expires, the server checks range and line of sight. Warriors, Paladins, Druids and Death Knights use the following base damage.
 
-```
-raw_damage = autoAttackDamage + max(attackPower * 0.35, spellPower * 0.2)
+```python
+raw_damage = autoAttackDamage + attackPower * 0.35
 ```
 
-Auto-attacks are always typed `"physical"`. The interval is modified by haste multipliers (e.g., Hunter's Adrenaline).
+See `tactics.auto_attack` for other classes, wand schools, scaling and mana handling. Haste modifies the interval.
 
 ### 3.3 Ability Casting Flow
 
@@ -192,9 +192,9 @@ Every action generates threat on enemies:
 
 | Action | Threat |
 |---|---|
-| Damage dealt | `damage * threatMultiplier` per enemy hit |
-| Healing done | `healed * 0.5` on ALL enemies (healingThreatMultiplier) |
-| Taunting Blow | 3.0x threat multiplier |
+| Damage dealt | `damage * threatMultiplier` per enemy hit, multiplied by 4 for shield users, bears and Death Knights in Frost Presence |
+| Healing done | `healed * 0.5` split among engaged enemies |
+| Taunting Blow | Starts at the current leader’s threat and adds the hit with a 3× multiplier |
 
 Enemies target the highest-threat player. If no threat exists, they target the closest living player.
 
@@ -218,10 +218,12 @@ Each class has `statGrowth` in `classes.json`. On level-up, each stat is increme
 
 | Stat | Warrior | Hunter | Priest | Mage |
 |---|---|---|---|---|
-| Max HP | 180 + 18×11 = **378** | 125 + 12×11 = **257** | 115 + 10×11 = **225** | 105 + 9×11 = **204** |
-| Attack Power | 18 + 3×11 = **51** | 22 + 4×11 = **66** | — | — |
-| Spell Power | — | — | 20 + 4×11 = **64** | 26 + 5×11 = **81** |
-| Armor | 35 + 3×11 = **68** | 15 + 1×11 = **26** | 8 + 1×11 = **19** | 6 + 1×11 = **17** |
+| Max HP | 162 + 18×11 = **360** | 112 + 12×11 = **244** | 103 + 10×11 = **213** | 94 + 9×11 = **193** |
+| Attack Power | 16 + 3×11 = **49** | 20 + 4×11 = **64** | — | — |
+| Spell Power | — | — | 18 + 4×11 = **62** | 23 + 5×11 = **78** |
+| Armor | 14 + 1×11 = **25** | 14 + 1×11 = **25** | 8 + 1×11 = **19** | 6 + 1×11 = **17** |
+
+The Warrior column uses the two-handed axe. Sword and shield give 19.6 attack power and 90 armor at level 12 before upgrades.
 
 ### 4.3 Upgrade Choices
 
@@ -287,14 +289,14 @@ Snare traps persist on the ground and trigger when an enemy walks into them.
 
 ### 6.1 Enemy Types
 
-| Enemy | Role | HP | DMG | Interval | Range | Speed | Armor | Res | XP |
-|---|---|---|---|---|---|---|---|---|---|
-| Goblin | basic melee | 70 | 10 | 1.5s | 1.6 | 3.8 | 5 | 0 | 35 |
-| Runner | fast pressure | 55 | 8 | 1.2s | 1.5 | 5.8 | 2 | 0 | 45 |
-| Archer | ranged | 60 | 12 | 2.0s | 14 | 3.2 | 2 | 5 | 60 |
-| Shaman | support | 75 | 6 | 2.2s | 12 | 3.0 | 2 | 15 | 80 |
-| Brute | heavy melee | 180 | 24 | 2.2s | 1.8 | 2.6 | 20 | 5 | 120 |
-| Arena Overlord | boss (wave 10) | 900 | 32 | 1.8s | 2.2 | 3.2 | 20 | 20 | 1000 |
+| Enemy | Role | HP | DMG | Interval | Range | Speed | Armor | XP |
+|---|---|---|---|---|---|---|---|---|
+| Goblin | basic melee | 70 | 10 | 1.5s | 1.6 | 3.8 | 5 | 35 |
+| Runner | fast pressure | 55 | 8 | 1.2s | 1.5 | 5.8 | 2 | 45 |
+| Archer | ranged | 60 | 12 | 2.0s | 14 | 3.2 | 2 | 60 |
+| Shaman | support | 75 | 6 | 2.2s | 12 | 3.0 | 2 | 80 |
+| Brute | heavy melee | 180 | 24 | 2.2s | 1.8 | 2.6 | 20 | 120 |
+| Arena Overlord | boss (wave 10) | 900 | 32 | 1.8s | 2.2 | 3.2 | 20 | 1000 |
 
 ### 6.2 Wave Compositions
 

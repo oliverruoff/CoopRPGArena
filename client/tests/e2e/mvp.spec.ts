@@ -186,7 +186,7 @@ test("every class preview has a detailed, recognisable shared model", async ({ p
   await expect(page.getByTestId("lobby")).toBeVisible({ timeout: 15_000 });
 
   const signatures: Record<string, string[]> = {
-    warrior: ["forge-visor", "shield", "sword", "lightning"],
+    warrior: ["forge-visor", "greataxe"],
     hunter: ["bow", "bow-string", "quiver", "cloak-pin"],
     priest: ["oracle-mask", "oracle-robe", "book", "censer"],
     mage: ["grave-hood", "grave-robe", "staff-gem", "spellbook"],
@@ -396,7 +396,6 @@ test("single player can start, move, target, level, and reach the boss wave", as
   else if (chosenUpgradeText.includes("Crit")) expect(afterUpgrade.players[playerId].stats.critChance).toBeGreaterThan(beforeUpgrade.players[playerId].stats.critChance);
   else if (chosenUpgradeText.includes("Resource Costs")) expect(afterUpgrade.players[playerId].stats.resourceCostMultiplier).toBeLessThan(beforeUpgrade.players[playerId].stats.resourceCostMultiplier);
   else if (chosenUpgradeText.includes("Armor")) expect(afterUpgrade.players[playerId].stats.armor).toBeGreaterThan(beforeUpgrade.players[playerId].stats.armor);
-  else if (chosenUpgradeText.includes("Resistance")) expect(afterUpgrade.players[playerId].stats.resistance).toBeGreaterThan(beforeUpgrade.players[playerId].stats.resistance);
   else expect(afterUpgrade.players[playerId].stats.resourceRegen).toBeGreaterThan(beforeUpgrade.players[playerId].stats.resourceRegen);
 
   await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "force_wave_start", payload: { waveNumber: 10 } } });
@@ -936,7 +935,7 @@ test("three lobby steps keep the hero and let a player replace one blessing", as
   await expect(flow).toHaveAttribute("data-current", "2");
   await expect(page.locator("#lobbyUpgradeChoices button")).toHaveCount(3);
   await page.locator("#moreBlessings").click();
-  await expect(page.locator("#lobbyUpgradeChoices button")).toHaveCount(12);
+  await expect(page.locator("#lobbyUpgradeChoices button")).toHaveCount(11);
   await expect(page.getByTestId("lobby-upgrade-move_speed")).toHaveCount(0);
   await page.getByTestId("lobby-upgrade-armor").click();
   await expect(page.getByTestId("lobby-upgrade-points")).toHaveText("2");

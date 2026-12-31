@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Locator } from "@playwright/test";
-import { abilityMetrics, abilityValues, formAbilityStats } from "../../src/ability-values";
+import { abilityMetrics, abilityValues, autoAttackPreview, formAbilityStats } from "../../src/ability-values";
 
 const api = process.env.ARENA_TEST_API ?? "http://127.0.0.1:8000";
 
@@ -36,6 +36,20 @@ test("every server ability has finite, stat-aware damage and resource values", a
       const boosted = {...stats, [scale.stat]: stats[scale.stat] + 20};
       expect(parseFloat(abilityValues(spell, boosted, hero).damage), id).toBeGreaterThan(parseFloat(preview.damage));
     }
+  }
+});
+
+test("tank-capable classes scale swings with Attack Power even when Spell Power is higher", async ({request}) => {
+  for (const mode of ["pve", "pvp"] as const) {
+    const {classes, abilities} = await game(request, mode).state();
+    for (const id of ["warrior", "paladin", "deathknight", "druid"]) {
+      const hero = classes[id];
+      const stats = {...hero.baseStats, spellPower: 500, attackPower: 20};
+      const multiplier = (hero.damageMultipliers?.auto ?? 1) * (hero.arenaDamageMultiplier ?? 1);
+      expect(autoAttackPreview(stats, hero).damage).toBeCloseTo((stats.autoAttackDamage + 7) * multiplier);
+    }
+    const pact = abilityValues(abilities.deathknight_death_pact, {maxHealth: 200, armor: 100});
+    expect(pact.details).toContain(`Lose ${mode === "pve" ? 15 : 12} HP over 8s at current armor`);
   }
 });
 
@@ -107,7 +121,7 @@ test("co-op spell choices, learned actions and tooltips reflect spell power upgr
 });
 
 test("arena values apply class and PvP multipliers, talents and the Execute threshold", async ({page, request}) => {
-  const {action} = game(request, "pvp");
+  const {action, state} = game(request, "pvp");
   await action("reset_match");
   await page.goto("/pvp?q=low");
   await page.getByTestId("team-blue").click();
@@ -127,10 +141,15 @@ test("arena values apply class and PvP multipliers, talents and the Execute thre
   await page.getByTestId("pvp-stat-resource_cost").click();
   await expect(page.locator("#pvpPointsUsed")).toHaveText("3");
   const attack = 16 * 1.08;
-  await hotbar(actionSlot, (24 + 0.9 * attack) * 0.64, 20 * 0.96);
+  const {abilities} = await state();
+  const damage = (id: string) => {
+    const hit = abilities[id].effects[0];
+    return (hit.amount + hit.scaling.coefficient * attack) * 0.64;
+  };
+  await hotbar(actionSlot, damage("warrior_strike"), 20 * 0.96);
   await page.locator('[data-tab="spells"]').click();
-  await details(strike, (24 + 0.9 * attack) * 0.64, 20 * 0.96, "Rage");
-  await details(page.getByTestId("pvp-spell-warrior_execute"), (28 + 0.85 * attack) * 2.5 * 0.64, 30 * 0.96, "Rage");
+  await details(strike, damage("warrior_strike"), 20 * 0.96, "Rage");
+  await details(page.getByTestId("pvp-spell-warrior_execute"), damage("warrior_execute") * 2.5, 30 * 0.96, "Rage");
 });
 
 test.describe("mobile arena spell values", () => {

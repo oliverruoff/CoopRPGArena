@@ -27,6 +27,16 @@ Jeder neue **Raid** beginnt mit einem einminütigen Intro auf Englisch mit Unter
 
 Im **PvP** fügst du über **+ Bots → Opponents** Gegner hinzu. Wähle **Quick build** und starte mit **Ready for battle** den Countdown.
 
+## Ausrüstung und Rollen
+
+![Paladin mit Einhandhammer und Schild und Krieger mit Zweihandaxt](media/combat-roles.png)
+
+Wähle als **Krieger** oder **Paladin** vor **Ready** zwischen **Damage** und **Tank**. Das gilt für Wellen, Raids und PvP. Standard ist **Damage** mit Zweihandaxt oder Zweihandhammer. Als **Tank** trägst du Schwert oder Einhandhammer und einen Schild. Der Schild gibt Rüstung, die Einhandwaffe hat weniger Angriffskraft. Die Vorschau zeigt dir die Werte mit deinen Attributpunkten. Die Ausrüstung bleibt für die Partie fest.
+
+Als **Druide** tankst du in Bärengestalt, als **Todesritter** mit Frostpräsenz. Wechselst du die Gestalt oder Präsenz, ändern sich Rüstung und Angriffskraft sofort. Für Tankbots wählst du in der Lobby die Rolle **Tank**.
+
+**Rüstung** reduziert jeden Schaden. Mit 50 Rüstung fängst du ein Drittel ab, mit 100 die Hälfte. Tanks erzeugen in Wellen und Raids pro Schadenspunkt viermal so viel Bedrohung. Warte als Schadensausteiler beim Pull kurz, bis der Tank die Gruppe gebunden hat.
+
 ## Ein Profil für Koop, Raids und PvP
 
 Dein Browser merkt sich den eingegebenen Namen für ein Jahr per Cookie. Unter **Settings → Token** kannst du in jedem Modus ein Profil erstellen oder laden, auch während einer Partie. In jeder Lobby findest du **Token** zusätzlich neben deinem Namen.

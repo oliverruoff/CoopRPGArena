@@ -171,7 +171,7 @@ def test_pact_pays_all_eight_ticks_through_shield(fight):
     tick = game._tick_periodics_locked if pvp else game._tick_player_dots_locked
     for i in range(1, 9):
         tick(player, time.monotonic() + i + .01)
-        assert player.hp == pytest.approx(maximum * (.70 - i * (.12 if pvp else .15) / 8))
+        assert player.hp == pytest.approx(maximum * (.70 - i * (.12 if pvp else .15) / (1 + player.stats["armor"]/100) / 8))
     assert player.shield == 50
 
 

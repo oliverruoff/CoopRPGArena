@@ -49,7 +49,7 @@ def choose_rewards(game: Game, player: Player, tactics: bool = False) -> None:
         spells = [f"learn:{player.class_id}_{s}" for s in order]
         fallback = "max_health" if player.level % 2 else "attack_speed"
         priority = [*spells, fallback, "attack_power" if player.stats["attackPower"] else "spell_power",
-                    "crit", "armor", "resistance", "cooldown_reduction", "regen", "resource_efficiency"]
+                    "crit", "armor", "cooldown_reduction", "regen", "resource_efficiency"]
         game._choose_upgrade_locked(player, next((key for key in priority if key in choices), min(choices)))
     if player.legacy.run.offers:
         player.legacy.equip(player, player.legacy.run.offers[0]["offer"])
@@ -144,9 +144,10 @@ async def run(team: list[str], seed: int, waves: int, reaction: float, tactics: 
     # Patch the game module's clock only. The event loop retains its real wall clock.
     with patch("app.game.time", SimpleNamespace(monotonic=lambda: now)):
         game = Game()
-        for kind in team:
+        for entry in team:
+            kind, _, role = entry.partition(":")
             player = game.add_player_locked()
-            await game.handle_message(player.id, {"type": "select_class", "classId": kind})
+            await game.handle_message(player.id, {"type": "select_class", "classId": kind, "combatRole": role})
             third = "armor" if kind in ("warrior", "rogue") else "resource_efficiency"
             for stat in ("max_health", "attack_speed", third):
                 game._choose_lobby_upgrade_locked(player, stat)
@@ -177,7 +178,7 @@ async def main():
     parser.add_argument("--waves", type=int, default=15)
     parser.add_argument("--reaction", type=float, default=.45, help="Seconds after warning before reacting")
     parser.add_argument("--tactics", action="store_true", help="Learn the new class skills first and exercise summons and buffs.")
-    parser.add_argument("--team", action="append", help="Comma-separated class IDs. Repeat to compare multiple teams.")
+    parser.add_argument("--team", action="append", help="Comma-separated class IDs. Add :tank to warrior or paladin. Repeat to compare teams.")
     args = parser.parse_args()
     if args.waves < 1 or args.reaction < 0:
         parser.error("Use a positive number of waves and a nonnegative reaction time.")
@@ -185,7 +186,7 @@ async def main():
     print("|---|---|---|---:|---:|---:|---:|---:|")
     for names in args.team or DEFAULT_TEAMS:
         team = names.split(",")
-        if len(team) > MAX_PARTY_SIZE or any(c not in SPELL_ORDER for c in team):
+        if len(team) > MAX_PARTY_SIZE or any(c not in SPELL_ORDER and c not in ("warrior:tank", "paladin:tank") for c in team):
             parser.error(f"Supply 1–{MAX_PARTY_SIZE} comma-separated class IDs.")
         for reaction in (math.inf, args.reaction):
             await run(team, args.seed, args.waves, reaction, args.tactics)

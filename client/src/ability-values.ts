@@ -11,7 +11,7 @@ type Effect = Power & {
   damageAmount?: number; damageScaling?: Scaling; healAmount?: number; healScaling?: Scaling;
   percent?: number; healthCost?: number;
   selfHealFraction?: number; excludeCaster?: boolean;
-  statMultipliers?: Stats; statAdds?: Stats;
+  statMultipliers?: Stats; statAdds?: Stats; armorGrowth?: number;
 };
 type Spell = {
   id: string;
@@ -22,6 +22,7 @@ type Spell = {
   summonAttack?: Power & { interval: number; count: number };
 };
 type Hero = {
+  tankThreatMultiplier?: number;
   resourceType?: string;
   damageMultipliers?: { ability: number };
   arenaDamageMultiplier?: number;
@@ -29,6 +30,26 @@ type Hero = {
 
 const round = (n: number) => Math.round((n + 1e-9) * 10) / 10;
 const statNames: Record<string, string> = {attackPower: "Attack Power", spellPower: "Spell Power", armor: "Armor"};
+
+type AttackClass = {
+  id: string;
+  wand?: { pveScaling: number };
+  damageMultipliers?: { auto: number };
+  arenaDamageMultiplier?: number;
+};
+
+// Mirror tactics.auto_attack and the hit multipliers. Show the hit before
+// critical strikes, temporary target effects and the target's armor.
+export function autoAttackPreview(stats: Stats, hero: AttackClass) {
+  const martial = ["warrior", "paladin", "druid", "deathknight"].includes(hero.id);
+  const spellScale = hero.arenaDamageMultiplier == null ? hero.wand?.pveScaling ?? .2 : .2;
+  const attack = stats.attackPower * .35;
+  const power = martial ? attack : Math.max(attack, stats.spellPower * spellScale);
+  const factor = (hero.damageMultipliers?.auto ?? 1) * (hero.arenaDamageMultiplier ?? 1);
+  const term = martial ? "AP × 0.35" : `max(AP × 0.35, SP × ${spellScale})`;
+  const formula = `(${round(stats.autoAttackDamage)} base + ${term})` + (factor === 1 ? "" : ` × ${+factor.toFixed(4)}`);
+  return { damage: (stats.autoAttackDamage + power) * factor, formula };
+}
 
 // In the lobby a druid is still humanoid. In combat the active form is
 // already part of the snapshot, including other buffs and upgrades.
@@ -149,10 +170,17 @@ export function abilityValues(ability: Spell, stats: Stats, hero?: Hero, cancel 
         }
         if (ability.id === "deathknight_death_pact") {
           support.push(`${round(stats.maxHealth * .25)} Heal`);
-          details.push(`Lose ${round(stats.maxHealth * (e.healthCost ?? 0))} HP over ${e.duration}s`);
+          const debt = stats.maxHealth * (e.healthCost ?? 0) * 100 / (100 + (stats.armor || 0));
+          details.push(`Lose ${round(debt)} HP over ${e.duration}s at current armor`);
         }
         break;
-      case "presence":
+      case "shapeshift": case "presence":
+        if (ability.id === "druid_bear_form" || ability.id === "deathknight_frost_presence") {
+          const armor = e.statMultipliers?.armor;
+          support.push(armor ? `×${round(armor)} Armor` : `+${e.statAdds?.armor} Armor (+${e.armorGrowth} per level)`);
+          if (e.statMultipliers?.attackPower) details.push(`−${round(100 * (1 - e.statMultipliers.attackPower))}% Attack Power`);
+          if (hero?.tankThreatMultiplier) details.push(`${hero.tankThreatMultiplier}× threat`);
+        }
         if (ability.id === "deathknight_plague_presence") {
           variable = "10% auto DMG/tick";
           shortVariable = "10%";

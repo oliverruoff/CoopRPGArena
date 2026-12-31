@@ -72,13 +72,14 @@ import { fearSkull, finishFearFrame } from "./fear";
 import { updateBond } from "./dark-heroes";
 // import { updateSight } from "./sight";
 import { prepareHero } from "./preparation";
+import { armorReduction, combatRolePicker, renderCombatRole, roleLabel, type CombatRole } from "./combat-role";
 import { installRaidBuild } from "./raid-build";
 import { buildPanel, type BuildState } from "./pvp-mode";
 import "./preparation.css";
 import "./raid.css";
 import "./ability-values.css";
 import "./battleground-touch.css";
-import { abilityCastTime, abilityCooldown, abilityCost, abilityMetrics, abilityValues, formAbilityStats, hotbarStrip, updateHotbarValues } from "./ability-values";
+import { abilityCastTime, abilityCooldown, abilityCost, abilityMetrics, abilityValues, autoAttackPreview, formAbilityStats, hotbarStrip, updateHotbarValues } from "./ability-values";
 import { createDamageMeter } from "./damage-meter";
 import { mountPartyHud } from "./combat-hud";
 
@@ -86,41 +87,41 @@ type Vec = { x: number; z: number; y?: number };
 type CastState = { name?: string; hint?: string; abilityId: string; targetId: string | null; duration: number; remaining: number; progress: number };
 type AutoAttackState = { remaining: number; interval: number; progress: number };
 type ActiveEffect = { id: string; abilityId: string; sourceId: string; kind: "buff" | "debuff"; duration: number | null; remaining: number | null; permanent: boolean; stacks: number };
-type PlayerState = { build?: string[]; mounted?: boolean; mountHealth?: number; executeReady?: boolean; isBot?: boolean; randomClass?: boolean; botRole?: string; team?: string | null; summons?: Summon[]; occluded?: boolean; leapTime?:number; petPosition?:Vec; petFacing?:number; presence?:string; pet?:string; feared?:boolean; stunRemaining?: number; damageDealt?: number; waveDamage?: number; charging?: boolean; nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; xpToNextLevel?: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; jumpBase?: number; jumpTime?: number; jumpLift?: number; aiming?: boolean; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
+type PlayerState = { combatRole?: CombatRole; build?: string[]; mounted?: boolean; mountHealth?: number; executeReady?: boolean; isBot?: boolean; randomClass?: boolean; botRole?: string; team?: string | null; summons?: Summon[]; occluded?: boolean; leapTime?:number; petPosition?:Vec; petFacing?:number; presence?:string; pet?:string; feared?:boolean; stunRemaining?: number; damageDealt?: number; waveDamage?: number; charging?: boolean; nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; xpToNextLevel?: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; jumpBase?: number; jumpTime?: number; jumpLift?: number; aiming?: boolean; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
 type EnemyState = { distant?: boolean; hitRadius?: number; modelSize?: number; feared?:boolean; stunRemaining?: number; elite?: boolean; phase?: number; targetId?: string; id: string; type: string; name: string; hp: number; maxHealth: number; position: Vec; boss: boolean; alerted?: boolean; facing?: number; activeEffects?: ActiveEffect[]; casting?: CastState | null };
 type MapObject = { id: string; type: string; x: number; z: number; radius?: number; width?: number; depth?: number; blocksSight?: boolean; variant?: number; rotation?: number };
 type GroundEffect = Danger & { id: string; type: string; sourceId?: string; abilityId?: string; x: number; z: number; radius: number; remaining?: number; totemType?: string };
 type Upgrade = { rank?: number; maxRank?: number; id: string; name: string; choiceType?: string; abilityId?: string; description?: string; stat?: string; mode?: string; value?: number };
-type ClassData = { id: string; name: string; description: string; resourceType: string; startingResource: number; baseStats: Record<string, number>; statGrowth: Record<string, number>; startingAbilities: string[]; arenaDamageMultiplier?: number; damageMultipliers?: { auto: number; ability: number }; wand?: { school: string; pveScaling: number; pveMana: number } };
+type ClassData = { tankThreatMultiplier?: number; id: string; name: string; description: string; resourceType: string; startingResource: number; baseStats: Record<string, number>; statGrowth: Record<string, number>; startingAbilities: string[]; arenaDamageMultiplier?: number; damageMultipliers?: { auto: number; ability: number }; wand?: { school: string; pveScaling: number; pveMana: number } };
 type Ability = { pveLevel?: number; formSkill?: boolean; id: string; name: string; classId: string; slot: number; targetType: string; cooldown: number; resourceCost?: { type: string; amount: number }; castTime?: number; range?: number; requiredForm?: string; description?: string; effects?: Array<{ type: string; amount?: number; percent?: number; school?: string; scaling?: { stat: string; coefficient: number }; duration?: number; tickInterval?: number; slowPercent?: number; angle?: number; radius?: number; multiplier?: number; add?: number; stat?: string; center?: string; behindDistance?: number; stopDistance?: number; stunDuration?: number; form?: string; statMultipliers?: Record<string, number>; statAdds?: Record<string, number> }> };
 type CombatEvent = Partial<Danger> & { facing?: number; action?: string; team?: string; kind?:string; y?:number; firstBlood?:boolean; streak?:number; killerClass?:string; id: number; type: string; sourceId?: string; targetId?: string; abilityId?: string; castTime?: number; duration?: number; amount?: number; mana?: number; school?: string; status?: string; critical?: boolean; x?: number; z?: number; radius?: number };
 type MatchStats = { name: string; classId: string | null; spectator: boolean; level: number; damageDealt: number; healingDone: number; damageTaken: number; kills: number; deaths: number; biggestHit: number };
 type Snapshot = { attributes?: BuildState["attributes"]; buildPoints?: number; moltenFloors?: NaxxFloor[]; naxxFloors?: NaxxFloor[]; endMatchVote?: EndMatchVote; raid?: RaidState; raidGuide?: RaidChapter[]; mode?: string; arenaRadius?: number; enemyVision?: {range: number; halfAngle: number}; legacy?: LegacyState; type: string; you: string; reconnectToken?: string; matchState: string; countdown: number | null; players: Record<string, PlayerState>; enemies: Record<string, EnemyState>; mapObjects: MapObject[]; mapRevision?: number; groundEffects?: GroundEffect[]; wave: Wave & { zone?: Region }; abilities: Record<string, Ability>; classes: Record<string, ClassData>; upgrades: Upgrade[]; events: CombatEvent[]; matchStats: Record<string, MatchStats> };
 type IncomingSnapshot = Omit<Snapshot, "mapObjects" | "abilities" | "classes" | "upgrades" | "matchStats"> & { mapObjects?: MapObject[]; abilities?: Record<string, Ability>; classes?: Record<string, ClassData>; upgrades?: Upgrade[]; matchStats?: Record<string, MatchStats>; reconnectToken?: string; profileData?: ProfileData | null };
 
-const classInfo: Record<string, { name: string; description: string; stats: string[] }> = {
-  deathknight: {name:"Death Knight",description:"Pull enemies into your runeblade. Blood heals, Plague poisons and Frost hardens your armor.",stats:["HP 146","Energy 100","Armor 25","Runeblade / tank"]},
-  warlock: {name:"Warlock",description:"Terrify enemies, harvest curses and bind an imp or a void warden to your side.",stats:["HP 103","Mana 180","Spell Power 20","Demon / curse caster"]},
-  warrior: { name: "Warrior", description: "A durable frontliner. Great at surviving, holding enemy attention, and smashing threats up close.", stats: ["HP 162", "Rage", "Armor 32", "Melee bruiser / tank"] },
-  hunter: { name: "Hunter", description: "A mobile ranged damage dealer. Keeps pressure from afar with fast shots and strong uptime.", stats: ["HP 112", "Focus", "Attack Power 20", "Ranged sustained DPS"] },
-  priest: { name: "Priest", description: "A holy support caster. Heals allies, deals holy damage, and can keep a group alive through pressure.", stats: ["HP 103", "Mana 170", "Spell Power 18", "Healer / holy caster"] },
-  mage: { name: "Mage", description: "A fragile elemental nuker. Firebolt burns enemies over time; Frostbolt can be learned later to help the team kite.", stats: ["HP 94", "Mana 180", "Spell Power 23", "Burst / control caster"] },
-  rogue: { name: "Rogue", description: "A fast dual-dagger assassin. Backstep blinks behind a target for a brutal strike, while Vanish drops enemy attention for a short window.", stats: ["HP 106", "Energy", "Attack Power 22", "Dual-dagger assassin"] },
-  druid: { name: "Druid", description: "A shapeshifting hybrid. Bear Form turns the druid into a durable bruiser, while Cat Form becomes a fast melee predator.", stats: ["HP 118", "Mana 165", "Hybrid scaling", "Bear / Cat shapeshifter"] },
-  shaman: { name: "Shaman", description: "A spiritual caster bonded to the elements. Calls down lightning, heals allies with totems, and wades into melee with elemental strikes.", stats: ["HP 108", "Mana 170", "Spell Power 19 / Attack Power 9", "Lightning + Totem caster"] },
-  paladin: { name: "Paladin", description: "A heavily armored holy bruiser with a two-handed mace. Calls down judgement, protects allies with blessings, and survives through divine miracles.", stats: ["HP 132", "Mana 160", "Attack Power 18 / Spell Power 14", "Two-handed holy bruiser"] }
+const classInfo: Record<string, { name: string; description: string }> = {
+  deathknight: {name:"Death Knight",description:"Pull enemies into your runeblade. Blood heals, Plague poisons and Frost hardens your armor."},
+  warlock: {name:"Warlock",description:"Terrify enemies, harvest curses and bind an imp or a void warden to your side."},
+  warrior: { name: "Warrior", description: "Wield a two-handed axe for damage or a sword and shield to tank." },
+  hunter: { name: "Hunter", description: "A mobile ranged damage dealer. Keeps pressure from afar with fast shots and strong uptime." },
+  priest: { name: "Priest", description: "A holy support caster. Heals allies, deals holy damage, and can keep a group alive through pressure." },
+  mage: { name: "Mage", description: "A fragile elemental nuker. Firebolt burns enemies over time. Frostbolt can be learned later to help the team kite." },
+  rogue: { name: "Rogue", description: "A fast dual-dagger assassin. Backstep blinks behind a target for a brutal strike, while Vanish drops enemy attention for a short window." },
+  druid: { name: "Druid", description: "A shapeshifting hybrid. Bear Form turns the druid into a durable bruiser, while Cat Form becomes a fast melee predator." },
+  shaman: { name: "Shaman", description: "A spiritual caster bonded to the elements. Calls down lightning, heals allies with totems, and wades into melee with elemental strikes." },
+  paladin: { name: "Paladin", description: "Wield a two-handed mace for damage or a hammer and shield to tank. Protect allies with holy magic." }
 };
 const classPresentation: Record<string, { role: string; fantasy: string; glyph: string; color: string; profile: [number, number, number, number] }> = {
   deathknight: {role:"Rune Knight",fantasy:"Command the grave",glyph:"D",color:"#da3858",profile:[88,75,38,33]},
   warlock: {role:"Demon Binder",fantasy:"Harvest their souls",glyph:"W",color:"#b990ed",profile:[42,89,51,35]},
-  warrior: { role: "Frontline", fantasy: "Break the line", glyph: "W", color: "#d48a4a", profile: [95, 72, 28, 48] },
+  warrior: { role: "Damage / Tank", fantasy: "Break the line", glyph: "W", color: "#d48a4a", profile: [64, 86, 28, 48] },
   hunter: { role: "Ranged DPS", fantasy: "Never stop hunting", glyph: "H", color: "#8fc957", profile: [48, 78, 32, 82] },
   priest: { role: "Healer", fantasy: "Keep hope alive", glyph: "P", color: "#f2d77d", profile: [42, 48, 100, 45] },
   mage: { role: "Burst Caster", fantasy: "Command the elements", glyph: "M", color: "#56c8f2", profile: [28, 98, 45, 62] },
   rogue: { role: "Assassin", fantasy: "Strike from the shadows", glyph: "R", color: "#f0dc45", profile: [38, 92, 18, 100] },
   druid: { role: "Shapeshifter", fantasy: "Adapt and overcome", glyph: "D", color: "#f28a31", profile: [78, 64, 72, 72] },
   shaman: { role: "Elemental Support", fantasy: "Call the storm", glyph: "S", color: "#438cef", profile: [58, 76, 78, 54] },
-  paladin: { role: "Holy Bruiser", fantasy: "Stand in the light", glyph: "P", color: "#ee80b5", profile: [88, 68, 74, 36] }
+  paladin: { role: "Damage / Tank", fantasy: "Stand in the light", glyph: "P", color: "#ee80b5", profile: [60, 82, 74, 36] }
 };
 const enemyAbilityNames: Record<string, string> = {
   spire_restore: "Soul Wick", spire_fuse: "Short Fuse", spire_jaws: "Venom Maw",
@@ -196,6 +197,7 @@ root.innerHTML = `
       <nav class="setupSteps" aria-label="Battle preparation">
         <button data-step="1"><i>1</i> Class</button><button data-step="2" disabled><i>2</i> ${isRaidMode ? "Build" : "Blessings"}</button><button data-step="3" disabled><i>3</i> Ready</button>
       </nav>
+      ${combatRolePicker}
       <div class="stepIntro" aria-live="polite">
         <h2 id="stepTitle">Choose your class</h2>
         <span class="pointsLeft"><b id="lobbyUpgradePoints" data-testid="lobby-upgrade-points">3</b> left</span>
@@ -844,6 +846,13 @@ function targetPartyPlayer(playerId: string) {
 }
 
 // The arena replaces the lobby markup after startup. Bind both modes to its stable parent.
+document.getElementById("lobby")!.addEventListener("click", event => {
+  const button = (event.target as Element).closest<HTMLButtonElement>("[data-combat-role]");
+  if (!button || button.disabled || button.getAttribute("aria-pressed") === "true") return;
+  unlockAudio();
+  playUiClickSound();
+  send({ type: "select_role", combatRole: button.dataset.combatRole });
+});
 document.getElementById("lobby")!.addEventListener("input", event => {
   const field = event.target as HTMLInputElement;
   if (field.id === "playerName") updatePlayerName(field.value);
@@ -896,6 +905,10 @@ window.addEventListener("keydown",event=>{
   selectAdjacentClass(event.key==="ArrowRight"?1:-1);
 });
 const stage=document.querySelector<HTMLElement>(".heroStage")!;
+// The stage also resizes when switching between classes and role equipment.
+new ResizeObserver(() => {
+  if (classPreview) classPreview.metadata.width = undefined;
+}).observe(stage);
 let dragX=0;
 stage.addEventListener("pointerdown",e=>{if ((e.target as Element).closest("button")) return; dragX=e.clientX; stage.setPointerCapture(e.pointerId);});
 stage.addEventListener("pointermove",e=>{
@@ -1012,27 +1025,16 @@ document.querySelector<HTMLElement>("#lobbyUpgradeChoices")?.addEventListener("c
   }
 });
 
-(function bindClassPreviewStatTooltips() {
-  const container = document.querySelector<HTMLElement>("#classPreviewInfo");
-  if (!container) return;
-  const attach = () => {
-    container.querySelectorAll<HTMLElement>("[data-stat-tooltip]").forEach((el) => {
-      if (el.dataset.statTooltipBound) return;
-      el.dataset.statTooltipBound = "1";
-      el.addEventListener("mouseenter", () => {
-        if (state?.matchState !== "lobby") return;
-        showStatTooltip(el, el.dataset.statTooltip!);
-      });
-      el.addEventListener("mouseleave", () => {
-        if (state?.matchState !== "lobby") return;
-        hideStatTooltip();
-      });
-    });
-  };
-  attach();
-  const observer = new MutationObserver(attach);
-  observer.observe(container, { childList: true, subtree: true });
-})();
+// Both live sheets are rebuilt as points are spent. Delegate to the stable app.
+root.addEventListener("mouseover", event => {
+  if (state?.matchState !== "lobby") return;
+  const row = (event.target as Element).closest<HTMLElement>("[data-stat-tooltip]");
+  if (row && !row.contains(event.relatedTarget as Node | null)) showStatTooltip(row, row.dataset.statTooltip!);
+});
+root.addEventListener("mouseout", event => {
+  const row = (event.target as Element).closest("[data-stat-tooltip]");
+  if (row && !row.contains(event.relatedTarget as Node | null)) hideStatTooltip();
+});
 document.querySelector<HTMLButtonElement>("#resetLobbyUpgrades")?.addEventListener("click", () => {
   unlockAudio();
   playUiClickSound();
@@ -1652,7 +1654,8 @@ function renderUi() {
     if (inLobby && me && !isSpectator) {
       selectedClassId = me.classId;
       const preview = me.classId || (isRaidMode ? "paladin" : "warrior");
-      if (classPreview?.metadata?.classId !== preview || (!me.classId && !document.body.classList.contains("choosing"))) updateClassPreview(preview);
+      if (classPreview?.metadata?.classId !== preview || classPreview.metadata.combatRole !== me.combatRole
+          || (!me.classId && !document.body.classList.contains("choosing"))) updateClassPreview(preview);
       document.body.classList.toggle("choosing", !me.classId);
     }
     raidWarning?.(state.groundEffects || [], me, state.matchState === "running");
@@ -1679,11 +1682,12 @@ function renderUi() {
   text("countdown", state.countdown ? `Starting in ${Math.ceil(state.countdown)}` : "");
   if (isPvpMode) renderPvpLobby(state as any, send);
   raidBuild?.render(state as unknown as BuildState);
+  if (inLobby && me) renderCombatRole(me, state.classes[me.classId ?? ""]?.tankThreatMultiplier);
   updateBotPicker(state);
   if (!isPvpMode && inLobby) {
     const currentState = state;
     const lobbyPlayerList=document.querySelector<HTMLElement>("#lobbyPlayers")!;
-    const roster=Object.values(currentState.players).map(p=>[p.id,p.name,p.classId,p.randomClass,p.botRole,p.ready,p.spectator]);
+    const roster=Object.values(currentState.players).map(p=>[p.id,p.name,p.classId,p.combatRole,p.randomClass,p.botRole,p.ready,p.spectator]);
     const rosterKey=JSON.stringify(roster);
     if(lobbyPlayerList.dataset.roster!==rosterKey) {
       lobbyPlayerList.dataset.roster = rosterKey;
@@ -1693,10 +1697,11 @@ function renderUi() {
       const classes = currentState.classes;
       const className = p.randomClass ? "Random" : p.spectator ? "spectator" : p.classId ? classes[p.classId]?.name || p.classId : "choosing class";
       const classLabel = p.randomClass ? "random" : p.spectator ? "spectator" : p.classId || "none";
+      const role = !p.isBot && !p.spectator && roleLabel(p);
       const status = p.spectator ? "Spectator" : p.isBot ? botRoleLabel(p.botRole) : p.ready ? "Ready" : p.classId ? "Preparing" : "";
       return `<div class="lobbyPlayer${p.ready ? " ready" : ""}${isYou ? " you" : ""}${p.spectator ? " spectator" : ""}" data-testid="lobby-player" data-id="${p.id}">
         <b>${p.randomClass ? "Training Bot" : escapeHtml(p.name)}${isYou ? " (you)" : ""}</b>
-        <span data-class-label="${classLabel}">${className}</span>
+        <span data-class-label="${classLabel}">${className}${role ? " · " + role : ""}</span>
         <span class="lobbyStatus">${status}</span>
       </div>`;
       }).join("");
@@ -2011,15 +2016,17 @@ function renderStatsPanel(me: PlayerState) {
   const panel = document.querySelector<HTMLElement>("#statsPanel")!;
   const toggle = document.querySelector<HTMLButtonElement>("#statsToggle")!;
   const content = document.querySelector<HTMLElement>("#statsContent")!;
-  const orderedStats = ["maxHealth", "maxResource", "attackPower", "spellPower", "armor", "resistance", "critChance", "critMultiplier", "moveSpeed", "resourceRegen", "resourceCostMultiplier", "autoAttackDamage", "autoAttackInterval", "autoAttackRange", "cooldownReduction", "castSpeed"];
+  const orderedStats = ["maxHealth", "maxResource", "attackPower", "spellPower", "armor", "critChance", "critMultiplier", "moveSpeed", "resourceRegen", "resourceCostMultiplier", "autoAttackDamage", "autoAttackInterval", "autoAttackRange", "cooldownReduction", "castSpeed"];
   panel.classList.toggle("expanded", statsPanelExpanded);
   toggle.setAttribute("aria-expanded", String(statsPanelExpanded));
   toggle.querySelector("b")!.textContent = statsPanelExpanded ? "›" : "‹";
   content.hidden = !statsPanelExpanded;
   content.innerHTML = orderedStats.map((stat) => {
-    const value = me.stats?.[stat];
+    const hero = state?.classes[me.classId ?? ""];
+    const auto = stat === "autoAttackDamage" && hero;
+    const value = auto ? autoAttackPreview(me.stats, auto).damage : me.stats?.[stat];
     if (value === undefined) return "";
-    const base = me.baseStats?.[stat];
+    const base = auto && me.baseStats ? autoAttackPreview(me.baseStats, auto).damage : me.baseStats?.[stat];
     const improvement = base !== undefined && value !== base ? formatStatImprovement(stat, value, base) : "";
     return `<div class="statRow"><span>${statLabel(stat)}</span><b>${formatStat(stat, value)}${improvement ? ` <em class="statImprovement">${improvement}</em>` : ""}</b></div>`;
   }).join("");
@@ -2052,7 +2059,8 @@ function renderScoreboard(matchStats: Record<string, MatchStats>, players: Recor
     <tbody>
       ${rows.map(([id, s]) => {
         const isYou = id === you;
-        const role = s.spectator ? "Spectator" : s.classId ? (state?.classes[s.classId]?.name || s.classId) : "—";
+        const job = players[id] && roleLabel(players[id]);
+        const role = s.spectator ? "Spectator" : s.classId ? (state?.classes[s.classId]?.name || s.classId) + (job ? " · " + job : "") : "—";
         return `<tr class="${s.spectator ? "spectatorRow" : ""}${isYou ? " youRow" : ""}">
           <td><b>${escapeHtml(s.name)}</b>${isYou ? " (you)" : ""}</td>
           <td>${role}</td>
@@ -2254,7 +2262,6 @@ function statLabel(stat: string) {
     attackPower: "Attack Power",
     spellPower: "Spell Power",
     armor: "Armor",
-    resistance: "Resistance",
     critChance: "Crit Chance",
     critMultiplier: "Crit Multiplier",
     moveSpeed: "Move Speed",
@@ -2270,6 +2277,7 @@ function statLabel(stat: string) {
 }
 
 function formatStat(stat: string, value: number) {
+  if (stat === "armor") return `${+value.toFixed(1)} · −${armorReduction(value)} DMG`;
   if (stat === "critChance" || stat === "cooldownReduction") return `${Math.round(value * 100)}%`;
   if (stat === "resourceCostMultiplier") return `${Math.round(value * 100)}%`;
   if (stat === "critMultiplier") return `${value.toFixed(1)}x`;
@@ -2290,25 +2298,20 @@ const STAT_DESCRIPTIONS: Record<string, { title: string; body: string; formula: 
   },
   attackPower: {
     title: "Attack Power",
-    body: "Boosts your auto attack and every physical ability that scales with it.",
-    formula: "Auto attack: damage = autoAttackDamage + max(attackPower × 0.35, spellPower × 0.2).\nEach physical effect: final += attackPower × its coefficient.",
+    body: "Boosts your auto attack and abilities that scale with Attack Power.",
+    formula: "Each scaling effect gains Attack Power × its coefficient.",
     usedBy: ["Strike", "Taunting Blow", "Whirlwind", "Concussive Slam", "Charge", "Thunder Clap", "Power Shot", "Quick Shot", "Multishot", "Snare Trap", "Explosive Shot", "Arrow Barrage", "Backstep", "Poisoned Blades", "Kidney Shot", "Blade Flurry", "Eviscerate", "Maul", "Rake"]
   },
   spellPower: {
     title: "Spell Power",
     body: "Boosts spell damage, healing, HoTs, DoTs and shields that scale with it.",
-    formula: "Each spell effect: final += spellPower × its coefficient.\nAuto attack: damage = autoAttackDamage + max(attackPower × 0.35, spellPower × 0.2).",
+    formula: "Each scaling effect gains Spell Power × its coefficient.",
     usedBy: ["Heal", "Smite", "Renew", "Sanctify", "Barrier", "Resurrection", "Shadow Word: Pain", "Firebolt", "Frostbolt", "Frost Nova", "Meteor", "Arcane Blast", "Arcane Missiles", "Moonfire", "Rejuvenation"]
   },
   armor: {
     title: "Armor",
-    body: "Reduces physical damage you take.",
-    formula: "Physical damage taken = raw × 100 / (100 + armor).\nEach point of armor is worth more the lower your total is."
-  },
-  resistance: {
-    title: "Resistance",
-    body: "Reduces magical damage you take.",
-    formula: "Magical damage taken = raw × 100 / (100 + resistance)."
+    body: "Reduces all incoming damage, including spells and damage over time.",
+    formula: "Damage taken = raw × 100 / (100 + armor).\n100 armor halves incoming damage."
   },
   critChance: {
     title: "Crit Chance",
@@ -2337,8 +2340,8 @@ const STAT_DESCRIPTIONS: Record<string, { title: string; body: string; formula: 
   },
   autoAttackDamage: {
     title: "Auto Damage",
-    body: "Base damage of your auto attack before stat scaling.",
-    formula: "Final auto damage = autoAttackDamage + max(attackPower × 0.35, spellPower × 0.2), then crit / mitigation."
+    body: "Damage per swing including power, before armor and critical hits.",
+    formula: ""
   },
   autoAttackInterval: {
     title: "Auto Speed",
@@ -2364,17 +2367,16 @@ const STAT_DESCRIPTIONS: Record<string, { title: string; body: string; formula: 
 
 function statTooltipInfo(stat: string) {
   const info = STAT_DESCRIPTIONS[stat] || { title: statLabel(stat), body: "", formula: "" };
-  const hero = selectedClassId && state?.classes[selectedClassId];
-  if (hero && hero.wand && ["autoAttackDamage", "attackPower", "spellPower"].includes(stat)) {
-    const wand = hero.wand;
-    const scaling = isPvpMode ? .2 : wand.pveScaling;
-    const mana = isPvpMode ? "" : ` Restore ${wand.pveMana} Mana per hit.`;
-    return {...info, formula: info.formula.replace("spellPower × 0.2", `spellPower × ${scaling}`) +
-      `\nWand · ${hero.baseStats.autoAttackRange} m · ${wand.school} damage.${mana}`};
-  }
-  if (hero && hero.damageMultipliers && ["autoAttackDamage", "attackPower", "spellPower"].includes(stat)) {
-    const {auto, ability} = hero.damageMultipliers;
-    return {...info, formula: info.formula + `\n${hero.name} damage multipliers · Auto ×${auto} · Abilities ×${ability}`};
+  const me = state?.players[state.you];
+  const hero = state?.classes[me?.classId ?? ""];
+  if (me && hero && ["autoAttackDamage", "attackPower", "spellPower"].includes(stat)) {
+    const auto = autoAttackPreview(me.stats, hero);
+    const lines = [info.formula, `Auto hit = ${auto.formula} = ${+auto.damage.toFixed(1)}`];
+    if (hero.wand) {
+      const mana = isPvpMode ? "" : ` Restore ${hero.wand.pveMana} Mana per hit.`;
+      lines.push(`Wand · ${hero.baseStats.autoAttackRange} m · ${hero.wand.school} damage.${mana}`);
+    }
+    return {...info, formula: lines.filter(Boolean).join("\n")};
   }
   return info;
 }
@@ -2991,7 +2993,7 @@ function abilityDescription(abilityId: string) {
 
 function classPreviewSignature(classId: string) {
   const me = state?.players[state.you];
-  return JSON.stringify([classId, me?.stats, isRaidMode ? me?.abilitySlots : null, Object.keys(state?.abilities ?? {}).length]);
+  return JSON.stringify([classId, me?.combatRole, me?.stats, isRaidMode ? me?.abilitySlots : null, Object.keys(state?.abilities ?? {}).length]);
 }
 
 function updateClassPreview(classId: string) {
@@ -3013,7 +3015,13 @@ function renderClassPreviewInfo(classId: string) {
   const abilities = Object.values(state?.abilities || {})
     .filter((a) => a.classId === classId)
     .sort((a, b) => a.slot - b.slot);
-  const presentation = classPresentation[classId];
+  const me = state?.players[state.you];
+  const role = me && roleLabel(me);
+  const presentation = { ...classPresentation[classId] };
+  if (role) presentation.role = role;
+  if (me?.combatRole === "tank") {
+    presentation.profile = [95, 38, presentation.profile[2], presentation.profile[3]];
+  }
   const abilitiesHtml = abilities.length
     ? `<div class="classAbilities"><div class="detailSectionTitle"><h3>Abilities</h3><span>${abilities.length} total</span></div>
         <p>Damage per target before defenses and critical hits.</p>
@@ -3065,15 +3073,15 @@ function renderClassStatRows(classId: string) {
     { label: "Attack Power", stat: "attackPower" },
     { label: "Spell Power", stat: "spellPower" },
     { label: "Armor", stat: "armor" },
-    { label: "Resistance", stat: "resistance" },
     { label: "Crit Chance", stat: "critChance" },
     { label: "Move Speed", stat: "moveSpeed" },
     { label: "Auto Damage", stat: "autoAttackDamage" },
     { label: "Cooldown Reduction", stat: "cooldownReduction" },
     { label: "Cast Speed", stat: "castSpeed" }
   ].filter((row) => currentStats[row.stat] !== undefined).map((row) => {
-    const value = currentStats[row.stat];
-    const base = baseStats[row.stat];
+    const auto = row.stat === "autoAttackDamage" && cls;
+    const value = auto ? autoAttackPreview(currentStats, auto).damage : currentStats[row.stat];
+    const base = auto ? autoAttackPreview(baseStats, auto).damage : baseStats[row.stat];
     const improvement = base !== undefined && value !== base ? formatStatImprovement(row.stat, value, base) : "";
     return `<div data-stat-tooltip="${row.stat}"><span>${row.label}</span><b>${formatStat(row.stat, value)}${improvement ? ` <em class="statImprovement">${improvement}</em>` : ""}</b></div>`;
   }).join("");
@@ -3112,7 +3120,8 @@ function updateLobbyPreviewPlacement() {
     const pixels = innerHeight / (2 * Math.tan(camera.fov * .5) * previewDistance);
     const space = stageRect.width;
     info.horizontal = ((stageRect.left+stageRect.right-innerWidth)*.5) / pixels;
-    info.scale = Math.min(Math.max(80,bottom-top) / 2.70, space / (info.classId==="deathknight" ? 2.91 : 2.32)) / pixels;
+    const modelWidth = info.classId === "deathknight" ? 2.91 : info.classId === "warrior" && info.combatRole !== "tank" ? 2.7 : 2.32;
+    info.scale = Math.min(Math.max(80,bottom-top) / 2.70, space / modelWidth) / pixels;
     const vertical = (innerHeight*.5 - (top+bottom)*.5) / pixels;
     info.center = vertical - .75*info.scale;
     const yawOffset = Math.atan2(info.horizontal,previewDistance);
@@ -3138,7 +3147,7 @@ function updateLobbyPreviewPlacement() {
 function createPreviewModel(classId: string) {
   const cls = state?.classes?.[classId];
   const fallback = classInfo[classId];
-  const fake: PlayerState = { id: `preview-${classId}`, name: cls?.name || fallback.name, classId, ready: false, hp: 1, maxHealth: 1, resource: 0, maxResource: 1, resourceType: null, level: 1, xp: 0, dead: false, targetId: null, allyTargetId: null, position: { x: 0, z: 0 }, facing: 0, jumping: false, jumpProgress: 0, abilities: [], cooldowns: {}, globalCooldown: 0, autoAttack: { remaining: 0, interval: 1, progress: 0 }, pendingUpgrades: [], stats: {}, casting: null };
+  const fake: PlayerState = { combatRole: state?.players[state.you]?.combatRole, id: `preview-${classId}`, name: cls?.name || fallback.name, classId, ready: false, hp: 1, maxHealth: 1, resource: 0, maxResource: 1, resourceType: null, level: 1, xp: 0, dead: false, targetId: null, allyTargetId: null, position: { x: 0, z: 0 }, facing: 0, jumping: false, jumpProgress: 0, abilities: [], cooldowns: {}, globalCooldown: 0, autoAttack: { remaining: 0, interval: 1, progress: 0 }, pendingUpgrades: [], stats: {}, casting: null };
   const preview = createPlayer(fake);
   meshes.delete(fake.id);
   preview.getChildMeshes().forEach((mesh) => mesh.metadata = null);
@@ -3318,7 +3327,8 @@ function renderWorld() {
       continue;
     }
     let node = meshes.get(p.id);
-    if (node && (node.metadata?.classId !== p.classId || node.metadata?.relic !== waveRelic(p) || node.metadata?.form !== (p.form || null))) {
+    if (node && (node.metadata?.classId !== p.classId || node.metadata?.combatRole !== p.combatRole
+        || node.metadata?.relic !== waveRelic(p) || node.metadata?.form !== (p.form || null))) {
       node.dispose(false,true);
       meshes.delete(p.id);
       node = undefined;
@@ -4221,7 +4231,7 @@ function waveRelic(p: PlayerState) {
 function createPlayer(p: PlayerState) {
   const root = new TransformNode(p.id, scene);
   const relic = waveRelic(p);
-  root.metadata = { entityId: p.id, classId: p.classId, form: p.form || null, relic, modelSource: "shared-class-model" };
+  root.metadata = { entityId: p.id, classId: p.classId, combatRole: p.combatRole, form: p.form || null, relic, modelSource: "shared-class-model" };
   if (p.classId === "druid" && p.form) createDruidFormModel(root, p.id, p.form);
   else createHero(root, p.classId || "warrior", relic);
   if (!p.id.startsWith("preview-")) makeFooting(root, p.form === "bear" ? 1.12 : p.form ? .95 : .82);

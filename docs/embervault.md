@@ -12,11 +12,11 @@ Die Höhle ist durchgehend begehbar. Fünf Brücken verbinden die Felsplateaus �
 
 Alle zehn Bossgruppen sind ab dem Start in der Instanz. Baron Geddon und Shazzrah bewegen sich auf eigenen Routen. Die ersten acht Begegnungen könnt ihr in beliebiger Reihenfolge angehen. Pro Gruppe ist ein Bosskampf gleichzeitig aktiv. Erkundet die Wege gemeinsam und schickt mit **Pull** einen Tankbot zum nächsten sichtbaren Gegner. Felswände unterbrechen auch die Sicht zu euren Heilern.
 
-Empfohlen sind **zwei Tanks, zwei Heiler und zwei Schadensausteiler**. Euer Build bleibt während des Raids fest. Mit jeder gewonnenen Begegnung werden die Gegner stärker. Größere Gruppen einschließlich Bots erhöhen zusätzlich die Lebenspunkte der Gegner.
+Empfohlen sind **zwei Tanks, zwei Heiler und zwei Schadensausteiler**. Krieger und Paladine wählen in der Lobby zwischen Zweihandwaffe für Schaden und Einhandwaffe mit Schild zum Tanken. Druiden tanken in Bärengestalt, Todesritter in Frostpräsenz. Ein Tank erzeugt pro Treffer mehr Bedrohung und steckt durch seine Rüstung mehr Schaden ein. Sein eigener Schaden fällt geringer aus. Euer Build bleibt während des Raids fest. Mit jeder gewonnenen Begegnung werden die Gegner stärker. Größere Gruppen einschließlich Bots erhöhen zusätzlich die Lebenspunkte der Gegner.
 
-An den Brücken, am Kraterrand und auf dem Weg zu Executus kreuzen Patrouillen euren Weg. Beobachtet die Laufwege, bevor ihr eine Gruppe angreift. Weicht den markierten Bossflächen aus. Ein offensiv gespielter Magier überlebt zwei volle Treffer meist nur mit Heilung oder einem Schild. Rüstung mindert physischen Schaden, Magieresistenz schützt vor Zaubern.
+An den Brücken, am Kraterrand und auf dem Weg zu Executus kreuzen Patrouillen euren Weg. Greift eine Gruppe nach der anderen an. Lasst eurem Tank Zeit, beide Riesen zu binden. Die normalen Angriffe von Riesen und Bossen folgen ihrem Ziel. Den Spezialangriffen könnt ihr ausweichen. Lauft aus den markierten Flächen und wartet bei mehrteiligen Angriffen den letzten Einschlag ab.
 
-**Core Heat** fügt im Umkreis von 42 m um den aktiven Boss regelmäßig Feuerschaden zu. Haltet mindestens 8 m Abstand zum aktuellen Ziel des Bosses, sonst trifft euch zusätzliche Hitze. Magieresistenz und Schilde schützen euch. Nach 90 Sekunden steigt der Schaden.
+**Core Heat** fügt im Umkreis von 42 m um den aktiven Boss regelmäßig Feuerschaden zu. Haltet mindestens 8 m Abstand zum aktuellen Ziel des Bosses, sonst trifft euch zusätzliche Hitze. Nach 90 Sekunden steigt der Schaden. Rüstung mindert Schläge, Zauber und regelmäßigen Schaden nach derselben Formel. Mit 100 Rüstung erleidet ihr vor Schilden die Hälfte des Schadens. Entfernt **Melt Armor** möglichst schnell, denn es halbiert eure Rüstung.
 
 Der rote Zielring markiert die Trefferfläche von Bossen und anderen Gegnern. Auch ein Klick auf den Boden innerhalb des Rings wählt den Gegner an. Die Reichweite eurer Angriffe zählt ab der Ringkante. Bei Flächenzaubern reicht eine Überschneidung. Ihr könnt weiterhin durch den Kreis laufen. Beim Bosswechsel bleibt eure Kameraeinstellung erhalten.
 
@@ -36,16 +36,16 @@ Sobald eine Gegenmaßnahme verfügbar ist, erscheint die passende Schaltfläche 
 
 | Raum | Boss | Taktik |
 | --- | --- | --- |
-| 1 | Lucifron | Besiegt zuerst beide Beschützer und befreit übernommene Mitspieler. Der Fluch verdoppelt die Ressourcenkosten. Entfernt **Impending Doom** vor dem Einschlag nach fünf Sekunden. |
-| 2 | Magmadar | Dreht beide Köpfe weg von der Gruppe und weicht dem Feueratem seitlich aus. Haltet Abstand bei **Panic**. Bei halbem Leben hilft der einlullende Schuss des Jägers. |
+| 1 | Lucifron | Besiegt zuerst beide Beschützer und befreit übernommene Mitspieler. Der Fluch verdoppelt die Ressourcenkosten. Verlasst die Kreise von **Impending Doom**. Wer getroffen wird, hat fünf Sekunden zum Entfernen des Effekts. |
+| 2 | Magmadar | Dreht beide Köpfe weg von der Gruppe und weicht dem Feueratem seitlich aus. **Lava Bomb** trifft zweimal am Standort des nächsten Mitspielers neben dem Tank. Haltet Abstand bei **Panic**. Bei halbem Leben hilft der einlullende Schuss des Jägers. |
 | 3 | Gehennas | Trennt die beiden Flamewaker, damit sie euch nicht hintereinander betäuben. Lauft aus dem Feuerregen. Der Fluch senkt erhaltene Heilung um 75 %. |
 | 4 | Garr | Bindet die acht **Firesworn** und konzentriert euch auf Garr. Jeder gefallene Begleiter beschleunigt seine Angriffe. Erledigt danach die übrigen Begleiter und weicht den Explosionen aus. |
 | 5 | Baron Geddon | Tragt **Living Bomb** mehr als 6 m von allen anderen weg. Wartet die drei Wellen von **Inferno** ab und entfernt **Ignite Mana**. |
 | 6 | Shazzrah | Verteilt euch außerhalb der Arkanexplosion. Nach **Blink** muss der Tank wieder Bedrohung aufbauen. Der Fluch verdoppelt erlittenen Magieschaden. |
 | 7 | Sulfuron Harbinger | Zieht die vier Priester mehr als 6 m vom Boss weg, bis die leuchtenden Verbindungen verschwinden. Unterbrecht **Dark Mending** und besiegt einen Priester nach dem anderen. |
-| 8 | Golemagg | Trennt die zwei **Core Ragers** vom Boss. Sie heilen sich immer wieder, solange er lebt. Wechselt bei Rüstungsverlust den Tank. Ab 10 % Leben setzt Golemagg **Earthquake** ein. |
-| 9 | Majordomo Executus | Verwandelt die Heiler und besiegt alle vier Heiler und vier Eliten. Pausiert offensive Zauber während **Magic Reflection** und verlasst nach dem Teleport die Mitte. Executus ergibt sich, sobald seine letzte Wache fällt. |
-| 10 | Ragnaros | Haltet 8 m Abstand voneinander. Nach **Wrath** muss der Tank den Boss wieder binden. Bei 50 % taucht Ragnaros ab. Besiegt alle acht **Sons of Flame** und haltet sie mehr als 4 m von Mananutzern entfernt. |
+| 8 | Golemagg | Trennt die zwei **Core Ragers** vom Boss. Sie heilen sich immer wieder, solange er lebt. Verlasst die Fläche von **Magma Splash**, um eure Rüstung wiederherzustellen, oder wechselt den Tank. Ab 10 % Leben setzt Golemagg **Earthquake** ein. |
+| 9 | Majordomo Executus | Verwandelt die Heiler und besiegt alle vier Heiler und vier Eliten. Angriffe gegen seine Wachen erzeugen auch bei Executus Bedrohung. Pausiert offensive Zauber während **Magic Reflection** und verlasst nach dem Teleport die Mitte. Executus ergibt sich, sobald seine letzte Wache fällt. |
+| 10 | Ragnaros | Haltet 8 m Abstand voneinander. Nach **Wrath** muss der Tank den Boss wieder binden. Bei 50 % taucht Ragnaros ab. Haltet die acht **Sons of Flame** mehr als 4 m von Mananutzern entfernt. Beim Tod des letzten Sohns erhaltet ihr 75 % eures maximalen Manas zurück. |
 
 ![Ragnaros auf der zentralen Plattform](spielbilder/molten-ragnaros.jpg)
 
@@ -73,6 +73,12 @@ curl -H 'Content-Type: application/json' -d '{"action":"raid_survey","payload":{
 
 Mit `raid_survey` prüft ihr den Raum auf der begehbaren Karte. Für isolierte Tests der Kampfmechaniken gibt es weiterhin `raid_room`. Der Aufruf akzeptiert Raum 1 bis 10 und die Phasen `trash`, `boss` oder `gate`. Mit `{"action":"raid_clear"}` beendet ihr den laufenden Kampf.
 
-Der vollständige Probelauf mit einem Jäger und fünf Bots startet mit `python server/simulate_molten.py`.
+Der vollständige Probelauf mit einem Jäger und fünf Bots startet mit `python server/simulate_molten.py`. Zum Vergleich startet ihr bei Baron Geddon mit einem offensiven Paladin, einem Krieger als Tank und einem Druiden als Heiler. Im zweiten Lauf ignoriert nur der Paladin die Bodenwarnungen. Im dritten trägt der Krieger eine Zweihandwaffe.
+
+```sh
+python server/simulate_molten.py --roster trio --room 5 --retries 0
+python server/simulate_molten.py --roster trio --room 5 --retries 0 --no-dodge
+python server/simulate_molten.py --roster trio-no-tank --room 5 --retries 0
+```
 
 Die Geometrie der Höhle wurde anhand der bereitgestellten Karte von Hand entworfen. `scripts/build_molten.py` übernimmt aus dem lokalen Katalog numerische Koordinaten für Gegner und Routen. Der Maßstab ist angenähert. Alle 31 Figuren entstehen aus [eigenen Geometrien](../client/src/molten-forge.ts) und [animierten Skeletten](../client/src/raid-foes.ts). Der Client braucht keine externen Modelldateien. Um die Porträts aus den Figuren zu rendern, führt im Ordner `client` mit installiertem Playwright-Chromium `node scripts/render-raid-portraits.mjs molten` aus. Die Option `PORTRAIT_CHROME=1` nutzt ein lokal installiertes Chrome.

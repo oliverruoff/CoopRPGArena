@@ -2,7 +2,7 @@
 import math
 import time
 
-from . import bots, tactics
+from . import bots, combat_stats, tactics
 from .encounters import danger_clearance
 from .naxx_attacks import LANES
 from .naxx_data import FAERLINA, GLUTH, KEL, LOATHEB, MAEXXNA, RAZUVIOUS, RIDER_NAMES, SAPPHIRON, THADDIUS, npc
@@ -37,13 +37,7 @@ class NaxxActions:
     def _living(self):
         return [p for p in self.players.values() if not p.dead and self._is_present_locked(p)]
 
-    @staticmethod
-    def _frontline(player):
-        # Build and stance determine the benefit for humans and companions
-        # alike. Merely choosing a role in the lobby grants no hidden bonus.
-        return (player.shapeshift_form == "bear" or player.bond.presence == "frost"
-                or "warrior_taunting_blow" in player.ability_slots
-                or "paladin_consecration" in player.ability_slots)
+    _frontline = staticmethod(combat_stats.is_tank)
 
     def _status(self, actor, source, key, duration, now, *, buff=False, stacks=1, speed=1):
         self._upsert_active_effect_locked(actor, source.id, key, "buff" if buff else "debuff", duration, now)

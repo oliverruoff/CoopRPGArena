@@ -84,16 +84,15 @@ npm run inspect -- warrior --play
 
 To connect another stdio MCP client, use `node` as its executable and the absolute path to `client/scripts/arena-mcp.mjs` as the argument. Stop both test services before running Playwright. [Original artwork and prompts](media/art-direction.md) document the local image assets.
 
-## Pull Published Containers
+## Manual releases
 
-Every push builds and publishes the game containers to GitHub Container Registry:
+Pushes do not build, publish or deploy containers. Run the checks below locally. To build a production stack from the current checkout on a new host, run the following command at the repository root.
 
 ```bash
-docker pull ghcr.io/<owner>/cooprpgarena/backend:latest
-docker pull ghcr.io/<owner>/cooprpgarena/client:latest
+docker compose -f docker-compose.prod.yml up -d --build
 ```
 
-Replace `<owner>` with the lowercase GitHub user or organization that owns this repository.
+For an existing deployment, keep its Compose file, project name, reverse proxy and profile volume. Update the server and client sources together from the same commit, build both images and restart the services. A restart ends active runs. Verify backend health and the public game modes after deployment.
 
 ## Verify
 

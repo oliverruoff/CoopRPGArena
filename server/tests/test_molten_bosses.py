@@ -141,6 +141,14 @@ def test_panic_interrupts_cast_and_forces_retreat_until_it_expires(clock):
     assert mage.z > start
 
 
+def test_lava_bomb_marks_the_nearest_visible_ally_and_preserves_aggro(clock):
+    raid, boss, tank, far, close = encounter(2, "warrior", "priest", "paladin")
+    far.z, close.z = boss.z - 12, boss.z - 4
+    raid._start_enemy_cast_locked(boss, tank, "boss_lava_bomb", clock[0])
+    assert boss.target_id == tank.id and boss.casting["targetId"] == close.id
+    assert [warning["z"] for warning in raid.ground_effects] == [close.z, close.z]
+
+
 @pytest.mark.asyncio
 async def test_gehennas_reduces_direct_and_periodic_healing_received_by_three_quarters(clock):
     raid, boss, tank, priest = encounter(3, "warrior", "priest")
@@ -280,6 +288,25 @@ def test_magma_splash_armor_loss_caps_and_expires_without_altering_base_stats(cl
     assert raid._warning_damage_locked(tank, melee, boss, 1, clock[0]) == pytest.approx(5)
 
 
+def test_dodging_magma_splash_restores_armor_even_for_an_already_applied_burn(clock):
+    raid, boss, stayed, moved = encounter(8, "warrior", "paladin")
+    for hero in (stayed, moved):
+        hero.stats["armor"] = 100
+        hero.z = boss.z - 3
+        raid._splash_locked(hero, boss, clock[0])
+        raid._dot_locked(hero, boss, "mc_heat", 20, "fire", 3, 6.1, clock[0])
+    raid._start_enemy_cast_locked(boss, stayed, "boss_magma_splash", clock[0])
+    moved.z = boss.z - 6
+    clock[0] += 2
+    raid._resolve_warnings_locked(clock[0])
+    assert raid._player_dict(stayed, clock[0])["stats"]["armor"] == pytest.approx(64)
+    assert raid._player_dict(moved, clock[0])["stats"]["armor"] == 100
+    for hero, expected in ((stayed, 20 / 1.64), (moved, 10)):
+        before = hero.hp
+        raid._tick_player_dots_locked(hero, clock[0] + 1)
+        assert before - hero.hp == pytest.approx(expected)
+
+
 def test_golemagg_enrages_once_at_ten_percent_and_ragers_die_only_with_him(clock):
     raid, boss, warrior = encounter(8, "warrior")
     ragers = [e for e in raid.enemies.values() if e.type == RAGER]
@@ -337,6 +364,16 @@ def test_executus_teleports_one_ally_and_leaves_an_escape_window(clock):
     ally.x = warning["radius"] + .5
     raid._resolve_warnings_locked(warning["impactAt"] + .01)
     assert ally.hp == ally.stats["maxHealth"]
+
+
+def test_executus_uses_threat_generated_on_his_guards(clock):
+    raid, boss, hero, healer = encounter(9, "warrior", "priest")
+    boss.threat[healer.id] = 15
+    guard = next(e for e in raid.enemies.values() if e is not boss)
+    raid._damage_enemy_locked(hero, guard, 40, "physical", 1.5)
+    assert boss.hp == boss.max_health
+    assert boss.threat[hero.id] == guard.threat[hero.id]
+    assert raid._enemy_target_locked(boss, clock[0]) is hero
 
 
 def test_ragnaros_submerges_even_after_a_lethal_crit_and_cancels_the_blast(clock):

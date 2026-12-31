@@ -46,14 +46,14 @@ def test_two_damage_dealers_face_stronger_giants_with_no_leveling_between_packs(
     before = mage.hp
     raid._start_enemy_cast_locked(giants[0], mage, "enemy_swing", now)
     raid._resolve_warnings_locked(giants[0].casting["endAt"])
-    assert before - mage.hp == pytest.approx(32.76 * 100 / (100 + mage.stats["armor"]))
+    assert before - mage.hp == pytest.approx(42 * 1.80 * 1.30 * 100 / (100 + mage.stats["armor"]))
 
     for giant in giants:
         raid._kill_enemy_locked(giant.id, hunter.id)
     assert raid.pack == 2 and hunter.level == mage.level == 1
     imp = next(iter(raid.enemies.values()))
     assert imp.max_health == 100
-    assert imp.damage == pytest.approx(6 * 1.80)
+    assert imp.damage == pytest.approx(17 * 1.80)
     raid._enter_locked(1, retry=True)
     retried = next(iter(raid.enemies.values()))
     assert retried.max_health == 380

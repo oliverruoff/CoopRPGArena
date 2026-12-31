@@ -1,9 +1,10 @@
 import { concealedFrom, frostNovaRemaining, silenceRemaining, sigil, type Visibility } from "./special-spells";
 import { botRoleLabel } from "./bot-picker";
+import { armorReduction, combatRolePicker, roleLabel, type CombatRole } from "./combat-role";
 import { installLoadout } from "./pvp-loadout";
 import { availableAttribute } from "./pvp-builds";
 import { arenaKeys, keyHtml } from "./action-keys";
-import { abilityCastTime, abilityCooldown, abilityMetrics, formAbilityStats } from "./ability-values";
+import { abilityCastTime, abilityCooldown, abilityMetrics, autoAttackPreview, formAbilityStats } from "./ability-values";
 import { wardZ, type Terraces } from "./pvp-moonwake-surface";
 import { installBattlegroundHud, type Battleground } from "./battleground-hud";
 import { bindTouchTap } from "./combat-input";
@@ -14,6 +15,7 @@ export const isPvpMode = location.pathname.startsWith("/pvp");
 type Send = (message: Record<string, unknown>) => void;
 type Stats = Record<string, number>;
 type Fighter = Visibility & {
+  combatRole?: CombatRole; baseStats?: Stats;
   id: string; name: string; classId: string; team: string | null; build: string[];
   hp: number; maxHealth: number;
   abilities: string[]; abilitySlots: Record<string, number>;
@@ -61,13 +63,13 @@ const arenaNames = {
 };
 const statLabels: Record<string,string> = {
   maxHealth:"Health", maxResource:"Resource", attackPower:"Attack Power", spellPower:"Spell Power",
-  armor:"Armor", resistance:"Magic Resistance", critChance:"Critical Chance", moveSpeed:"Move Speed",
+  armor:"Armor", critChance:"Critical Chance", moveSpeed:"Move Speed",
   autoAttackDamage:"Auto Damage", cooldownReduction:"Cooldown Reduction", castSpeed:"Cast Speed",
   resourceCostMultiplier:"Resource Costs", resourceRegen:"Resource Regen"
 };
 const classRoles: Record<string,string> = {
-  warrior:"Vanguard", hunter:"Marksman", priest:"Healer", mage:"Burst caster",
-  deathknight:"Rune knight", warlock:"Demon binder", rogue:"Assassin", druid:"Shapeshifter", shaman:"Stormcaller", paladin:"Holy bruiser"
+  warrior:"Damage / Tank", hunter:"Marksman", priest:"Healer", mage:"Burst caster",
+  deathknight:"Rune knight", warlock:"Demon binder", rogue:"Assassin", druid:"Shapeshifter", shaman:"Stormcaller", paladin:"Damage / Tank"
 };
 const asPercent = new Set(["critChance", "cooldownReduction"]);
 const el = (id: string) => document.getElementById(id)!;
@@ -114,7 +116,7 @@ export function adaptPvpSnapshot(raw: any, previous: any) {
     const activeEffects = p.activeEffects.map((effect: any) => ({
       ...effect, id: `${id}:${effect.sourceId}:${effect.abilityId}`, permanent: effect.permanent || effect.remaining > 3600, stacks: 1
     }));
-    return [id, {...p, activeEffects, level:1, xp:0, pendingUpgrades:[], baseStats:classes[p.classId]?.baseStats ?? {}}];
+    return [id, {...p, activeEffects, level:1, xp:0, pendingUpgrades:[], baseStats:p.baseStats ?? classes[p.classId]?.baseStats ?? {}}];
   }));
   const matchStats = Object.fromEntries(Object.entries<Fighter>(players).map(([id, p]) => {
     const stats = p.statsSummary;
@@ -253,6 +255,7 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, 
           <button id="pvpStats" type="button" data-testid="pvp-live-stats">Live Stats</button>
         </div>
         <div id="pvpClasses" class="pvpClassGrid"></div>
+        ${combatRolePicker}
         ${buildPanel}
         <footer>
           <button id="pvpRosters" data-testid="pvp-rosters" aria-controls="pvpBlue pvpRed" aria-expanded="false">Roster</button>
@@ -349,13 +352,17 @@ function renderStats(state: PvpState, me: Fighter) {
     markup("pvpStatsContent", "<h2>Live Stats</h2><p>Pick a class to see its attributes.</p>");
     return;
   }
-  const base = state.classes[me.classId].baseStats;
-  const rows = Object.entries(me.stats).filter(([stat]) => statLabels[stat]).map(([stat, value]) => {
-    const delta = value - base[stat];
+  const hero = state.classes[me.classId];
+  const base = me.baseStats ?? hero.baseStats;
+  const rows = Object.entries(me.stats).filter(([stat]) => statLabels[stat]).map(([stat, raw]) => {
+    const auto = stat === "autoAttackDamage";
+    const value = auto ? autoAttackPreview(me.stats, hero).damage : raw;
+    const delta = value - (auto ? autoAttackPreview(base, hero).damage : base[stat]);
     const change = Math.abs(delta) > 0.0001 ? ` <em>${delta > 0 ? "+" : ""}${number(stat,delta)}</em>` : "";
-    return `<div class="pvpStatRow"><span>${statLabels[stat]}</span><b>${number(stat,value)}${change}</b></div>`;
+    const reduction = stat === "armor" ? ` · −${armorReduction(value)} DMG` : "";
+    return `<div class="pvpStatRow" data-stat-tooltip="${stat}"><span>${statLabels[stat]}</span><b>${number(stat,value)}${reduction}${change}</b></div>`;
   }).join("");
-  markup("pvpStatsContent", `<span class="pvpEyebrow">Live stats</span><h2>${escapeHtml(state.classes[me.classId].name)}</h2>
+  markup("pvpStatsContent", `<span class="pvpEyebrow">Live stats</span><h2>${escapeHtml(state.classes[me.classId].name)} ${roleLabel(me)}</h2>
     <p>${me.build.length}/${state.buildPoints} talents assigned</p>${rows}`);
 }
 
@@ -459,9 +466,10 @@ export function renderPvpLobby(state: PvpState, send: Send) {
   const card = (p: Fighter) => {
     const name = p.randomClass ? randomName : escapeHtml(p.name);
     const hero = p.randomClass ? randomClass : escapeHtml(state.classes[p.classId]?.name || "No class");
+    const equipment = !p.isBot && roleLabel(p);
     const role = p.isBot ? botRoleLabel(p.botRole) : p.ready ? "Ready" : "Picking";
     return `<div class="pvpPlayer${p.id === me.id ? " me" : ""}${p.randomClass ? " pvpRandomBot" : ""}">
-      <div><b>${name}</b><small>${hero}${p.wins ? " · " + p.wins + " wins" : ""}</small></div>
+      <div><b>${name}</b><small>${hero}${equipment ? " · " + equipment : ""}${p.wins ? " · " + p.wins + " wins" : ""}</small></div>
       <em class="${p.ready ? "ready" : ""}">${role}</em></div>`;
   };
   const blue = players.filter(p => p.team === "blue" || ffa);

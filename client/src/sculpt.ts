@@ -1,4 +1,4 @@
-import { Color3, Mesh, Quaternion, type Scene, ShaderMaterial, TransformNode, Vector3, VertexData } from "@babylonjs/core";
+import { Color3, Mesh, Quaternion, type Scene, ShaderMaterial, Texture, TransformNode, Vector3, VertexData } from "@babylonjs/core";
 
 export type Point = [number, number, number];
 export type Row = [number, number, number, number?, number?];
@@ -19,6 +19,10 @@ const vertexSource = `
 precision highp float;
 attribute vec3 position,normal;
 attribute vec4 color;
+#ifdef ILLUSTRATED
+attribute vec2 uv;
+varying vec2 texCoord;
+#endif
 #include<instancesDeclaration>
 uniform mat4 worldViewProjection,viewProjection;
 varying vec3 N,P;
@@ -28,6 +32,9 @@ void main(){
   P=(finalWorld*vec4(position,1.)).xyz;
   N=normalize(mat3(finalWorld)*normal);
   C=color;
+  #ifdef ILLUSTRATED
+  texCoord=uv;
+  #endif
   #ifdef INSTANCES
   gl_Position=viewProjection*vec4(P,1.);
   #else
@@ -43,6 +50,10 @@ uniform float opacity;
 uniform float shadowForm;
 uniform vec3 spellPosition,spellColor;
 uniform float spellRange;
+#ifdef ILLUSTRATED
+uniform sampler2D artwork;
+varying vec2 texCoord;
+#endif
 void main(){
   vec3 v=normalize(cameraPosition-P);
   vec3 n=normalize(N);
@@ -53,6 +64,9 @@ void main(){
   float diffuse=dot(n,key);
   float lit=smoothstep(-.27,.92,diffuse);
   vec3 base=C.rgb;
+  #ifdef ILLUSTRATED
+  base*=texture2D(artwork,texCoord).rgb;
+  #endif
   vec3 bounce=vec3(.41,.44,.55)+.095*n.y;
   vec3 lighting=bounce+vec3(.57,.53,.44)*lit+.13*max(0.,diffuse);
   vec3 result=base*lighting;
@@ -339,13 +353,18 @@ export class Sculpt {
       "plate",
     );
   }
-  finish() {
+  finish(art?: { url: string; uv: (x: number, y: number) => [number, number] }) {
     const scene = this.parent.getScene();
     const mesh = new Mesh(this.parent.name + "-" + this.name, scene);
     const data = new VertexData();
     data.positions = this.positions;
     data.normals = this.normals;
     data.colors = this.colors;
+    if (art) {
+      data.uvs = [];
+      for (let i = 0; i < this.positions.length; i += 3)
+        data.uvs.push(...art.uv(this.positions[i], this.positions[i + 1]));
+    }
     const detail = this.compact?.length ? battleDetail.get(scene) : undefined;
     data.indices = detail ? this.indices.concat(this.compact!) : this.indices;
     data.applyToMesh(mesh);
@@ -360,7 +379,9 @@ export class Sculpt {
       scene,
       { vertexSource, fragmentSource },
       {
-        attributes: ["position", "normal", "color"],
+        attributes: art ? ["position", "normal", "color", "uv"] : ["position", "normal", "color"],
+        defines: art ? ["#define ILLUSTRATED"] : [],
+        samplers: art ? ["artwork"] : [],
         uniforms: [
           "worldViewProjection",
           "world",
@@ -374,6 +395,7 @@ export class Sculpt {
         ],
       },
     );
+    if (art) mat.setTexture("artwork", new Texture(art.url, scene));
     mat.setFloat("opacity", 1);
     mat.setFloat("shadowForm", 0);
     mat.onBindObservable.add(() => {

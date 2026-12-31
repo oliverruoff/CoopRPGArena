@@ -36,7 +36,7 @@ def encounter(number, *classes):
     boss = game._spawn_boss_locked(time.monotonic())
     for i, p in enumerate(players):
         p.x, p.z = 0, 9 + i
-        p.stats.update(maxHealth=4000, resistance=0, armor=0)
+        p.stats.update(maxHealth=4000, armor=0)
         p.hp = 4000
     for enemy in game.enemies.values():
         enemy.alerted, enemy.target_id = True, players[0].id

@@ -1,14 +1,16 @@
 """Exercise the actual production raid controller, including non-linear clears."""
 import math
+import random
 import time
 
 import pytest
 
 from app.molten import MoltenCore
-from app.molten_guards import COMPANIONS, HOUND, IMP, SON
+from app.molten_guards import COMPANIONS, GIANT, HOUND, IMP, SON
 from app.molten_population import FLOORS, HALLS, MESH, PACK, START, STATIONS, position
 from app.raid_data import CHAMBERS
 from app.raid_seals import SEALS
+from simulate_molten import run
 
 
 @pytest.fixture
@@ -48,6 +50,48 @@ def test_initial_raid_residents_and_map(raid):
     assert not any(e.alerted for e in game.enemies.values())
 
 
+@pytest.mark.parametrize("role", ("damage", "tank"))
+def test_two_giants_force_a_paladin_to_use_a_shield_or_get_help(role):
+    game = MoltenCore()
+    hero = game.add_player_locked()
+    hero.bot_role = role
+    game._equip_bot_locked(hero, "paladin")
+    game._start_match_locked()
+    giants = [e for e in game.enemies.values() if e.type == GIANT][:2]
+    assert len(giants) == 2
+    hero.x, hero.z = position(giants[0])
+    for enemy in giants:
+        enemy.x, enemy.z = hero.x, hero.z + 1
+    # Two linked melee enemies attacking the same target, without healing.
+    # Basic strikes follow their target. A half-step cannot dodge them.
+    for cycle in range(2):
+        now = time.monotonic() + 2.8 * cycle
+        for enemy in giants:
+            game._start_enemy_cast_locked(enemy, hero, "enemy_swing", now)
+        hero.x += 1.4 if cycle == 0 else -1.4
+        game._resolve_warnings_locked(now + 1)
+        for enemy in giants:
+            enemy.casting = None
+            if not hero.dead:
+                game._enemy_auto_attack_locked(enemy, hero, now + 1.8)
+    if role == "tank":
+        assert hero.stats["maxHealth"] * .5 < hero.hp < hero.stats["maxHealth"] * .7
+    else:
+        assert hero.dead
+
+
+@pytest.mark.asyncio
+async def test_trio_needs_to_leave_geddons_inferno():
+    # Identical party, abilities, pull and RNG. Only the leader's evasion
+    # changes. The tank and healer bots remain on their usual rotations.
+    state = random.getstate()
+    try:
+        assert await run(43, 0, 3, "trio", room=5)
+        assert not await run(43, 0, 3, "trio", no_dodge=True, room=5)
+    finally:
+        random.setstate(state)
+
+
 def approach(game, hero, n, now):
     hero.x, hero.z = position(game.residents[n][0])
     game._scout(now)
@@ -57,6 +101,28 @@ def approach(game, hero, n, now):
 
 def hit(game, hero, victim):
     game._damage_enemy_locked(hero, victim, 10**8, "physical", 1, "auto_attack")
+
+
+def test_last_son_releases_mana_once_without_refilling_other_resources(raid):
+    game, hunter, clock = raid
+    casters = [game.add_player_locked(bot=True) for _ in range(2)]
+    for caster in casters:
+        game._equip_bot_locked(caster, "druid")
+        caster.was_active, caster.spectator = True, False
+    game.sealed, game.cleared = set(SEALS), set(range(1, 10))
+    approach(game, hunter, 10, clock[0])
+    hit(game, hunter, game._boss())
+    game._tick_enemies_locked(clock[0], 0)
+    sons = [e for e in game.enemies.values() if e.type == SON]
+    hunter.resource = casters[0].resource = 0
+    casters[1].resource = casters[1].stats["maxResource"] / 2
+    for son in sons[:-1]:
+        hit(game, hunter, son)
+    assert casters[0].resource == 0
+    hit(game, hunter, sons[-1])
+    assert game._boss().phase == 3 and hunter.resource == 0
+    assert casters[0].resource == .75 * casters[0].stats["maxResource"]
+    assert casters[1].resource == casters[1].stats["maxResource"]
 
 
 @pytest.mark.asyncio
@@ -128,7 +194,7 @@ def test_visit_locked_arena_cannot_start_the_fight(raid, room):
     assert "Locked" in snapshot["raid"]["objective"]
 
 
-def test_heat_uses_resistance_and_spacing_instead_of_role_or_loadout(raid):
+def test_heat_uses_armor_and_spacing_instead_of_role_or_loadout(raid):
     game, hero, clock = raid
     approach(game, hero, 1, clock[0])
     boss = game._boss()
@@ -136,7 +202,7 @@ def test_heat_uses_resistance_and_spacing_instead_of_role_or_loadout(raid):
     game._tick_heat(boss, clock[0])
     assert not hero.dots
     hero.bot_role = "damage"
-    hero.stats["resistance"] = 0
+    hero.stats["armor"] = 0
     game._tick_heat(boss, clock[0]+6)
     baseline = hero.dots[0]["amount"]
     before = hero.hp
@@ -149,7 +215,7 @@ def test_heat_uses_resistance_and_spacing_instead_of_role_or_loadout(raid):
     before = hero.hp
     game._tick_player_dots_locked(hero, clock[0]+16)
     assert before - hero.hp == pytest.approx(baseline)
-    hero.stats["resistance"] = 100
+    hero.stats["armor"] = 100
     before = hero.hp
     game._tick_player_dots_locked(hero, clock[0]+19)
     assert before - hero.hp == pytest.approx(baseline / 2)

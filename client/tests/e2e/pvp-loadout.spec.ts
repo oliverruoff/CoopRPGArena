@@ -42,21 +42,21 @@ test("six lobby spells, drag from the list, swap by key and keep bindings in com
   await expect(page.getByTestId("ability-slot-<")).toHaveAttribute("data-ability-id", "mage_frost_nova");
 });
 
-test("old builds refund movement ranks and keep spells, hotkeys and other attributes", async ({page}) => {
+test("old builds merge defenses into armor, refund movement ranks and keep hotkeys", async ({page}) => {
   await page.addInitScript(() => localStorage.setItem("sunfall-pvp-builds-v1-mage", JSON.stringify([{
-    name: "Old build", build: ["spell:mage_blink", "stat:move_speed", "stat:armor", "stat:move_speed"],
+    name: "Old build", build: ["spell:mage_blink", "stat:move_speed", "stat:armor", "stat:move_speed", "stat:resistance"],
     abilitySlots: {mage_blink: 3}
   }])));
   await page.goto("/pvp?q=low");
   await page.getByTestId("pvp-class-mage").click();
   await page.getByTestId("pvp-builds").click();
   const load = page.getByRole("button", {name: "Load Old build"});
-  await expect(load).toContainText("2/10 · Armor · Speed points refunded");
+  await expect(load).toContainText("3/10 · Armor ×2 · Speed points refunded");
   await load.click();
-  await expect(page.locator("#pvpPointsUsed")).toHaveText("2");
+  await expect(page.locator("#pvpPointsUsed")).toHaveText("3");
   await expect(page.getByTestId("pvp-slot-3")).toHaveAttribute("data-pvp-spell", "mage_blink");
   await page.getByRole("button", {name: "Attributes"}).click();
-  await expect(page.getByTestId("pvp-stat-armor").locator("strong")).toHaveText("1");
+  await expect(page.getByTestId("pvp-stat-armor").locator("strong")).toHaveText("2");
   await expect(page.getByTestId("pvp-stat-move_speed")).toHaveCount(0);
 });
 

@@ -32,6 +32,8 @@ async def lead(game, hero, now):
     elif game.stage == "gate":
         steer(game, hero, (0, 17) if game.ritual.locked else game.exit)
     elif any(e.alerted for e in game.enemies.values()):
+        # The scripted hunter must also seek cover during Sapphiron's breath.
+        game._dodge_boss_locked(hero, now)
         bots.drive(game, hero, now, False)
     else:
         bots.upgrade(game, hero)

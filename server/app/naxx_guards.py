@@ -158,12 +158,12 @@ _ENTRIES = (
     (16778, "Spirit of Korth'azz", "object", "", "Stay away from the lingering Mark."),
 )
 
-# Health, damage, swing interval, reach, speed, armor, resistance.
+# Health, damage, swing interval, reach, speed, armor.
 _PROFILES = {
-    "soldier": (94, 12, 2.65, 2.2, 3.7, 11, 6), "caster": (76, 11, 2.9, 10, 3.1, 6, 14),
-    "small": (39, 7, 2.4, 1.65, 4.1, 4, 4), "heavy": (141, 15, 3.1, 2.6, 3.3, 17, 7),
-    "weak": (62, 8, 2.85, 2, 3.4, 7, 4), "object": (47, 0, 60, 0, 0, 0, 0),
-    "twin": (390, 21, 2.85, 3.4, 0, 15, 11),
+    "soldier": (94, 12, 2.65, 2.2, 3.7, 11), "caster": (76, 11, 2.9, 10, 3.1, 6),
+    "small": (39, 7, 2.4, 1.65, 4.1, 4), "heavy": (141, 15, 3.1, 2.6, 3.3, 17),
+    "weak": (62, 8, 2.85, 2, 3.4, 7), "object": (47, 0, 60, 0, 0, 0),
+    "twin": (390, 21, 2.85, 3.4, 0, 15),
 }
 GUARDS = {npc(number): _guard(name, *_PROFILES[role], "enemy_bolt" if role == "caster" else "enemy_swing",
                              "nx_" + attack if attack else None)

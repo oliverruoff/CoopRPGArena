@@ -262,6 +262,10 @@ def test_guard_effects_trigger_only_on_warning_impact(kind, key, clock):
     if kind in (mc.ELEMENTAL, mc.FIRELORD):
         assert hero.dots[0]["abilityId"] == "mc_ignite"
     if kind in (mc.WALKER, mc.FLAMEGUARD):
-        school = "fire" if kind == mc.WALKER else "physical"
-        assert raid._guard_damage_scale(hero, {"school": school}, clock[0]) > 1
-        assert raid._guard_damage_scale(hero, {"school": school}, clock[0] + 8) == 1
+        hero.stats["armor"] = 100
+        # Fire Vulnerability only amplifies fire. Melt Armor affects both.
+        amplified = (8, 8) if kind == mc.FLAMEGUARD else (9, 6)
+        for elapsed, damage in ((1, amplified), (8, (6, 6))):
+            for school, expected in zip(("fire", "physical"), damage):
+                effect = dict(sourceId=guard.id, abilityId="auto_attack", damage=12, school=school)
+                assert raid._warning_damage_locked(hero, effect, guard, 1, clock[0] + elapsed) == pytest.approx(expected)

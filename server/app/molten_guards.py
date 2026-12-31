@@ -51,34 +51,34 @@ PACKS = (
 )
 
 
-def _guard(name, health, damage, interval, reach, speed, armor, resist, basic="enemy_swing", special=None):
+def _guard(name, health, damage, interval, reach, speed, armor, basic="enemy_swing", special=None):
     return dict(name=name, maxHealth=health, damage=damage, attackInterval=interval, attackRange=reach,
-                moveSpeed=speed, armor=armor, resistance=resist, basic=basic, special=special, xp=0)
+                moveSpeed=speed, armor=armor, basic=basic, special=special, xp=0)
 
 
 # Base values before party size, room progression and raid damage scaling.
 GUARDS = {
-    GIANT: _guard("Molten Giant", 95, 14, 2.8, 2.7, 3.1, 16, 5, special="mc_knockback"),
-    DESTROYER: _guard("Molten Destroyer", 140, 18, 2.9, 2.8, 3, 21, 8, special="mc_trample"),
-    HOUND: _guard("Core Hound", 31, 6, 2.7, 2, 4.3, 4, 6, "mc_breath"),
-    ANCIENT: _guard("Ancient Core Hound", 212, 19, 2.6, 2.6, 4, 12, 12, "mc_breath", "mc_stomp"),
-    IMP: _guard("Flame Imp", 25, 6, 2.5, 1.6, 4.4, 2, 6, "mc_firebolt"),
-    WALKER: _guard("Firewalker", 80, 14, 2.8, 10, 3.3, 4, 16, "mc_firebolt", "mc_fire_vulnerability"),
-    FLAMEGUARD: _guard("Flameguard", 92, 12, 2.6, 2.5, 3.5, 10, 14, "mc_melt_armor"),
-    FIRELORD: _guard("Firelord", 119, 13, 3.1, 10, 3.5, 6, 17, "mc_ignite"),
-    SPAWN: _guard("Lava Spawn", 36, 7, 2.6, 2.2, 3.8, 2, 10, "mc_firebolt"),
-    ANNIHILATOR: _guard("Lava Annihilator", 117, 15, 2.5, 2.4, 3.6, 15, 5, special="mc_annihilate"),
-    ELEMENTAL: _guard("Lava Elemental", 87, 12, 2.9, 2.2, 3.2, 11, 6, special="mc_lava_blast"),
-    REAVER: _guard("Lava Reaver", 134, 17, 2.7, 2.7, 3.2, 17, 7, "mc_cleave"),
-    SURGER: _guard("Lava Surger", 107, 13, 2.7, 2.3, 3.5, 10, 8, special="mc_surge"),
-    PROTECTOR: _guard("Flamewaker Protector", 82, 10, 2.8, 2.4, 3.6, 10, 7, "mc_cleave", "mc_dominate_mind"),
-    FLAMEWAKER: _guard("Flamewaker", 95, 12, 2.7, 2.4, 3.6, 11, 7, special="mc_fist"),
-    FIRESWORN: _guard("Firesworn", 52, 7, 3.2, 2, 3.4, 9, 8),
-    PRIEST: _guard("Flamewaker Priest", 99, 10, 2.9, 9, 3.4, 6, 14, "mc_firebolt", "mc_dark_mending"),
-    RAGER: _guard("Core Rager", 140, 15, 2.7, 2.4, 3.9, 11, 9, "mc_breath"),
-    HEALER: _guard("Flamewaker Healer", 77, 8, 3, 10, 3.3, 5, 13, "mc_firebolt", "mc_mend"),
-    ELITE: _guard("Flamewaker Elite", 117, 11, 2.8, 2.6, 3.5, 15, 7, "mc_cleave"),
-    SON: _guard("Son of Flame", 67, 10, 2.7, 2.1, 3.7, 5, 13, "mc_firebolt"),
+    GIANT: _guard("Molten Giant", 95, 42, 2.8, 2.7, 3.1, 16, special="mc_knockback"),
+    DESTROYER: _guard("Molten Destroyer", 140, 50, 2.9, 2.8, 3, 21, special="mc_trample"),
+    HOUND: _guard("Core Hound", 31, 20, 2.7, 2, 4.3, 4, "mc_breath"),
+    ANCIENT: _guard("Ancient Core Hound", 212, 54, 2.6, 2.6, 4, 12, "mc_breath", "mc_stomp"),
+    IMP: _guard("Flame Imp", 25, 17, 2.5, 1.6, 4.4, 2, "mc_firebolt"),
+    WALKER: _guard("Firewalker", 80, 40, 2.8, 10, 3.3, 4, "mc_firebolt", "mc_fire_vulnerability"),
+    FLAMEGUARD: _guard("Flameguard", 92, 36, 2.6, 2.5, 3.5, 10, "mc_melt_armor"),
+    FIRELORD: _guard("Firelord", 119, 36, 3.1, 10, 3.5, 6, "mc_ignite"),
+    SPAWN: _guard("Lava Spawn", 36, 20, 2.6, 2.2, 3.8, 2, "mc_firebolt"),
+    ANNIHILATOR: _guard("Lava Annihilator", 117, 43, 2.5, 2.4, 3.6, 15, special="mc_annihilate"),
+    ELEMENTAL: _guard("Lava Elemental", 87, 34, 2.9, 2.2, 3.2, 11, special="mc_lava_blast"),
+    REAVER: _guard("Lava Reaver", 134, 48, 2.7, 2.7, 3.2, 17, "mc_cleave"),
+    SURGER: _guard("Lava Surger", 107, 38, 2.7, 2.3, 3.5, 10, special="mc_surge"),
+    PROTECTOR: _guard("Flamewaker Protector", 82, 24, 2.8, 2.4, 3.6, 10, "mc_cleave", "mc_dominate_mind"),
+    FLAMEWAKER: _guard("Flamewaker", 95, 25, 2.7, 2.4, 3.6, 11, special="mc_fist"),
+    FIRESWORN: _guard("Firesworn", 52, 10, 3.2, 2, 3.4, 9),
+    PRIEST: _guard("Flamewaker Priest", 99, 16, 2.9, 9, 3.4, 6, "mc_firebolt", "mc_dark_mending"),
+    RAGER: _guard("Core Rager", 140, 22, 2.7, 2.4, 3.9, 11, "mc_breath"),
+    HEALER: _guard("Flamewaker Healer", 77, 13, 3, 10, 3.3, 5, "mc_firebolt", "mc_mend"),
+    ELITE: _guard("Flamewaker Elite", 117, 18, 2.8, 2.6, 3.5, 15, "mc_cleave"),
+    SON: _guard("Son of Flame", 67, 15, 2.7, 2.1, 3.7, 5, "mc_firebolt"),
 }
 GUARD_HINTS = {
     GIANT: "Separate the pair. Brace for knockback and kill the Giant before the Destroyer.",
@@ -270,17 +270,6 @@ class MoltenGuards:
         if ability_id == "mc_surge":
             return max([target, *allies], key=lambda p: self._distance(enemy, p))
         return allies[enemy.rotation_index % len(allies)] if allies else target
-
-    @staticmethod
-    def _guard_damage_scale(player: Player, effect: dict, now: float) -> float:
-        # Modify only incoming hits. A cleanse or expiry takes effect at once
-        # without touching permanent armor, resistance or temporary stat buffs.
-        if effect["school"] == "fire" and tactics.active(player, "mc_fire_vulnerability", now):
-            return 1.5
-        if effect["school"] == "physical" and tactics.active(player, "mc_melt_armor", now):
-            armor = player.stats.get("armor", 0)
-            return (100 + armor) / (100 + .5 * armor)
-        return 1
 
     def _guard_hit_locked(self, player: Player, effect: dict, source: Enemy | None, now: float) -> None:
         key = effect["abilityId"]

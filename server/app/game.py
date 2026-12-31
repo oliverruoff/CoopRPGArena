@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import bot_roles, bots, end_match
+from . import bot_roles, bots, combat_stats, end_match
 from .casting import stop_cast, swing_clock, swing_state
 from .encounters import (
     INTRO_WAVES, MAX_ENEMIES, REINFORCEMENT_INTERVAL, SURVIVAL_SECONDS, Survival,
@@ -39,6 +39,7 @@ class Player:
     id: str
     name: str
     class_id: str | None = None
+    combat_role: str = "damage"
     ready: bool = False
     next_wave_ready: bool = False
     end_match_vote: bool = False
@@ -96,8 +97,8 @@ class Player:
     auto_attack_haste_multiplier: float = 1
     stealth_until: float = 0
     shapeshift_form: str | None = None
-    shapeshift_multipliers: dict[str, float] = field(default_factory=dict)
-    shapeshift_adds: dict[str, float] = field(default_factory=dict)
+    stance_multipliers: dict[str, float] = field(default_factory=dict)
+    stance_adds: dict[str, float] = field(default_factory=dict)
     stat_buffs: list[dict[str, Any]] = field(default_factory=list)
     active_effects: list[dict[str, Any]] = field(default_factory=list)
     damage_dealt: float = 0
@@ -127,7 +128,6 @@ class Enemy:
     attack_range: float
     move_speed: float
     armor: float
-    resistance: float
     xp: int
     target_id: str | None = None
     attack_at: float = 0
@@ -171,6 +171,8 @@ class Game:
     def __init__(self, store: ProfileStore | None = None) -> None:
         self.constants = load_json("constants.json")
         self.classes = load_json("classes.json")
+        for hero in (*combat_stats.SHIELD_CLASSES, *combat_stats.TANK_STANCES):
+            self.classes[hero]["tankThreatMultiplier"] = self.constants["tankThreatMultiplier"]
         for hero, factors in self.constants["pveClassDamage"].items():
             self.classes[hero]["damageMultipliers"] = factors
         self.abilities = load_json("abilities.json")
@@ -294,9 +296,9 @@ class Game:
         return not player.spectator and player.disconnected_at is None
 
     def _equip_bot_locked(self, bot: Player, hero: str) -> None:
-        bot.class_id = hero
+        combat_stats.equip(bot, hero, bot.bot_role)
         bot.name = f"Bot · {self.classes[hero]['name']}"[:18]
-        bot.base_stats = dict(self.classes[hero]["baseStats"])
+        bot.base_stats = combat_stats.equipped_stats(bot, self.classes[hero])
         stats = bot_roles.lobby_stats(bot)
         bot.lobby_upgrades = [u for u in self.upgrades if u["id"] in stats]
         bot.lobby_upgrade_points = 0
@@ -357,13 +359,18 @@ class Game:
             elif typ == "equip_relic" and self.match_state == "running" and self._is_present_locked(player):
                 if player.legacy.equip(player, msg.get("offer")):
                     self.profiles.save(player)
+            elif typ == "select_role" and self.match_state == "lobby" and self._is_present_locked(player) and not player.is_bot:
+                if combat_stats.choose_role(player, msg.get("combatRole")):
+                    player.base_stats = combat_stats.equipped_stats(player, self.classes[player.class_id])
+                    rebuild_lobby_stats(player)
+                    self._update_countdown_locked()
             elif typ == "select_class" and self.match_state == "lobby" and not player.spectator:
                 class_id = msg.get("classId")
                 if isinstance(class_id, str) and class_id in self.classes:
-                    player.class_id = class_id
+                    combat_stats.equip(player, class_id, msg.get("combatRole"))
                     player.ready = False
                     data = self.classes[class_id]
-                    player.base_stats = dict(data["baseStats"])
+                    player.base_stats = combat_stats.equipped_stats(player, data)
                     player.stat_buffs = []
                     player.active_effects = []
                     player.lobby_upgrades = []
@@ -537,8 +544,8 @@ class Game:
             player.battle = tactics.Battle()
             player.bond = dark.Bond()
             player.shapeshift_form = None
-            player.shapeshift_multipliers = {}
-            player.shapeshift_adds = {}
+            player.stance_multipliers = {}
+            player.stance_adds = {}
             player.stat_buffs = []
             player.active_effects = []
             player.lobby_upgrades = []
@@ -651,7 +658,7 @@ class Game:
             player.x = math.cos(angle) * radius
             player.z = math.sin(angle) * radius
             data = self.classes[player.class_id]
-            player.base_stats = dict(data["baseStats"])
+            player.base_stats = combat_stats.equipped_stats(player, data)
             player.legacy.run = Run()
             self._starting_loadout_locked(player)
             self.profiles.save(player)
@@ -675,8 +682,8 @@ class Game:
             player.battle = tactics.Battle()
             player.bond = dark.Bond()
             player.shapeshift_form = None
-            player.shapeshift_multipliers = {}
-            player.shapeshift_adds = {}
+            player.stance_multipliers = {}
+            player.stance_adds = {}
             player.stat_buffs = []
             player.active_effects = []
             player.auto_attack_at = time.monotonic() + player.stats["autoAttackInterval"]
@@ -872,7 +879,7 @@ class Game:
             hp=hp, max_health=hp, damage=base_damage * damage_multiplier,
             attack_interval=data["attackInterval"] * (1 - min(0.18, late * 0.008)),
             attack_range=data["attackRange"], move_speed=data["moveSpeed"] * speed_multiplier,
-            armor=data["armor"], resistance=data["resistance"], boss=boss, elite=elite,
+            armor=data["armor"], boss=boss, elite=elite,
             xp=round(data["xp"] * (1 + (number - 1) * 0.05) / xp_divisor),
         )
 
@@ -963,7 +970,8 @@ class Game:
                 floor = motion.rock_height(player)
                 drop = motion.land(player, now, floor) if player.jump else previous_floor - floor
                 if drop > self.constants["fallDamage"]["safeHeight"] and not self._is_ice_blocked_locked(player, now):
-                    damage = motion.fall_damage(player, drop, self.constants["fallDamage"])
+                    damage = motion.fall_damage(player, drop, self.constants["fallDamage"],
+                                                self._effective_armor(player, now))
                     player.hp -= damage
                     self._record_player_hit_locked(player, damage, "arena", "fall_damage", "physical", combat=False)
                     if player.dead:
@@ -1516,8 +1524,7 @@ class Game:
         for enemy, effect in arena_hits:
             if enemy.id not in self.enemies:
                 continue
-            mitigation = enemy.armor if effect["school"] == "physical" else enemy.resistance
-            damage = self._mitigate(effect["damage"], mitigation)
+            damage = self._mitigate(effect["damage"], enemy.armor)
             tactics.release(enemy, tactics.BREAKABLE, now)
             enemy.hp = max(0, enemy.hp - damage)
             self._emit_locked({"type": "damage", "sourceId": "arena", "targetId": enemy.id,
@@ -1549,9 +1556,8 @@ class Game:
 
     def _warning_damage_locked(self, player: Player, effect: dict, source: Enemy | None,
                                scale: float, now: float) -> float:
-        mitigation = "armor" if effect["school"] == "physical" else "resistance"
         ability = effect["abilityId"]
-        raw = self._mitigate(effect["damage"] * scale, player.stats.get(mitigation, 0))
+        raw = effect["damage"] * scale
         melee = ability in {"enemy_swing", "enemy_pierce"} or effect.get("kind") == "melee"
         return self._incoming_hit_locked(player, raw, now,
                                          heavy=effect["sourceId"] == "arena" or ability.startswith("boss_"),
@@ -1578,8 +1584,7 @@ class Game:
                 continue
             if now < dot["nextTick"]:
                 continue
-            damage = self._mitigate(dot["amount"], player.stats.get("resistance", 0))
-            damage = self._incoming_hit_locked(player, damage, now)
+            damage = self._incoming_hit_locked(player, dot["amount"], now, heavy=dot.get("heavy", False))
             self._record_player_hit_locked(player, damage, dot["sourceId"], dot["abilityId"], dot["school"], combat=False)
             dot["nextTick"] = now + dot["tickInterval"]
             if player.dead:
@@ -1874,7 +1879,10 @@ class Game:
             stats = {e["stat"]: e["multiplier"] for e in ability["effects"]}
             return tactics.apply_stats(self, player, target, ability_id, stats, ability["effects"][0]["duration"], now, False)
         for effect in ability["effects"]:
-            amount = effect.get("amount", 0) + player.stats.get(effect.get("scaling", {}).get("stat", ""), 0) * effect.get("scaling", {}).get("coefficient", 0)
+            scaling = effect.get("scaling", {})
+            stat = scaling.get("stat")
+            value = self._effective_armor(player, now) if stat == "armor" else player.stats.get(stat, 0)
+            amount = effect.get("amount", 0) + value * scaling.get("coefficient", 0)
             enemy_targets = self._effect_enemy_targets_locked(player, target, effect)
             ally_targets = self._effect_ally_targets_locked(player, target, effect)
             if dark.apply(self, player, enemy_targets, ability_id, effect, amount, now, False):
@@ -2244,12 +2252,7 @@ class Game:
             player.auto_attack_at = min(player.auto_attack_at, time.monotonic() + player.stats.get("autoAttackInterval", 1.4))
             return
         player.shapeshift_form = form
-        player.shapeshift_multipliers = dict(effect.get("statMultipliers", {}))
-        player.shapeshift_adds = dict(effect.get("statAdds", {}))
-        for stat, multiplier in player.shapeshift_multipliers.items():
-            player.stats[stat] = player.stats.get(stat, 0) * multiplier
-        for stat, add in player.shapeshift_adds.items():
-            player.stats[stat] = player.stats.get(stat, 0) + add * tactics.stat_factor(player, stat)
+        self._set_stance_stats_locked(player, effect)
         player.stats["critChance"] = max(0, player.stats.get("critChance", 0))
         player.hp = min(player.stats.get("maxHealth", old_max), max(1, player.stats.get("maxHealth", old_max) * hp_ratio))
         player.auto_attack_at = min(player.auto_attack_at, time.monotonic() + player.stats.get("autoAttackInterval", 1.4))
@@ -2257,14 +2260,24 @@ class Game:
     def _clear_shapeshift_locked(self, player: Player) -> None:
         if not player.shapeshift_form:
             return
-        for stat, add in player.shapeshift_adds.items():
-            player.stats[stat] = player.stats.get(stat, 0) - add * tactics.stat_factor(player, stat)
-        for stat, multiplier in player.shapeshift_multipliers.items():
-            if multiplier:
-                player.stats[stat] = player.stats.get(stat, 0) / multiplier
         player.shapeshift_form = None
-        player.shapeshift_multipliers = {}
-        player.shapeshift_adds = {}
+        self._set_stance_stats_locked(player, None)
+
+    def _set_stance_stats_locked(self, player: Player, effect: dict | None) -> None:
+        # Reverse the previous stance under any buffs that are still active.
+        # This leaves permanent upgrades and relic swaps intact.
+        for stat, add in player.stance_adds.items():
+            player.stats[stat] -= add * tactics.stat_factor(player, stat)
+        for stat, multiplier in player.stance_multipliers.items():
+            player.stats[stat] /= multiplier
+        player.stance_multipliers = dict(effect.get("statMultipliers", {})) if effect else {}
+        player.stance_adds = dict(effect.get("statAdds", {})) if effect else {}
+        if effect and self.mastery_enabled and effect.get("armorGrowth"):
+            player.stance_adds["armor"] += (player.level - 1) * effect["armorGrowth"]
+        for stat, multiplier in player.stance_multipliers.items():
+            player.stats[stat] *= multiplier
+        for stat, add in player.stance_adds.items():
+            player.stats[stat] += add * tactics.stat_factor(player, stat)
 
     def _tick_ground_effects_locked(self, now: float) -> None:
         for effect in list(self.ground_effects):
@@ -2556,7 +2569,7 @@ class Game:
 
     def _incoming_hit_locked(self, player: Player, damage: float, now: float, *, heavy: bool = False,
                              melee: Enemy | None = None) -> float:
-        # Hit values are already mitigated. Shields still absorb the bounded impact.
+        damage = self._mitigate(damage, self._effective_armor(player, now))
         # A rolling window also handles staggered server ticks and curse damage.
         maximum = player.stats["maxHealth"]
         player.recent_hits = [(at, hit) for at, hit in player.recent_hits if now - at < .75]
@@ -2611,10 +2624,9 @@ class Game:
         if tactics.protected(enemy, now):
             return
         raw *= tactics.damage_factor(self, player, ability_id)
-        mitigation = enemy.armor if school == "physical" else enemy.resistance
         mark = .05 if tactics.active(enemy, tactics.MARK, now, player.id) else 0
         critical = random.random() < player.stats.get("critChance", 0) + mark
-        damage = self._mitigate(raw * (player.stats.get("critMultiplier", 1.5) if critical else 1), mitigation)
+        damage = self._mitigate(raw * (player.stats.get("critMultiplier", 1.5) if critical else 1), enemy.armor)
         if ability_id == "deathknight_plague_presence":
             damage, critical = raw, False
         tactics.damaged(self, player, enemy, min(enemy.hp, damage), ability_id, now, False)
@@ -2629,7 +2641,7 @@ class Game:
                 enemy.alerted = True
                 enemy.target_id = player.id
                 self._emit_locked({"type": "enemy_alert", "sourceId": enemy.id, "targetId": player.id})
-            if player.class_id == "warrior" or player.shapeshift_form == "bear" or player.bond.presence == "frost":
+            if combat_stats.is_tank(player):
                 threat_multiplier *= self.constants["tankThreatMultiplier"]
             # Taunting Blow can recover a lost boss even late in a fight.
             base = max(enemy.threat.values(), default=0) if ability_id == "warrior_taunting_blow" else enemy.threat.get(player.id, 0)
@@ -2733,9 +2745,15 @@ class Game:
         while (required := self._level_xp(player.level)) and player.xp >= required:
             player.xp -= required
             player.level += 1
-            growth = self.classes[player.class_id or "warrior"].get("statGrowth", {})
+            growth = combat_stats.equipped_stats(player, self.classes[player.class_id or "warrior"], "statGrowth")
+            if player.shapeshift_form == "bear" or player.bond.presence == "frost":
+                key = combat_stats.TANK_STANCES[player.class_id]
+                extra = self.abilities[key]["effects"][0]["armorGrowth"]
+                player.stance_adds["armor"] += extra
+                growth["armor"] += extra
             for stat, inc in growth.items():
-                player.stats[stat] = player.stats.get(stat, 0) + inc * tactics.stat_factor(player, stat)
+                growth[stat] = inc * tactics.permanent_factor(player, stat)
+                player.stats[stat] = player.stats.get(stat, 0) + growth[stat]
             player.hp = min(player.stats["maxHealth"], player.hp + growth.get("maxHealth", 0))
         if player.level >= self.constants["maxLevel"]:
             player.xp = 0
@@ -2815,7 +2833,7 @@ class Game:
             if upgrade["mode"] == "mult":
                 player.stats[stat] = player.stats.get(stat, 0) * upgrade["value"]
             else:
-                player.stats[stat] = player.stats.get(stat, 0) + upgrade["value"] * tactics.stat_factor(player, stat)
+                player.stats[stat] = player.stats.get(stat, 0) + upgrade["value"] * tactics.permanent_factor(player, stat)
             if stat == "maxHealth":
                 player.hp = min(player.stats["maxHealth"], player.hp + 20)
             elif stat == "maxResource":
@@ -2880,9 +2898,10 @@ class Game:
             actor.x *= arena / distance
             actor.z *= arena / distance
 
-    @staticmethod
-    def _mitigate(raw: float, mitigation: float) -> float:
-        return raw * (100 / (100 + mitigation))
+    _mitigate = staticmethod(combat_stats.mitigate)
+
+    def _effective_armor(self, player: Player, now: float) -> float:
+        return player.stats.get("armor", 0)
 
     def _check_end_states_locked(self) -> None:
         active = [p for p in self.players.values() if self._is_present_locked(p)]
@@ -2985,11 +3004,15 @@ class Game:
 
     def _player_dict(self, p: Player, now: float) -> dict[str, Any]:
         known, slots = tactics.action_bar(p, self.form_skills)
+        stats = p.stats
+        if stats and (armor := self._effective_armor(p, now)) != stats.get("armor"):
+            stats = dict(stats, armor=armor)
         position = {"x": round(p.x, 2), "z": round(p.z, 2)}
         if p.on_rock and not isinstance(p.charge, HeroicLeap):
             position["y"] = round(motion.rock_height(p), 2)
         return {
             "id": p.id, "name": p.name, "classId": p.class_id, "ready": p.ready, "isBot": p.is_bot,
+            **({"combatRole": p.combat_role} if p.class_id in combat_stats.SHIELD_CLASSES else {}),
             **({"botRole": p.bot_role} if p.is_bot else {}),
             **({"randomClass": True} if p.random_class else {}),
             "nextWaveReady": p.next_wave_ready,
@@ -3009,7 +3032,7 @@ class Game:
             "abilities": known, "abilitySlots": slots, "cooldowns": {ability: max(0, round(ends_at - now, 1)) for ability, ends_at in p.cooldowns.items()},
             "globalCooldown": max(0, math.ceil((p.global_cooldown_until - now) * 10) / 10),
             "autoAttack": self._auto_attack_dict(p, now),
-            "pendingUpgradeCount": p.pending_upgrade_count, "pendingUpgrades": p.pending_upgrades, "stats": p.stats, "baseStats": p.base_stats,
+            "pendingUpgradeCount": p.pending_upgrade_count, "pendingUpgrades": p.pending_upgrades, "stats": stats, "baseStats": p.base_stats,
             **tactics.shield_snapshot(p, now),
             **tactics.execute_snapshot(self, p, now, pvp=False),
             "casting": self._casting_dict(p.casting, now),
@@ -3111,11 +3134,11 @@ class Game:
                 player = self.add_player_locked(bot=True)
                 class_id = payload.get("classId", "warrior")
                 if class_id in self.classes:
-                    player.class_id = class_id
+                    combat_stats.equip(player, class_id, payload.get("combatRole"))
                     player.ready = True
                     data = self.classes[class_id]
-                    player.base_stats = dict(data["baseStats"])
-                    player.stats = dict(data["baseStats"])
+                    player.base_stats = combat_stats.equipped_stats(player, data)
+                    player.stats = dict(player.base_stats)
                     player.lobby_upgrade_points = 0
                     player.lobby_upgrades = []
                 return {"ok": True, "playerId": player.id}

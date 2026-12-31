@@ -199,13 +199,9 @@ class NaxxEncounters(NaxxEffects, RaidExpedition):
             raw = 0
         if enemy.type == npc(16243) and school == "nature" and tactics.active(enemy, "nx_ward", now):
             raw *= .15
-        # Defensive builds trade damage for reliable threat. Warriors, bears
-        # and Frost Presence already get the base game's x2 threat bonus.
-        if self._frontline(player):
-            threat_multiplier *= 4 if player.class_id == "paladin" else 2
-            if (enemy.type == GLUTH and (wound := tactics.active(player, "boss_nx_wound", now))
-                    and wound["stacks"] >= 2):
-                threat_multiplier *= .25
+        if (enemy.type == GLUTH and self._frontline(player)
+                and (wound := tactics.active(player, "boss_nx_wound", now)) and wound["stacks"] >= 2):
+            threat_multiplier *= .25
         if tactics.active(player, "nx_bloom", now):
             raw *= 1.6
             threat_multiplier = 0
@@ -285,7 +281,7 @@ class NaxxEncounters(NaxxEffects, RaidExpedition):
 
     def _pulse(self, enemy, key, now, power=1):
         if key == "nx_decimate":
-            # The pulse leaves everyone at 5% HP. Hold Gluth's other attacks
+            # The pulse can leave heroes at 5% HP. Hold Gluth's other attacks
             # through the telegraph and two healing casts after the impact.
             recovery = now + self.enemy_attacks[key]["windup"] + 4
             enemy.attack_at = max(enemy.attack_at, recovery)

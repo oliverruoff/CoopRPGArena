@@ -867,9 +867,9 @@ def test_overlapping_buffs_expire_without_permanent_boosts():
     assert druid.stats["attackPower"] == base["attackPower"] * 1.12
     game._apply_effect_locked(druid, druid, bear, bear["effects"][0], None)
     game._expire_buffs_locked(druid, time.monotonic() + 61)
-    assert druid.stats["attackPower"] == base["attackPower"] * 1.25 * 1.12
+    assert druid.stats["attackPower"] == base["attackPower"] * .5 * 1.12
     game._expire_buffs_locked(druid, time.monotonic() + 301)
-    assert druid.stats["attackPower"] == base["attackPower"] * 1.25
+    assert druid.stats["attackPower"] == base["attackPower"] * .5
     game._apply_effect_locked(druid, druid, bear, bear["effects"][0], None)
     assert druid.stats == base
     assert abs(druid.hp / druid.stats["maxHealth"] - 0.6) < 1e-6

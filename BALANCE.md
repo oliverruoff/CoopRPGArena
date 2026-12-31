@@ -1,10 +1,30 @@
 # Coop RPG Arena balance
 
+## Equipment and armor
+
+[Combat stats](server/app/combat_stats.py) use `raw * 100 / (100 + max(0, armor))` for all schools, including periodic and environmental damage. Debuffs change effective armor before mitigation. With 100 armor a hit deals half damage. Shields absorb the remainder after any applicable PvE burst limits.
+
+Warriors and Paladins start with two-handed weapons. Selecting Tank in the lobby equips a one-handed weapon and shield. Druids and Death Knights switch in combat with Bear Form and Frost Presence. Each active tank generates 4× threat per point of damage in PvE. Auto-attacks for these four classes use `autoAttackDamage + 0.35 * attackPower`.
+
+In waves, level growth includes the equipped shield or active stance. In raids and PvP, percentage attribute points scale the equipped values. For these four classes, `fixedBuildPowerShare` moves 60% of the flat part of power-scaling attacks into the coefficient at the mode's starting power. This preserves the starting two-handed hit while making weapon choice and power upgrades matter. The client receives the recalculated coefficients. See [class equipment](server/app/game_data/classes.json), [stance effects](server/app/game_data/abilities.json) and [arena overrides](server/app/game_data/pvp_balance.json).
+
+Run comparisons from `server/` with the same maps, party members and seeds.
+
+```sh
+python simulate_pve.py --waves 10 --team warrior:tank,druid,paladin --team warrior,druid,paladin
+python simulate_pvp.py --tanks all --rounds 1
+python simulate_pvp.py --tanks all --size 3 --rounds 1
+python simulate_pvp.py --tanks mirror --size 3 --rounds 3
+python simulate_molten.py --roster trio --seed 44 --retries 8
+python simulate_molten.py --roster trio --seed 43 --no-dodge --retries 0
+python simulate_molten.py --roster trio-no-tank --seed 43 --retries 0
+```
+
 ## PvP tuning
 
 [PvP overrides](server/app/game_data/pvp_balance.json) apply to the server's arena copies of class stats and spells, including the values sent to clients. Co-op progression stays separate. A ten-point build can include up to six spells. The opening eight seconds allow preparation, with movement and damage locked. A warrior gets 25 temporary rage for this window. Spending it costs a normal cooldown and any leftover reserve expires when the gates lift.
 
-Arena damage uses a multiplier of 0.64 before shield absorption, a further 20% reduction from 0.80. This applies to attacks against players and summons. Plague Presence derives its damage from the reduced hit. Death Pact costs 12% of maximum health over eight seconds in the arena. Mages start with 210 mana and Polymorph lasts up to six seconds. Lay on Hands is unavailable.
+Arena damage uses a multiplier of 0.64 before shield absorption, a further 20% reduction from 0.80. This applies to attacks against players and summons. Plague Presence derives its damage from the reduced hit. Death Pact charges 12% of maximum health over eight seconds before armor in the arena. Mages start with 210 mana and Polymorph lasts up to six seconds. Lay on Hands is unavailable.
 
 Frost Nova deals 16 base damage in co-op or 20 in PvP, plus 35% of spell power. It roots enemies within 6 m for three seconds. They can still attack, finish casts and start new spells. Blink and Hand of Freedom can break the root in PvP.
 
@@ -21,7 +41,7 @@ Hunters and rogues apply these multipliers once to the full hit, including power
 
 Barrier absorbs 52 + 0.9 × spell power for six seconds. Frost Shield absorbs 35 + 0.6 × spell power for six seconds and slows melee attackers by 25% for 2.5 seconds, including the hit that breaks it. The two shields expire independently and Frost Shield absorbs first. Execute requires strictly less than 35% target health. Bear Bash stuns within 3 m for 1.5 seconds every 16 seconds. Maim stuns one target within 2.2 m for two seconds every 14 seconds. Both druid attacks cost 12 mana and come with the form.
 
-Run the following from `server/` to compare all 45 class pairings across the three team maps with the standard Quick builds. Each pairing plays from both sides with the same supporting classes on both teams. The simulation uses the normal server tick and bot decisions. A draw at 90 seconds scores half a win for each side.
+Run the following from `server/` to compare all 45 class pairings across the four team maps with the standard Quick builds. Each pairing plays from both sides with the same supporting classes on both teams. The simulation uses the normal server tick and bot decisions. A draw at 90 seconds scores half a win for each side.
 
 ```sh
 python simulate_pvp.py --rounds 6 --size 1
@@ -31,24 +51,33 @@ python simulate_pvp.py --rounds 3 --size 3
 
 These are repeatable bot tests for damage, healing, pathfinding and cooldown changes. They do not predict player win rates with custom builds, manual preparation or coordinated focus fire.
 
+The specialist comparison below uses one round on each team map with a side swap against each of the ten damage classes. The 3v3 teams both include a Mage and a healing Priest. DPS and survival compare the two specialists, excluding teammates.
+
+| Tank | Duel wins / 80 | 3v3 wins / draws / losses | 3v3 DPS, tank / opponent | Seconds alive, tank / opponent |
+|---|---:|---:|---:|---:|
+| Warrior | 23 | 31 / 6 / 43 | 5.5 / 9.8 | 29.2 / 23.7 |
+| Paladin | 41 | 30 / 3 / 47 | 5.4 / 10.1 | 32.1 / 24.6 |
+| Death Knight | 36 | 36 / 0 / 44 | 5.9 / 11.1 | 20.2 / 17.8 |
+| Druid | 43 | 42 / 0 / 38 | 7.5 / 11.8 | 23.8 / 18.5 |
+
 ## Raid difficulty
 
-Molten Core, Naxxramas and Hollow Spire share the PvP spell pool, twelve action slots and saved builds. A raid requires six spells and four attribute points. Raid characters use PvE values with 16 increments of class stat growth and raid-specific starting armor and resistance. Builds lock at the start. There are no XP, levels or mastery bonuses. Relic drops and bonuses apply only in Endless Waves.
+Molten Core, Naxxramas and Hollow Spire share the PvP spell pool, twelve action slots and saved builds. A raid requires six spells and four attribute points. Raid characters use PvE values with 16 increments of class stat growth and raid-specific starting armor. Builds lock at the start. There are no XP, levels or mastery bonuses. Relic drops and bonuses apply only in Endless Waves.
 
-| Class | Armor | Magic resistance |
+| Class | Base armor | Tank armor before attributes |
 |---|---:|---:|
-| Mage | 10 | 19 |
-| Priest | 12 | 24 |
-| Warlock | 13 | 21 |
-| Rogue | 17 | 14 |
-| Hunter | 23 | 21 |
-| Shaman | 30 | 32 |
-| Druid | 45 | 40 |
-| Paladin | 60 | 50 |
-| Death Knight | 73 | 44 |
-| Warrior | 80 | 41 |
+| Mage | 10 | — |
+| Priest | 12 | — |
+| Warlock | 13 | — |
+| Rogue | 17 | — |
+| Hunter | 23 | — |
+| Shaman | 30 | — |
+| Druid | 17 | 102 in Bear Form |
+| Paladin | 22 | 137 with shield |
+| Death Knight | 24 | 122 in Frost Presence |
+| Warrior | 24 | 104 with shield |
 
-Most avoidable boss attacks deal at least 210 raw damage. Physical hits use armor, spells use resistance. Before shields, damage equals raw damage × 100 / (100 + defense). An unshielded damage Mage with 238 HP loses 191 HP to a 210-point physical hit or 176 HP to a magical hit. A Warrior with the tank build has 522 HP and loses 112 or 148 HP. Changing the role label alone has no effect on mitigation.
+Most avoidable heavy attacks deal at least 285 raw damage in Molten Core and 210 in the other raids. Before shields, a 285-point hit costs a Paladin 234 HP with a two-handed mace or 120 HP with a shield and hammer. The first Molten Giants have 42 base damage. Their basic strikes track a single target. Keep the tank in front and move the party out of ground effects and cones.
 
 Raid specials cap at 84% per hit and 86% in 750 ms to limit overlapping warnings. Lethal attacks, forced control, shared damage and marked targets retain separate mechanics. Boss auto-attacks between casts deal 75% of the damage stat in Molten Core and 35% in Naxxramas and Hollow Spire. Tracked basic strikes in Molten Core and Naxxramas multiply the normal boss swing by 1.8 and 1.2 respectively.
 
@@ -73,14 +102,14 @@ The server reads the roster, attack shapes and encounter schedule from [the game
 - A wave has no kill deadline. After the two-minute survival timer, or at any point in an ordinary wave, clearing the field awards exactly one clear and starts a 20-second break. Survivors recover 15% health. The break doubles resource regeneration and ends early on a unanimous vote. Fallen players return at 60% health as the next wave begins.
 - Starting with wave 6, each regular formation shares a health budget measured in physical damage before armor. The budget grows smoothly with wave number and party size. One multiplier adjusts the whole pack, preserving the relative durability of each role and elite. For three players, waves 21 and 22 require approximately 9,701 and 9,984 raw physical damage, a 2.9% increase. These figures exclude healing and overkill.
 - After wave 11, health grows logarithmically, with a gradual additional increase from wave 23 through 70 and a linear continuation of that increase thereafter. Damage approaches 2.878 times base before elite and ability bonuses. Movement speed and basic attack interval adjustments are capped at +22% and −18%. From wave 8 onward, each fifth regular enemy in a formation is empowered with 30% more health and 25% more damage.
-- Arena surges and boss specials can take up to 50% of max HP per hit. Other hits cap at 40%. All enemy hits, arena surges and curse ticks together cost at most 56% of max HP in a rolling 750 ms window. These limits apply after armor and resistance and before shield absorption. Sustained damage remains lethal.
-- The Warrior enters each fresh wave with at least 20 Rage, enough for Strike. Warriors and bears generate double damage threat. Taunting Blow takes the lead on a single target. Healing generates half the actual healing as threat, shared across engaged enemies.
+- Arena surges and boss specials can take up to 50% of max HP per hit. Other hits cap at 40%. All enemy hits, arena surges and curse ticks together cost at most 56% of max HP in a rolling 750 ms window. These limits apply after armor and before shield absorption. Sustained damage remains lethal.
+- The Warrior enters each fresh wave with at least 20 Rage, enough for Strike. Shield users, bears and Death Knights in Frost Presence generate four times the usual threat from damage. Taunting Blow takes the lead on a single target. Healing generates half the actual healing as threat, shared across engaged enemies.
 - In all modes, Mages and Priests have 14 m wands and Warlocks have 13 m wands. These weak attacks cost no mana and restore two mana per hit in PvE.
 - Divine Storm heals the Paladin for 10% of the health enemies lose to that cast. Other nearby allies keep the separate spell-power heal. Blood Presence heals the Death Knight for 2% of damage dealt while active, including attacks, spells and periodic damage. Absorbed and excess damage grant no healing.
 - In waves, enemies also make direct single-target attacks between casts. These deal 25% of the enemy's damage stat before mitigation. Melee swings, arrows and bolts require range and a clear line of sight. They use the normal attack interval and never fire during a cast.
 - Patrols follow routes independent of player positions. Enemies spot visible players within 11 m in waves or 12.5 m in raids, up to 55° either side of their facing. Cover and stealth prevent detection. A hit can also start combat. Sight cones are hidden. Attack telegraphs remain visible.
 - A level jump takes 584 ms and peaks at 1.07 m. The first 6 m of a drop are safe. Each additional metre costs 4.5% of maximum health, measured between takeoff and landing surfaces. Landing in deep water on Suncrest prevents fall damage.
-- Arena surges hit players, regular enemies and bosses once per cast. Enemies take damage after armor or resistance and share the same impact geometry as players. They try to leave warnings at their normal movement speed once free to move. A timely Frost Nova can hold them in place. Environmental kills award party XP without adding player damage, threat or personal kills.
+- Arena surges hit players, regular enemies and bosses once per cast. Enemies take damage after armor and share the same impact geometry as players. They try to leave warnings at their normal movement speed once free to move. A timely Frost Nova can hold them in place. Environmental kills award party XP without adding player damage, threat or personal kills.
 - PvE and PvP use the same movement rules on keyboard and touch. Instant skills preserve speed. Stand still to cast or channel. Moving or jumping interrupts the spell. Casting and channeling pause the auto-attack timer until completion or interruption. The server normalizes camera-relative input and applies slows separately.
 - In co-op, trees block both sight and movement. Low rocks only block walking. Jump to land on one, then walk off either side. Standing on a rock still leaves you vulnerable to attacks.
 - Cat Form grants 30% movement speed. Returning from either animal form costs no mana and uses the same slot as the original shift.
@@ -161,7 +190,7 @@ defaultCritMultiplier = 1.5
 baseCritChance = 0.05
 
 healingThreatMultiplier = 0.5
-tankThreatMultiplier = 2.0
+tankThreatMultiplier = 4.0
 
 combatRegenEnabled = true
 outOfCombatRegenMultiplier = 2.0
@@ -190,8 +219,7 @@ finalDamage = rawDamage * (100 / (100 + mitigationValue))
 Where:
 
 ```text
-mitigationValue = armor for physical damage
-mitigationValue = resistance for magical damage
+mitigationValue = armor for all damage
 ```
 
 ---
@@ -206,7 +234,6 @@ maxResource
 attackPower
 spellPower
 armor
-resistance
 critChance
 critMultiplier
 moveSpeed
@@ -235,7 +262,6 @@ maxResource = 100
 attackPower = 18
 spellPower = 0
 armor = 35
-resistance = 10
 critChance = 0.05
 critMultiplier = 1.5
 moveSpeed = 5.0
@@ -262,7 +288,6 @@ maxResource = 100
 attackPower = 22
 spellPower = 0
 armor = 15
-resistance = 10
 critChance = 0.08
 critMultiplier = 1.5
 moveSpeed = 5.0
@@ -289,7 +314,6 @@ maxResource = 170
 attackPower = 0
 spellPower = 20
 armor = 8
-resistance = 20
 critChance = 0.05
 critMultiplier = 1.5
 moveSpeed = 5.0
@@ -316,7 +340,6 @@ maxResource = 180
 attackPower = 0
 spellPower = 26
 armor = 6
-resistance = 18
 critChance = 0.06
 critMultiplier = 1.5
 moveSpeed = 5.0
@@ -627,7 +650,6 @@ Each level automatically increases base stats.
 maxHealth +18
 attackPower +3
 armor +3
-resistance +1
 critChance +0.003
 ```
 
@@ -637,7 +659,6 @@ critChance +0.003
 maxHealth +12
 attackPower +4
 armor +1
-resistance +1
 critChance +0.004
 ```
 
@@ -647,7 +668,6 @@ critChance +0.004
 maxHealth +10
 spellPower +4
 armor +1
-resistance +2
 maxResource +5
 resourceRegen +0.25
 critChance +0.003
@@ -659,7 +679,6 @@ critChance +0.003
 maxHealth +9
 spellPower +5
 armor +1
-resistance +2
 maxResource +6
 resourceRegen +0.25
 critChance +0.003
@@ -685,7 +704,6 @@ Generic upgrades may appear for all classes.
 +12% maxHealth
 +5% critChance
 +15 armor
-+15 resistance
 +15% resourceRegen
 +10% autoAttackDamage
 ```
@@ -916,7 +934,6 @@ attackInterval = 1.5 seconds
 attackRange = 1.6
 moveSpeed = 3.8
 armor = 5
-resistance = 0
 xp = 35
 budgetCost = 1
 ```
@@ -937,7 +954,6 @@ attackInterval = 1.2 seconds
 attackRange = 1.5
 moveSpeed = 5.8
 armor = 2
-resistance = 0
 xp = 45
 budgetCost = 2
 ```
@@ -959,7 +975,6 @@ attackInterval = 2.0 seconds
 attackRange = 14.0
 moveSpeed = 3.2
 armor = 2
-resistance = 5
 xp = 60
 budgetCost = 3
 ```
@@ -981,7 +996,6 @@ attackInterval = 2.2 seconds
 attackRange = 12.0
 moveSpeed = 3.0
 armor = 2
-resistance = 15
 xp = 80
 budgetCost = 4
 ```
@@ -1013,7 +1027,6 @@ attackInterval = 2.2 seconds
 attackRange = 1.8
 moveSpeed = 2.6
 armor = 20
-resistance = 5
 xp = 120
 budgetCost = 5
 ```
@@ -1180,7 +1193,6 @@ attackInterval = 1.8 seconds
 attackRange = 2.2
 moveSpeed = 3.2
 armor = 20
-resistance = 20
 xp = 1000
 ```
 

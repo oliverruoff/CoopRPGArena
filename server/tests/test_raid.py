@@ -263,7 +263,17 @@ async def test_full_expedition_with_real_bot_decisions_without_debug_shortcuts(t
     state = random.getstate()
     try:
         random.seed(1)
-        raid, hero = party(*team)
+        if len(team) == 1:
+            raid, hero = party(*team)
+        else:
+            raid = RaidGame()
+            for index, job in enumerate(team):
+                member = raid.add_player_locked(bot=index > 0)
+                member.bot_role = {"warrior": "tank", "priest": "healer"}.get(job, "damage")
+                raid._equip_bot_locked(member, job)
+                if index == 0:
+                    hero = member
+            raid._start_match_locked()
         retries = 0
         for _ in range(24000):
             clock[0] += .05
@@ -288,9 +298,9 @@ async def test_full_expedition_with_real_bot_decisions_without_debug_shortcuts(t
                 raid._dodge_boss_locked(hero, clock[0])
                 bots.drive(raid, hero, clock[0], False)
             await raid.tick()
-        if team == ("mage",):
-            # The same cloth build that clears with support cannot face-tank
-            # every encounter alone after the removal of relic bonuses.
+        if len(team) == 1:
+            # A solo ranged damage dealer can progress through early fights,
+            # but cannot survive all ten encounters without support.
             assert raid.match_state == "defeat" and retries == 2
             assert 0 < hero.legacy.run.waves < 10
             return
@@ -385,8 +395,8 @@ def test_health_does_not_increase_incoming_damage_and_armor_precedes_absorption(
     raid._start_enemy_cast_locked(boss, tank, "boss_earthquake", clock[0])
     assert len(raid.ground_effects) == 1
     raid._resolve_warnings_locked(clock[0] + 2.65)
-    assert tank.hp == pytest.approx(10000 - (210 / 1.5 - 100))
-    assert caster.hp == pytest.approx(3000 - 210)
+    assert tank.hp == pytest.approx(10000 - (285 / 1.5 - 100))
+    assert caster.hp == pytest.approx(3000 - 285)
 
 
 def test_guard_boss_basic_and_boss_special_multipliers_are_raid_only(clock):

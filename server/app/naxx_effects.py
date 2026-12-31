@@ -191,6 +191,10 @@ class NaxxEffects(NaxxActions):
                     source.hp = min(source.max_health, source.hp + dot["amount"])
         super()._tick_player_dots_locked(player, now)
 
+    def _effective_armor(self, player, now):
+        armor = super()._effective_armor(player, now)
+        return armor * .5 if tactics.active(player, "nx_sunder", now) else armor
+
     def _warning_damage_locked(self, player, effect, source, scale, now):
         key = effect["abilityId"]
         if tactics.protected(player, now) or tactics.active(player, "paladin_divine_shield", now):
@@ -203,7 +207,7 @@ class NaxxEffects(NaxxActions):
             if key in ("enemy_swing", "enemy_bolt"):
                 scale *= 1.2
         if key == "nx_decimate":
-            damage = max(0, player.hp - player.stats["maxHealth"] * .05)
+            damage = self._mitigate(max(0, player.hp - player.stats["maxHealth"] * .05), self._effective_armor(player, now))
             player.hp -= damage
             return damage
         if key == "boss_nx_polarity":
@@ -252,8 +256,6 @@ class NaxxEffects(NaxxActions):
             scale *= 3
         if tactics.active(player, "nx_bite", now):
             scale *= 1.3
-        if effect["school"] == "physical" and tactics.active(player, "nx_sunder", now):
-            scale *= 1.45
         if effect["school"] == "nature" and tactics.active(player, "nx_sludge", now):
             scale *= 1.45
         if effect["school"] == "nature" and (acid := tactics.active(player, "nx_acid", now)):

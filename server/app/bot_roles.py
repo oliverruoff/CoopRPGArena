@@ -6,13 +6,13 @@ BALANCED = "balanced"
 KITS = {
     "tank": {
         "warrior": ("shield_wall charge thunder_clap intervene concussive_slam strike",
-                    "max_health max_health armor resistance"),
+                    "max_health max_health armor armor"),
         "paladin": ("consecration hammer_of_justice divine_storm judgement blessing_of_kings divine_shield",
-                    "max_health armor resistance resource_regen"),
+                    "max_health max_health armor armor"),
         "deathknight": ("frost_presence death_grip bone_aegis howling_blast rune_strike chains_of_ice",
-                        "max_health armor resistance max_health"),
+                        "max_health max_health armor armor"),
         "druid": ("bear_form maul wild_charge starfall moonfire wild_growth",
-                  "max_health armor resistance attack_power"),
+                  "max_health max_health armor armor"),
     },
     "healer": {
         "priest": ("renew barrier heal smite shadow_word_pain holy_nova",
@@ -76,7 +76,7 @@ def change(game, msg):
 
 def lobby_stats(bot):
     if bot.bot_role == "tank":
-        return ("max_health", "armor", "resistance")
+        return ("max_health", "armor", "cooldown_reduction")
     if bot.bot_role == "healer":
         return ("spell_power", "resource_efficiency", "regen")
     caster = bot.base_stats["spellPower"] > bot.base_stats["attackPower"]
@@ -94,7 +94,7 @@ def upgrades(bot):
     if bot.bot_role == "healer" and bot.class_id == "paladin":
         skills.insert(1, "lay_on_hands")
     return (["learn:" + bot.class_id + "_" + skill for skill in skills]
-            + list(lobby_stats(bot)) + ["max_health", "cooldown_reduction", "regen", "armor", "resistance"])
+            + list(lobby_stats(bot)) + ["max_health", "cooldown_reduction", "regen", "armor"])
 
 
 def relic(bot):

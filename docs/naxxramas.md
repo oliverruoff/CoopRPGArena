@@ -1,6 +1,6 @@
 # Naxxramas
 
-Wählt **Raid → Naxxramas** oder öffnet [die lokale Lobby](http://localhost:5173/raid?raid=naxx). Plant für die 15 Begegnungen mit **zwei Tanks, zwei Heilern und zwei Schadensausteilern**. Klickt beim Zusammenstellen der Gruppe auf die gewünschte Rolle, um passende Bots zu ergänzen. Die Anzeige schätzt die Rollen menschlicher Spieler anhand der Klasse. Entscheidend für die tatsächliche Rolle sind eure Fähigkeiten und eure Spielweise.
+Wählt **Raid → Naxxramas** oder öffnet [die lokale Lobby](http://localhost:5173/raid?raid=naxx). Plant für die 15 Begegnungen mit **zwei Tanks, zwei Heilern und zwei Schadensausteilern**. Klickt beim Zusammenstellen der Gruppe auf die gewünschte Rolle, um passende Bots zu ergänzen. Wählt als Krieger oder Paladin zum Tanken vor dem Start **Tank**.
 
 ![Die vier Wege aus dem zentralen Atrium](spielbilder/naxx-atrium.jpg)
 
@@ -14,14 +14,14 @@ Mit **M** öffnet ihr die Karte. Der gelbe Pfeil zeigt euch, blaue Punkte zeigen
 
 Alle 15 Bossgruppen sind ab Raidbeginn in der Instanz. Die nummerierten Markierungen folgen den Patrouillen. Im unteren Stockwerk bestimmt ihr die Reihenfolge selbst. Der grüne Wegpunkt schlägt eine Route vor. Bleibt als Gruppe zusammen, denn der Raid unterstützt jeweils einen aktiven Bosskampf. Besiegte Bosse bleiben bis zum Zurücksetzen der Instanz tot.
 
-In jedem Viertel kreuzt eine Wache die Wege an einem Abzweig. Wartet auf eine Lücke oder zieht sie vor der nächsten Gruppe heraus. Achtet bei Bossen auf die Warnflächen. Rüstung schützt vor physischen Treffern, Magieresistenz vor Zaubern.
+In jedem Viertel kreuzt eine Wache die Wege an einem Abzweig. Wartet auf eine Lücke oder zieht sie vor der nächsten Gruppe heraus. Achtet bei Bossen auf die Warnflächen. Rüstung verringert den Schaden von Nahkampftreffern und Zaubern gleichermaßen.
 
 Sobald alle Bosse eines Viertels gefallen sind, erscheint das Siegel im zuletzt geräumten Saal. Ein Spieler muss es dort zwei Sekunden lang kanalisieren. Das Portal führt euch zurück ins Atrium. Mit vier Siegeln gelangt ihr zu Sapphiron auf der oberen Ebene. Sein Tod öffnet den Eisgang zu Kel’Thuzad.
 
 ## Vor dem nächsten Kampf
 
 - Achtet auf die Blickrichtung der Wachen. Sie können euch auf bis zu 12,5 Meter entdecken. Schickt eure Tankbots mit **Pull** zu einem sichtbaren Gegner. Nahe Wachen mit Sichtkontakt können mitkämpfen. Haltet die Sichtlinie zu euren Heilern frei.
-- Ein Krieger mit **Taunting Blow**, ein Paladin mit **Consecration**, ein Druide in Bärengestalt oder ein Todesritter mit Frostpräsenz kann die Front halten. Der zweite Tank übernimmt zusätzliche Gegner und löst den ersten bei hoher Verwundung ab.
+- Krieger und Paladine mit Schild, Druiden in Bärengestalt und Todesritter mit Frostpräsenz halten die Front. Der zweite Tank übernimmt zusätzliche Gegner und löst den ersten bei hoher Verwundung ab.
 - Wählt vor dem Start sechs Fähigkeiten und verteilt vier Attributpunkte. Mit **My builds** könnt ihr auch PvP-Builds laden. Im Raid steigt ihr keine Stufen auf. Die Reihenfolge eurer Viertel beeinflusst die Stärke neuer Gegner. Besiegt Bosse vor dem Berserkerzustand. Bei Flickwerk habt ihr 95 Sekunden, bei den anderen Bossen drei Minuten ab dem Kampf ohne anfänglichen Schutzschild.
 - Am Tor behaltet ihr fehlende Lebenspunkte. Nutzt die Zeit zum Heilen. Nach einem Wipe startet ihr mit vollem Leben am letzten Kontrollpunkt. Besiegte Wachen bleiben tot.
 - Achtet auf die situationsabhängige Aktion im Kampf. Sie ermöglicht zum Beispiel **Dispel**, **Widow’s Embrace** oder **Shield Wall**. Ein klappernder Totenkopf zeigt Furcht an.
@@ -41,7 +41,7 @@ Sobald alle Bosse eines Viertels gefallen sind, erscheint das Siegel im zuletzt 
 | 9 | Vier Reiter | Wechselt vor dem dritten Mal die Ecke. Teilt Meteorschaden und verteilt euch bei Holy Wrath. |
 | 10 | Flickwerk | Haltet den zweiten Nahkämpfer gesund. Spart Defensivfähigkeiten für die letzten 5 % auf. |
 | 11 | Grobbulus | Tragt die Injektion zum Rand und verlasst die Giftwolke. Nur der Tank steht vor dem Boss. |
-| 12 | Gluth | Haltet Zombies vom Boss fern. Decimate senkt eure Lebenspunkte auf 5 %. Ihr habt vier Sekunden zum Heilen, bevor Gluth wieder angreift. |
+| 12 | Gluth | Haltet Zombies vom Boss fern. Rüstung mildert den Lebensverlust durch Decimate. Ihr habt vier Sekunden zum Heilen, bevor Gluth wieder angreift. |
 | 13 | Thaddius | Besiegt Stalagg und Feugen innerhalb von fünf Sekunden. Positive Ladungen gehen nach Westen, negative nach Osten. Haltet 7 m Abstand zur Gegenseite. |
 | 14 | Sapphiron | Weicht dem Schneesturm aus. Bringt vor dem Frosthauch eine Eissäule zwischen euch und den Drachen. |
 | 15 | Kel’Thuzad | Verteidigt die Mitte gegen Angreifer aus den sieben Nischen. Unterbrecht Frostblitze, tragt die Manabombe hinaus und bindet die Wächter. |

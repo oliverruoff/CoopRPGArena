@@ -112,7 +112,7 @@ async def test_jump_off_blade_gorge_bridge_keeps_momentum_until_floor_contact():
 
 
 @pytest.mark.parametrize("kind", [Game, PvPGame])
-@pytest.mark.parametrize("height, fraction", [(6, 0), (8, .09), (14, .36), (40, 1)])
+@pytest.mark.parametrize("height, fraction", [(6, 0), (8, .09), (14, .36), (40, 1.53)])
 async def test_fall_damage_has_a_three_body_safe_zone(kind, height, fraction):
     game, actor, _ = encounter(kind)
     actor.jump = motion.Jump(100, height, (0., 0.), 0.)
@@ -121,6 +121,7 @@ async def test_fall_damage_has_a_three_body_safe_zone(kind, height, fraction):
     step(game, actor, actor.jump_until - .01)
     assert actor.hp == full and actor.jump
     step(game, actor, actor.jump_until + .01)
+    fraction = min(1, fraction / (1 + actor.stats["armor"] / 100))
     assert actor.hp == pytest.approx(full * (1-fraction))
     assert actor.dead == (fraction == 1)
     assert actor.damage_taken == pytest.approx(full * fraction)
