@@ -774,6 +774,8 @@ class Game:
         if number == 30 and self.mastery_enabled:
             self._award_armor_locked("waves")
         if boss_wave:
+            # Keep the encounter identity stable even after a boss dies before its adds.
+            self.wave["bossType"] = roster[0]
             self.wave["hint"] = self.bosses[roster[0]]["hint"]
             if "echoBoss" in plan and plan.get("special") != "twinBoss":
                 self.wave["echoBoss"] = plan["echoBoss"]

@@ -2,7 +2,7 @@ import { concealedFrom } from "./special-spells";
 import type { PvpState } from "./pvp-mode";
 import { drawBattlegroundMap, baseGlyph } from "./battleground-map";
 import { bindCombatButton, bindTouchTap } from "./combat-input";
-import { installMatchStatsHold } from "./action-keys";
+import { installMatchStatsHold, matchStatsShortcut } from "./action-keys";
 import "./battleground.css";
 import { installScoreboard } from "./battleground-results";
 
@@ -240,7 +240,7 @@ export function installBattlegroundHud(send: (message: Record<string,unknown>) =
   hud.insertAdjacentHTML("beforeend", `
     <div id="bgScore" data-testid="pvp-score" hidden>
       ${flagPanel("blue")}${resourcePanel("blue")}
-      <button id="bgStats" title="Match statistics · Hold Ctrl+Tab or L" aria-label="Match statistics" aria-controls="bgLive" aria-expanded="false">
+      <button id="bgStats" title="Match statistics · ${matchStatsShortcut}" aria-label="Match statistics" aria-controls="bgLive" aria-expanded="false">
         <span id="bgBases"></span>
         <span><time></time><small class="bgGoal">Goal 3</small><small>Stats</small></span>
       </button>

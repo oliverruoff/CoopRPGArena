@@ -15,7 +15,7 @@ import { createWarhorse, hoofBeat } from "./warhorse";
 import { KillCallouts } from "./announcer";
 import { failures as castFailures, installGroundAim } from "./ground-aim";
 import { bindContact, bindCombatButton, bindTouchTap } from "./combat-input";
-import { actionSlot, arenaKeys, coopKeys, installMatchStatsHold, keyHtml } from "./action-keys";
+import { actionSlot, arenaKeys, coopKeys, installMatchStatsHold, keyHtml, matchStatsShortcut } from "./action-keys";
 import { installPvpTerrain, resetPvpNames as resetNameplates, placePvpName as placeNameplate } from "./pvp-terrain";
 import "./pvp-unified.css";
 import { arenaField } from "./arena-field";
@@ -56,7 +56,7 @@ import { installDeathRecap, type DamageHit } from "./death-recap";
 import { createWavePickups, showWaveBuffs, wavePower, type WaveBuff } from "./wave-pickups";
 import { botRoleLabel, installBotPicker } from "./bot-picker";
 import { installRejoin } from "./rejoin";
-import { Soundtrack, type Sample } from "./soundtrack";
+import { Soundtrack, gameMusic, type Sample } from "./soundtrack";
 import { settings, installSettings, mobileGraphics, type EndMatchVote } from "./settings";
 import { installArcHud, type ArcTarget } from "./arc-hud";
 import { allyBarHeight, toggleAllyHealthBars, updateAllyHealthBar } from "./ally-health";
@@ -258,7 +258,7 @@ root.innerHTML = `
     <div id="target" data-testid="target-frame"><span class="targetPortrait" role="img"></span><div class="targetSummary">No target</div><div class="targetHealth"></div><div class="targetResource enemyResource" data-testid="target-resource-bar" hidden></div><div id="targetEffects"></div></div>
     <div id="wave" data-testid="wave-counter">Wave 0</div>
     <section id="liveMatch" aria-label="Live match statistics" hidden>
-      <div><header>Live stats <small>Hold Ctrl+Tab or L</small><button type="button" aria-label="Close match statistics">Close</button></header>
+      <div><header>Live stats <small>${matchStatsShortcut}</small><button type="button" aria-label="Close match statistics">Close</button></header>
       <div id="liveMatchTable"></div></div>
     </section>
     <button id="endMatch" data-testid="end-match-button">End game…</button>
@@ -4990,14 +4990,8 @@ function unlockAudio() {
     audioContext ??= new AudioContext();
     if (audioContext.state !== "running") void audioContext.resume().catch(() => {});
     if (soundtrack) return;
-    soundtrack = new Soundtrack(audioContext, () => {
-      if (!state || document.hidden || raidCinematic) return "silent";
-      if (state.matchState === "lobby") return "lobby";
-      if (state.matchState !== "running") return "silent";
-      if (state.wave.state === "break" || (isPvpMode && state.wave.nextWaveIn)) return "rest";
-      if (state.wave.boss) return "boss";
-      return "battle";
-    }, !isPvpMode);
+    soundtrack = new Soundtrack(audioContext, () =>
+      !state || document.hidden || raidCinematic ? null : gameMusic(state, isPvpMode, isRaidMode), !isPvpMode);
     soundtrack.mix(settings.music, settings.effects, settings.voice, settings.master);
     audioUnlocked = true;
   } catch (error) {

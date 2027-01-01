@@ -223,19 +223,21 @@ Als **Paladin** kannst du **Holy Shock** auch im Laufen wirken. Der Zauber heilt
 | Automatisch laufen | **J** zum Starten und Stoppen | Auf **Walk** oder **Stop** tippen |
 | Schlachtross im Battleground | **B** zum Auf- und Absatteln | Auf **Mount** oder **Dismount** tippen |
 | Banner oder Flagge | **T** oder anklicken | Aktion am Ziel antippen |
-| Karte und Live-Statistik im Battleground | **M** für Karte, **Strg+Tab** oder **L** für Statistik gedrückt halten | Karte oder Punktestand antippen |
+| Karte und Live-Statistik im Battleground | **M** für Karte, **Strg+X** oder **L** für Statistik gedrückt halten | Karte oder Punktestand antippen |
 | Ziel wählen | **Tab** für Gegner, **Umschalt+Tab** oder **Y** für Verbündete. Du kannst auch auf Namen oder Balken klicken. | Figur oder Gruppenrahmen antippen, **Target** oder **Ally** zum Wechseln |
 | Fähigkeiten einsetzen | Taste oben auf dem Symbol drücken | Mit dem zweiten Daumen auf die Fähigkeit tippen |
 | Bodenzauber platzieren | Position anklicken, Esc zum Abbrechen | Grünen Zielkreis ausrichten und loslassen |
 | Kamera | Links ziehen zum Umschauen. Rechts halten und lenken, mit W in Blickrichtung laufen, mit A/D seitlich gehen. Beide Maustasten zum Laufen und Lenken. Mausrad zum Zoomen, Pos1 zum Zentrieren | Mit einem Finger drehen, mit zwei Fingern zoomen, Kompass zum Zentrieren |
 
-Halte **Strg+Tab** gedrückt, um in allen Modi die laufende Spielstatistik zu sehen. Sobald du eine der beiden Tasten loslässt, verschwindet sie. Falls dein Browser damit den Tab wechselt, halte **L** gedrückt. Die Statistik zeigt unter anderem letzte Treffer, ausgeteilten und erlittenen Schaden sowie gewirkte und erhaltene Heilung. Mit **V** siehst du Leben und Ressourcen der Verbündeten. Das optionale **ArcHUD** zeigt links außen das Leben des Ziels und rechts außen den Fortschritt deines Zaubers.
+Halte **Strg+X** oder **L** gedrückt, um in allen Modi die laufende Spielstatistik zu sehen. Sobald du eine der gedrückten Tasten loslässt, verschwindet sie. **X** allein löst im Wellenmodus die Fähigkeit auf Platz 15 aus. In Textfeldern schneidet **Strg+X** wie gewohnt Text aus. Die Statistik zeigt unter anderem letzte Treffer, ausgeteilten und erlittenen Schaden sowie gewirkte und erhaltene Heilung. Mit **V** siehst du Leben und Ressourcen der Verbündeten. Das optionale **ArcHUD** zeigt links außen das Leben des Ziels und rechts außen den Fortschritt deines Zaubers.
 
 Schalte **Auto-walk** bei Bedarf über das Zahnrad ein. Die Funktion ist anfangs ausgeschaltet. Das Grundtempo beträgt in Suncrest Basin 7 m/s, sonst 5 m/s. Fähigkeiten und Buffs können das Tempo im Spiel verändern. Im Koop liegt der 20. Aktionsplatz auf **K**.
 
 Bleib zum Aufsatteln zwei Sekunden stehen. Dein Schlachtross verdoppelt dein Tempo. Du steigst ab, sobald du die Flagge aufnimmst, eine Klassenfähigkeit einsetzt oder während eines Ritts insgesamt 20 % deiner maximalen Lebenspunkte an Schaden erleidest. Als Flaggenträger kannst du nicht aufsatteln.
 
 Bleib für Zauber mit Wirkzeit und Kanalisierungen stehen. Sofortfähigkeiten kannst du im Laufen einsetzen. Im Zahnrad-Menü kannst du die Grafik automatisch anpassen lassen und Musik, Effekte und Sprecher getrennt regeln.
+
+In **Endless Waves** hat jeder der sieben Bosse sein eigenes Musikstück. Bei zwei Bossen spielt [Two Thrones at War](client/public/audio/score-twinBoss.mp3). Auch die fünf PvP-Arenen und die beiden Schlachtfelder haben jeweils ein eigenes Thema. Vor dem Öffnen der Tore hörst du die Musik leiser.
 
 Ein klappernder Totenkopf über einer Figur zeigt in allen Spielmodi Furcht an. Er verschwindet, sobald die Figur wieder die Kontrolle hat oder der Effekt entfernt wird.
 

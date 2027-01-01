@@ -32,18 +32,22 @@ for (const mode of ["waves", "raid", "pvp"] as const) {
     const stats = page.locator("#liveMatch");
     await page.keyboard.down("Control");
     await page.keyboard.down("Tab");
-    await page.keyboard.down("Tab");
+    await expect(stats).toBeHidden();
+    await page.keyboard.up("Tab");
+    await page.keyboard.down("x");
+    await page.keyboard.down("x");
     await expect(stats).toBeVisible();
+    await expect(stats.locator("header small")).toHaveText("Hold Ctrl+X or L");
     for (const name of ["Last Hits", "Damage Dealt", "Damage Taken", "Healing Done", "Healing Received"]) {
       await expect(stats.getByRole("columnheader", {name})).toBeVisible();
     }
     await page.keyboard.up("Control");
     await expect(stats).toBeHidden();
-    await page.keyboard.up("Tab");
+    await page.keyboard.up("x");
     await page.keyboard.down("Control");
-    await page.keyboard.down("Tab");
+    await page.keyboard.down("x");
     await expect(stats).toBeVisible();
-    await page.keyboard.up("Tab");
+    await page.keyboard.up("x");
     await expect(stats).toBeHidden();
     await page.keyboard.up("Control");
     if (mode === "waves") {

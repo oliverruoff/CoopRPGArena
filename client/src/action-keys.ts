@@ -2,9 +2,9 @@
 export const arenaKeys = ["", "1", "2", "3", "4", "5", "6", "7", "q", "e", "f", "r", "<"];
 export const coopKeys = [...arenaKeys, "g", "c", "x", "t", "b", "h", "n", "k"];
 
-export const targetingHelp = "Tab cycles enemies. Shift+Tab cycles allies. Hold Ctrl+Tab or L for live stats.";
+export const matchStatsShortcut = "Hold Ctrl+X or L";
+export const targetingHelp = `Tab cycles enemies. Shift+Tab cycles allies. ${matchStatsShortcut} for live stats.`;
 
-// Ctrl+Tab can be reserved by the browser. Holding L works in every mode.
 // Only keyboard-opened panels close on keyup, so a touch-opened scoreboard
 // remains available for scrolling and sorting.
 export function installMatchStatsHold(show: (visible: boolean) => void) {
@@ -15,14 +15,14 @@ export function installMatchStatsHold(show: (visible: boolean) => void) {
     show(false);
   }
   window.addEventListener("keyup", event => {
-    if (event.code === held || (held === "Tab" && (event.key === "Control" ||
+    if (event.code === held || (held === "KeyX" && (event.key === "Control" ||
         event.code === "ControlLeft" || event.code === "ControlRight"))) release();
   }, true);
   window.addEventListener("blur", release);
   document.addEventListener("visibilitychange", () => { if (document.hidden) release(); });
   return (event: KeyboardEvent) => {
     if (event.shiftKey || event.metaKey || event.altKey ||
-        (event.ctrlKey ? event.code !== "Tab" : event.code !== "KeyL")) return false;
+        (event.ctrlKey ? event.code !== "KeyX" : event.code !== "KeyL")) return false;
     event.preventDefault();
     if (!event.repeat) {
       held = event.code;

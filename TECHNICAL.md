@@ -444,7 +444,7 @@ Entirely procedural using Web Audio API oscillators and noise buffers — no aud
 | Tab | Cycle enemy target |
 | Shift+Tab or Y | Cycle ally target |
 | M | Toggle the battleground map |
-| Hold Ctrl+Tab or L | Show live match statistics in every mode until key release or focus loss |
+| Hold Ctrl+X or L | Show live match statistics in every mode until key release or focus loss |
 | T, B | Interact with a battleground objective or toggle the warhorse respectively |
 | 1–7, Q, E, F, R, `<` | Ability slots 1–12 |
 | G, C, X, T, B, H, N, K | Additional slots 13–20 in Endless Waves and raids |
@@ -497,7 +497,7 @@ All objects respect minimum spacing (1.1 units) and arena bounds (radius 28).
 - Auto-attack timer behavior
 - Enemy wandering patrol
 - Target selection (enemy vs ally clearing)
-- Shift+Tab ally cycling and Ctrl+Tab match statistics
+- Shift+Tab ally cycling and Ctrl+X match statistics
 - Wall line-of-sight blocking
 - Wall movement collision
 - Name setting/truncation

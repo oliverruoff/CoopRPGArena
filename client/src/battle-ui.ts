@@ -6,6 +6,7 @@ export type Wave = {
   state: string;
   aliveEnemies: number;
   boss?: boolean;
+  bossType?: string;
   special?: "horde" | "mirror" | "challengers" | "twinBoss";
   pickups?: WavePickup[];
   name?: string;

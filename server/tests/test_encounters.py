@@ -214,6 +214,7 @@ def test_dodging_or_stunning_curse_prevents_the_entire_dot():
 def test_each_boss_rotates_locked_patterns_and_enters_phase_two(number, boss, first, second):
     game, (player,) = party("warrior")
     game._start_wave_locked(number)
+    assert game._snapshot_locked(player.id)["wave"]["bossType"] == boss
     enemy = next(iter(game.enemies.values()))
     if number == 5:
         support = next(e for e in game.enemies.values() if not e.boss)
