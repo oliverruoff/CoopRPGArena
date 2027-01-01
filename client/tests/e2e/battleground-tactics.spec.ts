@@ -53,11 +53,16 @@ async function setup(page: Page, request: APIRequestContext, arena: "emberfall" 
 }
 
 for (const arena of ["emberfall", "suncrest"] as const) {
-  test(arena + " · M and Shift+Tab toggle the map and live results, including during a capture", async ({page,request}) => {
+  test(arena + " · M and Ctrl+Tab toggle the map and live results, including during a capture", async ({page,request}) => {
     test.setTimeout(120_000);
-    const sent:string[] = [];
+    const targets:boolean[] = [];
+    let casts = 0;
     const errors = browserErrors(page);
-    page.on("websocket", ws => ws.on("framesent", ({payload}) => sent.push(JSON.parse(String(payload)).type)));
+    page.on("websocket", ws => ws.on("framesent", ({payload}) => {
+      const message = JSON.parse(String(payload));
+      if (message.type === "cycle_target") targets.push(message.ally);
+      if (message.type === "cast_ability") casts++;
+    }));
     const {start, action, state} = await setup(page,request,arena);
     // Keep an idle human opponent on the opposite side to isolate the timers.
     const opponent = await idleOpponent();
@@ -69,25 +74,28 @@ for (const arena of ["emberfall", "suncrest"] as const) {
       await expect(map).toHaveAttribute("aria-expanded","true");
       await page.keyboard.press("m");
       await expect(map).toHaveAttribute("aria-expanded","false");
-      await page.keyboard.down("Shift");
+      await page.keyboard.down("Control");
       await page.keyboard.down("Tab");
       await page.keyboard.down("Tab");
       await page.keyboard.up("Tab");
-      await page.keyboard.up("Shift");
+      await page.keyboard.up("Control");
       await expect(live).toBeVisible();
       await expect(live.locator("tbody tr")).toHaveCount(2);
-      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Control+Tab");
       await expect(live).toBeHidden();
       await page.keyboard.press("m");
-      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("l");
       await expect(map).toHaveAttribute("aria-expanded","false");
       await expect(live).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(live).toBeHidden();
-      expect(sent).not.toContain("cycle_target");
-      expect(sent).not.toContain("cast_ability");
+      expect(targets).toEqual([]);
+      expect(casts).toBe(0);
+      await page.keyboard.press("Shift+Tab");
+      await expect.poll(() => targets).toEqual([true]);
+      await expect(live).toBeHidden();
       await page.keyboard.press("Tab");
-      await expect.poll(() => sent.includes("cycle_target")).toBe(true);
+      await expect.poll(() => targets).toEqual([true, false]);
       if (arena === "suncrest") {
         const base = (await state()).battleground.bases.find((b:{id:string}) => b.id === "forge");
         const {x,y,z} = base;
@@ -95,7 +103,7 @@ for (const arena of ["emberfall", "suncrest"] as const) {
         await expect(page.getByTestId("pvp-flag-interact")).toContainText("Assault Forge");
         await page.keyboard.press("t");
         await expect(page.getByTestId("cast-bar")).toContainText("Assault Forge");
-        await page.keyboard.press("Shift+Tab");
+        await page.keyboard.press("Control+Tab");
         await expect(live.locator(".self td").nth(6)).toHaveText("0");
         await action("advance_basin",{seconds:11});
         await expect(live.locator(".self td").nth(6)).toHaveText("1");
@@ -106,7 +114,7 @@ for (const arena of ["emberfall", "suncrest"] as const) {
         await action("advance_basin",{seconds:73});
         await expect(page.locator('#bgScore [data-resources="red"] strong')).toHaveText("10");
         await expect(page.locator('#bgScore [data-base="forge"]')).not.toHaveAttribute("data-contested","");
-        await page.keyboard.press("Shift+Tab");
+        await page.keyboard.press("Control+Tab");
         await action("advance_basin",{seconds:2400});
         await expect(live).toBeHidden();
         const end = page.getByTestId("pvp-battleground-results");
@@ -115,7 +123,7 @@ for (const arena of ["emberfall", "suncrest"] as const) {
       } else {
         await action("place_player",{playerId,x:-1.32,y:52.60,z:320.42});
         await page.getByTestId("pvp-flag-interact").click();
-        await page.keyboard.press("Shift+Tab");
+        await page.keyboard.press("Control+Tab");
         await expect(live.getByRole("button",{name:"Flag Captures"})).toBeVisible();
         await action("place_player",{playerId,x:46.17,y:46.20,z:-303.49});
         await expect(live.locator(".self td").nth(6)).toContainText("1");

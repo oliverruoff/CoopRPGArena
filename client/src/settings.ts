@@ -1,4 +1,5 @@
 import { isRaidMode } from "./raid-campaign";
+import { targetingHelp } from "./action-keys";
 
 const key = "sunfall-settings";
 export const mobileGraphics = matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0 && innerWidth <= 1100;
@@ -91,7 +92,7 @@ export function installSettings({ apply, opened, syncProfile, openProfile, vote 
     <h3>Controls</h3>
     <label><input id="setting-autoWalk" type="checkbox" aria-label="Auto-walk" ${settings.autoWalk ? "checked" : ""}> Auto-walk<br>
       <small>Press J or tap Walk to keep moving forward. Press again, use W or S, or move the stick to stop.</small></label>
-    <p>WASD to move · Space to jump · V to toggle allied health and resource bars. Cycle enemies with Tab and allies with Y. Shift + Tab opens live match statistics.</p>
+    <p>WASD to move · Space to jump · V to toggle allied health and resource bars. ${targetingHelp}</p>
     <p>Use 1–7, Q, E, F, R and &lt; for skills. Co-op adds G, C, X, T, B, H, N and K. Drag skills to swap slots.</p>
     <p>Left-drag to look around. Hold the right button to steer with W or strafe with A/D. Hold both buttons to run and steer. On touch, drag to steer. Pinch or scroll to zoom. Tap the compass or press Home to reset.</p>
     <p>Battlegrounds · M opens the map. Tap the map or the score to see tactics or live stats on touch. Press T or tap the nearby banner to interact.</p>

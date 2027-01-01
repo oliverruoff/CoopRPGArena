@@ -1,22 +1,26 @@
 import { Color3, Mesh, ShaderMaterial, TransformNode, VertexData } from "@babylonjs/core";
-import { lightScenery, Foliage, randomSource } from "./foliage";
+import { bindSight, exteriorSight, lightScenery, Foliage, randomSource } from "./foliage";
 import { Sculpt, type Point } from "./sculpt";
 
 const vertexSource = `
 precision highp float;
 attribute vec3 position;
 attribute vec2 uv;
-uniform mat4 worldViewProjection;
+uniform mat4 world,worldViewProjection;
+varying vec3 worldPoint;
 varying vec2 p;
 void main(){
   p=uv;
+  worldPoint=(world*vec4(position,1.)).xyz;
   gl_Position=worldViewProjection*vec4(position,1.);
 }`;
 const fragmentSource = `
 precision highp float;
 uniform float time,fire,ice,element;
 varying vec2 p;
+${exteriorSight}
 void main(){
+  if (blocksView()) discard;
   float x=p.x, y=p.y;
   float t=time*(1.-fire*.52);
   float channel=sin(x*21.)+cos(x*79.);
@@ -209,11 +213,11 @@ export function aqueduct(root: TransformNode, low: boolean) {
 
   for (const s of [cliffs, temple]) {
     const mesh = s.finish();
-    lightScenery(mesh);
+    lightScenery(mesh, exteriorSight);
     mesh.name = "sanctum-" + mesh.name;
     mesh.freezeWorldMatrix();
   }
-  f.finish();
+  f.finish(exteriorSight);
   const data = new VertexData();
   data.positions = positions;
   data.indices = indices;
@@ -229,10 +233,12 @@ export function aqueduct(root: TransformNode, low: boolean) {
     { vertexSource, fragmentSource },
     {
       attributes: ["position", "uv"],
-      uniforms: ["worldViewProjection", "time", "fire", "ice", "element"],
+      uniforms: ["world", "worldViewProjection", "time", "fire", "ice", "element", "fighter", "eye"],
       needAlphaBlending: true,
     },
+    false,
   );
+  mat.onBindObservable.add(() => bindSight(mat));
   mat.backFaceCulling = false;
   falls.material = mat;
   return mat;

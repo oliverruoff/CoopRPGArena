@@ -15,7 +15,7 @@ import { createWarhorse, hoofBeat } from "./warhorse";
 import { KillCallouts } from "./announcer";
 import { failures as castFailures, installGroundAim } from "./ground-aim";
 import { bindContact, bindCombatButton, bindTouchTap } from "./combat-input";
-import { actionSlot, arenaKeys, coopKeys, keyHtml } from "./action-keys";
+import { actionSlot, arenaKeys, coopKeys, isMatchStatsKey, keyHtml } from "./action-keys";
 import { installPvpTerrain, resetPvpNames as resetNameplates, placePvpName as placeNameplate } from "./pvp-terrain";
 import "./pvp-unified.css";
 import { arenaField } from "./arena-field";
@@ -1246,8 +1246,8 @@ window.addEventListener("keydown", (event) => {
   }
   if (isTypingInTextField() || document.querySelector("dialog[open]")) return;
   if (state?.matchState !== "running") return;
-  if (state.mode !== "battleground" && !event.ctrlKey && !event.metaKey && !event.altKey &&
-      ((event.code === "Tab" && event.shiftKey) || (event.code === "Escape" && !liveMatch.hidden))) {
+  if (state.mode !== "battleground" && (isMatchStatsKey(event) ||
+      (event.code === "Escape" && !liveMatch.hidden && !event.ctrlKey && !event.metaKey && !event.altKey))) {
     event.preventDefault();
     if (!event.repeat) {
       liveMatch.hidden = !liveMatch.hidden;
@@ -1295,9 +1295,10 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
     if (!event.repeat) send({ type: "jump" });
   }
-  if ((event.code === "Tab" || event.key.toLowerCase() === "y") && !event.ctrlKey && !event.metaKey && !event.altKey) {
+  const allyKey = event.key.toLowerCase() === "y";
+  if ((event.code === "Tab" || allyKey) && !event.ctrlKey && !event.metaKey && !event.altKey) {
     event.preventDefault();
-    if (!event.repeat) cycleTarget(event.code !== "Tab");
+    if (!event.repeat) cycleTarget(event.shiftKey || allyKey);
   }
   const slot = actionSlot(event, slotKeys);
   if (slot > 0 && !event.altKey && !event.metaKey && !event.ctrlKey) {

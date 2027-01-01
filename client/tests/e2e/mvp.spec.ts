@@ -700,6 +700,52 @@ test("wave cover uses the circular fighter cutout and keeps tree materials opaqu
   }, playerId)).toEqual({ outlined: false, fadedTree: false, cutout: true, containsFov: false, fovOutlined: false });
 });
 
+test("wave scenery opens a sight window through the cliffs and waterfall at the arena edge", async ({ page, request }) => {
+  await startMage(page);
+  const {players} = await (await request.get("http://127.0.0.1:8000/debug/state")).json();
+  const id = Object.keys(players)[0];
+  await page.waitForFunction(id => {
+    const scene = (document.querySelector("#renderCanvas") as any).scene;
+    return scene.getTransformNodeByName(id) && scene.getMeshByName("sanctum-falls")?.isReady();
+  }, id);
+  const coverage = await page.getByTestId("arena").evaluate((canvas, id) => {
+    const {scene, updateCoverHighlights} = canvas as any;
+    const camera = scene.activeCamera;
+    // Look through the north cascade at the fighter from outside the disc.
+    scene.getTransformNodeByName(id).position.set(0, 0, 26);
+    camera.target.set(0, 1.2, 26);
+    camera.alpha = Math.PI / 2;
+    camera.beta = 1.4;
+    camera.radius = 28;
+    updateCoverHighlights();
+
+    // Compare the same scanline with and without the exterior. Dithering
+    // leaves a few pixels of scenery in the opening, even across many layers.
+    const gl = (canvas as HTMLCanvasElement).getContext("webgl2")!;
+    const width = gl.drawingBufferWidth;
+    function scanline() {
+      scene.render();
+      const pixels = new Uint8Array(width * 4);
+      gl.readPixels(0, Math.floor(gl.drawingBufferHeight / 2), width, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      return new Uint32Array(pixels.buffer);
+    }
+    const actual = scanline();
+    for (const mesh of scene.getTransformNodeByName("sunfall").getChildMeshes()) {
+      if (mesh.name.startsWith("sanctum-") || mesh.name === "sunfall-leaves") mesh.isVisible = false;
+    }
+    const clear = scanline();
+    function covered(fraction: number) {
+      const start = Math.floor(width * fraction) - 16;
+      const sample = actual.subarray(start, start + 32);
+      return sample.filter((pixel, i) => pixel !== clear[start + i]).length / sample.length;
+    }
+    return { center: covered(.5), left: covered(.2), right: covered(.8) };
+  }, id);
+  expect(coverage.center).toBeLessThan(.25);
+  expect(coverage.left).toBeGreaterThan(.5);
+  expect(coverage.right).toBeGreaterThan(.5);
+});
+
 test("mobile actions work with a second pointer while joystick movement continues", async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await startMage(page);

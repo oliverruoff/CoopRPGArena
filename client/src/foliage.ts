@@ -1,16 +1,24 @@
 import { Color3, DynamicTexture, Mesh, Scene, ShaderMaterial, TransformNode, Vector3, VertexData } from "@babylonjs/core";
-import { waveCutout } from "./arena-visibility";
+import { fighterCutout, waveCutout } from "./arena-visibility";
 import type { Point } from "./sculpt";
 
 export const waveFighter = new Vector3(0,-100,0);
-const sightWindow = `
+const sightUniforms = `
 varying vec3 worldPoint;
-uniform vec3 fighter,eye;
+uniform vec3 fighter,eye;`;
+const sightWindow = `${sightUniforms}
 ${waveCutout}
 bool blocksView(){
   return worldPoint.y > fighter.y - 1.15 && coversFighter(worldPoint,eye,fighter,1.56,4.);
 }`;
-function bindSight(mat: ShaderMaterial) {
+// Outside the playable disc, use the PvP opening all the way to the camera.
+// The cliffs, stonework, leaves and falls can all cover the same fighter.
+export const exteriorSight = `${sightUniforms}
+${fighterCutout}
+bool blocksView(){
+  return coversFighter(worldPoint,eye,fighter,1.82,7.);
+}`;
+export function bindSight(mat: ShaderMaterial) {
   const effect = mat.getEffect();
   effect.setVector3("fighter", waveFighter);
   effect.setVector3("eye", mat.getScene().activeCamera!.globalPosition);
@@ -156,12 +164,12 @@ void main(){
   tint=vec4(color.rgb*vec3(1.+weather.y*.19-weather.z*.06,1.-weather.y*.19,1.+weather.z*.23-weather.y*.17),color.a);
   gl_Position=worldViewProjection*vec4(p,1.);
 }`;
-const fragmentSource = `
+const leafFragment = (sight: string) => `
 precision highp float;
 varying vec4 tint;
 varying vec2 tex;
 uniform sampler2D brushes;
-${sightWindow}
+${sight}
 void main(){
   vec4 leaf=texture2D(brushes,tex);
   if (leaf.a<.43 || blocksView()) discard;
@@ -218,7 +226,7 @@ export class Foliage {
     this.indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
   }
 
-  finish() {
+  finish(sight = sightWindow) {
     const scene = this.parent.getScene(),
       atlas = brushSheet(scene);
     if (!climates.has(scene)) climates.set(scene, new Float32Array(3));
@@ -235,7 +243,7 @@ export class Foliage {
     const mat = new ShaderMaterial(
       mesh.name,
       scene,
-      { vertexSource, fragmentSource },
+      { vertexSource, fragmentSource: leafFragment(sight) },
       {
         attributes: ["position", "uv", "color"],
         uniforms: ["worldViewProjection", "world", "weather", "fighter", "eye"],
@@ -259,7 +267,7 @@ export class Foliage {
 // Scenery has no moving joints. Compute its warm key light, cool fill and
 // narrow metal highlights per vertex, leaving a single interpolated tint
 // in the pixel shader even when a cliff fills the entire screen.
-export function lightScenery(mesh: Mesh) {
+export function lightScenery(mesh: Mesh, sight = sightWindow) {
   const old = mesh.material;
   const mat = new ShaderMaterial(
     mesh.name + "-sun",
@@ -284,7 +292,7 @@ export function lightScenery(mesh: Mesh) {
       fragmentSource: `
       precision highp float;
       varying vec3 pigment;
-      ${sightWindow}
+      ${sight}
       void main(){
         if (blocksView()) discard;
         gl_FragColor=vec4(pigment,1.);

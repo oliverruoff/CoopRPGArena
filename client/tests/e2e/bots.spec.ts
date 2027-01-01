@@ -24,7 +24,7 @@ test("team picker allows mixed and repeated classes on both sides", async ({ pag
   expect(players.filter(p => p.team === team && p.isBot).map(p => p.classId).sort()).toEqual(["paladin","rogue","shaman"]);
 });
 
-test("co-op starts with companions and renders the new hotbar and Bellwing", async ({page, request}) => {
+test("co-op cycles companions with Shift+Tab and renders the hotbar and Bellwing", async ({page, request}) => {
   test.setTimeout(75_000);
   const debug = (action: string, payload = {}) => request.post("http://127.0.0.1:8000/debug/action", {data:{action, payload}});
   await debug("reset_match");
@@ -41,6 +41,14 @@ test("co-op starts with companions and renders the new hotbar and Bellwing", asy
   await page.locator("#quickBlessings").click();
   await page.getByTestId("ready-button").click();
   await expect(page.getByTestId("wave-counter")).toContainText("Wave 1", {timeout: 16_000});
+  const {players} = await (await request.get("http://127.0.0.1:8000/debug/state")).json();
+  const allies = Object.keys(players).filter(id => players[id].isBot);
+  expect(allies).toHaveLength(2);
+  for (const id of [...allies, allies[0]]) {
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.getByTestId("target-frame")).toHaveAttribute("data-unit", id);
+    await expect(page.locator("#liveMatch")).toBeHidden();
+  }
   const spell = page.getByTestId("ability-slot-1");
   await expect.poll(() => spell.evaluate(btn => getComputedStyle(btn, "::before").backgroundImage)).toContain("data:image/svg+xml");
   await debug("force_wave_start", {waveNumber:5});

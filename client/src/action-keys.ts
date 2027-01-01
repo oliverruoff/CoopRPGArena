@@ -2,6 +2,14 @@
 export const arenaKeys = ["", "1", "2", "3", "4", "5", "6", "7", "q", "e", "f", "r", "<"];
 export const coopKeys = [...arenaKeys, "g", "c", "x", "t", "b", "h", "n", "k"];
 
+export const targetingHelp = "Tab cycles enemies. Shift+Tab cycles allies. Ctrl+Tab or L toggles live stats.";
+
+export function isMatchStatsKey(event: KeyboardEvent) {
+  // Browsers can reserve Ctrl+Tab for switching tabs, so L also works in every mode.
+  if (event.shiftKey || event.metaKey || event.altKey) return false;
+  return event.ctrlKey ? event.code === "Tab" : event.code === "KeyL";
+}
+
 export function keyHtml(key: string) {
   return key === "<" ? "&lt;" : key.toUpperCase();
 }

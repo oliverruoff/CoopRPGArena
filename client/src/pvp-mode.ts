@@ -3,7 +3,7 @@ import { botRoleLabel } from "./bot-picker";
 import { armorReduction, combatRolePicker, roleLabel, type CombatRole } from "./combat-role";
 import { installLoadout } from "./pvp-loadout";
 import { availableAttribute } from "./pvp-builds";
-import { arenaKeys, keyHtml } from "./action-keys";
+import { arenaKeys, keyHtml, targetingHelp } from "./action-keys";
 import { abilityCastTime, abilityCooldown, abilityMetrics, autoAttackPreview, formAbilityStats } from "./ability-values";
 import { wardZ, type Terraces } from "./pvp-moonwake-surface";
 import { installBattlegroundHud, type Battleground } from "./battleground-hud";
@@ -275,7 +275,7 @@ export function installPvpLobby(send: Send, targetPlayer: (id: string) => void, 
           <span class="pvpEyebrow">Battle rules</span>
           <p id="pvpRulesText"></p>
 
-          <p id="pvpControls">Tab cycles enemies. Y cycles allies. Shift + Tab toggles live stats.</p>
+          <p id="pvpControls">${targetingHelp}</p>
           <p id="pvpLock"></p>
         </div>
       </section>
@@ -516,8 +516,8 @@ export function renderPvpLobby(state: PvpState, send: Send) {
   el("pvpControls").textContent = battleground
     ? matchMedia("(pointer:coarse)").matches
       ? "Tap a nearby banner to interact. Tap the map for tactics or the score for live stats."
-      : "T · Interact    B · Mount    M · Map    Tab · Enemy    Y · Ally    Shift + Tab · Stats"
-    : "Tab cycles enemies. Y cycles allies. Shift + Tab toggles live stats.";
+      : "T · Interact    B · Mount    M · Map    Tab · Enemy    Shift+Tab · Ally    Ctrl+Tab or L · Stats"
+    : targetingHelp;
   el("pvpLock").textContent = locked ? "Mode and map locked while players are ready." : "Switching modes clears teams and bots. Builds carry over.";
   el("pvpRedPanel").hidden = ffa;
   el("pvpBench").hidden = !me.team;

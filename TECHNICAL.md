@@ -86,7 +86,7 @@ Full snapshots include the static class and ability data used for damage and cos
 | `toggle_mount` | — | Battleground only. Start or cancel the two-second warhorse cast, or dismount. |
 | `jump` | — | Jump with the current movement direction and a server-timed landing |
 | `select_target` | `targetId` | Click-select an enemy |
-| `cycle_target` | `ally: bool` | Cycle enemies with Tab or allies with Y. |
+| `cycle_target` | `ally: bool` | Cycle enemies with Tab or allies with Shift+Tab or Y. |
 | `cast_ability` | `abilitySlot` | Cast spell in slot 1–7 |
 | `choose_upgrade` | `upgradeId` | Level-up choice |
 | `vote_end_match` | `vote` (boolean) | Vote to end a running game or withdraw the vote. All connected human participants must agree. |
@@ -442,9 +442,9 @@ Entirely procedural using Web Audio API oscillators and noise buffers — no aud
 | WASD | Movement |
 | Space | Jump |
 | Tab | Cycle enemy target |
-| Y | Cycle ally target |
+| Shift+Tab or Y | Cycle ally target |
 | M | Toggle the battleground map |
-| Shift+Tab | Toggle live match statistics in every mode |
+| Ctrl+Tab or L | Toggle live match statistics in every mode |
 | T, B | Interact with a battleground objective or toggle the warhorse respectively |
 | 1–7, Q, E, F, R, `<` | Ability slots 1–12 |
 | G, C, X, T, B, H, N, K | Additional slots 13–20 in Endless Waves and raids |
@@ -497,7 +497,7 @@ All objects respect minimum spacing (1.1 units) and arena bounds (radius 28).
 - Auto-attack timer behavior
 - Enemy wandering patrol
 - Target selection (enemy vs ally clearing)
-- Y ally cycling and Shift+Tab match statistics
+- Shift+Tab ally cycling and Ctrl+Tab match statistics
 - Wall line-of-sight blocking
 - Wall movement collision
 - Name setting/truncation
