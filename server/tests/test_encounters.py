@@ -533,7 +533,9 @@ def test_arena_rotation_preserves_timing_and_hits_once(number, name):
         game._tick_arena_surge_locked(now)
         zone = game.ground_effects[0]
         assert zone["abilityId"] == "arena_" + name
-        assert zone["damage"] == pytest.approx((14 + number * 1.5) * 2.4 * 3)
+        base = (14 + number * 1.5) * 2.4
+        assert zone["_enemyDamage"] == pytest.approx(base)
+        assert zone["damage"] == pytest.approx(base * 3 * 3)
         player.hp = player.stats["maxHealth"]
         assert game._surge_at - now == pytest.approx(15 - number * .35)
         assert zone["impactAt"] - now == pytest.approx(2.6)
@@ -589,7 +591,7 @@ def test_tide_hits_at_crest_only_once_and_cancels_on_clear():
 def test_enemies_escape_each_arena_shape_and_do_not_walk_back_in(wave):
     game, (player,) = party("warrior")
     # Keep the stationary target alive through both arena and enemy hits.
-    player.hp = player.stats["maxHealth"] = 1000
+    player.hp = player.stats["maxHealth"] = 3000
     game._start_wave_locked(wave)
     enemy = next(iter(game.enemies.values()))
     game.enemies = {enemy.id: enemy}

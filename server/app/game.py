@@ -1444,6 +1444,8 @@ class Game:
         group = self._ground_effect_seq + 1
         base_damage = damage * attack.get("power", 1)
         party_damage = base_damage * self.constants["waveTelegraphDamage"] if self.wave_telegraphs else base_damage
+        if self.wave_telegraphs and source_id == "arena":
+            party_damage *= self.constants["waveArenaPartyDamage"]
         # All parts of one cast share a hit list, including across moving wave ticks.
         hit_ids: set[str] = set()
         for shape in shapes:

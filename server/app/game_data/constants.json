@@ -11,6 +11,7 @@
   "pveOpeningRage": 20,
   "pveHealthPerAlly": {"regular": 0.40, "boss": 1.0},
   "pveArenaDamageMultiplier": 2.4,
+  "waveArenaPartyDamage": 3,
   "pveEliteDamageMultiplier": 1.25,
   "pveEnemyAutoDamage": 0.25,
   "waveTelegraphDamage": 3,
