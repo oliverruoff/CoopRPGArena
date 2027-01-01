@@ -25,7 +25,7 @@ type Fighter = Visibility & {
   surrendered?: boolean; form?: string | null; shield?: number;
   casting?: {abilityId:string} | null;
   statsSummary: {
-    damage: number; healing: number; taken: number; kills: number; deaths: number; biggestHit: number;
+    damage: number; healing: number; healingReceived: number; taken: number; kills: number; deaths: number; biggestHit: number;
     flagCaptures?: number; flagReturns?: number; honor?: number; honorableKills?: number;
   };
 };
@@ -121,7 +121,7 @@ export function adaptPvpSnapshot(raw: any, previous: any) {
   const matchStats = Object.fromEntries(Object.entries<Fighter>(players).map(([id, p]) => {
     const stats = p.statsSummary;
     return [id, { name:p.name, classId:p.classId, spectator:p.spectator, level:1,
-      damageDealt:stats.damage, healingDone:stats.healing, damageTaken:stats.taken,
+      damageDealt:stats.damage, healingDone:stats.healing, healingReceived:stats.healingReceived, damageTaken:stats.taken,
       kills:stats.kills, deaths:stats.deaths, biggestHit:stats.biggestHit }];
   }));
   return {...raw, arena:raw.arena ?? previous?.arena, players, enemies:{}, mapObjects:[], mapRevision:1, abilities, classes, attributes, upgrades:[], matchStats,
@@ -382,7 +382,7 @@ function spellChoices(state: BuildState, me: BuildHero) {
     const skill = form && spells.find(s => s.formSkill && s.requiredForm === form);
     return {
       id: "spell:" + a.id, test: "pvp-spell-" + a.id, name: a.name, info: a.description,
-      ...preview(a), included: skill ? {name: skill.name, ...preview(skill)} : null
+      ...preview(a), included: skill ? {id: skill.id, name: skill.name, ...preview(skill)} : null
     };
   });
 }
@@ -428,7 +428,7 @@ function renderChoices(state: BuildState, me: BuildHero) {
         <small>${escapeHtml(entry.info)}</small>
         <em>${escapeHtml(entry.details)}</em>
         ${entry.included ? `<span class="pvpFormSkill">
-          <span><b>${escapeHtml(entry.included.name)}</b><em>${escapeHtml(entry.included.details)}</em></span>
+          <span><b><i class="spellMini" style="background:${sigil(entry.included.id)} center/cover"></i>${escapeHtml(entry.included.name)}</b><em>${escapeHtml(entry.included.details)}</em></span>
           ${entry.included.metrics}
         </span>` : ""}
         <strong>${slot ? `✓ <kbd>${keyHtml(arenaKeys[slot])}</kbd>` : count || "+"}</strong>
@@ -516,7 +516,7 @@ export function renderPvpLobby(state: PvpState, send: Send) {
   el("pvpControls").textContent = battleground
     ? matchMedia("(pointer:coarse)").matches
       ? "Tap a nearby banner to interact. Tap the map for tactics or the score for live stats."
-      : "T · Interact    B · Mount    M · Map    Tab · Enemy    Shift+Tab · Ally    Ctrl+Tab or L · Stats"
+      : "T · Interact    B · Mount    M · Map    Tab · Enemy    Shift+Tab · Ally    Hold Ctrl+Tab or L · Stats"
     : targetingHelp;
   el("pvpLock").textContent = locked ? "Mode and map locked while players are ready." : "Switching modes clears teams and bots. Builds carry over.";
   el("pvpRedPanel").hidden = ffa;

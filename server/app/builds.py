@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from . import bot_roles, combat_stats
+from . import bot_roles, combat_stats, tactics
 from .inputs import PVP_ACTION_SLOTS
 
 if TYPE_CHECKING:
@@ -85,7 +85,8 @@ class BuildRules:
     def _equip_kit_locked(self, player: Hero) -> None:
         role = "tank" if player.combat_role == "tank" else player.bot_role
         kits = bot_roles.KITS[role] if role != bot_roles.BALANCED else PVP_KITS
-        spells, stats = kits[player.class_id]
+        spells, stats = (bot_roles.druid_kit(player) if player.is_bot and player.class_id == "druid"
+                         else kits[player.class_id])
         player.build = [f"spell:{player.class_id}_{ability}" for ability in spells.split()]
         player.build.extend(f"stat:{stat}" for stat in stats.split())
         self._sync_loadout_locked(player)
@@ -103,7 +104,7 @@ class BuildRules:
 
     def _set_ability_slot_locked(self, player: Hero, ability_id: str | None, slot: int) -> None:
         if ability_id and ability_id == self.form_skills.get(player.shapeshift_form):
-            ability_id = "druid_moonfire"
+            ability_id = tactics.form_binding(player)
         if not ability_id or ability_id not in player.abilities or not 1 <= slot <= PVP_ACTION_SLOTS:
             return
         current_slot = player.ability_slots.get(ability_id)

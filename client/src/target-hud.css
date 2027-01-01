@@ -57,6 +57,27 @@
   border: 1px solid #030d19;
   border-radius: 4px;
 }
+.enemyHpBar[data-class-id] { width: 108px; }
+.enemyHpBar[data-class-id].targetedEnemy { width: 128px; }
+.enemyHpBar[data-class-id]::before {
+  content: "";
+  width: 19px;
+  height: 19px;
+  position: absolute;
+  bottom: 0;
+  right: calc(100% + 3px);
+  background: var(--portrait) center/cover;
+  border: 1px solid #ff705f;
+  box-shadow: 0 0 0 1px #250a17;
+  border-radius: 50%;
+}
+.enemyHpBar[data-class-id] .enemyHpName {
+  border-radius: 3px;
+  background: linear-gradient(90deg, #37091460, #470b19ed 24% 76%, #37091460);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 14px;
+}
 #target .targetResource {
   margin-top: 2px;
   border-radius: 4px;

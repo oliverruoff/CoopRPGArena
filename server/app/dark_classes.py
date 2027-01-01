@@ -3,7 +3,7 @@ import math
 from dataclasses import dataclass
 
 
-from . import motion
+from . import combat_stats, motion
 from .casting import stop_cast
 
 
@@ -89,7 +89,7 @@ def restore(game, player, amount, ability, pvp, school="shadow"):
     if healed <= 0:
         return
     player.hp += healed
-    player.healing_done += healed
+    combat_stats.credit_healing(player, player, healed)
     if not pvp:
         game._healing_threat_locked(player, healed)
     game._emit_locked({"type": "heal", "sourceId": player.id, "targetId": player.id,

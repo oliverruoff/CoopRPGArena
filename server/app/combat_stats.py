@@ -8,6 +8,14 @@ def mitigate(raw, armor):
     return raw * 100 / (100 + max(0, armor))
 
 
+def credit_healing(source, target, healed):
+    """Keep both sides of effective combat healing at full precision."""
+    if healed > 0:
+        target.healing_received += healed
+        if source is not None:
+            source.healing_done += healed
+
+
 def is_tank(player):
     return ((player.class_id in SHIELD_CLASSES and player.combat_role == "tank")
             or player.shapeshift_form == "bear" or player.bond.presence == "frost")

@@ -310,10 +310,11 @@ body:has(#bgLive:not([hidden])) #killCall { display:none; }
   background:linear-gradient(#412919,#22150d); color:#ffd464; border-bottom:2px ridge #b5884f;
 }
 .bgTable th { position:sticky; top:0; z-index:2; background:linear-gradient(#534d49,#332c2c); border-bottom:1px solid #957240; }
-.bgTable th:first-child { width:29%; z-index:3; }
+.bgTable th:first-child { width:21%; z-index:3; }
 .bgTable th button {
   width:100%; font:inherit; color:#fff2db; background:none; box-shadow:none; border:none;
   padding:7px 4px; text-align:inherit; text-shadow:inherit; transform:none; text-wrap:balance;
+  font-size:clamp(12px,1.08vw,16px);
 }
 .bgTable th[aria-sort]:not([aria-sort=none]) button, .bgTable th button:hover { color:#ffda8b; }
 .bgTable th[aria-sort=descending] button::after { content:" ▾"; }

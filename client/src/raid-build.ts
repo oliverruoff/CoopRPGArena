@@ -35,6 +35,10 @@ export function installRaidBuild(send: (message: Record<string, unknown>) => voi
     if (header === lastHeader) return;
     lastHeader = header;
     panel.dataset.current = String(step);
+    // On compact screens the build editor takes over the hero stage.
+    const armor = document.getElementById("armorShortcut")!;
+    const host = lobby.querySelector(step === 1 ? ".stageHint" : "#raidBuild .pvpBuildTop")!;
+    if (armor.parentElement !== host) host.append(armor);
     stats.disabled = !classId || me.spectator;
     ready.disabled = !complete || me.spectator;
     ready.textContent = me.ready ? "Cancel ready" : "Ready for battle";

@@ -64,6 +64,15 @@ def test_chain_uses_each_recipient_as_origin_and_stops_after_two_jumps(party):
     assert third.hp == pytest.approx(10 + base * .75**2)
     assert extra.hp == 10
     assert caster.healing_done == pytest.approx(1 + base * (.75 + .75**2))
+    assert first.healing_received == 1
+    assert second.healing_received == pytest.approx(base * .75)
+    assert third.healing_received == pytest.approx(base * .75**2)
+    assert extra.healing_received == caster.healing_received == 0
+    state = game._snapshot_locked(first.id)
+    if isinstance(game, PvPGame):
+        assert state["players"][first.id]["statsSummary"]["healingReceived"] == 1
+    else:
+        assert state["matchStats"][first.id]["healingReceived"] == 1
     assert caster.resource == caster.stats["maxResource"] - 40
     assert caster.cooldowns[SPELL] > time.monotonic()
 

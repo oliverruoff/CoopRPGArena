@@ -17,7 +17,8 @@
   background: transparent;
   border: none;
   border-radius: 6px;
-  padding: 0 12px;
+  padding: 0 8px;
+  white-space: nowrap;
   height: 32px;
   color: #b6ccdc;
   font: inherit;
@@ -32,8 +33,13 @@
   background: #eabe681c;
   color: #ffe2a6;
 }
+#damageMeter[data-view=heal] button[aria-pressed=true] {
+  background: #49d79924;
+  color: #a0ffce;
+}
+#damageMeter[data-view=heal] svg { color: #83ebaf; }
 #damageRows {
-  width: clamp(204px, 17vw, 268px);
+  width: clamp(220px, 17vw, 268px);
   max-height: 28dvh;
   overflow-y: auto;
   scrollbar-width: thin;

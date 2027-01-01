@@ -2,7 +2,7 @@ import { concealedFrom } from "./special-spells";
 import type { PvpState } from "./pvp-mode";
 import { drawBattlegroundMap, baseGlyph } from "./battleground-map";
 import { bindCombatButton, bindTouchTap } from "./combat-input";
-import { isMatchStatsKey } from "./action-keys";
+import { installMatchStatsHold } from "./action-keys";
 import "./battleground.css";
 import { installScoreboard } from "./battleground-results";
 
@@ -240,7 +240,7 @@ export function installBattlegroundHud(send: (message: Record<string,unknown>) =
   hud.insertAdjacentHTML("beforeend", `
     <div id="bgScore" data-testid="pvp-score" hidden>
       ${flagPanel("blue")}${resourcePanel("blue")}
-      <button id="bgStats" title="Match statistics · Ctrl+Tab or L" aria-label="Match statistics" aria-controls="bgLive" aria-expanded="false">
+      <button id="bgStats" title="Match statistics · Hold Ctrl+Tab or L" aria-label="Match statistics" aria-controls="bgLive" aria-expanded="false">
         <span id="bgBases"></span>
         <span><time></time><small class="bgGoal">Goal 3</small><small>Stats</small></span>
       </button>
@@ -330,6 +330,7 @@ export function installBattlegroundHud(send: (message: Record<string,unknown>) =
     if (document.body.classList.contains("pvpBattleground")) expandMap(!map.classList.contains("expanded"));
   };
   bindTouchTap(map, "#pvpMap", () => map.click());
+  const holdMatchStats = installMatchStatsHold(showStats);
   map.onkeydown = event => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
@@ -342,13 +343,12 @@ export function installBattlegroundHud(send: (message: Record<string,unknown>) =
         (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches("input,textarea,select")))) return;
     const expanded = map.classList.contains("expanded");
     const close = event.key === "Escape" && (expanded || !live.hidden);
-    const stats = isMatchStatsKey(event);
-    if (!stats && (event.ctrlKey || (!close && event.code !== "KeyM"))) return;
+    if (holdMatchStats(event)) return event.stopImmediatePropagation();
+    if (event.ctrlKey || (!close && event.code !== "KeyM")) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     if (event.repeat) return;
     if (event.code === "KeyM") expandMap(!expanded);
-    else if (stats) showStats(live.hidden);
     else if (expanded) expandMap(false);
     else showStats(false);
   }, true);

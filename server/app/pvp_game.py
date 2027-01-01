@@ -16,10 +16,11 @@ from .builds import BUILD_ACTIONS, BUILD_POINTS, MAX_PVP_SPELLS, PVP_ATTRIBUTES,
 from .casting import stop_cast, swing_state
 from . import combat_stats, dark_classes as dark, tactics
 from .charge import Charge, HeroicLeap
+from .death_recap import DeathRecap
 from .food import collect_roll, conjure_rolls, tick_roll
 from .inputs import combat_events, ground_coordinates, input_direction, is_moving, movement_keys
 from . import motion
-from .legacy import PROFILE_ACTIONS, Legacy, ProfileStore, profiles
+from .legacy import ARMOR_SETS, PROFILE_ACTIONS, Legacy, ProfileStore, profiles
 from .reconnect import RECONNECT_SECONDS, empty_since, new_ticket, returning_player
 
 
@@ -125,6 +126,7 @@ class PvPPlayer:
     resource: float = 0
     preparation_rage: float = 0
     dead: bool = False
+    death_recap: DeathRecap = field(default_factory=DeathRecap)
     input: dict[str, bool] = field(default_factory=dict)
     direction: tuple[float, float] | None = None
     target_id: str | None = None
@@ -151,6 +153,7 @@ class PvPPlayer:
     shapeshift_form: str | None = None
     damage_dealt: float = 0
     healing_done: float = 0
+    healing_received: float = 0
     damage_taken: float = 0
     kills: int = 0
     honorable_kills: int = 0
@@ -164,7 +167,9 @@ class PvPPlayer:
     legacy: Legacy = field(default_factory=Legacy)
     surrendered: bool = False
     is_bot: bool = False
+    bot_armor: str = "default"
     bot_role: str = bot_roles.BALANCED
+    druid_strategy: str | None = None
     random_class: bool = False
     think_at: float = 0
     cover: bots.CoverPlan = field(default_factory=bots.CoverPlan)
@@ -618,6 +623,7 @@ class PvPGame(BuildRules):
             player.resource = player.stats["maxResource"] if data.get("startingResource", 0) > 0 else 0
             player.preparation_rage = PREPARATION_RAGE if player.class_id == "warrior" else 0
             player.dead = False
+            player.death_recap.clear()
             player.input = {}
             player.direction = None
             player.target_id = None
@@ -640,7 +646,7 @@ class PvPGame(BuildRules):
             player.jump = player.look = None
             player.mount_health = 0
             player.charge = None
-            player.damage_dealt = player.healing_done = player.damage_taken = 0
+            player.damage_dealt = player.healing_done = player.healing_received = player.damage_taken = 0
             player.kill_streak = player.kills = player.deaths = player.revives = 0
             player.honorable_kills = player.honor = player.flag_captures = player.flag_returns = 0
 
@@ -659,8 +665,11 @@ class PvPGame(BuildRules):
             player.rejoin_ticket = None
             player.spectator = False
             player.ready = player.is_bot
+            if player.is_bot:
+                player.bot_armor = random.choice(ARMOR_SETS)
             player.end_match_vote = False
             player.dead = False
+            player.death_recap.clear()
             self._sync_loadout_locked(player)
             player.battle = tactics.Battle()
             player.bond = dark.Bond()
@@ -774,7 +783,7 @@ class PvPGame(BuildRules):
                 and not player.casting and not player.mounted):
             target = self.players.get(player.target_id)
             pet = tactics.find_pet(self, player, player.target_id, now)
-            if pet and not tactics.active(player, tactics.DISARM, now):
+            if pet and player.shapeshift_form not in tactics.CASTER_SPELLS and not tactics.active(player, tactics.DISARM, now):
                 if self._distance(player, pet) <= player.stats["autoAttackRange"] and self._has_los_locked(player, pet):
                     raw, _ = tactics.auto_attack(self, player, pvp=True)
                     self._emit_locked({"type": "auto_attack", "sourceId": player.id, "targetId": pet.id})
@@ -1138,18 +1147,12 @@ class PvPGame(BuildRules):
             return target if target.team == player.team else player
         return None
 
-    @staticmethod
-    def _ability_form_allowed_locked(player: PvPPlayer, ability: dict[str, Any]) -> bool:
-        """Keep druid form requirements identical to the cooperative ruleset."""
-        required = ability.get("requiredForm")
-        if required is None:
-            return True
-        if required == "none":
-            return player.shapeshift_form is None
-        return player.shapeshift_form == required
+    _ability_form_allowed_locked = staticmethod(tactics.form_allowed)
 
     def _finish_cast_locked(self, player: PvPPlayer, ability_id: str, target_id: str | None, ground: dict[str, Any] | None, started: bool) -> None:
         ability = self.abilities[ability_id]
+        if not self._ability_form_allowed_locked(player, ability):
+            return
         now = time.monotonic()
         cost = tactics.ability_cost(player, ability)
         reserve = min(cost, self._reserve_locked(player, now))
@@ -1218,6 +1221,7 @@ class PvPGame(BuildRules):
     def _apply_effect_locked(self, source: PvPPlayer, target: PvPPlayer | None, ability: dict[str, Any], effect: dict[str, Any], ground: dict[str, Any] | None) -> None:
         typ = effect.get("type")
         amount = effect.get("amount", 0) + source.stats.get(effect.get("scaling", {}).get("stat", ""), 0) * effect.get("scaling", {}).get("coefficient", 0)
+        amount = tactics.form_amount(self, source, effect, amount)
         if typ == "conjure_food":
             def resolve(point):
                 self._resolve_arena_position_locked(point, 1)
@@ -1304,7 +1308,7 @@ class PvPGame(BuildRules):
                 raw = ally.stats["maxHealth"] * effect.get("percent", 0) if typ == "heal_percent" else amount
                 healed = min(raw, ally.stats["maxHealth"] - ally.hp)
                 ally.hp += healed
-                source.healing_done += healed
+                combat_stats.credit_healing(source, ally, healed)
                 self._emit_locked({"type": "heal", "sourceId": source.id, "targetId": ally.id, "amount": round(healed, 1), "abilityId": ability["id"]})
         elif typ == "hot":
             now = time.monotonic()
@@ -1321,9 +1325,11 @@ class PvPGame(BuildRules):
                 self._status_locked(source, ally, ability["id"], "buff", effect.get("duration", 4))
         elif typ == "revive" and target and target.team == source.team and target.dead and not target.surrendered:
             target.dead = False
+            target.death_recap.clear()
             target.hp = max(1, min(target.stats["maxHealth"], amount or target.stats["maxHealth"] * 0.35))
             target.resource = min(target.stats["maxResource"], target.stats["maxResource"] * 0.25)
             source.revives += 1
+            combat_stats.credit_healing(source, target, target.hp)
             self._emit_locked({"type": "revive", "sourceId": source.id, "targetId": target.id, "amount": round(target.hp, 1), "abilityId": ability["id"]})
         elif typ == "shield":
             if ability["id"] == tactics.FROST_SHIELD:
@@ -1345,7 +1351,7 @@ class PvPGame(BuildRules):
             for ally in allies:
                 if ally.dead:
                     continue
-                ally.stat_buffs = [b for b in ally.stat_buffs if b["stat"] != stat or b["abilityId"] != ability["id"]]
+                ally.stat_buffs = [b for b in ally.stat_buffs if b.get("stat") != stat or b["abilityId"] != ability["id"]]
                 ally.stat_buffs.append({
                     "stat": stat, "multiplier": multiplier, "add": effect.get("add", 0),
                     "endAt": expires, "abilityId": ability["id"],
@@ -1374,7 +1380,7 @@ class PvPGame(BuildRules):
             self._status_locked(source, source, ability["id"], "buff", duration)
         elif typ == "shapeshift":
             hp_fraction = source.hp / source.stats["maxHealth"]
-            source.active_effects = [e for e in source.active_effects if e["abilityId"] not in ("druid_bear_form", "druid_cat_form")]
+            source.active_effects = [e for e in source.active_effects if e["abilityId"] != f"druid_{source.shapeshift_form}_form"]
             requested_form = effect["form"]
             source.shapeshift_form = None if source.shapeshift_form == requested_form else requested_form
             self._rebuild_stats_locked(source)
@@ -1494,12 +1500,12 @@ class PvPGame(BuildRules):
         if not self._is_enemy_locked(source, target) or target.dead or source.dead:
             return
         now = time.monotonic()
-        if tactics.protected(target, now):
+        if tactics.damage_immune(target, now):
             return
         if not periodic and (ability_id == "auto_attack" or self.abilities.get(ability_id, {}).get("targetType") in {"enemy", "unit"}):
             target, scale = tactics.intercept(self, target, now)
             raw *= scale
-            if tactics.protected(target, now):
+            if tactics.damage_immune(target, now):
                 return
         raw *= tactics.damage_factor(self, source, ability_id)
         if self.bg:
@@ -1536,6 +1542,7 @@ class PvPGame(BuildRules):
         tactics.damaged(self, source, target, damage, ability_id, now, True)
         dark.shorten_siphon(target, damage, now)
         target.hp = max(0, target.hp - damage)
+        target.death_recap.record(self, damage, source.id, ability_id, school, now, lethal=target.hp <= 0)
         self._damage_mount_locked(target, damage)
         source.damage_dealt += damage
         source.biggest_hit = max(source.biggest_hit, damage)
@@ -1551,13 +1558,14 @@ class PvPGame(BuildRules):
 
     def _fall_damage_locked(self, player: PvPPlayer, now: float, drop: float) -> None:
         damage = motion.fall_damage(player, drop, self.constants["fallDamage"], player.stats["armor"])
-        if not damage or tactics.protected(player, now) or player.shield > 10000:
+        if not damage or tactics.damage_immune(player, now) or player.shield > 10000:
             return
         if suncrest.opening(player):
             self._interrupt_attack_locked(player, now, "damage")
         if self.bg and tactics.active(player, battleground.RESTORATION, now):
             tactics.cancel_buff(self, player, battleground.RESTORATION, now, True)
         player.hp -= damage
+        player.death_recap.record(self, damage, "arena", "fall_damage", "physical", now, lethal=player.hp <= 0)
         player.damage_taken += damage
         self._damage_mount_locked(player, damage)
         self._emit_locked(dict(type="damage", sourceId="arena", targetId=player.id, amount=round(damage, 1),
@@ -1649,7 +1657,7 @@ class PvPGame(BuildRules):
                 if source and not source.dead and source.team == player.team:
                     healed = min(hot["amount"], player.stats["maxHealth"] - player.hp)
                     player.hp += healed
-                    source.healing_done += healed
+                    combat_stats.credit_healing(source, player, healed)
                     self._emit_locked({"type": "heal", "sourceId": source.id, "targetId": player.id, "amount": round(healed, 1), "abilityId": hot["abilityId"]})
                 hot["nextTick"] = now + hot["tickInterval"]
 
@@ -1684,7 +1692,7 @@ class PvPGame(BuildRules):
                 if effect["friendly"]:
                     healed = min(effect["amount"], target.stats["maxHealth"] - target.hp)
                     target.hp += healed
-                    source.healing_done += healed
+                    combat_stats.credit_healing(source, target, healed)
                     if healed:
                         self._emit_locked({"type": "heal", "sourceId": source.id, "targetId": target.id, "amount": round(healed, 1), "abilityId": effect["abilityId"]})
                 else:
@@ -1723,7 +1731,7 @@ class PvPGame(BuildRules):
             tactics.cap_resources(player, old_health)
         if player.slow_until and now >= player.slow_until:
             tactics.refresh_slow(player, now)
-        player.active_effects = [e for e in player.active_effects if now < e["endAt"]]
+        player.active_effects = [e for e in player.active_effects if e.get("permanent") or now < e["endAt"]]
 
     def _status_locked(self, source: PvPPlayer, target: PvPPlayer, ability_id: str, kind: str, duration: float) -> None:
         target.active_effects = [e for e in target.active_effects if not (e["sourceId"] == source.id and e["abilityId"] == ability_id)]
@@ -1760,7 +1768,11 @@ class PvPGame(BuildRules):
                 if self.bg:
                     p.honor += 50
                 p.legacy.journal.pvp_wins += 1
-                self.profiles.save(p)
+                if not p.is_bot and not p.spectator and p.disconnected_at is None and p.class_id in self.classes:
+                    p.legacy.journal.record_armor_win(p.class_id)
+                    self.profiles.save_armor(p)
+                else:
+                    self.profiles.save(p)
         if not self.bg:
             self.gates_open_at = None
         self._emit_locked({"type": "match_end", "winner": self.winner})
@@ -1833,6 +1845,8 @@ class PvPGame(BuildRules):
         viewer = self.players.get(player_id)
         if viewer:
             snapshot["legacy"] = viewer.legacy.snapshot(False)
+            if viewer.dead and not viewer.spectator and viewer.death_recap.frozen:
+                snapshot["deathRecap"] = viewer.death_recap.frozen
         if self.match_state == "running" and viewer and not viewer.spectator:
             hidden = set()
             for pid, other in self.players.items():
@@ -1865,6 +1879,7 @@ class PvPGame(BuildRules):
         known, slots = tactics.action_bar(p, self.form_skills)
         effects = [{**e, "remaining": max(0, round(e["endAt"] - now, 1))} for e in p.active_effects] + p.bond.buffs(p.id)
         summary = dict(damage=round(p.damage_dealt, 1), healing=round(p.healing_done, 1), kills=p.kills,
+                       healingReceived=round(p.healing_received, 1),
                        deaths=p.deaths, revives=p.revives, taken=round(p.damage_taken, 1), biggestHit=round(p.biggest_hit, 1))
         if self.bg:
             summary.update(flagCaptures=p.flag_captures, flagReturns=p.flag_returns, honorableKills=p.honorable_kills, honor=p.honor)
@@ -1875,6 +1890,7 @@ class PvPGame(BuildRules):
                                     duration=None, remaining=None, permanent=True, stacks=1))
         return {
             "id": p.id, "name": p.name, "team": p.team, "classId": p.class_id, "ready": p.ready,
+            "armorSet": p.bot_armor if p.is_bot else p.legacy.journal.armor_for(p.class_id),
             "isBot": p.is_bot, "wins": p.wins, "surrendered": p.surrendered,
             **({"combatRole": p.combat_role} if p.class_id in combat_stats.SHIELD_CLASSES else {}),
             **({"botRole": p.bot_role} if p.is_bot else {}),
@@ -1912,6 +1928,7 @@ class PvPGame(BuildRules):
             **p.bond.snapshot(), **tactics.summons(p, now),
             "feared": now < p.fear_until,
             "stealthed": now < p.stealth_until, "form": p.shapeshift_form,
+            "formSkillReplaces": tactics.replaced_skill(p),
             "activeEffects": effects,
             "statsSummary": summary,
         }
@@ -1963,6 +1980,8 @@ class PvPGame(BuildRules):
             elif action == "set_player_hp":
                 player = self.players[payload["playerId"]]
                 player.hp = max(0, float(payload["hp"]))
+                if player.dead and player.hp > 0:
+                    player.death_recap.clear()
                 if self.bg and player.hp <= 0:
                     self._eliminate_locked(player)
                 else:
@@ -1991,6 +2010,7 @@ class PvPGame(BuildRules):
         player = self.add_player_locked()
         player.team = player.id if self.mode == "ffa" else team if team in {"blue", "red"} else "red"
         player.is_bot = True
+        player.bot_armor = random.choice(ARMOR_SETS)
         player.bot_role = role
         player.random_class = class_id == "random"
         if player.random_class:

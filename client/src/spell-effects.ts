@@ -245,6 +245,95 @@ export function spellEffects(scene: Scene, small: boolean) {
     });
     return arrival;
   }
+  // The transformed rigs have branches and wings instead of weapon joints.
+  function druidFocus(actor: TransformNode, tree: boolean) {
+    const local = tree ? new V(0, 1.35, -.73) : new V(0, 1.88, -.65);
+    return V.TransformCoordinates(local, actor.computeWorldMatrix(true));
+  }
+  function druidShift(actor: TransformNode, tree: boolean, entering: boolean) {
+    const color = tree ? 0x54f582 : 0x8288ff, tip = tree ? 0xffdb79 : 0x9feaff;
+    const n = num(tree ? 30 : 24);
+    add(entering ? 860 : 630, t => {
+      if (actor.isDisposed() || !actor.isEnabled()) return;
+      const {x,y,z} = actor.position;
+      const u = entering ? t : 1 - t, spread = 1 - (1 - u) ** 3;
+      const fade = Math.sin(Math.PI * t), radius = .64 + 1.12 * spread;
+      draw(S.Rune, x,y+.08,z, radius,radius,color,.77*fade,u*1.7,true);
+      draw(S.Wave, x,y+.11,z, radius*1.22,radius*1.22,tip,(1-t)*.89,-u,true);
+      if (!tree) {
+        // A fan of luminous feathers opens behind each real wing.
+        const yaw = actor.rotation.y, dx = Math.cos(yaw), dz = -Math.sin(yaw);
+        for (let i=0;i<7;i++) {
+          const angle = .76 - i*.18 + .52*(1-spread);
+          const reach = spread * (1.87 - i*.098);
+          for (let side=-1;side<=1;side+=2) {
+            const r = side*(.27 + reach*Math.cos(angle));
+            const px = x+r*dx-.13*dz, pz = z+r*dz+.13*dx, py = y+1.37+reach*Math.sin(angle);
+            draw(S.Leaf,px,py,pz,.106,.5*spread,color,.88*fade,side*(angle-1.6));
+            draw(S.Star,px,py,pz,.23,.23,tip,fade,angle+u);
+          }
+        }
+      }
+      for (let i=0;i<n;i++) {
+        const v = sat((u-.24*rand(i))/.76), a = i*2.4 + (tree ? 4.3 : -2.7)*v;
+        const d = (.41 + .92*rand(i+9)) * (.3+.7*Math.sin(v*2.53));
+        const px=x+d*Math.sin(a), pz=z+d*Math.cos(a), py=y+.08+v*(1.55+1.56*rand(i+24));
+        const alpha = Math.sin(v*Math.PI);
+        draw(tree ? S.Leaf : S.Star,px,py,pz,.095,.21,i%4 ? color : tip,alpha,a+v*3);
+        draw(S.Halo,px,py,pz,.41,.42,color,.57*alpha);
+      }
+    });
+  }
+  function bloom(actor: TransformNode, target: TransformNode) {
+    const mint = 0x62ffa4, pink = 0xff91b7, pollen = 0xffef89;
+    if (actor !== target) bolt(druidFocus(actor,true), target.position, mint, true);
+    add(880,t => {
+      if (target.isDisposed() || !target.isEnabled()) return;
+      const {x,y,z} = target.position;
+      const open = 1-(1-sat(t*2.2))**3, fade = 1-t*t;
+      // Two offset whorls unfold under the ally before the pollen rises.
+      for (let i=0;i<12;i++) {
+        const outer = i%2===0;
+        const angle = i*tau/12 + (outer ? .32 : -.32)*t;
+        const d = (.18 + .58*open)*(outer ? 1 : .68);
+        draw(S.Leaf,x-d*Math.sin(angle),y+.08,z+d*Math.cos(angle),
+          .32*open,d*.91,outer ? mint : pink,fade,angle,true);
+      }
+      draw(S.Wave,x,y+.1,z,.45+open,.45+open,mint,.8*fade,0,true);
+      draw(S.Star,x,y+1.23,z,.84,1.08,pollen,1.22*(1-t)**3,.1);
+      for (let i=0;i<num(22);i++) {
+        const u=sat((t-rand(i+32)*.28)*1.38), a=i*2.4+u*1.83;
+        const r=(.49+rand(i)*.59)*(1-.56*u);
+        const px=x+Math.sin(a)*r, pz=z+Math.cos(a)*r, py=y+.21+u*(1.25+1.43*rand(i+6));
+        const alpha=Math.sin(Math.PI*u);
+        draw(i%3 ? S.Star : S.Leaf,px,py,pz,.105,.17,i%3 ? pollen : pink,alpha,a+u*2);
+        draw(S.Halo,px,py,pz,.39,.39,mint,alpha*.67);
+      }
+    });
+  }
+  function starfire(center: V) {
+    const p = center.add(new V(0,1.05,0)), sky = p.add(new V(1.34,6.65,-.87));
+    const ice = 0x9fe7ff, violet = 0x855bff;
+    add(720,t => {
+      // A slanted pillar and two braided tails converge on the target.
+      const fade = 1-t, flash = fade**4;
+      const end = V.Lerp(sky,p,sat(t*8));
+      ray(S.Shaft,sky,end,.79,violet,1.53*flash);
+      ray(S.Spark,sky,end,.23,ice,1.7*flash);
+      draw(S.Star,end.x,end.y,end.z,1.15,1.45,ice,1.6*flash,t*1.9);
+      draw(S.Vortex,p.x,p.y,p.z,1.16,1.16,violet,fade**2,t*6);
+      draw(S.Wave,p.x,p.y-.96,p.z,.48+1.22*(1-flash),.48+1.22*(1-flash),ice,fade,t,true);
+      for (let i=0;i<num(24);i++) {
+        const v = i/num(24), a = v*9-t*7+i*Math.PI, d = v*.73;
+        const q = V.Lerp(end,sky,v);
+        draw(S.Star,q.x+Math.sin(a)*d,q.y,q.z+Math.cos(a)*d,.13,.25,ice,flash*(1-v),a);
+        const yaw = i*2.4, r = (.52+rand(i))*(1-fade**3);
+        const px=p.x+r*Math.sin(yaw), pz=p.z+r*Math.cos(yaw), py=p.y+(rand(i+4)-.42)*2*r-t*t*.61;
+        draw(S.Spark,px,py,pz,.058,.27,i%3 ? ice : violet,fade,yaw);
+        if (i%2===0) draw(S.Star,px,py,pz,.22,.22,ice,fade,t*3);
+      }
+    });
+  }
   function holyShock(center: V, healing: boolean) {
     const p = center.clone();
     const gold = healing ? 0xffec94 : 0xffa01b;
@@ -489,6 +578,17 @@ export function spellEffects(scene: Scene, small: boolean) {
         true,
       );
       draw(S.Vortex, p.x, p.y + 0.11, p.z, 1.1, 1.1, color, 0.38, -t * 5, true);
+      if (ability === "druid_bloom" || ability === "druid_starfire") {
+        const tree = ability === "druid_bloom", focus = druidFocus(actor,tree);
+        const size = .19 + .51*t, tint = tree ? 0xffdd85 : 0xd7e6ff;
+        glow(focus,1.6*size,color,1);
+        draw(S.Star,focus.x,focus.y,focus.z,size,size,tint,1.15,t*2);
+        for (let i=0;i<num(18);i++) {
+          const u = (t*1.65+rand(i))%1, a = i*2.4+u*3.1, r = (1-u)*1.14;
+          draw(tree ? S.Leaf : S.Star,focus.x+Math.sin(a)*r,focus.y+r*(tree ? -1 : 1),
+            focus.z+Math.cos(a)*r,.08,.157,i%3 ? color : tint,Math.sin(Math.PI*u),a);
+        }
+      }
     });
   }
   // The main flash follows the brass accent. The trailing motes follow the
@@ -695,5 +795,6 @@ export function spellEffects(scene: Scene, small: boolean) {
       }
     });
   }
-  return { flight, breath, bolt, chainHeal, holyShock, impact, flash, ground, step, channel, ascend, crest, surge, pickup, strike, fallingMeteor };
+  return { flight, breath, bolt, chainHeal, holyShock, druidShift, druidFocus, bloom, starfire,
+    impact, flash, ground, step, channel, ascend, crest, surge, pickup, strike, fallingMeteor };
 }

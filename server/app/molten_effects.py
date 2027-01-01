@@ -104,7 +104,8 @@ class MoltenEffects:
 
     def _dot_locked(self, player, source, key, amount, school, interval, duration, now, *, heavy=False):
         player.dots[:] = [d for d in player.dots if d["abilityId"] != key]
-        player.dots.append(dict(abilityId=key, sourceId=source.id, amount=amount, school=school, heavy=heavy,
+        player.dots.append(dict(abilityId=key, sourceId=source.id, sourceName=source.name,
+                                amount=amount, school=school, heavy=heavy,
                                 nextTick=now + interval, endAt=now + duration, tickInterval=interval))
         self._upsert_active_effect_locked(player, source.id, key, "debuff", duration, now)
 

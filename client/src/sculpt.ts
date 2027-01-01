@@ -43,6 +43,9 @@ uniform float opacity;
 uniform float shadowForm;
 uniform vec3 spellPosition,spellColor;
 uniform float spellRange;
+#ifdef ENCHANTED
+uniform float armorTime;
+#endif
 void main(){
   vec3 v=normalize(cameraPosition-P);
   vec3 n=normalize(N);
@@ -69,6 +72,12 @@ void main(){
     result+=rim*.17;
   }else if(C.a>1.5){
     result=base*(.99+facing*.33)+vec3(.5)*pow(spec,8.)+.16*rim;
+    #ifdef ENCHANTED
+      // Light travels up the enamel and the weapon's inlaid channels.
+      float crest=.5+.5*sin(P.y*8.-armorTime*4.6);
+      result*=.78+.62*crest;
+      result+=pow(crest,7.)*(base*.62+vec3(.18));
+    #endif
   }else{
     result+=pow(spec,19.)*.085;
   }
@@ -122,19 +131,25 @@ export class Sculpt {
   private normals: number[] = [];
   private colors: number[] = [];
   private compact: number[] | undefined;
+  private paint?: (source: string) => string;
+  private enchanted = false;
   readonly detailed: boolean;
   constructor(
     private parent: TransformNode,
     private name: string,
   ) {
-    let n: TransformNode | null = parent;
-    while (n && !n.name.startsWith("preview-")) n = n.parent as TransformNode | null;
-    this.detailed = !!n;
-    if (!this.detailed) {
-      let root = parent;
-      while (root.parent) root = root.parent as TransformNode;
-      if (root.metadata?.entityId || root.metadata?.classId || root.metadata?.summonId) this.compact = [];
+    let root = parent;
+    this.detailed = false;
+    for (;;) {
+      if (root.name.startsWith("preview-")) this.detailed = true;
+      if (root.metadata?.armorSet && root.metadata.armorSet !== "default") {
+        this.paint = root.metadata.armorPaint;
+        this.enchanted = true;
+      }
+      if (!root.parent) break;
+      root = root.parent as TransformNode;
     }
+    if (!this.detailed && (root.metadata?.entityId || root.metadata?.classId || root.metadata?.summonId)) this.compact = [];
   }
   private density(sides: number, min = 5) {
     return this.detailed ? sides : Math.max(min, Math.round(sides * 0.54));
@@ -147,7 +162,7 @@ export class Sculpt {
     shape?: "orb" | "loft" | "tube" | "plate",
     step = 1,
   ) {
-    const paint = pigment(color);
+    const paint = pigment(this.paint ? this.paint(color) : color);
     const start = this.positions.length / 3,
       pos = this.positions;
     const firstIndex = this.indices.length;
@@ -361,6 +376,7 @@ export class Sculpt {
       { vertexSource, fragmentSource },
       {
         attributes: ["position", "normal", "color"],
+        defines: this.enchanted ? ["#define ENCHANTED"] : [],
         uniforms: [
           "worldViewProjection",
           "world",
@@ -371,14 +387,17 @@ export class Sculpt {
           "spellPosition",
           "spellColor",
           "spellRange",
+          "armorTime",
         ],
       },
     );
     mat.setFloat("opacity", 1);
     mat.setFloat("shadowForm", 0);
+    const enchanted = this.enchanted;
     mat.onBindObservable.add(() => {
       const light = scene.metadata?.spellLight;
       const effect = mat.getEffect();
+      if (enchanted) effect.setFloat("armorTime", performance.now() / 1000);
       effect.setFloat("spellRange", light?.intensity ? light.range : 0);
       if (light?.intensity) {
         effect.setVector3("spellPosition", light.position);

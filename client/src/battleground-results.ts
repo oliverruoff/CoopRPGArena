@@ -8,11 +8,13 @@ type Column = [string, StatKey, string, string];
 function columns(basin: boolean): Column[] {
   return [
     ["Name", "name", "", "Name"],
-    ["Killing Blows", "kills", "combat", "Killing Blows"],
+    ["Last Hits", "kills", "combat", "Last Hits"],
     ["Kills", "honorableKills", "combat", "Kills"],
     ["Deaths", "deaths", "combat", "Deaths"],
-    ["Damage Done", "damage", "output", "Damage"],
-    ["Healing Done", "healing", "output", "Healing"],
+    ["Damage Done", "damage", "output", "Dmg out"],
+    ["Damage Taken", "taken", "output", "Dmg in"],
+    ["Healing Done", "healing", "output", "Heal out"],
+    ["Healing Received", "healingReceived", "output", "Heal in"],
     basin ? ["Bases Assaulted", "flagCaptures", "flags", "Assaults"] : ["Flag Captures", "flagCaptures", "flags", "Captures"],
     basin ? ["Bases Defended", "flagReturns", "flags", "Defenses"] : ["Flag Returns", "flagReturns", "flags", "Returns"],
     ["Honor Gained", "honor", "flags", "Honor"],
@@ -46,7 +48,11 @@ export function installScoreboard(container: HTMLElement, live = false) {
     name.append(icon, fighter.name.replace(/^Bot · /, ""));
     name.title = fighter.name + " · " + (fighter.team === "blue" ? "Team Blue" : "Team Red");
     for (const [,key,group] of header) {
-      if (key !== "name") row.insertCell().dataset.group = group;
+      if (key !== "name") {
+        const cell = row.insertCell();
+        cell.dataset.group = group;
+        cell.dataset.key = key;
+      }
     }
     return row;
   }

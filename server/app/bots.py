@@ -10,7 +10,7 @@ from .encounters import danger_clearance, in_danger
 HEALING = {
     "priest": ("heal", "renew", "barrier"),
     "paladin": ("flash_of_light", "lay_on_hands", "holy_shock"),
-    "druid": ("rejuvenation", "wild_growth"),
+    "druid": ("rejuvenation", "wild_growth", "bloom"),
     "shaman": ("healing_wave", "riptide", "healing_stream_totem", "chain_heal"),
 }
 HEAL_THRESHOLD = .94
@@ -54,7 +54,7 @@ def fraction(actor):
 def upgrade(game, bot):
     hero = bot.class_id
     if bot.pending_upgrades:
-        if bot.bot_role == bot_roles.BALANCED:
+        if bot.bot_role == bot_roles.BALANCED and hero != "druid":
             skills = ATTACKS[hero]
             healing = HEALING.get(hero, ())
             order = healing[:1] + skills[:2] + healing[1:] + skills[2:]
@@ -128,7 +128,9 @@ def patient(game, bot, pvp, now):
     # Keep fighting while every heal is unavailable. This also covers the
     # first waves, before a support class has learned its first healing spell.
     spells = (bot.class_id + "_" + skill for skill in HEALING[bot.class_id])
-    if not any(key in bot.ability_slots and now >= bot.cooldowns.get(key, 0)
+    _, slots = tactics.action_bar(bot, game.form_skills)
+    if not any(key in slots and now >= bot.cooldowns.get(key, 0)
+               and game._ability_form_allowed_locked(bot, game.abilities[key])
                and bot.resource >= tactics.ability_cost(bot, game.abilities[key]) for key in spells):
         return None
     # Save mana and global cooldowns for attacks instead of healing every
@@ -235,17 +237,59 @@ def presence(role):
     return {"tank": "frost_presence", "damage": "plague_presence"}.get(role, "blood_presence")
 
 
-def preparation(bot):
+def druid_form(game, bot, pvp):
+    """Mirrors inherit the player's actual form and skills, not a random kit."""
+    current = bot.shapeshift_form
+    if current in ("cat", "bear", "owl"):
+        return current
+    slots = bot.ability_slots
+    if "druid_tree_form" in slots and (current == "tree" or bot.bot_role == "healer"
+                                       or not ({"druid_cat_form", "druid_owl_form"} & slots.keys())):
+        # In FFA or after losing the party, a tree has to shift back to attack.
+        if any(p is not bot and not (p.is_bot and p.class_id == "druid" and p.bot_role == "healer")
+               for p in allies(game, bot, pvp)):
+            return "tree"
+    return next((form for form in ("owl", "cat", "bear") if f"druid_{form}_form" in slots), None)
+
+
+def preparation(game, bot):
     if bot.class_id == "deathknight":
         return "deathknight_" + presence(bot.bot_role)
     if bot.class_id == "druid" and not bot.shapeshift_form:
-        return {"tank": "druid_bear_form", "damage": "druid_cat_form"}.get(bot.bot_role)
+        form = druid_form(game, bot, True)
+        return f"druid_{form}_form" if form else None
     return PVP_PREPARATION.get(bot.class_id)
 
 
-def actions(bot, enemy, distance, hurt, pvp=False):
+def druid_actions(bot, enemy, distance, hurt, pvp, form):
+    current = bot.shapeshift_form
+    if current != form:
+        yield (form or current) + "_form"
+    if hurt:
+        if current == "tree" and fraction(hurt) < .7:
+            yield "bloom"
+        yield from HEALING["druid"]
+    elif enemy and current in ("bear", "cat"):
+        if distance > 4:
+            yield "wild_charge"
+        if distance <= 3:
+            yield "bear_bash" if current == "bear" else "maim"
+        yield "maul" if current == "bear" else "rake"
+        yield "starfall"
+    elif enemy and current != "tree":
+        if not current and pvp and bot.bot_role == "healer" and distance < 5 and enemy.target_id == bot.id:
+            yield "cyclone"
+        yield from ATTACKS["druid"]
+        if current == "owl":
+            yield "starfire"
+
+
+def actions(bot, enemy, distance, hurt, pvp=False, form=None):
     hero = bot.class_id
     role = bot.bot_role
+    if hero == "druid":
+        yield from druid_actions(bot, enemy, distance, hurt, pvp, form)
+        return
     if pvp and hero == "paladin" and fraction(bot) < .45 and not bot.shield:
         yield "divine_shield"
     if hurt:
@@ -264,11 +308,6 @@ def actions(bot, enemy, distance, hurt, pvp=False):
                     yield "riptide"
                 if distance <= 6:
                     yield "healing_stream_totem"
-            if hero == "druid":
-                if 10 < distance <= 13:
-                    yield "wild_charge"
-                if fraction(hurt) < .5:
-                    yield "wild_growth"
         if hero == "priest" and fraction(hurt) < (.65 if role == "healer" else .35) and not hurt.shield:
             yield "barrier"
         if role == "healer" and hero == "priest" and hurt is bot and fraction(bot) < .5:
@@ -281,25 +320,8 @@ def actions(bot, enemy, distance, hurt, pvp=False):
         return
     if not enemy:
         return
-    if role == "healer" and distance < 5:
-        if hero == "priest":
-            yield "holy_nova"
-        elif hero == "druid" and pvp and enemy.target_id == bot.id:
-            yield "cyclone"
-    if hero == "druid" and role in ("tank", "damage"):
-        bear = role == "tank"
-        if not bot.shapeshift_form:
-            yield "bear_form" if bear else "cat_form"
-            yield "moonfire"
-        else:
-            if distance > 4:
-                yield "wild_charge"
-            if distance <= 3:
-                yield "bear_bash" if bear else "maim"
-            yield "maul" if bear else "rake"
-        if distance <= 8:
-            yield "starfall"
-        return
+    if role == "healer" and hero == "priest" and distance < 5:
+        yield "holy_nova"
     if hero == "warrior":
         if role == "tank":
             if fraction(bot) < .7 and not bot.shield:
@@ -482,7 +504,7 @@ def drive(game, bot, now, pvp):
         if now < max(bot.stun_until, bot.fear_until, game.gates_open_at or 0):
             steer(bot, 0, 0)
             if game.gates_open_at and now < game.gates_open_at and not bot.casting:
-                spell = preparation(bot)
+                spell = preparation(game, bot)
                 # Let the partner draw initial focus before breaking stealth.
                 if (bot.class_id == "rogue" and game.gates_open_at - now < .6 and not bot.stealth_until
                         and any(p is not bot and p.team == bot.team and not p.spectator for p in game.players.values())):
@@ -509,9 +531,10 @@ def drive(game, bot, now, pvp):
     def sight(target):
         return tactics.can_see(game, bot, target, pvp)
 
+    form = druid_form(game, bot, pvp) if bot.class_id == "druid" else None
     order = None
     if bg:
-        healer = bot.class_id in HEALING and bot.bot_role not in ("damage", "tank")
+        healer = bot.class_id in HEALING and bot.bot_role not in ("damage", "tank") and form not in ("owl", "cat")
         strategy = suncrest_bots if isinstance(bg, suncrest.Battleground) else emberfall_bots
         order = strategy.orders(game, bot, now, healer)
         if bot.casting:
@@ -567,7 +590,7 @@ def drive(game, bot, now, pvp):
     visible = sight(goal)
     reach = 11 if hurt else 9 if bot.class_id in RANGED else 1.65
     if pvp and not hurt:
-        reach = PVP_RANGE.get(bot.class_id, reach)
+        reach = getattr(game, "bot_ranges", PVP_RANGE).get(bot.class_id, reach)
     if pvp and hurt and bot.class_id == "shaman":
         reach = 4
     support = bot.bot_role == "healer" and len(allies(game, bot, pvp)) > 1
@@ -577,7 +600,9 @@ def drive(game, bot, now, pvp):
         reach = 12 if hurt or support or bot.resource > 25 else bot.stats["autoAttackRange"] * .85
         if hurt and bot.class_id == "shaman" and "shaman_healing_stream_totem" in bot.ability_slots:
             reach = 5
-    elif not hurt and (bot.bot_role == "tank" or (bot.class_id == "druid" and bot.bot_role == "damage")):
+    elif not hurt and form == "owl":
+        reach = 15
+    elif not hurt and (bot.bot_role == "tank" or form in ("cat", "bear")):
         reach = 1.65
     elif not pvp and bot.bot_role == "damage" and bot.class_id in RANGED:
         reach = 12
@@ -612,7 +637,7 @@ def drive(game, bot, now, pvp):
     if support and not hurt and bot.resource < .35 * bot.stats["maxResource"]:
         return
     _, slots = tactics.action_bar(bot, game.form_skills)
-    for name in actions(bot, enemy, distance, hurt, pvp):
+    for name in actions(bot, enemy, distance, hurt, pvp, form):
         key = bot.class_id + "_" + name
         slot = slots.get(key)
         if not slot or now < bot.cooldowns.get(key, 0):

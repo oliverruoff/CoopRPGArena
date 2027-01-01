@@ -78,7 +78,7 @@ test("a runner can drop and recapture a flag, score three times and inspect the 
     }
     const table=page.getByTestId("pvp-battleground-results");
     await expect(table.locator("tbody tr")).toHaveCount(2);
-    await expect(table.locator(".self td").nth(6)).toContainText("3");
+    await expect(table.locator(".self [data-key=flagCaptures]")).toContainText("3");
     await table.getByRole("button",{name:"Flag Captures"}).click();
     await expect(table.locator("tbody tr").first()).toHaveClass(/self/);
     expect(errors).toEqual([]);

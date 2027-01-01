@@ -1,10 +1,13 @@
 import type { Danger } from "./danger";
+import type { WavePickup } from "./wave-pickups";
 
 export type Wave = {
   number: number;
   state: string;
   aliveEnemies: number;
   boss?: boolean;
+  special?: "horde" | "mirror" | "challengers" | "twinBoss";
+  pickups?: WavePickup[];
   name?: string;
   hint?: string;
   hazard?: string;
@@ -29,7 +32,7 @@ type Encounter = {
   wave: Wave;
   enemies: Record<
     string,
-    { name: string; hp: number; maxHealth: number; boss: boolean; distant?: boolean; phase?: number; targetId?: string;
+    { id: string; name: string; hp: number; maxHealth: number; boss: boolean; distant?: boolean; phase?: number; targetId?: string;
       casting?: { abilityId: string; name?: string; hint?: string } | null }
   >;
 };
@@ -42,12 +45,37 @@ const hourglass = `<svg aria-hidden="true" viewBox="0 0 24 28" fill="none" strok
   <path d="M3 2h18M3 26h18M6 3v3q0 5 6 8-6 3-6 8v3m12 0v-3q0-5-6-8 6-3 6-8V3"/>
   <path d="M9 8h6l-3 3zm0 14 3-3 3 3z" fill="currentColor"/></svg>`;
 
+const emblems = {
+  horde: "M3 19 6 8 11 3 7 15z M9 21 12 10 17 5 13 17z M15 22 18 12 22 8 19 18z",
+  mirror: "M12 2 3 12l9 10 9-10z M12 2v20 M6 12l3-3 M15 15l3-3",
+  challengers: "M3 3l4 1 13 16 M3 3l1 4 16 13 M13 19l6-6 M4 20l5-6 M5 13l6 6 M14 8l3-4 4-1-1 4-4 3",
+  twinBoss: "M3 16 2 6l6 5 4-8 4 8 6-5-1 10z M4 20h16 M12 11v2",
+};
+
+function emblem(type: keyof typeof emblems) {
+  return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${emblems[type]}"/></svg>`;
+}
+
 function updateCounter(wave: Wave, danger: string) {
   const host = document.getElementById("wave")!;
   const { aliveEnemies: count, survivalRemaining: left, reinforcementsIn: next } = wave;
   const label = "Wave " + wave.number;
   if (left == null) {
     if (host.classList.contains("survival")) host.classList.remove("survival", "urgent", "sealed");
+    if (wave.special && wave.state === "active") {
+      if (host.dataset.special !== wave.special) {
+        host.dataset.special = wave.special;
+        host.innerHTML = emblem(wave.special) + "<strong></strong><small></small>";
+      }
+      const title = host.querySelector("strong")!;
+      const detail = host.querySelector("small")!;
+      const text = `${label} · ${count} ${count === 1 ? "foe" : "foes"}` + (danger ? " · " + danger : "");
+      if (title.textContent !== wave.name) title.textContent = wave.name || "";
+      if (detail.textContent !== text) detail.textContent = text;
+      return;
+    }
+    if (host.dataset.special) delete host.dataset.special;
     const text = wave.state === "break" && wave.nextWaveIn != null
       ? label + " cleared" + (wave.canSkip ? "" : ` · ${Math.ceil(wave.nextWaveIn)}s`)
       : label + ` • ${count} ${count === 1 ? "enemy" : "enemies"}` + (danger ? " · " + danger : "");
@@ -55,6 +83,7 @@ function updateCounter(wave: Wave, danger: string) {
     return;
   }
   if (!host.classList.contains("survival")) {
+    delete host.dataset.special;
     host.classList.add("survival");
     host.innerHTML = hourglass + `<time role="timer" aria-label="Survival time left" data-testid="survival-timer"></time>
       <strong></strong><small></small><i></i>`;
@@ -74,6 +103,41 @@ function updateCounter(wave: Wave, danger: string) {
   const title = host.querySelector("strong")!;
   const detail = `${label} · ${count} ${count === 1 ? "foe" : "foes"}`;
   if (title.textContent !== detail) title.textContent = detail;
+}
+
+function updateTwins(frame: HTMLElement, state: Encounter) {
+  const twins = Object.values(state.enemies).filter(e => e.boss && !e.distant && e.hp > 0);
+  if (!frame.dataset.special) {
+    frame.dataset.special = "twinBoss";
+    frame.replaceChildren(document.createElement("small"));
+  }
+  const guide = frame.querySelector("small")!;
+  for (const row of frame.querySelectorAll<HTMLElement>(".twinBoss")) {
+    if (!twins.some(b => b.id === row.dataset.enemyId)) row.remove();
+  }
+  for (const boss of twins) {
+    let row = frame.querySelector<HTMLElement>(`[data-enemy-id="${CSS.escape(boss.id)}"]`);
+    if (!row) {
+      row = document.createElement("div");
+      row.className = "twinBoss";
+      row.dataset.testid = "twin-boss";
+      row.dataset.enemyId = boss.id;
+      row.innerHTML = "<strong></strong><em></em><span></span><i></i>";
+      frame.insertBefore(row, guide);
+    }
+    row.classList.toggle("targeted", state.players[state.you]?.targetId === boss.id);
+    row.classList.toggle("casting", !!boss.casting);
+    const hp = boss.hp / boss.maxHealth;
+    const aggro = state.players[boss.targetId || ""]?.name;
+    row.querySelector("strong")!.textContent = boss.name;
+    row.querySelector("em")!.textContent = "P" + (boss.phase || 1) + (aggro ? " · On " + aggro : "");
+    row.querySelector("span")!.textContent = Math.ceil(100 * hp) + "%";
+    row.querySelector("i")!.style.transform = "scaleX(" + hp + ")";
+  }
+  const casting = twins.find(b => b.casting?.hint);
+  frame.classList.toggle("special", !!casting);
+  const hint = casting ? casting.name + " · " + casting.casting!.hint : state.wave.hint || "";
+  if (guide.textContent !== hint) guide.textContent = hint;
 }
 
 export function updateEncounter(state: Encounter, names: Record<string, string>, warnings: Danger[], region: string) {
@@ -122,8 +186,16 @@ export function updateEncounter(state: Encounter, names: Record<string, string>,
   }
   document.body.classList.toggle("inDanger", running && warnings.length > 0);
   document.body.classList.toggle("criticalHealth", running && !!me && !me.dead && me.hp < me.maxHealth * 0.28);
+  const twins = wave.special === "twinBoss" && wave.state === "active";
+  if (bossFrame.dataset.special && !twins) {
+    delete bossFrame.dataset.special;
+    bossFrame.replaceChildren();
+    bossFrame.classList.remove("special");
+  }
   bossFrame.hidden = !boss || !running;
-  if (boss && running) {
+  if (twins && boss && running) {
+    updateTwins(bossFrame, state);
+  } else if (boss && running) {
     const target = me?.targetId;
     bossFrame.classList.toggle("targetedBoss", Boolean(state.raid && target && state.enemies[target] === boss));
     const phase = String(boss.phase || 1);
@@ -149,18 +221,21 @@ export function updateEncounter(state: Encounter, names: Record<string, string>,
     lastWave = 0;
     sealed = false;
     intro.hidden = true;
+    delete intro.dataset.special;
     return;
   }
   const closing = wave.survivalRemaining === 0;
   const dungeon = state.raid?.dungeon;
   const scene = dungeon?.choosing ? -1 : wave.number;
-  if (!wave.number || (lastWave === scene && !(closing && !sealed))) return;
+  if (!wave.number || (lastWave === scene && intro.dataset.special === wave.special && !(closing && !sealed))) return;
   lastWave = scene;
   sealed = closing;
   const survival = wave.survivalRemaining != null;
   intro.hidden = false;
   intro.classList.toggle("survival", survival);
   intro.classList.toggle("sealed", closing);
+  if (wave.special) intro.dataset.special = wave.special;
+  else delete intro.dataset.special;
   intro.setAttribute("role", "status");
   intro.innerHTML = "<small></small><strong></strong>";
   intro.querySelector("small")!.textContent = dungeon?.choosing
@@ -169,12 +244,13 @@ export function updateEncounter(state: Encounter, names: Record<string, string>,
     ? region + "   ·   " + (state.raid.cleared ?? 0) + " / " + state.raid.total + " cleared"
     : state.raid
     ? region + "   ·   " + wave.number + " / " + state.raid.total
-    : (survival ? "Survival" : region) + "  /  Wave " + wave.number;
+    : (survival ? "Survival" : wave.special && !wave.hazard ? region.split(" · ")[0] : region) + "  /  Wave " + wave.number;
   intro.querySelector("strong")!.textContent = survival ? (closing ? "Gates sealed" : "Hold the line")
-    : state.raid?.roomName || boss?.name || wave.name || "Stand together";
-  if (state.raid && !boss) {
+    : wave.special ? wave.name || "" : state.raid?.roomName || boss?.name || wave.name || "Stand together";
+  if (wave.special) intro.insertAdjacentHTML("afterbegin", emblem(wave.special));
+  if (wave.special || (state.raid && !boss)) {
     const hint = document.createElement("span");
-    hint.textContent = state.raid.hint;
+    hint.textContent = (wave.special ? wave.hint : state.raid?.hint) || "";
     intro.append(hint);
   }
   if (survival) {
@@ -187,5 +263,5 @@ export function updateEncounter(state: Encounter, names: Record<string, string>,
   // Restart the fade if another announcement was still on screen.
   for (const animation of intro.getAnimations()) animation.currentTime = 0;
   window.clearTimeout(bannerTimeout);
-  bannerTimeout = window.setTimeout(() => (intro.hidden = true), survival ? 3800 : 2250);
+  bannerTimeout = window.setTimeout(() => (intro.hidden = true), survival || wave.special ? 3800 : 2250);
 }

@@ -1,4 +1,9 @@
-import { Color3, MeshBuilder, ShaderMaterial, TransformNode } from "@babylonjs/core";
+import {
+  Camera, Color3, Color4, DirectionalLight, Engine, FreeCamera, HemisphericLight, MeshBuilder, Scene,
+  ShaderMaterial, TransformNode, Vector3,
+} from "@babylonjs/core";
+import type { ArmorSet } from "./armor-sets";
+import { createHero, poseHero } from "./heroes";
 import { Sculpt } from "./sculpt";
 
 // A single engraved face over the turned bronze base. The soft contact
@@ -97,4 +102,84 @@ export function makePlinth(root: TransformNode, color: string) {
   );
   mat.setColor3("tint", Color3.FromHexString(color));
   top.material = mat;
+}
+
+// Keep a single turntable for the open journal, independent of the hero
+// selected for play. A virtual scene leaves the live arena as Babylon's default.
+export function armorStage(canvas: HTMLCanvasElement) {
+  const engine = new Engine(canvas, true, {alpha: true, stencil: false, loseContextOnDispose: true});
+  const scene = new Scene(engine, {virtual: true});
+  scene.clearColor = new Color4(0, 0, 0, 0);
+  scene.skipPointerMovePicking = scene.skipPointerDownPicking = scene.skipPointerUpPicking = true;
+  const camera = new FreeCamera("fitting", new Vector3(0, 2.85, -10), scene);
+  camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
+  camera.setTarget(new Vector3(0, 1, 0));
+  const fill = new HemisphericLight("fill", new Vector3(.3, 1, .2), scene);
+  fill.groundColor.set(.47, .42, .48);
+  fill.intensity = .84;
+  const key = new DirectionalLight("key", new Vector3(.62, -1, .58), scene);
+  key.diffuse.set(1, .9, .8);
+  key.intensity = .86;
+  const rim = new DirectionalLight("rim", new Vector3(-.25, -.1, -1), scene);
+  rim.intensity = .65;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let actor: TransformNode | undefined;
+  let angle = -.31, x = 0, last = 0;
+  function rotate(delta: number) {
+    angle += delta;
+    canvas.setAttribute("aria-valuenow", String(Math.round((angle * 180/Math.PI % 360 + 360) % 360)));
+    last = 0;
+  }
+  canvas.onpointerdown = e => { x = e.clientX; canvas.setPointerCapture(e.pointerId); };
+  canvas.onpointermove = e => {
+    if (!canvas.hasPointerCapture(e.pointerId)) return;
+    rotate((e.clientX - x) * 5 / canvas.clientWidth);
+    x = e.clientX;
+  };
+  canvas.onkeydown = e => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    rotate(e.key === "ArrowLeft" ? -.3 : .3);
+  };
+  const size = new ResizeObserver(() => {
+    const {clientWidth: w, clientHeight: h} = canvas;
+    if (!w || !h) return;
+    const density = Math.min(2, 840 / Math.max(w, h));
+    engine.setSize(Math.round(w * density), Math.round(h * density));
+    const half = Math.max(1.48, 1.53 * h / w);
+    camera.orthoTop = half;
+    camera.orthoBottom = -half;
+    camera.orthoRight = half * w / h;
+    camera.orthoLeft = -camera.orthoRight;
+    last = 0;
+  });
+  size.observe(canvas);
+  engine.runRenderLoop(() => {
+    const now = performance.now();
+    if (!actor || !camera.orthoTop || (last && (reduced || now - last < 33)) || (!last && !scene.isReady())) return;
+    last = now;
+    actor.rotation.y = angle + (reduced ? 0 : .055 * Math.sin(now / 1700));
+    poseHero(actor, reduced ? 0 : now/1000, 0, 0, false, true);
+    scene.render();
+  });
+  return {
+    show(classId: string, set: ArmorSet, tint: string, combatRole?: string) {
+      if (actor?.metadata.classId === classId && actor?.metadata.armorSet === set && actor?.metadata.combatRole === combatRole) return;
+      actor?.dispose(false, true);
+      actor = new TransformNode("armor-" + classId, scene);
+      actor.metadata = {classId, armorSet: set, combatRole};
+      createHero(actor, classId, undefined, set);
+      makePlinth(actor, tint);
+      rim.diffuse = Color3.FromHexString(tint);
+      canvas.dataset.classId = classId;
+      canvas.dataset.armorSet = set;
+      rotate(0);
+    },
+    dispose() {
+      size.disconnect();
+      engine.stopRenderLoop();
+      scene.dispose();
+      engine.dispose();
+    },
+  };
 }

@@ -30,6 +30,11 @@ void main(){
   float soft=1.-smoothstep(.0,.37,d);
   vec3 color= mark>2.5?vec3(1.,.72,.21):mark>1.5?vec3(1.,.17,.08):vec3(.12,.95,.89);
   float energy=step(.5,mark)*(.76*sharp+soft*beat);
+  // Hostile copies keep a thinner red rim until selected.
+  if(mark>3.5) {
+    color=vec3(1.,.05,.075);
+    energy=.64*(1.-smoothstep(.012,.065,d))+.11*soft;
+  }
   #ifdef HIT_DISC
     // Keep the red edge distinct against bright molten rock.
     if(mark>1.5 && mark<2.5) {
@@ -101,8 +106,8 @@ export function pickFooting(scene: Scene, x: number, y: number, actors: Iterable
 
 export function paintFooting(node: TransformNode, kind: "none" | "self" | "ally" | "enemy") {
   const shader: ShaderMaterial = node.metadata.footing;
-  const mark = kind === "self" ? 1 : kind === "enemy" ? 2 : kind === "ally" ? 3 : 0;
-  if (!mark && node.metadata.mark === 0) return;
+  const mark = kind === "self" ? 1 : kind === "enemy" ? 2 : kind === "ally" ? 3 : node.metadata.hostile ? 4 : 0;
+  if (kind === "none" && node.metadata.mark === mark) return;
   node.metadata.mark = mark;
   shader.setFloat("mark", mark).setFloat("beat", 0.37 + Math.sin(performance.now() * 0.004) * 0.12);
 }

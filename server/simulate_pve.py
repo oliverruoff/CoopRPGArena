@@ -141,9 +141,12 @@ async def act(game: Game, player: Player, now: float, reaction: float, tactics: 
 async def run(team: list[str], seed: int, waves: int, reaction: float, tactics: bool = False) -> None:
     random.seed(seed)
     now = 1000.0
-    # Patch the game module's clock only. The event loop retains its real wall clock.
-    with patch("app.game.time", SimpleNamespace(monotonic=lambda: now)):
+    # Class duels use the arena's spell timers. Keep both on the simulation
+    # clock without changing the event loop's notion of time.
+    clock = SimpleNamespace(monotonic=lambda: now)
+    with patch("app.game.time", clock), patch("app.pvp_game.time", clock), patch("app.wave_duel.time", clock):
         game = Game()
+        game.pickups.rng.seed(seed)
         for entry in team:
             kind, _, role = entry.partition(":")
             player = game.add_player_locked()

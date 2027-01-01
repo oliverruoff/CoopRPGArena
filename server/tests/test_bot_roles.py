@@ -1,6 +1,7 @@
 """Specialist bots use the same skills, points, targets and team rules as players."""
 import random
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -166,7 +167,7 @@ async def test_random_roles_restrict_the_roll_on_change_and_rematch(kind, ffa, m
         assert set(heroes) == pool
         return next(rolls)
 
-    monkeypatch.setattr(random, "choice", choose)
+    monkeypatch.setattr(bot_roles, "random", SimpleNamespace(choice=choose))
     bot = await recruit(game, human, "random", "healer", "enemy")
     assert bot.class_id == "priest" and bot.random_class
     pool = {"warrior", "paladin", "deathknight", "druid"}
@@ -223,11 +224,19 @@ async def test_pve_tank_peels_for_its_healer_and_damage_finishes_the_other_targe
     assert healer.ally_target_id == tank.id and healer.casting["abilityId"] == "shaman_healing_wave"
 
 
+def choose_druid_path(monkeypatch, form):
+    choose = random.choice
+    monkeypatch.setattr(random, "choice", lambda pool: form if pool == ("cat", "owl") else choose(pool))
+
+
 @pytest.mark.asyncio
-@pytest.mark.parametrize("role,form,attack", [("tank", "bear", "druid_bear_bash"), ("damage", "cat", "druid_maim")])
+@pytest.mark.parametrize("role,form,attack", [
+    ("tank", "bear", "druid_bear_bash"), ("damage", "cat", "druid_maim"), ("balanced", "cat", "druid_maim"),
+])
 @pytest.mark.parametrize("kind", [RaidGame, PvPGame])
-async def test_druid_bot_uses_temporary_form_slots(kind, role, form, attack, clock):
+async def test_druid_bot_uses_temporary_form_slots(kind, role, form, attack, clock, monkeypatch):
     game, human = lobby(kind)
+    choose_druid_path(monkeypatch, "cat")
     druid = await recruit(game, human, "druid", role, "enemy")
     start(game, human)
     arena = kind is PvPGame
@@ -238,6 +247,112 @@ async def test_druid_bot_uses_temporary_form_slots(kind, role, form, attack, clo
     clock[0] = druid.global_cooldown_until
     bots.drive(game, druid, clock[0], arena)
     assert attack in druid.cooldowns and foe.hp < (foe.stats["maxHealth"] if arena else foe.max_health)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("role", ["balanced", "damage"])
+@pytest.mark.parametrize("kind", [RaidGame, PvPGame])
+async def test_owl_keeps_range_and_casts_starfire_between_moonfires(kind, role, clock, monkeypatch):
+    game, human = lobby(kind)
+    choose_druid_path(monkeypatch, "owl")
+    druid = await recruit(game, human, "druid", role, "enemy")
+    assert game._valid_build_locked(druid) and druid.build.count("stat:spell_power") == 2
+    start(game, human)
+    arena = kind is PvPGame
+    foe = human if arena else game.spawn_enemy_locked("mc_11658", dict(x=10, z=0))
+    foe.x = 10
+    if arena:
+        game.gates_open_at = clock[0] + 1
+    bots.drive(game, druid, clock[0], arena)
+    assert druid.shapeshift_form == "owl"
+    druid.hp *= .3
+    clock[0] = druid.global_cooldown_until
+    bots.drive(game, druid, clock[0], arena)
+    assert "druid_moonfire" in druid.cooldowns and not druid.input and not druid.ally_target_id
+    clock[0] = druid.global_cooldown_until
+    bots.drive(game, druid, clock[0], arena)
+    assert druid.casting["abilityId"] == "druid_starfire" and druid.casting["targetId"] == foe.id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", [Game, RaidGame, PvPGame])
+async def test_tree_healer_uses_bloom_and_returns_to_offense_after_losing_party(kind, clock):
+    game, human = lobby(kind)
+    druid = await recruit(game, human, "druid", "healer")
+    arena = kind is PvPGame
+    if arena:
+        foe = await recruit(game, human, "warrior", "damage", "enemy")
+    start(game, human)
+    if not arena:
+        foe = game.spawn_enemy_locked("brute" if kind is Game else "mc_11658", dict(x=8, z=0))
+    if kind is Game:
+        game._give_xp_locked(druid, game._level_xp(1))
+    foe.x, human.x = 8, 10
+    bots.drive(game, druid, clock[0], arena)
+    assert druid.shapeshift_form == "tree"
+    if kind is Game:
+        assert set(druid.abilities) == {"druid_moonfire", "druid_tree_form"}
+    human.hp *= .4
+    clock[0] = druid.global_cooldown_until
+    bots.drive(game, druid, clock[0], arena)
+    assert druid.casting["abilityId"] == "druid_bloom" and druid.casting["targetId"] == human.id
+    clock[0] = druid.casting["endAt"]
+    before = human.hp
+    if arena:
+        game._tick_player_locked(druid, clock[0], .05)
+    else:
+        Game._tick_players_locked(game, clock[0], .05)
+    assert human.hp > before
+    human.dead = True
+    clock[0] += 1
+    bots.drive(game, druid, clock[0], arena)
+    assert druid.shapeshift_form is None
+    clock[0] = druid.global_cooldown_until
+    bots.drive(game, druid, clock[0], arena)
+    assert "druid_moonfire" in druid.cooldowns and druid.target_id == foe.id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("role", ["balanced", "damage"])
+@pytest.mark.parametrize("form,power", [("owl", "spell_power"), ("cat", "attack_power")])
+async def test_wave_druid_keeps_lobby_strategy_across_level_ups(role, form, power, monkeypatch):
+    game, human = lobby(Game)
+    with monkeypatch.context() as patch:
+        choose_druid_path(patch, form)
+        bot = await recruit(game, human, "druid", role)
+    assert power in {item["id"] for item in bot.lobby_upgrades}
+    choose_druid_path(monkeypatch, "owl" if form == "cat" else "cat")
+    start(game, human)
+    for level in range(1, 11):
+        game._give_xp_locked(bot, game._level_xp(level))
+        bots.upgrade(game, bot)
+    assert bot.abilities[1] == f"druid_{form}_form"
+    assert ("druid_rake" in bot.abilities) == (form == "cat")
+    assert ("druid_owl_form" in bot.abilities) == (form == "owl")
+    if form == "owl":
+        assert set(bot.abilities) == {"druid_moonfire", "druid_owl_form", "druid_starfall"}
+
+
+@pytest.mark.parametrize("form,attack", [("owl", "druid_starfire"), ("cat", "druid_maim")])
+def test_wave_mirror_uses_copied_druid_form_and_bonus_spell(form, attack, clock):
+    game, hero = lobby(Game)
+    hero.class_id = "druid"
+    start(game, hero)
+    game._give_xp_locked(hero, game._level_xp(1))
+    game._choose_upgrade_locked(hero, f"learn:druid_{form}_form")
+    game._start_wave_locked(6)
+    mirror, = game.enemies.values()
+    mirror.x, mirror.z = 1, 0
+    clock[0] += 1
+    bots.drive(game.duel, mirror, clock[0], True)
+    assert mirror.shapeshift_form == form and mirror.druid_strategy is None
+    mirror.cooldowns["druid_moonfire"] = clock[0] + 10
+    clock[0] = mirror.global_cooldown_until
+    bots.drive(game.duel, mirror, clock[0], True)
+    if form == "owl":
+        assert mirror.casting["abilityId"] == attack
+    else:
+        assert attack in mirror.cooldowns
 
 
 @pytest.mark.asyncio
@@ -333,14 +448,17 @@ async def test_pvp_healer_restores_ally_tank_intervenes_and_damage_favors_enemy_
 
 
 @pytest.mark.asyncio
-async def test_ffa_healer_fights_and_can_only_heal_itself(clock):
+@pytest.mark.parametrize("hero", ["paladin", "druid"])
+async def test_ffa_healer_fights_and_can_only_heal_itself(clock, hero):
     game, human = lobby(PvPGame)
     await game.handle_message(human.id, dict(type="select_mode", mode="ffa"))
-    healer = await recruit(game, human, "paladin", "healer")
+    healer = await recruit(game, human, hero, "healer")
     start(game, human)
     human.x, human.hp = 5, 1
     bots.drive(game, healer, clock[0], True)
     assert healer.target_id == human.id and healer.ally_target_id != human.id
+    if hero == "druid":
+        assert healer.shapeshift_form is None and "druid_starfall" in healer.cooldowns
     healer.hp *= .4
     clock[0] += 2
     bots.drive(game, healer, clock[0], True)

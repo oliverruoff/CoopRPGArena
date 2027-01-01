@@ -131,6 +131,17 @@ const art: Record<string, [string,string]> = {
   rogue_dismantle: [red,at(sword,32,31,1,44)+shape("M9 13L20 9L24 21L36 24L25 36L21 24Z")+line("M9 9L55 54",ink,10)+line("M9 9L55 54",red,6)],
   druid_bear_form: [amber,mirror(dot(13,17,9,"#d18b53"))+dot(32,32,23,"#dba169")+mirror(dot(22,28,4,ink,1))+shape("M19 44Q19 30 32 34Q45 30 45 44Q33 60 19 44Z")+shape("M25 37H39L32 44Z",ink)],
   druid_cat_form: [gold,shape("M8 6L23 16L41 16L56 6L52 37L39 51L32 55L25 51L12 37Z",gem)+mirror(shape("M14 25L28 30L28 35L20 34Z",ink,1)+line("M8 38L23 40M12 46L23 43",light,2.5))+shape("M27 40H37L32 46Z",ink,1)+line("M32 16V23",ink,3)],
+  druid_tree_form: [green,shape("M6 52L22 40L23 29L11 19L20 17L32 26L44 17L53 19L41 29L42 40L58 52L37 48L32 57L27 48Z","#b47036")+
+    mirror(shape("M30 30Q8 31 4 14Q23 10 30 30Z",gem)+line("M10 19L25 25",light,2.2))+
+    shape("M32 3Q13 19 32 29Q51 19 32 3Z",gem)+at(star,32,36,.36)],
+  druid_owl_form: [purple,shape("M6 7L22 14L32 11L42 14L58 7L55 36L43 49L32 55L21 49L9 36Z",gem)+
+    mirror(dot(21,30,11,light)+dot(22,30,7,gold,1.3)+dot(23,30,3.8,ink,0)+
+      shape("M5 8L24 15L32 25L29 31L22 23L11 20Z"))+shape("M26 38L32 33L38 38L32 49Z",gold,1.7)+at(star,32,13,.29)],
+  druid_bloom: [teal,mirror(shape("M4 35Q25 32 32 55Q10 59 4 35Z",green))+
+    at(around(shape("M32 5Q8 24 32 59Q56 24 32 5Z","#ff9bb2",3),6,14,.49),32,26,.95)+
+    dot(32,26,12,gold)+at(cross,32,26,.45)],
+  druid_starfire: [blue,shape("M15 27L58 4L32 47L16 45Z",gem)+line("M34 30L52 11M39 18L25 24M35 41L44 27",frost,3)+
+    at(hit,24,36,.82,13)+at(star,24,37,.67,12)+at(star,13,13,.29)+at(star,51,43,.32)],
   druid_moonfire: [blue,shape("M43 6Q6 38 55 45A25 25 0 1 1 43 6Z")+at(star,45,24,.53)],
   druid_maul: [red,paw+at(slash,35,32,.89)],
   druid_bear_bash: [amber,mirror(

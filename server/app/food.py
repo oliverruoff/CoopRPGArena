@@ -3,6 +3,8 @@ import math
 from copy import copy
 from uuid import uuid4
 
+from . import combat_stats
+
 
 def conjure_rolls(source, effect, now, resolve):
     rolls = []
@@ -73,8 +75,7 @@ def tick_roll(game, player, hot, now):
     player.hp += healed
     player.resource += restored
     source = game.players.get(hot["sourceId"])
-    if source and healed:
-        source.healing_done += healed
+    combat_stats.credit_healing(source, player, healed)
     if healed or restored:
         game._emit_locked({"type": "heal", "sourceId": hot["sourceId"], "targetId": player.id,
                            "abilityId": hot["abilityId"], "amount": round(healed, 1), "mana": round(restored, 1)})

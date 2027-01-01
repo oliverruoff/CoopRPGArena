@@ -30,6 +30,7 @@ class RaidExpedition(BuildRules, Game):
     """Party, checkpoints, guide, warnings and rewards shared with Hollow Spire."""
     # Share profiles, but keep wave talents, relics and journal progress out of raids.
     mastery_enabled = False
+    armor_reward = None
     wave_telegraphs = False
     # Two distinct missed warnings can kill. Keep simultaneous overlaps
     # survivable, and keep normal weapon attacks on the regular PvE limits.
@@ -241,6 +242,7 @@ class RaidExpedition(BuildRules, Game):
         player.global_cooldown_until = player.think_at = 0
         player.cooldowns.clear()
         player.recent_hits.clear()
+        player.death_recap.clear()
         player.dots.clear()
         player.hots.clear()
         player.auras.clear()
@@ -367,6 +369,7 @@ class RaidExpedition(BuildRules, Game):
             self._clear_player_dots_locked(p)
             if p.dead:
                 p.dead = False
+                p.death_recap.clear()
                 p.hp = .45 * p.stats["maxHealth"]
             maximum = p.stats["maxHealth"]
             if self.stage == "trash" or self.heal_between_rooms:
@@ -382,6 +385,8 @@ class RaidExpedition(BuildRules, Game):
         if self.wave["number"] == len(self.rooms):
             self.stage = "victory"
             self.match_state = "victory"
+            if self.armor_reward:
+                self._award_armor_locked(self.armor_reward)
             self.wave["state"] = "complete"
             self.match_stats = self._compute_match_stats_locked()
         else:
@@ -789,6 +794,7 @@ class RaidExpedition(BuildRules, Game):
 
 class RaidGame(MoltenEncounters, MoltenGuards, RaidExpedition):
     title = "Molten Core"
+    armor_reward = "molten"
     heal_between_rooms = False
     zone = "embervault"
     rooms = CHAMBERS

@@ -9,6 +9,9 @@ MAX_ENEMIES = 20
 INTRO_WAVES = 15
 SURVIVAL_SECONDS = 120
 REINFORCEMENT_INTERVAL = 10
+HORDE_TYPES = ("goblin", "runner", "thornling", "sunblade", "voidstalker", "chronomancer", "lancer", "archer")
+TWIN_HEALTH = .60
+TWIN_DAMAGE = .65
 
 
 @dataclass
@@ -35,6 +38,28 @@ class Survival:
 
 
 def wave_plan(waves: list[dict], number: int) -> dict:
+    # Schedule specials by the actual wave, not the template's number after a wrap.
+    plan = _base_wave_plan(waves, number)
+    if number == 3 or (number > 1 and number % 10 == 1):
+        kind = HORDE_TYPES[(number // 10) % len(HORDE_TYPES)]
+        return {**plan, "special": "horde", "name": f"Horde · {kind.title()}s",
+                "hint": "Group them up and use area attacks.",
+                "referenceComposition": plan["composition"], "composition": {kind: 10 if number == 3 else 14}}
+    if number % 15 == 0:
+        # A guest joins in person on repeat ascents. In the first chapters,
+        # pair the new boss with the previous one the party has already seen.
+        partner = plan.get("echoBoss") or waves[number - 6]["composition"]["boss"]
+        return {**plan, "special": "twinBoss", "name": f'Twin bosses · {plan["name"]}',
+                "hint": "Focus one boss first. Watch for alternating attacks.",
+                "referenceComposition": plan["composition"], "composition": {"boss": plan["composition"]["boss"], partner: 1}}
+    if number % 10 == 6:
+        return {**plan, "special": "mirror"}
+    if number % 10 == 9:
+        return {**plan, "special": "challengers"}
+    return plan
+
+
+def _base_wave_plan(waves: list[dict], number: int) -> dict:
     if number <= len(waves):
         return waves[number - 1]
     # Each ascent repeats only the veteran chapters, keeping the five-wave cadence.

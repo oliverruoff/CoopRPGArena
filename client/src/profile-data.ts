@@ -46,17 +46,45 @@ export function writePresets(classId: string, presets: Preset[], send: (msg: Rec
   syncPreferences(send);
 }
 
-export function rememberName(name: string) {
+// Renew both cookies when the browser returns. Browsers can cap persistent
+// cookies at 400 days or evict them, so guest armor also has a local fallback.
+function persistCookie(key: string, value: string) {
   try {
-    document.cookie = "sunfall-name=" + encodeURIComponent(name) + "; Path=/; SameSite=Lax; Max-Age=" +
-      (name ? 31536000 : 0) + (location.protocol === "https:" ? "; Secure" : "");
+    document.cookie = key + "=" + encodeURIComponent(value) + "; Path=/; SameSite=Lax; Max-Age=" +
+      (value ? 400 * 86400 : 0) + (location.protocol === "https:" ? "; Secure" : "");
   } catch { /* A blocked cookie should not prevent playing. */ }
+}
+
+export function rememberName(name: string) {
+  persistCookie("sunfall-name", name);
 }
 
 export function savedName() {
   try {
     const value = document.cookie.match(/(?:^|;\s*)sunfall-name=([^;]+)/)?.[1];
-    if (value) return decodeURIComponent(value).trim().slice(0, 18);
+    if (value) {
+      const name = decodeURIComponent(value).trim().slice(0, 18);
+      rememberName(name);
+      return name;
+    }
   } catch { /* Missing, malformed or blocked cookie. */ }
   return "";
+}
+
+// This anonymous key can only retrieve cosmetics. The private profile token
+// stays out of cookies, and the server alone decides which sets were earned.
+let guestArmorKey = "";
+export function guestArmor() {
+  const key = "sunfall-armor";
+  try {
+    guestArmorKey ||= document.cookie.match(/(?:^|;\s*)sunfall-armor=([a-f0-9]{48})(?:;|$)/)?.[1] ?? "";
+  } catch { /* Try local storage. */ }
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved && /^[a-f0-9]{48}$/.test(saved)) guestArmorKey ||= saved;
+  } catch { /* Cookies and storage can be disabled independently. */ }
+  guestArmorKey ||= Array.from(crypto.getRandomValues(new Uint8Array(24)), n => n.toString(16).padStart(2, "0")).join("");
+  try { localStorage.setItem(key, guestArmorKey); } catch { /* Session only. */ }
+  persistCookie(key, guestArmorKey);
+  return { type: "guest_armor", key: guestArmorKey };
 }

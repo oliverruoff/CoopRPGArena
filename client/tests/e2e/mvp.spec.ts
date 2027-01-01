@@ -566,13 +566,13 @@ test("druid can shift into bear and cat forms", async ({ page, request }) => {
   for (const id of ["maul", "rake", "wild_charge"]) {
     await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "choose_upgrade", payload: { playerId, upgradeId: "learn:druid_" + id } } });
   }
-  await expect(skills).toHaveText(["Bear Bash", "Druid Form", "Maul", "Wild Charge"]);
+  await expect(skills).toHaveText(["Bear Bash", "Druid Form", "Cat Form", "Maul", "Wild Charge"]);
   await expect(page.getByTestId("ability-slot-2")).not.toHaveClass(/onCooldown/);
   await page.keyboard.press("2");
   await expect(skills).toHaveText(["Moonfire", "Bear Form", "Cat Form", "Wild Charge"]);
   await expect(page.getByTestId("ability-slot-3")).not.toHaveClass(/onCooldown/);
   await page.getByTestId("ability-slot-3").click();
-  await expect(skills).toHaveText(["Maim", "Druid Form", "Rake", "Wild Charge"]);
+  await expect(skills).toHaveText(["Maim", "Bear Form", "Druid Form", "Rake", "Wild Charge"]);
   const cat = await (await request.get("http://127.0.0.1:8000/debug/state")).json();
   expect(cat.players[playerId].form).toBe("cat");
   expect(cat.players[playerId].stats.moveSpeed).toBeCloseTo(base.stats.moveSpeed * 1.30);

@@ -29,6 +29,7 @@ SHIELDS = {
 
 class NaxxEncounters(NaxxEffects, RaidExpedition):
     title = "Naxxramas"
+    armor_reward = "naxx"
     zone = "naxx"
     rooms = ROOMS
     ritual_type = WingSeals

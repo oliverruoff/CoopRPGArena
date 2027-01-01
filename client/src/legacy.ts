@@ -1,9 +1,11 @@
 import "./legacy.css";
+import { announceArmor, armorJournal, armorShortcut, type ArmorHero, type ArmorHistory } from "./armor-journal";
 import { isRaidMode } from "./raid-campaign";
-import { browserData, rememberName, syncPreferences, useProfile, type ProfileData } from "./profile-data";
+import { browserData, guestArmor, rememberName, syncPreferences, useProfile, type ProfileData } from "./profile-data";
 
 type Relic = { id: string; offer: string; name: string; label: string; color: string; tier: number };
 export type LegacyState = {
+  armor?: ArmorHistory;
   tag: string | null; error: string; waves: number; best: number; bosses: number; pvpWins: number;
   talents: string[]; points: number; runWaves: number; runPoints: number; runFeats: string[];
   equipped: Relic | null; offers: Relic[];
@@ -14,7 +16,7 @@ type View = {
   classes: Record<string, unknown>;
   raid?: { cleared: number; total: number; stage: string };
   matchState: string; wave: { state: string; number: number }; you: string; legacy?: LegacyState;
-  players: Record<string, { name: string; spectator?: boolean; pendingUpgrades: unknown[] }>;
+  players: Record<string, ArmorHero & { name: string; pendingUpgrades: unknown[] }>;
 };
 
 const feats: Record<string, [string, string]> = {
@@ -55,6 +57,8 @@ let key = "";
 let candidate = "";
 let pendingCreation = "";
 let tab = "mastery";
+let showcase: ReturnType<typeof armorJournal> | undefined;
+let updateArmorButton: ReturnType<typeof armorShortcut>;
 let lastView: View | undefined;
 let lastSignature = "";
 let seenOffer = "";
@@ -104,7 +108,9 @@ export function resumeLegacy() {
   } catch {
     storageError = true;
   }
+  const guest = guestArmor();
   if (pendingCreation || key) authenticate(pendingCreation || key);
+  else send(guest);
   return Boolean(pendingCreation || key);
 }
 
@@ -133,6 +139,7 @@ export function receiveProfile(view: View, data: ProfileData | null | undefined)
     if (!tabOnly) rememberName("");
     remember("");
     useProfile(null);
+    send(guestArmor());
     signingOut = confirmLogout = false;
   } else if (!j.tag && j.error) {
     // A reconnect may have lost its seat and failed to sign back in.
@@ -141,15 +148,15 @@ export function receiveProfile(view: View, data: ProfileData | null | undefined)
 }
 
 export function openProfile() {
-  openJournal(true);
+  openJournal("profile");
 }
 
-function openJournal(profile: boolean) {
+function openJournal(section: "mastery" | "profile" | "armor") {
   if (!lastView?.legacy) return;
-  tab = profile || lastView.legacy.error ? "profile" : "mastery";
+  tab = lastView.legacy.error ? "profile" : section;
   confirmLogout = false;
   const dialog = node<HTMLDialogElement>("legacyDialog");
-  const profileOnly = arena || !!lastView.raid || lastView.matchState !== "lobby";
+  const profileOnly = lastView.matchState !== "lobby";
   node("legacyTitle").textContent = profileOnly ? "Player profile" : "Hero journal";
   dialog.querySelector("nav")!.hidden = profileOnly;
   drawJournal(lastView.legacy);
@@ -169,18 +176,27 @@ export function installLegacy(dispatch: typeof send, pvp = false) {
       </header>
       <div id="legacyProgress"></div>
       <nav aria-label="Journal sections">
-        <button data-page="mastery">Mastery</button>
-        <button data-page="feats">Feats</button>
+        ${arena || isRaidMode ? "" : `<button data-page="mastery">Mastery</button>
+        <button data-page="feats">Feats</button>`}
+        <button data-page="armor" data-testid="journal-armor">Armor</button>
         <button data-page="profile">Profile</button>
       </nav>
       <p role="status" id="legacyNotice" hidden></p>
       <div id="legacyBody"></div>
     </dialog>`);
   const dialog = node<HTMLDialogElement>("legacyDialog");
-  if (!arena && !isRaidMode) node("legacyButton").onclick = () => openJournal(false);
+  if (!arena && !isRaidMode) node("legacyButton").onclick = () => openJournal("mastery");
+  updateArmorButton = armorShortcut(document.querySelector(arena ? ".pvpBuildTop" : ".stageHint")!, () => openJournal("armor"));
   const token = node("profileButton");
-  if (token) token.onclick = openProfile;
-  dialog.addEventListener("close", () => { node("legacyBody").replaceChildren(); });
+  if (token) {
+    if (arena || isRaidMode) token.textContent = "Journal";
+    token.onclick = openProfile;
+  }
+  dialog.addEventListener("close", () => {
+    showcase?.dispose();
+    showcase = undefined;
+    node("legacyBody").replaceChildren();
+  });
   dialog.addEventListener("keydown", event => {
     if (event.key === "Enter" && (event.target as HTMLElement).id === "legacyImport") {
       event.preventDefault();
@@ -313,7 +329,7 @@ function account(j: LegacyState) {
     </section></div>`;
 }
 
-function drawJournal(j: LegacyState) {
+function drawJournal(j: LegacyState, hero = lastView?.players[lastView.you]) {
   const active = document.activeElement as HTMLElement | null;
   const focusedTalent = active?.dataset.talent;
   node("legacyRank").textContent = String(1 + Math.floor(j.waves / 5));
@@ -328,6 +344,14 @@ function drawJournal(j: LegacyState) {
   });
   node("legacyNotice").hidden = !j.error;
   node("legacyNotice").textContent = j.error;
+  node("legacyDialog").classList.toggle("showArmor", tab === "armor");
+  if (tab === "armor" && j.armor && hero) {
+    showcase ??= armorJournal(node("legacyBody"), send);
+    showcase.update(j.armor, hero);
+    return;
+  }
+  showcase?.dispose();
+  showcase = undefined;
   node("legacyBody").innerHTML = tab === "mastery" ? mastery(j) : tab === "feats" ? achievements(j) : account(j);
   if (focusedTalent) node("legacyBody").querySelector<HTMLButtonElement>(`[data-talent="${focusedTalent}"]`)?.focus({ preventScroll: true });
 }
@@ -368,16 +392,20 @@ export function renderLegacy(view: View) {
   const j = view.legacy;
   const me = view.players[view.you];
   if (!j || !me) return;
-  const signature = JSON.stringify([j, view.matchState, view.wave.state, view.raid?.stage, me.pendingUpgrades.length, me.spectator]);
+  const signature = JSON.stringify([j, view.matchState, view.wave.state, view.raid?.stage, me.pendingUpgrades.length, me.spectator, me.classId, me.combatRole]);
   if (signature === lastSignature) return;
   lastSignature = signature;
   if (view.matchState === "lobby" && lastView && lastView.matchState !== "lobby" && !j.tag && key) resumeLegacy();
 
   const dialog = node<HTMLDialogElement>("legacyDialog");
   if (lastView?.matchState !== view.matchState) dialog.close();
+  const prior = lastView?.legacy;
+  if (lastView?.matchState === "running" && view.matchState !== "lobby" && prior?.armor && j.armor
+      && prior.tag === j.tag && me.classId && !me.spectator) announceArmor(me.classId, prior.armor, j.armor);
+  if (view.matchState === "lobby") updateArmorButton(j.armor, me);
   // Party changes and combat updates must not erase a partially entered token.
   if (dialog.open && (tab !== "profile" || j.tag !== lastView?.legacy?.tag || j.error !== lastView?.legacy?.error)) {
-    drawJournal(j);
+    drawJournal(j, me);
   }
   for (const token of document.querySelectorAll<HTMLElement>("#profileButton, #settingsProfile")) {
     token.dataset.status = j.error ? "error" : j.tag ? "saved" : "guest";

@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from app.encounters import MAX_ENEMIES, in_danger
+from app.encounters import MAX_ENEMIES, TWIN_DAMAGE, TWIN_HEALTH, in_danger
 from app.game import Game, Player
 
 
@@ -240,6 +240,10 @@ def test_each_boss_rotates_locked_patterns_and_enters_phase_two(number, boss, fi
     game._tick_enemies_locked(now + 4, .05)
     assert enemy.casting["abilityId"] == second
     game._kill_enemy_locked(enemy.id)
+    if number % 15 == 0:
+        partner, = game.enemies.values()
+        assert partner.boss and game.wave["state"] == "active"
+        game._kill_enemy_locked(partner.id)
     assert not game.ground_effects and game.wave["state"] == "break"
     assert player.legacy.journal.bosses == 1
 
@@ -255,7 +259,7 @@ def test_rings_have_a_safe_center_but_catch_players_crossing_the_band():
     assert not center.damage_taken and not outside.damage_taken and band.damage_taken > 0
 
 
-@pytest.mark.parametrize("number,ability", [(6, "arena_lava"), (5, "arena_tide")])
+@pytest.mark.parametrize("number,ability", [(30, "arena_lava"), (5, "arena_tide")])
 def test_lanes_warn_the_full_length_then_expire_and_cancel_on_clear(number, ability):
     game, (player,) = party("warrior")
     game._start_wave_locked(number)
@@ -336,7 +340,7 @@ def test_spectators_do_not_scale_waves_and_enemy_count_stays_bounded():
         assert larger.wave["boss"] == (number % 5 == 0)
 
 
-@pytest.mark.parametrize("wave", [1, 5, 6, 21, 49, 50, 51])
+@pytest.mark.parametrize("wave", [1, 5, 7, 21, 48, 50, 51])
 def test_each_extra_player_increases_enemy_health_even_in_full_packs(wave):
     previous = 0
     for size in range(1, 7):
@@ -490,9 +494,12 @@ def test_repeating_boss_rotations_never_reset_to_tutorial_health_or_damage():
     for wave in range(5, 65, 5):
         game.enemies.clear()
         game._start_wave_locked(wave)
-        boss, = (e for e in game.enemies.values() if e.boss)
-        assert boss.max_health > previous_hp and boss.damage > previous_damage
-        previous_hp, previous_damage = boss.max_health, boss.damage
+        boss = next(e for e in game.enemies.values() if e.boss)
+        # Compare the chapter's main boss before sharing pressure with a partner.
+        hp = boss.max_health / (TWIN_HEALTH if wave % 15 == 0 else 1)
+        damage = boss.damage / (TWIN_DAMAGE if wave % 15 == 0 else 1)
+        assert hp > previous_hp and damage > previous_damage
+        previous_hp, previous_damage = hp, damage
 
 
 def test_backstep_leaves_a_short_turn_window_without_cancelling_a_cast():
@@ -523,21 +530,23 @@ def test_no_map_attacks_during_intro(number):
     assert not game.ground_effects and not game.wave["hazard"] and game.wave["zone"] == "grove"
 
 
-@pytest.mark.parametrize("number,name", enumerate(["tide", "lava", "tempest", "eruption", "maelstrom", "fault"], 5))
+@pytest.mark.parametrize("number,name", [
+    (5, "tide"), (30, "lava"), (7, "tempest"), (8, "eruption"), (17, "maelstrom"), (10, "fault"),
+])
 def test_arena_rotation_preserves_timing_and_hits_once(number, name):
     game, (player,) = party("warrior")
     game._start_wave_locked(number)
-    player.hp = player.stats["maxHealth"] = 1000
+    player.hp = player.stats["maxHealth"] = 2000
     for _ in range(3):
         now = game._surge_at
         game._tick_arena_surge_locked(now)
         zone = game.ground_effects[0]
         assert zone["abilityId"] == "arena_" + name
-        base = (14 + number * 1.5) * 2.4
+        base = (14 + min(24, number) * 1.5) * 2.4
         assert zone["_enemyDamage"] == pytest.approx(base)
         assert zone["damage"] == pytest.approx(base * 3 * 3)
         player.hp = player.stats["maxHealth"]
-        assert game._surge_at - now == pytest.approx(15 - number * .35)
+        assert game._surge_at - now == pytest.approx(max(9, 15 - number * .35))
         assert zone["impactAt"] - now == pytest.approx(2.6)
         hp = player.hp
         game._tick_ground_effects_locked(zone["impactAt"] - .01)
@@ -551,7 +560,7 @@ def test_arena_rotation_preserves_timing_and_hits_once(number, name):
     assert all(z["abilityId"] == "arena_" + name for z in game.ground_effects)
 
 
-@pytest.mark.parametrize("number", [16,20])
+@pytest.mark.parametrize("number", [20, 51])
 def test_jungle_warns_before_sweeping_each_player_once(number):
     game, (player,) = party("warrior")
     game._start_wave_locked(number)
@@ -587,7 +596,7 @@ def test_tide_hits_at_crest_only_once_and_cancels_on_clear():
     assert not game.ground_effects
 
 
-@pytest.mark.parametrize("wave", [5, 6, 7, 8, 9, 10, 16])
+@pytest.mark.parametrize("wave", [5, 30, 7, 8, 17, 10, 20])
 def test_enemies_escape_each_arena_shape_and_do_not_walk_back_in(wave):
     game, (player,) = party("warrior")
     # Keep the stationary target alive through both arena and enemy hits.

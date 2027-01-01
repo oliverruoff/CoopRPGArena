@@ -183,7 +183,7 @@ class NaxxEffects(NaxxActions):
 
     def _dot(self, player, source, key, damage, school, interval, duration, now):
         self._remove(player, key)
-        player.dots.append(dict(abilityId=key, sourceId=source.id, amount=damage, school=school,
+        player.dots.append(dict(abilityId=key, sourceId=source.id, sourceName=source.name, amount=damage, school=school,
                                 nextTick=now + interval, endAt=now + duration, tickInterval=interval))
         self._status(player, source, key, duration, now)
 

@@ -2,6 +2,7 @@ import { Mesh, StandardMaterial, TransformNode, VertexData } from "@babylonjs/co
 import type { JumpFrame } from "./jump";
 import { Sculpt, type Point, type Row } from "./sculpt";
 import { smooth } from "./techniques";
+import { poseSpirit, spiritModel, type SpiritRig } from "./druid-spirits";
 
 const sides = [-1, 1];
 const bronze = "m#9d5328",
@@ -540,6 +541,12 @@ function leg(root: TransformNode, coat: Coat, bear: boolean, side: number, front
 }
 
 export function createDruidFormModel(root: TransformNode, id: string, form: string) {
+  if (form === "tree" || form === "owl") {
+    contactShadow(root, false);
+    root.metadata.beastRig = spiritModel(root, id, form);
+    animateBeast(root, 0, 0, 0);
+    return;
+  }
   const bear = form === "bear";
   const coat = bear ? bearCoat : catCoat;
   const spine = new TransformNode(id + "-" + form + "-spine", root.getScene());
@@ -553,7 +560,9 @@ export function createDruidFormModel(root: TransformNode, id: string, form: stri
 }
 
 export function animateBeast(root: TransformNode, time: number, phase: number, blend: number, swing = 0) {
-  const { bear, spine, head, tail, legs } = root.metadata.beastRig as BeastRig;
+  const rig: BeastRig | SpiritRig = root.metadata.beastRig;
+  if ("form" in rig) return poseSpirit(root, rig, time, phase, blend, swing);
+  const { bear, spine, head, tail, legs } = rig;
   const action = root.metadata.action;
   // Both paws reach the floor at the quake's contact frame. Pivot the torso
   // about the rear hips, then let the shoulders absorb the landing.

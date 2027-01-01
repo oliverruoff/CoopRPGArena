@@ -1,7 +1,8 @@
-import random
+from types import SimpleNamespace
 
 import pytest
 
+from app import bot_roles
 from app.game import Game
 from app.pvp_game import PREPARATION_RAGE, PVP_KITS, PvPGame
 
@@ -21,7 +22,7 @@ def set_rolls(monkeypatch, game, *heroes):
         assert set(pool) == set(game.classes)
         return next(rolls)
 
-    monkeypatch.setattr(random, "choice", choose)
+    monkeypatch.setattr(bot_roles, "random", SimpleNamespace(choice=choose))
 
 
 @pytest.mark.parametrize("kind", [Game, PvPGame])

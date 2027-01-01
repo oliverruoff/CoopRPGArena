@@ -53,7 +53,7 @@ async function setup(page: Page, request: APIRequestContext, arena: "emberfall" 
 }
 
 for (const arena of ["emberfall", "suncrest"] as const) {
-  test(arena + " · M and Ctrl+Tab toggle the map and live results, including during a capture", async ({page,request}) => {
+  test(arena + " · hold Ctrl+Tab for live results, including during a capture", async ({page,request}) => {
     test.setTimeout(120_000);
     const targets:boolean[] = [];
     let casts = 0;
@@ -77,17 +77,19 @@ for (const arena of ["emberfall", "suncrest"] as const) {
       await page.keyboard.down("Control");
       await page.keyboard.down("Tab");
       await page.keyboard.down("Tab");
-      await page.keyboard.up("Tab");
-      await page.keyboard.up("Control");
       await expect(live).toBeVisible();
       await expect(live.locator("tbody tr")).toHaveCount(2);
-      await page.keyboard.press("Control+Tab");
+      for (const name of ["Last Hits", "Damage Taken", "Healing Received"]) {
+        await expect(live.getByRole("button", {name})).toBeVisible();
+      }
+      await page.keyboard.up("Control");
       await expect(live).toBeHidden();
+      await page.keyboard.up("Tab");
       await page.keyboard.press("m");
-      await page.keyboard.press("l");
+      await page.keyboard.down("l");
       await expect(map).toHaveAttribute("aria-expanded","false");
       await expect(live).toBeVisible();
-      await page.keyboard.press("Escape");
+      await page.keyboard.up("l");
       await expect(live).toBeHidden();
       expect(targets).toEqual([]);
       expect(casts).toBe(0);
@@ -103,32 +105,42 @@ for (const arena of ["emberfall", "suncrest"] as const) {
         await expect(page.getByTestId("pvp-flag-interact")).toContainText("Assault Forge");
         await page.keyboard.press("t");
         await expect(page.getByTestId("cast-bar")).toContainText("Assault Forge");
-        await page.keyboard.press("Control+Tab");
-        await expect(live.locator(".self td").nth(6)).toHaveText("0");
+        await page.keyboard.down("Control");
+        await page.keyboard.down("Tab");
+        await expect(live.locator(".self [data-key=flagCaptures]")).toHaveText("0");
         await action("advance_basin",{seconds:11});
-        await expect(live.locator(".self td").nth(6)).toHaveText("1");
+        await expect(live.locator(".self [data-key=flagCaptures]")).toHaveText("1");
         await expect(page.locator('#bgScore [data-base="forge"]')).toHaveAttribute("data-contested","");
-        await page.keyboard.press("m");
+        await page.keyboard.up("Tab");
         await expect(live).toBeHidden();
+        await page.keyboard.up("Control");
+        await page.keyboard.press("m");
         await expect(page.locator("#bgBaseDetails")).toContainText(/ForgeRed · \d+s/);
         await action("advance_basin",{seconds:73});
         await expect(page.locator('#bgScore [data-resources="red"] strong')).toHaveText("10");
         await expect(page.locator('#bgScore [data-base="forge"]')).not.toHaveAttribute("data-contested","");
-        await page.keyboard.press("Control+Tab");
+        await page.keyboard.down("Control");
+        await page.keyboard.down("Tab");
+        await expect(live).toBeVisible();
         await action("advance_basin",{seconds:2400});
         await expect(live).toBeHidden();
+        await page.keyboard.up("Tab");
+        await page.keyboard.up("Control");
         const end = page.getByTestId("pvp-battleground-results");
         await expect(end.getByRole("button",{name:"Bases Assaulted"})).toBeVisible();
         await expect(page.locator("#pvpWinner")).toContainText("Team Red wins · Team Blue 0 – 2000 Team Red");
       } else {
         await action("place_player",{playerId,x:-1.32,y:52.60,z:320.42});
         await page.getByTestId("pvp-flag-interact").click();
-        await page.keyboard.press("Control+Tab");
+        await page.keyboard.down("Control");
+        await page.keyboard.down("Tab");
         await expect(live.getByRole("button",{name:"Flag Captures"})).toBeVisible();
         await action("place_player",{playerId,x:46.17,y:46.20,z:-303.49});
-        await expect(live.locator(".self td").nth(6)).toContainText("1");
+        await expect(live.locator(".self [data-key=flagCaptures]")).toContainText("1");
         await live.getByRole("button",{name:"Flag Captures"}).click();
         await expect(live.locator("tbody tr").first()).toHaveClass(/self/);
+        await page.keyboard.up("Tab");
+        await page.keyboard.up("Control");
       }
       expect(errors).toEqual([]);
     } finally { opponent.close(); }
@@ -292,7 +304,7 @@ test.describe("touch tactics", () => {
       await action("advance_basin",{seconds:11});
       await expect(page.locator('#bgScore [data-base="farm"]')).toHaveAttribute("data-team","red");
       await page.locator("#bgStats").tap();
-      await expect(page.locator("#bgLive .self td").nth(6)).toHaveText("1");
+      await expect(page.locator("#bgLive .self [data-key=flagCaptures]")).toHaveText("1");
       expect(errors).toEqual([]);
     } finally { opponent.close(); }
   });

@@ -109,8 +109,9 @@ For two heroes, each opening Molten Giant has 380 HP. In Naxxramas, the party ch
 
 The server reads the roster, attack shapes and encounter schedule from [the game data](server/app/game_data/). Numbers in the original MVP notes below describe an earlier design.
 
-- The first 50 waves use [fixed encounters](server/app/game_data/waves.json). There are 18 regular enemies and seven bosses. Each fifth wave has a boss. A Bellwing accompanies the first boss, then appears in waves 8, 13 and every fifth wave thereafter. Its interruptible four-second Mending Chime restores up to 65 HP to a wounded ally within range and sight. The ten-second cooldown starts with the cast. After wave 50 the schedule loops through waves 16–50, retaining the actual wave number. Each new ascent changes the marching order, fills smaller veteran packs to 12 with specialists and gives each boss a signature attack from a different boss. All six guest techniques are used before they repeat.
-- The map layout, roster, elite slots and patrol routes are independent of loot and critical-hit rolls. At a given party size, wave 17 always starts with the same Briar Guard formation. Spawns have fixed alternate positions if players or survivors occupy their normal spots on the rim.
+- The [50 encounter templates](server/app/game_data/waves.json) draw from 18 regular enemies and seven bosses. Every fifth wave has a boss. A Bellwing accompanies the first boss, then appears in waves 8, 13 and every fifth wave thereafter. Its interruptible four-second Mending Chime restores up to 65 HP to a wounded ally within range and sight. The ten-second cooldown starts with the cast.
+- After wave 50 the schedule loops through templates 16–50. Each ascent changes the marching order, fills smaller veteran packs to 12 with specialists and rotates through all six guest bosses before repeating a pairing. A solo boss borrows the guest's opening pattern. In a twin fight the guest joins the battle.
+- The map layout, regular formations, elite slots and patrol routes are independent of loot and critical-hit rolls. At a given party size, wave 17 always starts with the same Briar Guard formation. Spawns have fixed alternate positions if players or survivors occupy their normal spots on the rim.
 - Each additional participant increases regular pack size by roughly 25% up to 20 living enemies and adds 40% of the solo health allocation. Boss health scales linearly with party size. Companions count toward these increases. Spectators and disconnected players do not count at wave start. The XP divisor stops increasing at six participants.
 - **Hold the line** starts on wave 4 and repeats every ten waves. The normal opening pack is followed by 2–5 reinforcements every ten seconds from 0:10 to 1:50. Groups never exceed 20 living enemies and missed spawns do not accumulate. Reinforcements exclude healers and award at most half the opening pack's XP in total. With no connected fighters the countdown pauses during the reconnect window.
 - A wave has no kill deadline. After the two-minute survival timer, or at any point in an ordinary wave, clearing the field awards exactly one clear and starts a 20-second break. Survivors recover 15% health. The break doubles resource regeneration and ends early on a unanimous vote. Fallen players return at 60% health as the next wave begins.
@@ -134,17 +135,45 @@ The server reads the roster, attack shapes and encounter schedule from [the game
 - [Enemy attacks](server/app/game_data/enemy_attacks.json) use a fixed windup, at least 0.95 seconds. The server checks the center of each player's feet against the displayed circle, ring or round-ended lane at impact. Overlapping shapes in the same cast hit once. Stuns and caster deaths cancel pending attacks. A Plague Cultist's curse only ticks after the initial marked area connects.
 - Below half health, boss special cooldowns shorten by 26%. The four new bosses also add a move to their rotation. A short counterplay hint accompanies each special. Arena surges warn for 2.6 seconds in the Caldera and Tide arenas, cap at 1,080 raw damage against the party and 120 against enemies, and wait for boss specials to resolve. Caldera rotates lava fissures, volcanic vents and crossing faults. Tide rotates a breaking wave, a whirlpool with a safe eye and a lightning cluster. The wave travels for 2.4 seconds after the warning and can hit each player once. The existing 9 to 15 second schedule is unchanged.
 
+### Special waves
+
+The [schedule](server/app/encounters.py) uses the actual wave number across ascents. These four encounters split the original formation's total XP among the replacement enemies.
+
+| Waves | Encounter | Rules |
+|---|---|---|
+| 3, 11, 21, 31, … | Horde | Wave 3 starts with 10 half-health Goblins for a solo player. Later hordes start with 14 enemies of a single type, rotating through eight types. Regular party scaling and the 20-enemy cap apply. |
+| 6, 16, 26, … | Mirror Wave | One double per party member copies their class, level, equipment role, stats and learned abilities. |
+| 9, 19, 29, … | Challengers | The party faces an equal number of bots with shuffled classes and co-op builds at the corresponding players' levels. |
+| 15, 30, 45, … | Twin bosses | Each boss has 60% of its usual health and deals 65% of its usual damage. Both fight at once. Specials wait for the other boss's pattern to finish, including linked attacks. The second kill awards a single wave clear and boss reward. |
+
+[Mirror Wave and Challengers](server/app/wave_duel.py) use arena targeting and combat on the current map. The party keeps its co-op builds. Arena surges pause for these encounters.
+
+### Wave pickups
+
+[Pickups](server/app/wave_pickups.py) can drop in regular packs, Horde and Hold the line. Eligible waves roll a one-in-three chance. A successful roll picks one of the first three deaths while another enemy remains. At most one item drops per wave and the next wave skips the roll. Boss waves, class duels, raids and PvP do not spawn pickups.
+
+The item stays on the ground for 25 seconds, including breaks. After 450 ms the nearest living human player within 1.4 m and line of sight collects it. Different effects stack. Picking up the same effect refreshes its duration. Active effects survive a wave transition and expire on death.
+
+| Effect | Duration | Rules |
+|---|---|---|
+| 4× damage | 5 s | Multiplies outgoing damage by four. |
+| Invulnerable | 10 s | Prevents incoming damage before shield absorption. |
+| 5× speed | 10 s | Multiplies movement speed by five. |
+| Regeneration | 10 s | Restores 6% of maximum health immediately and every second for ten pulses. |
+| Frost nova | 10 s | Slows visible enemies within 7 m by 60% once per second. The pulses follow the player. |
+| Chain lightning | 10 s | Damage triggers a bolt at most once every 650 ms. It jumps to up to two more enemies. Each jump needs line of sight within 8 m of the last target and retains 65% of the previous raw damage. |
+
 ### Learning the encounters
 
 | Wave | Encounter | Counterplay |
 |---|---|---|
 | 5 | Neris, the Tidecaller | Cross the lanes diagonally. Hold the clear center of the Maelstrom. |
 | 10 | Arena Overlord | Spread the meteors, then sidestep the marked charge. |
-| 15 | Vael, the Storm Drake | Slip between lightning bolts. Leave both arms of the cross. |
+| 15 | Vael and the Arena Overlord | Slip between lightning bolts. Save room to dodge the Overlord's charge. |
 | 16–20 | Thornlings and the Thorn King | Leave the Thornlings' circles. Stand between the King's hedges and petals. Leave the flower's center when Uproot appears. |
-| 21–30 | Sunblades, veteran Neris and Aurea | Dodge the Sunblades' crossing cuts. Neris adds parallel waves at 25. At 30 use the clear band between Corona's center and outer ring, then slip between six sun rays. |
+| 21–30 | Sunblades, veteran Neris and Aurea | Dodge the Sunblades' crossing cuts. Neris adds parallel waves at 25 and joins Aurea at 30. Stand in the clear band between Corona's center and outer ring. |
 | 31–40 | Voidstalkers, veteran Overlord and Nyx | Dodge the hounds' split fangs. The Overlord adds Aftershock at 35. At 40 sidestep three aimed breaths, hold the eye of the Abyss and leave it before Devour. |
-| 41–50 | Chronomancers, veteran Vael and Orin | Leave earlier spell marks. Vael adds a storm eye at 45. At 50 the clock strikes twice at its original center, rotating the second cross by 45 degrees. |
+| 41–50 | Veteran Vael, Nyx and Orin | Vael fights alongside Nyx at 45. Leave the eye before Devour. At 50 the clock strikes twice at its original center, rotating the second cross by 45 degrees. |
 
 ### Reproducing the balance check
 
@@ -155,18 +184,18 @@ python3 server/simulate_pve.py --waves 75 --team warrior --team warrior,priest,h
 python3 server/simulate_pve.py --team mage --team warrior,priest,hunter --waves 10 --seed 66 --reaction 0.7
 ```
 
-The first command uses seed 22, a 20 Hz simulation and decisions every 200 ms. The first run for each party ignores warning zones. The second reacts to them after 450 ms. Both pursue visible enemies, cast abilities, choose upgrades and take the first relic offered. They wait through every break.
+The first command uses seed 22 for combat and a separate pickup roll sequence, a 20 Hz simulation and decisions every 200 ms. The first run for each party ignores warning zones. The second reacts to them after 450 ms. Both pursue visible enemies, cast abilities, choose upgrades and take the first relic offered. They wait through every break and collect pickups only when their paths cross them.
 
 | Party | Reaction | Outcome | Clears | Seconds | Damage taken | Healing | Deaths |
 |---|---|---|---:|---:|---:|---:|---:|
-| warrior | ignore | wipe 3 | 2 | 75 | 278 | 0 | 1 |
-| warrior | 0.45s | wipe 5 | 4 | 270 | 345 | 0 | 1 |
-| warrior, priest, hunter | ignore | wipe 3 | 2 | 89 | 1414 | 587 | 5 |
-| warrior, priest, hunter | 0.45s | wipe 10 | 9 | 598 | 4732 | 2749 | 4 |
+| warrior | ignore | wipe 3 | 2 | 79 | 299 | 0 | 1 |
+| warrior | 0.45s | wipe 5 | 4 | 278 | 332 | 0 | 1 |
+| warrior, priest, hunter | ignore | wipe 3 | 2 | 96 | 1298 | 491 | 5 |
+| warrior, priest, hunter | 0.45s | wipe 10 | 9 | 542 | 4453 | 2554 | 5 |
 | warrior, priest, hunter, mage, rogue | ignore | wipe 2 | 1 | 54 | 1274 | 328 | 6 |
-| warrior, priest, hunter, mage, rogue | 0.45s | wipe 10 | 9 | 667 | 7319 | 4127 | 9 |
-| hunter | ignore | wipe 3 | 2 | 76 | 243 | 0 | 1 |
-| hunter | 0.45s | wipe 7 | 6 | 341 | 437 | 0 | 1 |
+| warrior, priest, hunter, mage, rogue | 0.45s | wipe 6 | 5 | 348 | 2467 | 953 | 6 |
+| hunter | ignore | wipe 3 | 2 | 80 | 212 | 0 | 1 |
+| hunter | 0.45s | wipe 5 | 4 | 271 | 384 | 0 | 1 |
 
 These runs compare two scripted movement policies. They do not measure human completion rates, rendering performance or network delay. The bots have exact knowledge of visible danger geometry, make simple build choices and can lose time on cover.
 

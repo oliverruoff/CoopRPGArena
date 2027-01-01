@@ -27,6 +27,10 @@ Jeder neue **Raid** beginnt mit einem einminütigen Intro auf Englisch mit Unter
 
 Im **PvP** fügst du über **+ Bots → Opponents** Gegner hinzu. Wähle **Quick build** und starte mit **Ready for battle** den Countdown.
 
+Während du auf die Wiederbelebung wartest, siehst du die Treffer aus den letzten fünf Sekunden vor deinem Tod. Der tödliche Treffer steht oben. Bei längeren Listen kannst du zu den früheren Treffern scrollen.
+
+Im kleinen Schadensmesser zeigt **Current Wave** den Schaden der aktuellen Welle, im Raid zeigt **This room** den Schaden im laufenden Raum. **All** zählt den Schaden der ganzen Partie. **Heal** sortiert die Gruppe nach der tatsächlich gewirkten Heilung seit dem Start der Partie. Überheilung und das automatische Auffüllen zwischen Wellen zählen dabei nicht.
+
 ## Ausrüstung und Rollen
 
 ![Paladin mit Einhandhammer und Schild und Krieger mit Zweihandaxt](media/combat-roles.png)
@@ -39,15 +43,48 @@ Als **Druide** tankst du in Bärengestalt, als **Todesritter** mit Frostpräsenz
 
 Als **Paladin-Tank** eröffnest du mit **Avenger's Shield** gegen bis zu drei Gegner. Sobald sie bei dir stehen, wirkst du **Consecration**. Für jeden Schildtreffer und jeden Schadensimpuls der Weihe gilt zusätzlich zum Tankbonus der Faktor 2,5 auf die Bedrohung. Der Tank-Quickbuild enthält beide Zauber.
 
+### Die vier Gestalten des Druiden
+
+Wähle eine erlernte Gestalt, um direkt hineinzuwechseln. Dieselbe Taste bringt dich ohne Manakosten zurück in die normale Gestalt. Jede Gestalt bringt eine zusätzliche Fähigkeit mit.
+
+| Gestalt | Spielweise | Zusätzliche Fähigkeit |
+| --- | --- | --- |
+| **Bear Form** | Gegner binden und Treffer abfangen | **Bear Bash** betäubt Gegner im Umkreis. |
+| **Cat Form** | Beute im Nahkampf verfolgen | **Maim** betäubt ein Ziel. |
+| **Tree Form** | Ausschließlich heilen, mit 15 % mehr Heilung auch bei **Rejuvenation** und **Wild Growth** | **Bloom** heilt ein Ziel direkt. |
+| **Owl Form** | Ausschließlich Schadenszauber wirken, mit 5 % mehr Schaden und 5 % höherem Zaubertempo | **Starfire** trifft ein Ziel auf bis zu 20 m. |
+
+Als Baum oder Eule greifst du auch in Nahkampfreichweite nie automatisch an. **Bloom** übernimmt die Taste von **Moonfire**, **Starfire** die von **Rejuvenation**. Fehlt der jeweilige Zauber, nutzt die Gestalt eine freie Taste. Druidenbots mit der Rolle **Healer** spielen im Team als Baum. Bei **Balanced** und **Damage** entscheidet sich der Bot für Katze oder Eule und wählt passende Attribute.
+
 ## Ein Profil für Koop, Raids und PvP
 
-Dein Browser merkt sich den eingegebenen Namen für ein Jahr per Cookie. Unter **Settings → Token** kannst du in jedem Modus ein Profil erstellen oder laden, auch während einer Partie. In jeder Lobby findest du **Token** zusätzlich neben deinem Namen.
+Dein Browser merkt sich den eingegebenen Namen per Cookie. Unter **Settings → Token** kannst du in jedem Modus ein Profil erstellen oder laden, auch während einer Partie. Das Profil erreichst du auch im Journal.
 
 1. Wähle **Create profile & get token**. Das Spiel übernimmt deinen aktuellen Fortschritt, die Einstellungen und deine unter **My builds** gespeicherten Builds für PvP und Raids samt Tastenbelegung.
 2. Sichere den Token über **Copy**. Wer ihn kennt, kann dein Profil nutzen. Ein vorhandener Wiederherstellungsschlüssel aus dem Journal funktioniert weiterhin.
 3. Schließe die bisherige Lobby. Öffne am anderen Gerät denselben Spielserver und gib den Token unter **Settings → Token → Restore** ein. Dein Name, das Koop-Journal, die Builds, PvP-Siege und Einstellungen werden geladen. Wähle deine Klasse und lade den gewünschten Build über **My builds**.
 
 Ein Profil kann jeweils in einer Sitzung aktiv sein. Abmelden kannst du dich in der Lobby. Die Rückkehr in einen laufenden Kampf erfolgt weiterhin über **Rejoin as …** im ursprünglichen Browser.
+
+### Rüstungen sammeln
+
+Unter **Journal → Armor** kannst du die fünf Rüstungen jeder Klasse drehen und die Freischaltbedingungen ansehen. Sobald du mit einer Klasse eine neue Rüstung verdient hast, erscheint für sie in der Lobby die Schaltfläche **Armor**. Wähle dort ein Set und drücke **Equip**. Deine letzte Auswahl gilt für diese Klasse in allen Spielmodi. Sie verändert nur das Aussehen.
+
+In Arena und Schlachtfeld trägt jeder Bot pro Runde zufällig eines der vier freischaltbaren Sets seiner Klasse samt passenden Waffen.
+
+Mit jeder Rüstung erhältst du die passenden Waffen und Gegenstände für die Nebenhand. Wähle bei Krieger oder Paladin die Tankrolle, um im Journal die Einhandwaffe mit Schild zu sehen. Wenn du zum Schadensverursacher wechselst, trägt derselbe Held die Zweihandwaffe des Sets. Auch dein Doppelgänger in der Spiegelwelle trägt deine Ausrüstung.
+
+| Set | Bedingung pro Klasse |
+| --- | --- |
+| Original | Von Beginn an verfügbar |
+| Molten Core | Den letzten Boss von Molten Core besiegen |
+| Naxxramas | Den letzten Boss von Naxxramas besiegen |
+| PvP | Zusammen fünf Siege in Arena und Battleground erzielen |
+| Endless Waves | Welle 30 erreichen |
+
+Die Freischaltungen, PvP-Siege und die letzte Auswahl werden je Klasse auf dem Server gespeichert. Alte Gesamtwerte ohne Klassenzuordnung bleiben erhalten. Die Zählung für die Rüstungen beginnt mit Einführung der Sets.
+
+Als Gast erhältst du einen anonymen Schlüssel für deine Rüstungssammlung. Ein Cookie und der lokale Browserspeicher merken ihn sich. Die Cookies für Name und Sammlung werden bei jedem Besuch für bis zu 400 Tage erneuert. Browser können sie früher löschen. **Create profile** übernimmt die Gast-Sammlung. Sichere deinen Profil-Token, damit du auch nach einem Gerätewechsel oder dem Löschen der Browserdaten auf deine Sammlung zugreifen kannst. Der Profil-Token steht in keinem Cookie.
 
 ## Eine Partie gemeinsam beenden
 
@@ -70,7 +107,30 @@ Die Gegner haben in Welle 1 gleich viel Leben wie bisher, in Welle 25 rund 18 % 
 
 In **Molten Core**, **Naxxramas** und **Hollow Spire** verursachen Gegner und Raidmechaniken 15 % mehr Schaden als bisher. Lass den Tank die Gruppe zuerst binden und halte den Weg aus den markierten Flächen frei.
 
-**Hold the line** beginnt in Welle 4 und kehrt alle zehn Wellen zurück. Zwei Minuten lang rückt alle zehn Sekunden Verstärkung an. Der Sprecher kündigt die Welle und das Ende des Ansturms an. Bei 0:00 müsst ihr nur noch die verbliebenen Gegner besiegen. Dann folgt die normale Pause.
+### Spezialwellen
+
+| Wellen | Begegnung | Taktik |
+| --- | --- | --- |
+| 3, 11, 21, 31, … | **Horde** | Eine große Gruppe desselben Gegnertyps greift an. Sammelt die Gegner für Flächenangriffe. In Welle 3 sind es Goblins. |
+| 4, 14, 24, … | **Hold the line** | Zwei Minuten lang rückt alle zehn Sekunden Verstärkung an. Der Sprecher kündigt das Ende des Ansturms an. Besiegt danach die verbliebenen Gegner. |
+| 6, 16, 26, … | **Mirror Wave** | Für jedes Gruppenmitglied tritt ein Doppelgänger mit derselben Klasse und den erlernten Fähigkeiten an. Sprecht ab, wen ihr zuerst ausschaltet. |
+| 9, 19, 29, … | **Challengers** | Ihr trefft auf ein gleich großes Team zufällig ausgewählter Helden. Achtet auf gegnerische Heiler und unterbrecht ihre Zauber. |
+| 15, 30, 45, … | **Twin bosses** | Zwei Bosse kämpfen gleichzeitig. Konzentriert den Schaden auf einen und achtet auf die Spezialangriffe beider Bosse. Die Pause beginnt erst, wenn beide besiegt sind. |
+
+In **Mirror Wave** und **Challengers** kämpft ihr auf eurer Karte nach PvP-Regeln. Die Gefahrenzonen der Arena pausieren dafür. Nach dem Kampf geht es mit euren Helden und der üblichen Wellenpause weiter.
+
+### Verstärkungen aufsammeln
+
+Manchmal hinterlässt einer der ersten Gegner einer Welle ein schwebendes Symbol. Lauf bis auf 1,4 m heran, um die Verstärkung automatisch einzusammeln. Du hast dafür 25 Sekunden Zeit, auch in der Wellenpause. Bots überlassen euch die Funde. Verschiedene Effekte wirken zusammen, ein gleicher Fund erneuert die Dauer.
+
+| Symbol | Effekt |
+| --- | --- |
+| Äxte | Du verursachst 5 Sekunden lang vierfachen Schaden. |
+| Schild | Du bist 10 Sekunden lang unverwundbar. |
+| Stiefel | Du läufst 10 Sekunden lang fünfmal so schnell. |
+| Blüte | Du erhältst 10 Sekunden lang jede Sekunde 6 % deiner maximalen Lebenspunkte zurück. |
+| Schneeflocke | Du verlangsamst Gegner in 7 m Umkreis 10 Sekunden lang jede Sekunde um 60 %. |
+| Blitz | Deine Treffer lösen 10 Sekunden lang Kettenblitze aus. Sie springen auf bis zu zwei weitere Gegner in jeweils 8 m Entfernung über. |
 
 **Tipp für die erste Gruppe**
 
@@ -163,13 +223,13 @@ Als **Paladin** kannst du **Holy Shock** auch im Laufen wirken. Der Zauber heilt
 | Automatisch laufen | **J** zum Starten und Stoppen | Auf **Walk** oder **Stop** tippen |
 | Schlachtross im Battleground | **B** zum Auf- und Absatteln | Auf **Mount** oder **Dismount** tippen |
 | Banner oder Flagge | **T** oder anklicken | Aktion am Ziel antippen |
-| Karte und Live-Statistik im Battleground | **M** für Karte, **Strg+Tab** oder **L** für Statistik | Karte oder Punktestand antippen |
+| Karte und Live-Statistik im Battleground | **M** für Karte, **Strg+Tab** oder **L** für Statistik gedrückt halten | Karte oder Punktestand antippen |
 | Ziel wählen | **Tab** für Gegner, **Umschalt+Tab** oder **Y** für Verbündete. Du kannst auch auf Namen oder Balken klicken. | Figur oder Gruppenrahmen antippen, **Target** oder **Ally** zum Wechseln |
 | Fähigkeiten einsetzen | Taste oben auf dem Symbol drücken | Mit dem zweiten Daumen auf die Fähigkeit tippen |
 | Bodenzauber platzieren | Position anklicken, Esc zum Abbrechen | Grünen Zielkreis ausrichten und loslassen |
 | Kamera | Links ziehen zum Umschauen. Rechts halten und lenken, mit W in Blickrichtung laufen, mit A/D seitlich gehen. Beide Maustasten zum Laufen und Lenken. Mausrad zum Zoomen, Pos1 zum Zentrieren | Mit einem Finger drehen, mit zwei Fingern zoomen, Kompass zum Zentrieren |
 
-**Strg+Tab** öffnet und schließt in allen Modi die laufende Spielstatistik. Falls dein Browser damit zum nächsten Tab wechselt, drücke **L**. Mit **V** siehst du Leben und Ressourcen der Verbündeten. Das optionale **ArcHUD** zeigt links außen das Leben des Ziels und rechts außen den Fortschritt deines Zaubers.
+Halte **Strg+Tab** gedrückt, um in allen Modi die laufende Spielstatistik zu sehen. Sobald du eine der beiden Tasten loslässt, verschwindet sie. Falls dein Browser damit den Tab wechselt, halte **L** gedrückt. Die Statistik zeigt unter anderem letzte Treffer, ausgeteilten und erlittenen Schaden sowie gewirkte und erhaltene Heilung. Mit **V** siehst du Leben und Ressourcen der Verbündeten. Das optionale **ArcHUD** zeigt links außen das Leben des Ziels und rechts außen den Fortschritt deines Zaubers.
 
 Schalte **Auto-walk** bei Bedarf über das Zahnrad ein. Die Funktion ist anfangs ausgeschaltet. Das Grundtempo beträgt in Suncrest Basin 7 m/s, sonst 5 m/s. Fähigkeiten und Buffs können das Tempo im Spiel verändern. Im Koop liegt der 20. Aktionsplatz auf **K**.
 

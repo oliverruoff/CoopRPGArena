@@ -1,0 +1,149 @@
+#hud { --recap-height: min(452px, 52dvh); }
+#deathRecap {
+  --recap-gutter: 16px;
+  --recap-icon: 34px;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 18;
+  box-sizing: border-box;
+  width: min(458px, 94vw);
+  max-height: var(--recap-height);
+  pointer-events: auto;
+  color: #f3eadc;
+  text-shadow: 0 1px 2px #030813c9;
+  font: 500 14px/1.26 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(145deg, #162435fa, #0b1422f7 65%, #101627fa);
+  border: 1px solid #ba965e;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 3px #241f22, inset 0 0 0 4px #f4cb8754, 0 14px 44px #030711b5;
+  padding: 5px;
+  overflow: hidden;
+}
+#deathRecap:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+#deathRecap header {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  align-items: center;
+  padding: 10px var(--recap-gutter);
+  background: radial-gradient(ellipse at 5% 30%, #63334069, transparent 62%);
+}
+#deathRecap header svg {
+  width: 43px;
+  flex: none;
+  filter: drop-shadow(0 1px 4px #000b);
+}
+#deathRecap h2, #deathRecap header strong {
+  margin: 0;
+  color: #ffdda4;
+  font: 700 22px/1.12 Georgia, serif;
+}
+#deathRecap header div:last-child { margin-left: auto; text-align: right; }
+#deathRecap header strong { color: #ffab99; font: 700 20px/1.17 system-ui, sans-serif; }
+#deathRecap header span { display: block; color: #bac6d3; font-size: 12px; }
+#deathRecap ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#deathRecap .fatalHit {
+  flex: none;
+  background: linear-gradient(105deg, #782d32c2, #482431ad 64%, #672c37b5);
+  box-shadow: inset 3px 0 #f59463;
+  border-block: 1px solid #f4915f70;
+}
+#deathRecap .priorHits {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-color: #ba965e88 transparent;
+  scrollbar-width: thin;
+}
+#deathRecap li {
+  display: grid;
+  grid-template-columns: 58px var(--recap-icon) minmax(0, 1fr) max-content;
+  gap: 11px;
+  align-items: center;
+  padding: 7px var(--recap-gutter);
+  text-align: left;
+}
+#deathRecap li + li { border-top: 1px solid #adc6e21f; }
+#deathRecap time {
+  text-align: right;
+  font-size: 12px;
+  color: #b6c7d7;
+}
+#deathRecap li i {
+  height: var(--recap-icon);
+  box-sizing: border-box;
+  border: 1px solid #cfa86a92;
+  border-radius: 7px;
+  background: #101725 center/cover no-repeat;
+  box-shadow: 0 1px 4px #01061375;
+}
+#deathRecap li strong, #deathRecap li span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+#deathRecap li span { font-size: 12px; color: #b4c6d9; margin-top: 1px; }
+#deathRecap li b { color: #ff978a; font-weight: 700; }
+#deathRecap .fatalHit li { padding-block: 11px; }
+#deathRecap .fatalHit time {
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffc286;
+}
+#deathRecap .fatalHit i { border-color: #ffb078; }
+#deathRecap .fatalHit b { font-size: 17px; color: #ffd1b6; }
+#deathRecap .fatalHit span { color: #ffddc6; }
+
+@media (max-width: 500px), (max-height: 550px) {
+  #deathRecap {
+    --recap-gutter: 10px;
+    --recap-icon: 30px;
+    font-size: 13px;
+  }
+  #deathRecap header { gap: 7px; padding-block: 7px; }
+  #deathRecap header svg { width: 35px; }
+  #deathRecap h2, #deathRecap header strong { font-size: 18px; }
+  #deathRecap header span, #deathRecap li span, #deathRecap time { font-size: 11px; }
+  #deathRecap li { gap: 7px; grid-template-columns: 47px var(--recap-icon) minmax(0, 1fr) max-content; }
+  #deathRecap .fatalHit li { padding-block: 8px; }
+  #deathRecap .fatalHit time { font-size: 10px; }
+  #deathRecap .fatalHit b { font-size: 15px; }
+}
+@media (max-height: 550px) {
+  #hud { --recap-height: 60dvh; }
+  #deathRecap { width: min(399px, 80vw); }
+  #deathRecap li { padding-block: 5px; }
+}
+@media (max-height: 320px) {
+  #hud { --recap-height: 78dvh; }
+}
+
+/* The battleground's existing resurrection countdown stays readable below
+   the recap, including when a long history needs a touch scroll. */
+.pvpBattleground #hud {
+  --recap-height: min(452px, 56dvh, max(154px, 100dvh - 2 * var(--dock, 90px) - 72px));
+}
+.pvpBattleground #hud:has(#deathRecap:not([hidden])) #bgHint:not(:empty) {
+  top: calc(50% + var(--recap-height) / 2 + 2px);
+  bottom: auto;
+  transform: translateX(-50%);
+  max-width: 92vw;
+  z-index: 18;
+  pointer-events: none;
+}
+#hud:has(#liveMatch:not([hidden]), #bgLive:not([hidden]), #pvpMap.expanded, #learnLater[aria-expanded=true]) #deathRecap,
+body:has(dialog[open], #reconnecting:not([hidden])) #deathRecap {
+  display: none;
+}

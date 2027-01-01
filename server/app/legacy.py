@@ -23,7 +23,9 @@ RULES = json.loads((Path(__file__).parent / "game_data" / "legacy.json").read_te
 RELICS = RULES["relics"]
 TALENTS = RULES["talents"]
 THRESHOLDS = RULES["talentWaves"]
-PROFILE_ACTIONS = ("create_profile", "load_profile", "save_profile", "logout_profile")
+PROFILE_ACTIONS = ("create_profile", "load_profile", "save_profile", "logout_profile", "select_armor", "guest_armor")
+PVP_ARMOR_GOAL = 5
+ARMOR_SETS = ("molten", "naxx", "pvp", "waves")
 
 
 @dataclass
@@ -38,6 +40,9 @@ class Journal:
     collection: list[str] = field(default_factory=list)
     pvp_wins: int = 0
     preferences: dict | None = None  # Older journals can import their browser data once.
+    armor_unlocked: dict[str, list[str]] = field(default_factory=dict)
+    armor_selected: dict[str, str] = field(default_factory=dict)
+    armor_wins: dict[str, int] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         # Retired talents (Windstep) free their point when an old profile loads.
@@ -46,6 +51,29 @@ class Journal:
     @property
     def points(self) -> int:
         return sum(self.waves >= n for n in THRESHOLDS)
+
+    def unlock_armor(self, class_id: str, armor: str) -> bool:
+        unlocked = self.armor_unlocked.setdefault(class_id, [])
+        if armor in unlocked:
+            return False
+        unlocked.append(armor)
+        return True
+
+    def record_armor_win(self, class_id: str) -> None:
+        self.armor_wins[class_id] = self.armor_wins.get(class_id, 0) + 1
+        if self.armor_wins[class_id] >= PVP_ARMOR_GOAL:
+            self.unlock_armor(class_id, "pvp")
+
+    def armor_for(self, class_id: str | None) -> str:
+        return self.armor_selected.get(class_id, "default") if class_id else "default"
+
+    def armor_data(self) -> dict:
+        return {"unlocked": self.armor_unlocked, "selected": self.armor_selected, "wins": self.armor_wins}
+
+    def restore_armor(self, data: dict) -> None:
+        self.armor_unlocked = data["unlocked"]
+        self.armor_selected = data["selected"]
+        self.armor_wins = data["wins"]
 
     def toggle(self, talent: str) -> bool:
         if talent in self.talents:
@@ -71,6 +99,7 @@ class Legacy:
     journal: Journal = field(default_factory=Journal)
     run: Run = field(default_factory=Run)
     digest: str | None = None
+    guest_digest: str | None = None
     tag: str | None = None
     error: str = ""
     preference_revision: int = 0
@@ -148,6 +177,7 @@ class Legacy:
         result = {
             "tag": self.tag, "error": self.error, "waves": j.waves, "best": j.best,
             "bosses": j.bosses, "talents": j.talents, "points": j.points, "pvpWins": j.pvp_wins,
+            "armor": {**j.armor_data(), "pvpGoal": PVP_ARMOR_GOAL},
             "runWaves": self.run.waves, "runPoints": self.run.points, "runFeats": self.run.feats,
             "equipped": self.run.equipped, "offers": self.run.offers,
         }
@@ -219,7 +249,7 @@ def valid_preferences(data: dict, classes: dict) -> bool:
 
 
 class ProfileStore:
-    """Lazy SQLite storage. No login, disk access or profile required for guests."""
+    """Lazy SQLite storage for profiles and anonymous guest armor collections."""
 
     def __init__(self) -> None:
         default = ":memory:" if os.getenv("GAME_TEST_MODE", "").lower() == "true" else str(
@@ -234,8 +264,43 @@ class ProfileStore:
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
             conn = sqlite3.connect(self.path, timeout=0.05)
             conn.execute("CREATE TABLE IF NOT EXISTS profiles(digest TEXT PRIMARY KEY, journal TEXT NOT NULL)")
+            conn.execute("CREATE TABLE IF NOT EXISTS guest_armor(digest TEXT PRIMARY KEY, armor TEXT NOT NULL)")
             self._db = conn
         return self._db
+
+    def _restore_guest_armor(self, legacy: Legacy, key: object) -> None:
+        if legacy.digest or legacy.guest_digest or not isinstance(key, str) or not re.fullmatch(r"[a-f0-9]{48}", key):
+            return
+        digest = hashlib.sha256(key.encode()).hexdigest()
+        try:
+            row = self.db().execute("SELECT armor FROM guest_armor WHERE digest=?", (digest,)).fetchone()
+            if row:
+                legacy.journal.restore_armor(json.loads(row[0]))
+        except (sqlite3.Error, OSError, ValueError, TypeError, KeyError):
+            legacy.error = "Could not load guest armor. Try again."
+            return
+        legacy.guest_digest = digest
+
+    def save_armor(self, player: Player | PvPPlayer) -> None:
+        legacy = player.legacy
+        if legacy.digest:
+            self.save(player)
+            return
+        if not legacy.guest_digest:
+            return
+        data = json.dumps(legacy.journal.armor_data())
+        try:
+            with self.db() as db:
+                db.execute("INSERT OR REPLACE INTO guest_armor VALUES (?,?)", (legacy.guest_digest, data))
+        except (sqlite3.Error, OSError):
+            legacy.error = "Could not save guest armor."
+            return
+        # Two modes can be open at once. Keep the second tab from overwriting
+        # a newly earned set, without sharing mutable state with future profiles.
+        for roster in self.rosters:
+            for other in roster.values():
+                if other is not player and other.legacy.guest_digest == legacy.guest_digest:
+                    other.legacy.journal.restore_armor(json.loads(data))
 
     def update_preferences(self, player: Player | PvPPlayer, data: dict, classes: dict) -> None:
         legacy = player.legacy
@@ -253,6 +318,22 @@ class ProfileStore:
         """Return true only when the lobby needs to refresh the player's identity."""
         legacy = player.legacy
         action = msg["type"]
+        if action == "guest_armor":
+            if not player.is_bot:
+                self._restore_guest_armor(legacy, msg.get("key"))
+            return False
+        if action == "select_armor":
+            if not in_lobby or player.is_bot or player.spectator or player.disconnected_at is not None:
+                return False
+            class_id, armor = msg.get("classId"), msg.get("armorSet")
+            if not isinstance(class_id, str) or class_id not in classes:
+                return False
+            unlocked = legacy.journal.armor_unlocked.get(class_id, ())
+            if armor == "default" or (armor in ARMOR_SETS and armor in unlocked):
+                legacy.journal.armor_selected[class_id] = armor
+                self.save_armor(player)
+            # Appearance changes never rebuild stats, builds or readiness.
+            return False
         if action == "logout_profile" and not in_lobby:
             return False
         if action in ("save_profile", "logout_profile"):
@@ -299,6 +380,7 @@ class ProfileStore:
         except (sqlite3.Error, OSError, ValueError, TypeError):
             legacy.error = "Could not open the profile. Try again."
             return False
+        legacy.guest_digest = None
         legacy.digest, legacy.tag, legacy.error = digest, key[:8], ""
         # A mid-match sign-in changes the profile, never combat stats or readiness.
         return in_lobby

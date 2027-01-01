@@ -65,6 +65,45 @@ class Battle:
     heal_budget: float = 0
 
 
+CASTER_SPELLS = {
+    "tree": frozenset(("druid_bloom", "druid_rejuvenation", "druid_wild_growth")),
+    "owl": frozenset(("druid_starfire", "druid_moonfire", "druid_starfall")),
+}
+
+
+def form_allowed(player, ability):
+    form = player.shapeshift_form
+    if form in CASTER_SPELLS:
+        return ability["id"] in CASTER_SPELLS[form] or any(
+            effect["type"] == "shapeshift" for effect in ability["effects"])
+    required = ability.get("requiredForm")
+    if required == "none":
+        return form is None
+    return required is None or form == required
+
+
+def form_amount(game, player, effect, amount):
+    """Snapshot the entire scaled spell once, including periodic effects."""
+    form = player.shapeshift_form
+    if form == "tree" and effect["type"] in ("heal", "hot"):
+        return amount * game.abilities["druid_tree_form"]["effects"][0]["healingMultiplier"]
+    if form == "owl" and effect["type"] in ("damage", "dot", "aura_damage"):
+        return amount * game.abilities["druid_owl_form"]["effects"][0]["damageMultiplier"]
+    return amount
+
+
+def form_binding(player):
+    return "druid_rejuvenation" if player.shapeshift_form == "owl" else "druid_moonfire"
+
+
+def replaced_skill(player):
+    if player.shapeshift_form:
+        key = form_binding(player)
+        if key in player.ability_slots:
+            return key
+    return None
+
+
 def form_skills(abilities):
     return {spell["requiredForm"]: key for key, spell in abilities.items() if spell.get("formSkill")}
 
@@ -75,12 +114,12 @@ def action_bar(player, skills):
     bonus = skills.get(player.shapeshift_form)
     if not bonus:
         return known, slots
-    # Moonfire is humanoid-only. Reuse its key even if the player moved it.
-    # An arena build without Moonfire always has room for the form skill.
-    if "druid_moonfire" in slots:
-        keys = [bonus if key == "druid_moonfire" else key for key in known]
+    # Keep the usable spells on their original keys, including custom layouts.
+    replaced = replaced_skill(player)
+    if replaced:
+        keys = [bonus if key == replaced else key for key in known]
         bindings = slots.copy()
-        bindings[bonus] = bindings.pop("druid_moonfire")
+        bindings[bonus] = bindings.pop(replaced)
         return keys, bindings
     free = next(i for i in range(1, len(slots) + 2) if i not in slots.values())
     return [*known, bonus], {**slots, bonus: free}
@@ -232,7 +271,7 @@ def chain_heal(game, source, target, effect, amount, now, pvp):
         healed = min(target.stats["maxHealth"] - target.hp, amount) if pvp else game._heal_amount_locked(target, amount)
         healed = max(0, healed)
         target.hp += healed
-        source.healing_done += healed
+        combat_stats.credit_healing(source, target, healed)
         if not pvp:
             game._healing_threat_locked(source, healed)
         # Include overhealed links so the client can draw a continuous path.
@@ -357,6 +396,8 @@ def cancel_buff(game, player, key, now, pvp):
                                   if e.get("sourceId") != player.id or e.get("abilityId") != key]
     old_health = player.stats["maxHealth"]
     if player.shapeshift_form and key == f"druid_{player.shapeshift_form}_form":
+        if player.casting and game.abilities[player.casting["abilityId"]].get("formSkill"):
+            stop_cast(player, now)
         if pvp:
             player.shapeshift_form = None
         else:
@@ -394,10 +435,16 @@ def protected(target, now):
     return bool(active(target, CYCLONE, now))
 
 
+def damage_immune(target, now):
+    # Unlike Cyclone, Aegis allows allies to target and heal the wearer.
+    aegis = getattr(target, "wave_buffs", {}).get("aegis")
+    return bool(aegis and now < aegis.until) or protected(target, now)
+
+
 def no_auto(player, target, now):
     # The caster drops their target on Blind or Polymorph. A manual re-selection,
     # an ally's attack or an existing DoT must still be able to break it.
-    return protected(target, now) or active(player, DISARM, now)
+    return player.shapeshift_form in CASTER_SPELLS or protected(target, now) or active(player, DISARM, now)
 
 
 def auto_attack(game, player, *, pvp):
@@ -504,7 +551,7 @@ def damaged(game, source, target, amount, ability, now, pvp):
         share = amount * .20 / len(allies)
         heal = min(ally.stats["maxHealth"] - ally.hp, share) if pvp else game._heal_amount_locked(ally, share)
         ally.hp += heal
-        source.healing_done += heal
+        combat_stats.credit_healing(source, ally, heal)
         if not pvp:
             game._healing_threat_locked(source, heal)
         game._emit_locked(dict(type="heal", sourceId=source.id, targetId=ally.id, amount=round(heal, 1),
@@ -515,11 +562,12 @@ def debt_tick(game, player, dot, now, pvp):
     while dot["ticks"] and dot["nextTick"] <= now + 1e-6 and not player.dead:
         dot["ticks"] -= 1
         dot["nextTick"] += 1
-        if protected(player, now):
+        if damage_immune(player, now):
             continue
         armor = player.stats["armor"] if pvp else game._effective_armor(player, now)
         amount = min(combat_stats.mitigate(dot["amount"], armor), player.hp)
         player.hp -= amount
+        player.death_recap.record(game, amount, player.id, PACT, "shadow", now, lethal=player.hp <= 0)
         if pvp:
             game._damage_mount_locked(player, amount)
         player.damage_taken += amount
@@ -704,6 +752,7 @@ def direct_pet_hit(game, source, pet, ability):
     for e in ability["effects"]:
         scaling = e.get("scaling", {})
         amount = e.get("amount", 0) + source.stats.get(scaling.get("stat"), 0) * scaling.get("coefficient", 0)
+        amount = form_amount(game, source, e, amount)
         if e["type"] == "execute_damage" and pet.hp / max(1, pet.max_health) <= e["executeThreshold"]:
             amount *= e["executeMultiplier"]
         if amount > 0:
@@ -987,6 +1036,7 @@ def reflect(game, caster, victim, ability, now):
     for e in ability["effects"]:
         scaling = e.get("scaling", {})
         amount = e.get("amount", 0) + caster.stats.get(scaling.get("stat"), 0) * scaling.get("coefficient", 0)
+        amount = form_amount(game, caster, e, amount)
         if caster.dead:
             break
         if e["type"] == "dot":

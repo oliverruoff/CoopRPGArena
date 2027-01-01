@@ -444,7 +444,7 @@ Entirely procedural using Web Audio API oscillators and noise buffers — no aud
 | Tab | Cycle enemy target |
 | Shift+Tab or Y | Cycle ally target |
 | M | Toggle the battleground map |
-| Ctrl+Tab or L | Toggle live match statistics in every mode |
+| Hold Ctrl+Tab or L | Show live match statistics in every mode until key release or focus loss |
 | T, B | Interact with a battleground objective or toggle the warhorse respectively |
 | 1–7, Q, E, F, R, `<` | Ability slots 1–12 |
 | G, C, X, T, B, H, N, K | Additional slots 13–20 in Endless Waves and raids |

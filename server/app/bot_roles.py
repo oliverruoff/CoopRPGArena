@@ -21,7 +21,7 @@ KITS = {
                     "spell_power resource_regen resource_cost max_resource"),
         "shaman": ("healing_wave riptide chain_heal healing_stream_totem frost_shock thunderstorm",
                    "spell_power resource_regen cast_speed resource_cost"),
-        "druid": ("rejuvenation wild_growth moonfire starfall cyclone wild_charge",
+        "druid": ("tree_form rejuvenation wild_growth moonfire starfall cyclone",
                   "spell_power resource_regen resource_cost max_resource"),
     },
     "damage": {
@@ -47,6 +47,26 @@ KITS = {
                     "spell_power spell_power crit cast_speed"),
     },
 }
+OWL_KIT = ("owl_form moonfire starfall rejuvenation wild_growth cyclone",
+           "spell_power spell_power cast_speed resource_regen")
+
+
+def druid_strategy(bot):
+    """Keep offensive druids on the same path from lobby stats through level-ups."""
+    if bot.bot_role == "tank":
+        return "bear"
+    if bot.bot_role == "healer":
+        return "tree"
+    if not bot.druid_strategy:
+        bot.druid_strategy = random.choice(("cat", "owl"))
+    return bot.druid_strategy
+
+
+def druid_kit(bot):
+    if druid_strategy(bot) == "owl":
+        return OWL_KIT
+    role = "damage" if bot.bot_role == BALANCED else bot.bot_role
+    return KITS[role]["druid"]
 
 
 def allowed(classes, hero, role):
@@ -79,16 +99,21 @@ def lobby_stats(bot):
         return ("max_health", "armor", "cooldown_reduction")
     if bot.bot_role == "healer":
         return ("spell_power", "resource_efficiency", "regen")
-    caster = bot.base_stats["spellPower"] > bot.base_stats["attackPower"]
+    caster = (druid_strategy(bot) == "owl" if bot.class_id == "druid"
+              else bot.base_stats["spellPower"] > bot.base_stats["attackPower"])
     if bot.bot_role == "damage":
-        if caster and bot.class_id != "druid":
+        if caster:
             return ("spell_power", "crit", "cast_speed")
         return ("attack_power", "crit", "attack_speed")
     return ("max_health", "spell_power" if caster else "attack_power", "armor")
 
 
 def upgrades(bot):
-    skills = KITS[bot.bot_role][bot.class_id][0].split()
+    kit = druid_kit(bot) if bot.class_id == "druid" else KITS[bot.bot_role][bot.class_id]
+    skills = kit[0].split()
+    if kit is OWL_KIT:
+        # Waves already grant Moonfire. Invest remaining levels in caster stats.
+        skills = ["owl_form", "starfall"]
     if bot.bot_role == "tank" and bot.class_id == "warrior":
         skills.insert(0, "taunting_blow")
     if bot.bot_role == "healer" and bot.class_id == "paladin":

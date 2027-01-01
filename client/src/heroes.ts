@@ -12,7 +12,13 @@ import { TransformNode, Vector3, Quaternion, type AbstractMesh } from "@babylonj
 import { Sculpt, type Point, type Row } from "./sculpt";
 import { head, jewel, sides, skins, gold, pale, steel, bronze, dark } from "./hero-head";
 import { equip } from "./hero-weapons";
+import { casterWeapons } from "./caster-weapons";
+import { plateWeapons } from "./plate-weapons";
+import { scoutWeapons } from "./scout-weapons";
 import { holdReins, poseWarhorse } from "./warhorse";
+import { armorTheme, armorPaint, type ArmorSet, type ArmorTheme } from "./armor-sets";
+import { casterArmor, casterRobe, casterShoulder } from "./caster-armor";
+import { martialArmor, martialGreave, martialRobe, martialShoulder } from "./martial-armor";
 
 const mail = "m#424e66",
   leather = "#62312b",
@@ -479,7 +485,8 @@ function cloak(root: TransformNode, kind: string) {
   }
 }
 
-function makeArm(root: TransformNode, kind: string, d: number, relic?: string) {
+const martial = new Set(["warrior", "paladin", "hunter", "rogue", "deathknight"]);
+function makeArm(root: TransformNode, kind: string, d: number, relic?: string, theme?: ArmorTheme) {
   const [cloth, lining, armor, stone, w] = palettes[kind];
   const knight = kind === "deathknight" || kind === "warrior" || kind === "paladin";
   const x = 0.322 * w;
@@ -502,7 +509,15 @@ function makeArm(root: TransformNode, kind: string, d: number, relic?: string) {
     3,
   );
   s.orb(kind === "mage" ? bone : knight || kind === "priest" ? dark : boot, [reach, -0.247, -0.023], [0.091, 0.084, 0.093]);
-  if (kind === "paladin" || kind === "deathknight") {
+  if (theme) {
+    // Keep large ornamental pieces on the torso so a raised weapon or a
+    // two-handed cast never swings a spike through the wearer's face.
+    const shoulder = joint(root, "shoulder-" + d, x*d, 1.279, 0);
+    const shell = new Sculpt(shoulder, theme.set + "-pauldron");
+    const build = martial.has(kind) ? martialShoulder : casterShoulder;
+    build(shell,d,theme,relic);
+    shell.finish();
+  } else if (kind === "paladin" || kind === "deathknight") {
     const shoulder = joint(root, "shoulder-" + d, x*d, 1.279, 0);
     const shell = new Sculpt(shoulder, "pauldron");
     if (kind === "deathknight") darkShoulder(shell,d,false);
@@ -664,7 +679,7 @@ function makeArm(root: TransformNode, kind: string, d: number, relic?: string) {
   return { arm, elbow, hand, d };
 }
 
-function makeLeg(root: TransformNode, kind: string, d: number) {
+function makeLeg(root: TransformNode, kind: string, d: number, theme?: ArmorTheme) {
   const [, lining, armor, , w] = palettes[kind];
   const armored = kind === "rogue" || kind === "mage" || kind === "shaman" || kind === "hunter" || kind === "deathknight" || kind === "warrior" || kind === "paladin";
   const x = 0.137 * w * d;
@@ -722,11 +737,11 @@ function makeLeg(root: TransformNode, kind: string, d: number) {
       ],
       [0.006, 0.013, 0.014, 0.004],
     );
-    if (kind === "hunter") {
+    if (theme) martialGreave(shin,d,theme);
+    else if (kind === "hunter") {
       shin.orb("g#25b7b0", [0,-0.01,-0.148], [0.023,0.042,0.013]);
       shin.tube(armor, [[0,0,-0.097],[0.051*d,0.064,-0.108],[0.092*d,0.129,-0.09]], [0.054,0.036,0.001]);
-    }
-    if (kind === "warrior") forgeGreave(shin,d);
+    } else if (kind === "warrior") forgeGreave(shin,d);
     shin.finish();
   }
   const shoe = new Sculpt(foot, "boot-" + d);
@@ -774,7 +789,10 @@ const robedHeroes: Record<string, [(body: TransformNode, neck: TransformNode) =>
   priest: [priestArmor, priestRobe],
 };
 
-export function createHero(root: TransformNode, kind: string, relic?: string) {
+export function createHero(root: TransformNode, kind: string, relic?: string, armorSet: ArmorSet = "default") {
+  const theme = armorTheme(kind,armorSet);
+  root.metadata.armorSet = theme?.set ?? "default";
+  if (theme) root.metadata.armorPaint = armorPaint(theme,skins[kind],relic);
   const model = kind === "rogue" ? joint(root,"gnome",0,0,0) : root;
   if (kind === "rogue") model.scaling.set(.81,.645,.81);
   const chest = joint(model, "spine", 0, 0.806, 0);
@@ -795,15 +813,28 @@ export function createHero(root: TransformNode, kind: string, relic?: string) {
     armor(upper, neck);
     cape.parent = root;
     cape.position.set(0, .806, 0);
-    robe(joint(cape, "skirts", 0, -.806, 0));
+    const skirt = joint(cape, "skirts", 0, -.806, 0);
+    robe(skirt);
+    if (theme) {
+      if (kind === "paladin") martialRobe(skirt, theme);
+      else casterRobe(skirt, theme);
+    }
   } else {
     mantle(upper, kind);
     cloak(joint(cape, "folds", 0, -1.294, -0.126), kind);
     head(neck, kind);
   }
-  const arms = sides.map((d) => makeArm(upper, kind, d, relic));
-  const legs = sides.map((d) => makeLeg(model, kind, d));
-  equip(kind, arms[0].hand, arms[1].hand, root.metadata.combatRole === "tank");
+  const arms = sides.map((d) => makeArm(upper, kind, d, relic, theme));
+  const legs = sides.map((d) => makeLeg(model, kind, d, theme));
+  const left = arms[0].hand, right = arms[1].hand, tank = root.metadata.combatRole === "tank";
+  if (theme) {
+    delete root.metadata.armorPaint;
+    if (kind === "warrior" || kind === "paladin" || kind === "deathknight") plateWeapons(theme, left, right, tank);
+    else if (kind === "hunter" || kind === "rogue" || kind === "shaman") scoutWeapons(theme, left, right);
+    else casterWeapons(theme, left, right);
+    const build = martial.has(kind) ? martialArmor : casterArmor;
+    build(upper,neck,theme);
+  } else equip(kind, left, right, tank);
   const prop = (suffix:string) => root.getChildMeshes().find(m=>m.name.endsWith("-"+suffix))!;
   const archery = kind==="hunter" ? {bow:prop("bow"),arrow:prop("arrow"),string:prop("bow-string")} : undefined;
   root.metadata.rig = { chest, neck, cloak: cape, arms, legs, archery } satisfies Rig;
@@ -898,6 +929,9 @@ export function poseHero(
   const recoil = active ? Math.sin(Math.PI * smooth((p - contact) / .29)) : 0;
   const recover = smooth((p - Math.max(0.56, contact * 1.18)) / 0.34);
   const weight = skill ? (active && root.metadata.charged ? 1 : draw) * (1 - recover) : 0;
+  // Carry the decorated limbs clear of the pauldrons. Turn the grip back
+  // into the shooting plane as the archer draws the string.
+  const carryBow = rig.archery && root.metadata.armorSet !== "default" ? 1 - weight : 0;
   const side = active?.side ?? 1;
   const cut = motion === "cut" || motion === "cross" || motion === "claw";
   const chop = motion === "chop" || motion === "plant" || motion === "stomp";
@@ -1087,6 +1121,7 @@ export function poseHero(
       arm.rotation.z += d * (.113 * undead + .125 * lurch);
       elbow.rotation.x += lurch * (d < 0 ? .43 - .29 * drag : .21 + .12 * drag);
     }
+    if (carryBow) arm.rotation.z += d * .33 * carryBow;
     if (kind === "rogue") arm.rotation.z += d * .24 * (1 - weight);
     if (kind === "rogue") {
       // Cancel the walk swing at the wrist, then release the grip into the attack.
@@ -1130,7 +1165,10 @@ export function poseHero(
       poseTwoHanded(rig,plant,plant,"army",0,1,kind);
     }else poseTwoHanded(rig, striking || blade ? weight : 0, release, motion, step * move, striking || blade ? 1 : 1 - weight, kind);
   }
-  if (rig.archery) poseBow(rig, aim ? weight : 0, release, up);
+  if (rig.archery) {
+    rig.archery.bow.rotation.set(0, Math.PI / 2 - .93 * carryBow, -.49 * carryBow);
+    poseBow(rig, aim ? weight : 0, release, up);
+  }
   // Place the feet along travel even when the hips face partly across it.
   // A backwards step reverses the swing without turning the body around.
   const strideAngle = root.metadata.strideAngle ?? 0;

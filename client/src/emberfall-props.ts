@@ -153,7 +153,7 @@ export function basinBanner(scene:Scene,parent:TransformNode,id:string) {
   };
 }
 
-function wingedBoots(model: TransformNode) {
+export function wingedBoots(model: TransformNode) {
   const s = new Sculpt(model, "zephyr");
   for (const sign of [-1,1]) {
     const x = .235 * sign, y = sign > 0 ? .43 : .65, z = sign * .15;
@@ -181,7 +181,7 @@ function wingedBoots(model: TransformNode) {
   return s.finish();
 }
 
-function lifebloom(model: TransformNode) {
+export function lifebloom(model: TransformNode) {
   const s = new Sculpt(model, "mending");
   // Cupped leaves with a raised midrib on either face.
   for (let i=0;i<5;i++) {
@@ -212,7 +212,7 @@ function lifebloom(model: TransformNode) {
   return s.finish();
 }
 
-function warAxes(model: TransformNode) {
+export function warAxes(model: TransformNode) {
   const s = new Sculpt(model, "fury");
   for (const sign of [-1,1]) {
     // Build the head along each handle's local axis. The handles cross

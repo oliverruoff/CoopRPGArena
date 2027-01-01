@@ -12,6 +12,7 @@ type Effect = Power & {
   percent?: number; healthCost?: number;
   selfHealFraction?: number; excludeCaster?: boolean;
   statMultipliers?: Stats; statAdds?: Stats; armorGrowth?: number;
+  damageMultiplier?: number; healingMultiplier?: number;
 };
 type Spell = {
   id: string;
@@ -55,17 +56,25 @@ export function autoAttackPreview(stats: Stats, hero: AttackClass) {
 // In the lobby a druid is still humanoid. In combat the active form is
 // already part of the snapshot, including other buffs and upgrades.
 export function formAbilityStats(ability: Spell, stats: Stats, abilities: Record<string, Spell>, current?: string | null) {
-  const form = ability.requiredForm;
-  if (!form || form === "none" || form === current) return stats;
+  // Shared spells such as Moonfire use the active form. A form-only skill
+  // can also be inspected in the lobby before its form is active.
+  const form = ability.requiredForm && ability.requiredForm !== "none" ? ability.requiredForm : current;
+  if (!form) return stats;
   const formEffect = (id: string) => abilities["druid_" + id + "_form"]?.effects?.[0];
   const previous = current ? formEffect(current) : undefined;
   const next = formEffect(form);
   if (!next) return stats;
-  const result = {...stats};
-  for (const stat in result) {
-    const base = (stats[stat] - (previous?.statAdds?.[stat] ?? 0)) / (previous?.statMultipliers?.[stat] ?? 1);
-    result[stat] = base * (next.statMultipliers?.[stat] ?? 1) + (next.statAdds?.[stat] ?? 0);
+  if (form === current && !next.damageMultiplier && !next.healingMultiplier) return stats;
+  const result: Stats = {...stats};
+  if (form !== current) {
+    for (const stat in result) {
+      const base = (stats[stat] - (previous?.statAdds?.[stat] ?? 0)) / (previous?.statMultipliers?.[stat] ?? 1);
+      result[stat] = base * (next.statMultipliers?.[stat] ?? 1) + (next.statAdds?.[stat] ?? 0);
+    }
   }
+  // These multiply the complete hit, including its non-scaling base value.
+  if (next.damageMultiplier) result.formDamageMultiplier = next.damageMultiplier;
+  if (next.healingMultiplier) result.formHealingMultiplier = next.healingMultiplier;
   return result;
 }
 
@@ -85,7 +94,7 @@ export function abilityCastTime(ability: Spell, stats: Stats) {
 // Each result describes one unmitigated, non-critical hit on one target.
 // Effects that can end early are quoted per pulse, never as guaranteed totals.
 export function abilityValues(ability: Spell, stats: Stats, hero?: Hero, cancel = false) {
-  const factor = (hero?.arenaDamageMultiplier ?? 1) * (hero?.damageMultipliers?.ability ?? 1);
+  const factor = (hero?.arenaDamageMultiplier ?? 1) * (hero?.damageMultipliers?.ability ?? 1) * (stats.formDamageMultiplier ?? 1);
   const cost = cancel ? 0 : abilityCost(ability, stats);
   const resource = resourceLabel(ability.resourceCost?.type || hero?.resourceType || null);
   const hits: number[] = [];
@@ -176,6 +185,15 @@ export function abilityValues(ability: Spell, stats: Stats, hero?: Hero, cancel 
         }
         break;
       case "shapeshift": case "presence":
+        if (e.healingMultiplier) {
+          shortVariable = "+" + round(100 * (e.healingMultiplier - 1)) + "%";
+          support.push(shortVariable + " healing");
+        }
+        if (e.damageMultiplier) {
+          shortVariable = "+" + round(100 * (e.damageMultiplier - 1)) + "%";
+          variable = shortVariable + " spell DMG";
+          if (e.statMultipliers?.castSpeed) support.push("+" + round(100 * (e.statMultipliers.castSpeed - 1)) + "% cast speed");
+        }
         if (ability.id === "druid_bear_form" || ability.id === "deathknight_frost_presence") {
           const armor = e.statMultipliers?.armor;
           support.push(armor ? `×${round(armor)} Armor` : `+${e.statAdds?.armor} Armor (+${e.armorGrowth} per level)`);
@@ -189,7 +207,8 @@ export function abilityValues(ability: Spell, stats: Stats, hero?: Hero, cancel 
         }
         break;
       case "heal": case "hot": case "revive": {
-        const heal = amount(e, 1, e.type === "hot" ? "heal/tick" : "heal");
+        const heal = amount(e, stats.formHealingMultiplier ?? 1, e.type === "hot" ? "heal/tick" : "heal");
+        if (ability.id.startsWith("druid_")) shortVariable = "+" + Math.round(heal) + (e.type === "hot" ? "↻" : "");
         if (e.jumps) {
           const chain = Array.from({length: e.jumps + 1}, (_, i) => round(heal * (e.jumpFalloff ?? 1) ** i));
           support.push(`${chain.join(" → ")} Heal`);

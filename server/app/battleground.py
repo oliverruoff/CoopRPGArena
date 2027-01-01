@@ -182,6 +182,7 @@ class Battleground:
                     self.spawn(game, p, slots[p.team], graveyard=True)
                     slots[p.team] += 1
                     p.dead = False
+                    p.death_recap.clear()
                     p.hp = p.stats["maxHealth"]
                     p.resource = p.stats["maxResource"] if game.classes[p.class_id]["startingResource"] else 0
                     p.auto_attack_at = now + p.stats["autoAttackInterval"]
