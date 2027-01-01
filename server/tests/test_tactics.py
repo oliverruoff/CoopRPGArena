@@ -122,7 +122,9 @@ def test_kings_refresh_and_expire(fight):
     expire = game._expire_buffs_locked if pvp else game._tick_stat_buffs_locked
     expire(player, time.monotonic() + 5)
     assert player.stats["moveSpeed"] == pytest.approx(before["moveSpeed"] * 1.10)
-    expire(player, time.monotonic() + 121)
+    expire(player, time.monotonic() + 299)
+    assert player.stats["moveSpeed"] == pytest.approx(before["moveSpeed"] * 1.10)
+    expire(player, time.monotonic() + 301)
     assert player.stats == pytest.approx(before)
 
 

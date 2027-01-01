@@ -91,7 +91,8 @@ class NaxxActions:
     def _finish_cast_locked(self, player, ability_id, target_id, started_cast=False):
         now = time.monotonic()
         boss = self._boss()
-        direct = (boss and boss.type == LOATHEB and boss.alerted and
+        # Offensive Holy Shock neither spends nor requires the healer's window.
+        direct = (boss and boss.type == LOATHEB and boss.alerted and target_id not in self.enemies and
                   any(e["type"] in ("heal", "heal_percent") for e in self.abilities[ability_id]["effects"]))
         if direct and tactics.active(player, "nx_corrupted", now):
             return self._reject_cast_locked(player, ability_id, "cooldown")

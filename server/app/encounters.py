@@ -72,15 +72,27 @@ def wave_roster(plan: dict, number: int, party_size: int) -> list[str]:
     return roster[offset:] + roster[:offset]
 
 
-def wave_multipliers(number: int) -> tuple[float, float]:
+def _late_health_growth(number: int) -> float:
     # Extend durability smoothly through the longer leveling phase. Past wave
     # 70 the extra health continues at the same slope, even on repeat chapters.
-    early, late = min(11, number), max(0, number - 11)
-    health = 1 + (early - 1) * .15 + max(0, early - 7) * .025
-    damage = 1 + (early - 1) * .085 + max(0, early - 7) * .012
+    late = max(0, number - 11)
     growth = min(48, max(0, number - 22))
-    health += .9 * math.log1p(late / 6) + .002 * growth ** 2 + .192 * max(0, number - 70)
-    return health, damage + .98 * late / (late + 14)
+    return .9 * math.log1p(late / 6) + .002 * growth ** 2 + .192 * max(0, number - 70)
+
+
+def raid_multipliers(number: int) -> tuple[float, float]:
+    # Raid damage growth tapers off for fixed builds, independently of Endless Waves.
+    early, late = min(11, number), max(0, number - 11)
+    health = 1 + (early - 1) * .15 + max(0, early - 7) * .025 + _late_health_growth(number)
+    damage = 1 + (early - 1) * .085 + max(0, early - 7) * .012 + .98 * late / (late + 14)
+    return health, damage
+
+
+def wave_multipliers(number: int) -> tuple[float, float]:
+    # Spread the early gains evenly so switching packs around boss waves stays smooth.
+    health = 1 + .20 * min(10, number - 1) + 1.25 * _late_health_growth(number)
+    # Keep adding 20% of base damage per wave, even on repeat chapters.
+    return health, 1.25 + .20 * (number - 1)
 
 
 def pack_health_budget(number: int, party_size: int, health_per_ally: float) -> float:

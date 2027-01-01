@@ -161,6 +161,8 @@ def test_every_basic_attack_warns_with_locked_geometry_and_can_miss(kind):
 
 def test_standing_in_a_warning_is_mitigated_once_and_not_before_impact():
     game, (tank, ally) = party("warrior", "priest")
+    for player in (tank, ally):
+        player.hp = player.stats["maxHealth"] = 1000
     enemy = game.spawn_enemy_locked("archer", {"x": 10, "z": 0})
     enemy.alerted = True
     # Shot is a capsule. The priest stands partway down the line.
@@ -173,7 +175,7 @@ def test_standing_in_a_warning_is_mitigated_once_and_not_before_impact():
     game._tick_ground_effects_locked(warning["impactAt"])
     game._tick_ground_effects_locked(warning["impactAt"] + 1)
     for player in (tank, ally):
-        assert player.damage_taken == pytest.approx(game._mitigate(enemy.damage, player.stats["armor"]))
+        assert player.damage_taken == pytest.approx(game._mitigate(3 * enemy.damage, player.stats["armor"]))
     assert tank.damage_taken < ally.damage_taken and tank.resource > 0
 
 
@@ -358,9 +360,9 @@ def test_each_extra_player_increases_enemy_health_even_in_full_packs(wave):
 def test_heavy_attacks_use_the_new_damage_for_both_basic_and_special(kind, ability, hp, damage):
     game, (target,) = party("warrior")
     enemy = game.spawn_enemy_locked(kind)
-    assert enemy.max_health == hp and enemy.damage == damage
+    assert enemy.max_health == hp and enemy.damage == damage * 1.25
     game._start_enemy_cast_locked(enemy, target, ability, time.monotonic())
-    assert game.ground_effects[0]["damage"] == pytest.approx(damage * game.enemy_attacks[ability]["power"])
+    assert game.ground_effects[0]["damage"] == pytest.approx(3 * enemy.damage * game.enemy_attacks[ability]["power"])
 
 
 @pytest.mark.asyncio
@@ -525,12 +527,13 @@ def test_no_map_attacks_during_intro(number):
 def test_arena_rotation_preserves_timing_and_hits_once(number, name):
     game, (player,) = party("warrior")
     game._start_wave_locked(number)
+    player.hp = player.stats["maxHealth"] = 1000
     for _ in range(3):
         now = game._surge_at
         game._tick_arena_surge_locked(now)
         zone = game.ground_effects[0]
         assert zone["abilityId"] == "arena_" + name
-        assert zone["damage"] == pytest.approx((14 + number * 1.5) * 2.4)
+        assert zone["damage"] == pytest.approx((14 + number * 1.5) * 2.4 * 3)
         player.hp = player.stats["maxHealth"]
         assert game._surge_at - now == pytest.approx(15 - number * .35)
         assert zone["impactAt"] - now == pytest.approx(2.6)

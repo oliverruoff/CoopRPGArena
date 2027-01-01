@@ -60,6 +60,12 @@ test("separates hit, tick, jump, channel, summoned and conditional damage", asyn
   expect(values("mage_fireball").scaling).toEqual(["+14.4 hit from Spell Power", "+2 tick from Spell Power"]);
   expect(values("shaman_primal_strike").damage).toBe("43 DMG");
   expect(values("shaman_chain_lightning").details).toContain("Jumps to 26.4 → 15.8 → 9.5 DMG");
+  expect(values("shaman_chain_heal").support).toEqual(["44 → 33 → 24.8 Heal"]);
+  expect(values("paladin_holy_shock").damage).toBe("40 DMG");
+  expect(values("paladin_holy_shock").support).toEqual(["43 Heal"]);
+  expect(values("paladin_holy_shock").cost).toBeGreaterThan(values("paladin_flash_of_light").cost);
+  expect(abilityValues(abilities.paladin_avengers_shield, {}, {tankThreatMultiplier: 4}).details).toContain("Tank · 18× threat");
+  expect(abilityValues(abilities.paladin_consecration, {}, {tankThreatMultiplier: 4}).details).toContain("Tank · 16× threat");
   expect(values("priest_mind_flay").details).toContain("6 × 7.6 DMG");
   expect(values("warlock_siphon_life").details).toContain("4 × 7.3 DMG");
   expect(values("shaman_searing_totem").damage).toBe("12.6 DMG/tick");

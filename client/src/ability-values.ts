@@ -17,6 +17,7 @@ type Spell = {
   id: string;
   requiredForm?: string;
   cooldown: number; castTime?: number;
+  threatMultiplier?: number; extraTankThreat?: number;
   resourceCost?: { type: string; amount: number };
   effects?: Effect[];
   summonAttack?: Power & { interval: number; count: number };
@@ -187,9 +188,17 @@ export function abilityValues(ability: Spell, stats: Stats, hero?: Hero, cancel 
           details.push("3 ticks per hit");
         }
         break;
-      case "heal": case "hot": case "revive":
-        support.push(`${round(amount(e, 1, e.type === "hot" ? "heal/tick" : "heal"))} ${e.type === "hot" ? "Heal/tick" : e.type === "revive" ? "Revive" : e.excludeCaster ? "Ally heal" : "Heal"}`);
+      case "heal": case "hot": case "revive": {
+        const heal = amount(e, 1, e.type === "hot" ? "heal/tick" : "heal");
+        if (e.jumps) {
+          const chain = Array.from({length: e.jumps + 1}, (_, i) => round(heal * (e.jumpFalloff ?? 1) ** i));
+          support.push(`${chain.join(" → ")} Heal`);
+          shortVariable = `+${Math.round(heal)}`;
+        } else {
+          support.push(`${round(heal)} ${e.type === "hot" ? "Heal/tick" : e.type === "revive" ? "Revive" : e.excludeCaster ? "Ally heal" : "Heal"}`);
+        }
         break;
+      }
       case "heal_percent":
         support.push(`${round((e.percent ?? 1) * 100)}% Heal`);
         break;
@@ -197,6 +206,10 @@ export function abilityValues(ability: Spell, stats: Stats, hero?: Hero, cancel 
         support.push((e.amount ?? 0) > 10000 ? "Immune" : `Absorbs ${round(amount(e, 1))} damage for ${e.duration}s`);
         break;
     }
+  }
+  if (!cancel && ability.extraTankThreat && hero?.tankThreatMultiplier) {
+    const threat = (ability.threatMultiplier ?? 1) * ability.extraTankThreat * hero.tankThreatMultiplier;
+    details.push(`Tank · ${round(threat)}× threat`);
   }
   const summon = ability.summonAttack;
   if (summon && !cancel) {

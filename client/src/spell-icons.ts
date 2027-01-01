@@ -22,6 +22,7 @@ const around = (part: string, n: number, radius: number, scale: number) =>
 const star = shape("M32 4L38 24L57 31L38 38L32 60L26 38L7 31L26 24Z");
 const hit = shape("M31 4L38 18L55 9L46 27L61 34L43 38L50 56L33 45L21 59L20 42L3 45L15 30L4 15L25 20Z",gem);
 const cross = shape("M25 9H39V24H55V39H39V54H25V39H9V24H25Z");
+const healingArc = "M12 41Q9 12 32 19Q55 12 52 41";
 const shield = shape("M32 5Q43 13 54 12Q55 43 32 57Q9 43 10 12Q21 13 32 5Z") +
   shape("M32 12L47 18Q47 37 32 49Q17 37 17 18Z",gem,1.6);
 const sword = shape("M32 3L40 16L36 42H28L24 16Z") + line("M32 11V40", "#577493",2) +
@@ -148,6 +149,7 @@ const art: Record<string, [string,string]> = {
   druid_return: [teal,at(sprout,33,31,.8)+shape("M48 13A25 25 0 1 1 12 18L5 12L23 6L24 26L18 22A17 17 0 1 0 46 20Z")],
   shaman_lightning_bolt: [blue,at(bolt,32,31,1.08)+line("M10 19L18 23M45 45L54 49M18 10L21 15",frost,3)],
   shaman_healing_wave: [teal,shape("M4 51Q16 41 22 22Q35 1 54 18Q38 16 39 28Q40 44 60 48Q40 60 4 51Z",gem)+at(cross,25,33,.56)],
+  shaman_chain_heal: [teal,line(healingArc,ink,8)+line(healingArc,green,5)+line(healingArc,light,1.8)+at(cross,12,41,.41)+at(cross,32,19,.55)+at(cross,52,41,.41)],
   shaman_primal_strike: [amber,at(hammer,32,31,1,39)+at(bolt,24,24,.75)],
   shaman_chain_lightning: [frost,shape("M11 11L31 23L24 25L47 33L42 22L57 31L51 54L28 42L35 38L11 31L16 23Z")+dot(11,13,7,gem)+dot(32,32,6,gem)+dot(51,50,7,gem)],
   shaman_healing_stream_totem: [teal,totem+at(cross,32,18,.64)],
@@ -160,6 +162,7 @@ const art: Record<string, [string,string]> = {
   shaman_spirit_wolves: [teal,at(wolf,18,27,.59,-18)+at(wolf,46,27,.59,18)+at(shard,32,44,.53)],
   paladin_judgement: [gold,at(hammer,32,31,.94,36)+at(star,16,19,.55)],
   paladin_flash_of_light: [gold,flash+at(cross,32,30,.73)],
+  paladin_holy_shock: [gold,hit+at(bolt,35,31,.96)+at(cross,15,19,.43)],
   paladin_consecration: [amber,at(ring(),32,39,1)+at(sword,32,25,.89,180)+mirror(line("M11 14L16 26",light,3))],
   paladin_hammer_of_justice: [amber,at(hit,32,18,.79)+at(hammer,32,32,.92)+at(star,32,20,.36)],
   paladin_divine_shield: [gold,wings+at(shield,32,30,.85)+at(star,32,27,.46)],

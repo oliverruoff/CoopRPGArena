@@ -1004,7 +1004,7 @@ class PvPGame(BuildRules):
         ability_id = next((aid for aid, assigned in slots.items() if assigned == slot), None)
         if not ability_id:
             return
-        ability = self.abilities[ability_id]
+        ability = tactics.selected_spell(player, self.abilities[ability_id])
         now = time.monotonic()
         if ability_id == tactics.ICE_BLOCK and tactics.active(player, ability_id, now):
             return tactics.cancel_ice_block(self, player, now, pvp=True)
@@ -1156,6 +1156,13 @@ class PvPGame(BuildRules):
         if player.dead or player.resource < cost - reserve or now < player.cooldowns.get(ability_id, 0):
             return
         target = self.players.get(target_id or "") if target_id else player if ability["targetType"] == "self" else None
+        if ability["targetType"] == "unit":
+            if not target_id:
+                target = player
+            ability = tactics.unit_spell(ability, friendly=target is not None and target.team == player.team)
+        if (ability["targetType"] == "ally" and ability_id in tactics.REQUIRE_LIVING_ALLY
+                and not tactics.living_ally(player, target, now, True)):
+            return self._reject_cast_locked(player, ability_id, "target")
         if ability["targetType"] == "ally" and (not target or target.team != player.team):
             target = player
         if ability["targetType"] == "enemy":
@@ -1182,6 +1189,8 @@ class PvPGame(BuildRules):
         if ability.get("globalCooldown") and not started:
             player.global_cooldown_until = now + self.constants["globalCooldown"] * (1 - cdr)
         event = {"type": "cast_complete", "sourceId": player.id, "targetId": target.id if target else None, "abilityId": ability_id}
+        if self.abilities[ability_id]["targetType"] == "unit":
+            event["kind"] = ability["effects"][0]["type"]
         if any(e["type"] == "cone_damage" for e in ability["effects"]):
             event["facing"] = player.facing
         if ground and ability["targetType"] == "ground":
@@ -1286,6 +1295,8 @@ class PvPGame(BuildRules):
         elif typ == "stun":
             for victim in enemies:
                 self._stun_locked(source, victim, ability["id"], effect.get("duration", 2))
+        elif typ == "heal" and effect.get("jumps"):
+            tactics.chain_heal(self, source, target, effect, amount, time.monotonic(), True)
         elif typ in {"heal", "heal_percent"}:
             for ally in allies:
                 if ally.dead or tactics.protected(ally, time.monotonic()) or (ally is source and effect.get("excludeCaster")):
@@ -1485,7 +1496,7 @@ class PvPGame(BuildRules):
         now = time.monotonic()
         if tactics.protected(target, now):
             return
-        if not periodic and (ability_id == "auto_attack" or self.abilities.get(ability_id, {}).get("targetType") == "enemy"):
+        if not periodic and (ability_id == "auto_attack" or self.abilities.get(ability_id, {}).get("targetType") in {"enemy", "unit"}):
             target, scale = tactics.intercept(self, target, now)
             raw *= scale
             if tactics.protected(target, now):

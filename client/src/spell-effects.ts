@@ -183,6 +183,92 @@ export function spellEffects(scene: Scene, small: boolean) {
       }
     });
   }
+  // The server supplies one link per healed unit, including a self-cast.
+  // A crest reaches the next chest just as the following link leaves it.
+  function chainHeal(from: TransformNode | undefined, to: TransformNode, index: number) {
+    const hop = 220, arrival = (index + 1) * hop, life = arrival + 570;
+    const aqua = 0x11dfff, mint = 0x43ffac, pearl = 0xcaffef;
+    const scale = 1 - index * .1;
+    const previous = V.Zero(), point = V.Zero(), a = V.Zero(), b = V.Zero();
+    add(life, t => {
+      const age = t * life - arrival;
+      if (age < -hop || to.isDisposed() || !to.isEnabled()) return;
+      const p = to.position;
+      if (from && from !== to && !from.isDisposed() && from.isEnabled() && age < hop) {
+        // Follow both players while they move. Bend across the line of travel
+        // so the water still has a visible arc when the camera is overhead.
+        const q = from.position, dx = p.x - q.x, dz = p.z - q.z;
+        const distance = Math.max(.1, Math.hypot(dx, dz));
+        const bend = (index % 2 ? -1 : 1) * Math.min(.13, .85 / distance);
+        const travel = 1 + age / hop, steps = num(22);
+        for (let i = 0; i <= steps; i++) {
+          const f = Math.min(i / steps, travel);
+          const arch = Math.sin(Math.PI * f), phase = f * 11 - travel * 5;
+          const side = bend * arch * (1 + .26 * Math.cos(phase));
+          V.LerpToRef(q, p, f, point);
+          point.x += dz * side;
+          point.z -= dx * side;
+          point.y += 1.15 + arch * (.61 + Math.min(.8, distance * .095) + .17 * Math.sin(phase));
+          const strength = scale * sat(1 - (travel - f) * .78) * sat(2 - travel);
+          if (i && strength > 0) {
+            // Overlap the soft ends to make one continuous stream.
+            V.LerpToRef(previous, point, -.72, a);
+            V.LerpToRef(previous, point, 1.72, b);
+            ray(S.Shaft, a, b, .43, aqua, .86 * strength);
+            ray(S.Spark, a, b, .12, mint, 1.68 * strength);
+            if (i % 2 === 0) {
+              const spray = phase + i * 2.4;
+              draw(S.Star, point.x + .21 * Math.cos(spray), point.y + .31 * Math.sin(spray),
+                point.z + .2 * Math.sin(phase), .14, .21, pearl, strength, spray);
+            }
+          }
+          if (f >= travel) break;
+          previous.copyFrom(point);
+        }
+        if (age < 0) {
+          glow(point, 1.15 * scale, mint, 1.12);
+          draw(S.Vortex, point.x, point.y, point.z, .41, .41, aqua, 1.32, travel * 9);
+          draw(S.Star, point.x, point.y, point.z, .6, .6, pearl, 1.7, travel * 3);
+        }
+      }
+      if (age < 0) return;
+      const u = age / 570, fade = (1 - u) * scale, r = scale * (.45 + 1.1 * (1 - (1 - u) ** 3));
+      draw(S.Wave, p.x, p.y + .09, p.z, r, r, mint, fade, 0, true);
+      draw(S.Vortex, p.x, p.y + .16, p.z, r * .8, r * .8, aqua, fade, -u * 4, true);
+      for (let i = 0; i < num(12); i++) {
+        const angle = i * 2.4 + u * 3, radius = r * (.4 + rand(i) * .38);
+        const x = p.x + radius * Math.sin(angle), z = p.z + radius * Math.cos(angle);
+        const y = p.y + .28 + (1.2 + rand(i + 8)) * Math.sin(u * 2.4);
+        draw(S.Halo, x, y, z, .34, .34, mint, fade);
+        draw(S.Star, x, y, z, .11, .26, pearl, fade, angle);
+      }
+    });
+    return arrival;
+  }
+  function holyShock(center: V, healing: boolean) {
+    const p = center.clone();
+    const gold = healing ? 0xffec94 : 0xffa01b;
+    add(610, t => {
+      const fade = 1 - t, flare = fade ** 3, radius = .32 + 1.31 * (1 - flare);
+      const y = p.y + 1.25;
+      draw(S.Halo, p.x, y, p.z, 2.2, 2.2, gold, flare);
+      draw(S.Star, p.x, y, p.z, 2.3, 2.3, gold, 1.7 * flare, healing ? 0 : Math.PI / 4);
+      draw(healing ? S.Rune : S.Wave, p.x, p.y + .08, p.z, radius, radius, gold, fade, t, true);
+      if (!healing) draw(S.Shaft, p.x, y + 2.4, p.z, .65, 5, gold, 2 * flare);
+      for (let i = 0; i < num(14); i++) {
+        const angle = i * 2.4 + (healing ? 2 * t : 0);
+        const d = radius * (.45 + .62 * rand(i));
+        const x = p.x + d * Math.cos(angle), z = p.z + d * Math.sin(angle);
+        if (healing) {
+          const h = p.y + t * (2 + 1.6 * rand(i + 12));
+          draw(S.Shaft, x, h, z, .17, .85, gold, fade);
+          draw(S.Star, x, h + .25, z, .26, .26, 0xfffce5, fade, angle);
+        } else {
+          draw(S.Spark, x, y + (rand(i + 24) - .5) * 2 * d, z, .085, .54, gold, fade, angle);
+        }
+      }
+    });
+  }
   function flash(center: V, c: number, crit: boolean, heal: boolean) {
     const p = center.add(V.Up());
     add(crit ? 490 : 315, (t) => {
@@ -609,5 +695,5 @@ export function spellEffects(scene: Scene, small: boolean) {
       }
     });
   }
-  return { flight, breath, bolt, impact, flash, ground, step, channel, ascend, crest, surge, pickup, strike, fallingMeteor };
+  return { flight, breath, bolt, chainHeal, holyShock, impact, flash, ground, step, channel, ascend, crest, surge, pickup, strike, fallingMeteor };
 }

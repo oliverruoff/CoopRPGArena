@@ -38,9 +38,9 @@ class NaxxEffects(NaxxActions):
                 and enemy.casting["abilityId"] == "boss_nx_dance"):
             enemy.special_attack_at = now + 3.8
 
-    def _enemy_auto_attack_locked(self, enemy, target, now):
+    def _enemy_auto_attack_locked(self, enemy, target, now, *, ranged_school=None):
         if enemy.type != SAPPHIRON or enemy.last_special != "boss_nx_icebolt":
-            super()._enemy_auto_attack_locked(enemy, target, now)
+            super()._enemy_auto_attack_locked(enemy, target, now, ranged_school=ranged_school)
 
     def _start_enemy_cast_locked(self, enemy, target, ability_id, now):
         if ability_id == "boss_nx_dance":
@@ -68,6 +68,9 @@ class NaxxEffects(NaxxActions):
 
     def _warn_locked(self, source_id, ability_id, shapes, damage, now):
         index = len(self.ground_effects)
+        if ability_id == "nx_flood":
+            # Living Poison has a fixed amount in both the halls and the preview.
+            damage = self._mechanic_damage(damage)
         super()._warn_locked(source_id, ability_id, shapes, damage, now)
         source = self.enemies.get(source_id)
         if source and source.boss and source.casting:
@@ -207,6 +210,7 @@ class NaxxEffects(NaxxActions):
             if key in ("enemy_swing", "enemy_bolt"):
                 scale *= 1.2
         if key == "nx_decimate":
+            # Decimate sets a health threshold and leaves time for a heal.
             damage = self._mitigate(max(0, player.hp - player.stats["maxHealth"] * .05), self._effective_armor(player, now))
             player.hp -= damage
             return damage
@@ -222,7 +226,7 @@ class NaxxEffects(NaxxActions):
                 effect["x"], effect["z"], player.x, player.z):
             return 0
         if key == "boss_nx_plague":
-            self._dot(player, source, key, .55 * player.stats["maxHealth"], "shadow", 6, 6.5, now)
+            self._dot(player, source, key, self._mechanic_damage(.55 * player.stats["maxHealth"]), "shadow", 6, 6.5, now)
             self._warn_locked(source.id, "nx_plague_burst",
                               [dict(x=player.x, z=player.z, _carrier=player.id)], source.damage, now)
             self.ground_effects[-1]["_hit"].add(player.id)
@@ -238,7 +242,8 @@ class NaxxEffects(NaxxActions):
             count = 1 + (tactics.active(player, mark, now) or {}).get("stacks", 0)
             self._remove(player, mark)
             self._status(player, source, mark, 17, now, stacks=count)
-            effect = dict(effect, damage=min(1., count * count * .045) * player.stats["maxHealth"])
+            mark_damage = min(1., count * count * .045) * player.stats["maxHealth"]
+            effect = dict(effect, damage=self._mechanic_damage(mark_damage))
         if key == "boss_nx_meteor":
             scale /= effect.get("_sharing", 1)
         elif key == "boss_nx_wrath":
@@ -287,7 +292,7 @@ class NaxxEffects(NaxxActions):
         elif key in ("boss_nx_chains", "nx_scream", "nx_fear", "nx_dive", "boss_nx_spray"):
             self._status(player, source, key, 1.7 if key != "boss_nx_chains" else 3, now)
         elif key == "boss_nx_blast":
-            self._dot(player, source, key, player.stats["maxHealth"] * .18, "frost", 1, 4.5, now)
+            self._dot(player, source, key, self._mechanic_damage(player.stats["maxHealth"] * .18), "frost", 1, 4.5, now)
         elif key in ("nx_mark", "nx_mortal", "nx_curse", "nx_bite", "nx_sludge", "nx_sunder",
                      "boss_nx_harvest", "boss_nx_necrotic"):
             self._status(player, source, key, 10, now)

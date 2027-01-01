@@ -6,7 +6,7 @@ import time
 from typing import Any
 
 from . import bots, combat_stats, tactics
-from .encounters import in_danger
+from .encounters import in_danger, raid_multipliers
 from .builds import BUILD_ACTIONS, BUILD_POINTS, MAX_PVP_SPELLS, PVP_ATTRIBUTES, BuildRules
 from .game import Enemy, Game, Player, load_json
 from .legacy import ProfileStore
@@ -30,6 +30,7 @@ class RaidExpedition(BuildRules, Game):
     """Party, checkpoints, guide, warnings and rewards shared with Hollow Spire."""
     # Share profiles, but keep wave talents, relics and journal progress out of raids.
     mastery_enabled = False
+    wave_telegraphs = False
     # Two distinct missed warnings can kill. Keep simultaneous overlaps
     # survivable, and keep normal weapon attacks on the regular PvE limits.
     heavy_hit_limit = .84
@@ -137,9 +138,7 @@ class RaidExpedition(BuildRules, Game):
         return self.rooms[max(1, self.wave["number"]) - 1]
 
     def _encounter_multipliers(self, number, allies):
-        # Chamber stats already rise with progress. Fixed builds need only a
-        # fraction of wave growth, especially without a tank or healer.
-        health, damage = super()._encounter_multipliers(number, allies)
+        health, damage = raid_multipliers(number)
         tuning = self.constants["raidScaling"]
         growth = tuning["roomGrowth"]
         solo = 0 if allies else min(1, (number - 1) / tuning["soloRamp"])
@@ -162,6 +161,10 @@ class RaidExpedition(BuildRules, Game):
         enemy.damage *= tuning["damage"]
         enemy.xp = 0
         return enemy
+
+    def _mechanic_damage(self, raw: float) -> float:
+        """Only for fixed or health-based hits. Enemy.damage is already tuned at spawn."""
+        return raw * self.constants["raidScaling"]["mechanicDamage"]
 
     def _generate_map_locked(self) -> None:
         self._map_revision += 1
@@ -455,21 +458,29 @@ class RaidExpedition(BuildRules, Game):
             bots.upgrade(self, bot)
             bot.think_at = now + .1
             bots.steer(bot, 0, 0)
-            bot.target_id = None
             if self.stage == "gate" or not self.enemies:
+                bot.target_id = None
                 continue
             if bot.bot_role == "tank" and not combat_stats.is_tank(bot):
                 stance = combat_stats.TANK_STANCES.get(bot.class_id)
                 if stance in bot.ability_slots and now >= bot.global_cooldown_until:
                     self._cast_ability_locked(bot, bot.ability_slots[stance])
             if pull and bot.bot_role == "tank":
-                # Move through ordinary collision and sight checks. From behind,
-                # a tank can still open with its regular melee auto attack.
+                # Acquire the ordered target and start moving before throwing
+                # the shield. Keep closing for melee if the pull is blocked.
+                key = "paladin_avengers_shield"
+                if (bot.target_id == pull.id and key in bot.ability_slots
+                        and now >= max(bot.global_cooldown_until, bot.cooldowns.get(key, 0))):
+                    ability = self.abilities[key]
+                    if (bot.resource >= tactics.ability_cost(bot, ability) and self._target_distance(bot, pull) <= ability["range"]
+                            and tactics.can_see(self, bot, pull, False)):
+                        self._cast_ability_locked(bot, bot.ability_slots[key])
                 bot.target_id = pull.id
                 if (self._target_distance(bot, pull) > 1.45
                         or self._line_of_sight_blocked_locked(bot.x, bot.z, pull.x, pull.z)):
                     bots.steer(bot, *self._approach_direction(bot, pull.x, pull.z))
                 continue
+            bot.target_id = None
             leader = min(leaders, key=lambda p: self._distance(p, bot))
             foe = min(self.enemies.values(), key=lambda e: self._distance(e, leader))
             distance = max(.01, self._distance(leader, foe))
@@ -624,7 +635,7 @@ class RaidExpedition(BuildRules, Game):
             # shared death, credit, wipe and revive handling in Game.
             if tactics.protected(player, now) or tactics.active(player, "paladin_divine_shield", now):
                 return 0
-            raw = self.constants["raidScaling"]["lethalDamage"]
+            raw = self._mechanic_damage(self.constants["raidScaling"]["lethalDamage"])
             taken = min(player.hp, self._mitigate(raw, self._effective_armor(player, now)))
             player.hp -= taken
             return taken
@@ -638,7 +649,7 @@ class RaidExpedition(BuildRules, Game):
             if effect.get("_carrier") == player.id:
                 # The marked hero cannot dodge their own blast.
                 floor = attack.get("carrierDamage", floor)
-            effect = dict(effect, damage=max(effect["damage"], floor))
+            effect = dict(effect, damage=max(effect["damage"], self._mechanic_damage(floor)))
         taken = super()._warning_damage_locked(player, effect, source, scale, now)
         if taken > 0 and player.hp > 0:
             if ability in self.push_attacks or (source and source.type == self.quake_guard and ability == "enemy_quake"):

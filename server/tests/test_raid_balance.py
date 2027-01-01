@@ -26,7 +26,7 @@ def test_raid_tuning_after_party_and_elite_scaling(raid_type, room, party_size, 
         tuned = raid.spawn_enemy_locked(unit, dict(x=0, z=0), slot=slot)
         assert tuned.boss == (unit in raid.bosses)
         assert tuned.elite == (slot == 4 and not tuned.boss)
-        assert tuned.damage == pytest.approx(baseline.damage * 1.80)
+        assert tuned.damage == pytest.approx(baseline.damage * 1.80 * 1.15)
         health_factor = 1.25 if tuned.boss or unit in raid.recurring_adds else 2.50
         assert tuned.hp == tuned.max_health == round(baseline.max_health * health_factor, 1)
         assert tuned.attack_interval == baseline.attack_interval
@@ -46,14 +46,14 @@ def test_two_damage_dealers_face_stronger_giants_with_no_leveling_between_packs(
     before = mage.hp
     raid._start_enemy_cast_locked(giants[0], mage, "enemy_swing", now)
     raid._resolve_warnings_locked(giants[0].casting["endAt"])
-    assert before - mage.hp == pytest.approx(42 * 1.80 * 1.30 * 100 / (100 + mage.stats["armor"]))
+    assert before - mage.hp == pytest.approx(42 * 2.07 * 1.30 * 100 / (100 + mage.stats["armor"]))
 
     for giant in giants:
         raid._kill_enemy_locked(giant.id, hunter.id)
     assert raid.pack == 2 and hunter.level == mage.level == 1
     imp = next(iter(raid.enemies.values()))
     assert imp.max_health == 100
-    assert imp.damage == pytest.approx(17 * 1.80)
+    assert imp.damage == pytest.approx(17 * 2.07)
     raid._enter_locked(1, retry=True)
     retried = next(iter(raid.enemies.values()))
     assert retried.max_health == 380
@@ -124,7 +124,7 @@ def test_retry_and_real_casts_apply_damage_increase_once(raid_type, special):
                                     (boss, "enemy_swing", 1.40), (boss, special, 1.55)):
             raid._start_enemy_cast_locked(source, hero, key, now)
             untuned = raid.chamber.damage if source.boss else raid.guards[source.type]["damage"]
-            expected = untuned * 1.80 * raid.enemy_attacks[key].get("power", 1) * factor
+            expected = untuned * 2.07 * raid.enemy_attacks[key].get("power", 1) * factor
             assert raid.ground_effects[-1]["damage"] == pytest.approx(expected)
             raid._interrupt_enemy_locked(source)
 
@@ -138,4 +138,4 @@ def test_living_poison_keeps_fixed_hazard_damage():
     raid._tick_guard(poison, None, now + 1, 0)
     warning = raid.ground_effects[-1]
     assert warning["abilityId"] == "nx_flood"
-    assert warning["damage"] == pytest.approx(44 * 1.30 * raid.guard_attacks["nx_flood"]["power"])
+    assert warning["damage"] == pytest.approx(44 * 1.15 * 1.30 * raid.guard_attacks["nx_flood"]["power"])

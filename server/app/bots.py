@@ -9,9 +9,9 @@ from .encounters import danger_clearance, in_danger
 
 HEALING = {
     "priest": ("heal", "renew", "barrier"),
-    "paladin": ("flash_of_light", "lay_on_hands"),
+    "paladin": ("flash_of_light", "lay_on_hands", "holy_shock"),
     "druid": ("rejuvenation", "wild_growth"),
-    "shaman": ("healing_wave", "riptide", "healing_stream_totem"),
+    "shaman": ("healing_wave", "riptide", "healing_stream_totem", "chain_heal"),
 }
 HEAL_THRESHOLD = .94
 RANGED = {"mage", "priest", "warlock", "hunter", "shaman", "druid"}
@@ -251,9 +251,15 @@ def actions(bot, enemy, distance, hurt, pvp=False):
     if hurt:
         spells = HEALING[hero]
         if role == "healer":
-            if hero == "paladin" and fraction(hurt) < .3:
-                yield "lay_on_hands"
+            if hero == "paladin":
+                if fraction(hurt) < .3:
+                    yield "lay_on_hands"
+                if fraction(hurt) < .6:
+                    yield "holy_shock"
             if hero == "shaman":
+                if fraction(hurt) < .35:
+                    yield "riptide"
+                yield "chain_heal"
                 if fraction(hurt) < .65:
                     yield "riptide"
                 if distance <= 6:
@@ -322,7 +328,7 @@ def actions(bot, enemy, distance, hurt, pvp=False):
     if hero == "paladin" and role != bot_roles.BALANCED:
         if role == "tank" and distance <= 4:
             yield "consecration"
-        if role == "damage":
+        if role in ("damage", "tank"):
             yield "avengers_shield"
     if hero == "mage":
         if distance < 4:
@@ -620,6 +626,12 @@ def drive(game, bot, now, pvp):
             continue
         if bot.resource < tactics.ability_cost(bot, ability):
             continue
+        if key == tactics.CHAIN_HEAL:
+            reach = ability["effects"][0]["jumpRange"]
+            if not any(p is not hurt and tactics.living_ally(bot, p, now, pvp) and fraction(p) < HEAL_THRESHOLD
+                       and game._distance(hurt, p) <= reach and tactics.can_see(game, hurt, p, pvp)
+                       for p in game.players.values()):
+                continue
         # Ground attacks still need the exact point the bot will submit in range.
         cast_distance = game._distance(bot, goal) if ability["targetType"] == "ground" else distance
         if ability["targetType"] != "self" and cast_distance > ability["range"]:

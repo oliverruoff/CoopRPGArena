@@ -7,7 +7,7 @@ KITS = {
     "tank": {
         "warrior": ("shield_wall charge thunder_clap intervene concussive_slam strike",
                     "max_health max_health armor armor"),
-        "paladin": ("consecration hammer_of_justice divine_storm judgement blessing_of_kings divine_shield",
+        "paladin": ("consecration avengers_shield divine_storm judgement blessing_of_kings divine_shield",
                     "max_health max_health armor armor"),
         "deathknight": ("frost_presence death_grip bone_aegis howling_blast rune_strike chains_of_ice",
                         "max_health max_health armor armor"),
@@ -17,9 +17,9 @@ KITS = {
     "healer": {
         "priest": ("renew barrier heal smite shadow_word_pain holy_nova",
                    "spell_power resource_regen cast_speed resource_cost"),
-        "paladin": ("flash_of_light divine_shield blessing_of_kings judgement hammer_of_justice divine_storm",
+        "paladin": ("flash_of_light holy_shock blessing_of_kings judgement divine_shield divine_storm",
                     "spell_power resource_regen resource_cost max_resource"),
-        "shaman": ("healing_wave riptide healing_stream_totem lightning_bolt frost_shock thunderstorm",
+        "shaman": ("healing_wave riptide chain_heal healing_stream_totem frost_shock thunderstorm",
                    "spell_power resource_regen cast_speed resource_cost"),
         "druid": ("rejuvenation wild_growth moonfire starfall cyclone wild_charge",
                   "spell_power resource_regen resource_cost max_resource"),

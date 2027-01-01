@@ -37,6 +37,8 @@ Als **Druide** tankst du in Bärengestalt, als **Todesritter** mit Frostpräsenz
 
 **Rüstung** reduziert jeden Schaden. Mit 50 Rüstung fängst du ein Drittel ab, mit 100 die Hälfte. Tanks erzeugen in Wellen und Raids pro Schadenspunkt viermal so viel Bedrohung. Warte als Schadensausteiler beim Pull kurz, bis der Tank die Gruppe gebunden hat.
 
+Als **Paladin-Tank** eröffnest du mit **Avenger's Shield** gegen bis zu drei Gegner. Sobald sie bei dir stehen, wirkst du **Consecration**. Für jeden Schildtreffer und jeden Schadensimpuls der Weihe gilt zusätzlich zum Tankbonus der Faktor 2,5 auf die Bedrohung. Der Tank-Quickbuild enthält beide Zauber.
+
 ## Ein Profil für Koop, Raids und PvP
 
 Dein Browser merkt sich den eingegebenen Namen für ein Jahr per Cookie. Unter **Settings → Token** kannst du in jedem Modus ein Profil erstellen oder laden, auch während einer Partie. In jeder Lobby findest du **Token** zusätzlich neben deinem Namen.
@@ -61,6 +63,12 @@ Ein Profil kann jeweils in einer Sitzung aktiv sein. Abmelden kannst du dich in 
 2. Bleib aus den roten Flächen und behalte die Gruppe im Blick. Tippe auf einen Gruppenrahmen, um einen Verbündeten direkt zu heilen oder zu schützen.
 3. Bei jedem Stufenaufstieg wählst du eine Fähigkeit oder stärkere Werte. Verschiebe die Entscheidung mit **Choose later** und öffne sie in der nächsten Pause über **Spend upgrade**.
 4. Vergleicht eure Relikte und stimmt mit **Next wave** für die nächste Runde. Nach Welle 50 geht es mit gefährlicheren Gegnergruppen und neuen Kombinationen von Bossangriffen weiter.
+
+In **Endless Waves** starten Gegner mit 125 % ihres Grundschadens. Jede weitere Welle erhöht den Schaden um 20 % des Grundwerts. In Welle 10 sind es bereits 305 %, in Welle 25 dann 605 %. Außerhalb ihrer normalen Angriffsreichweite können Bosse dich bis auf 24 m mit einem Geschoss treffen. Geh hinter einem Baum in Deckung, um die Sichtlinie zu unterbrechen.
+
+Die Gegner haben in Welle 1 gleich viel Leben wie bisher, in Welle 25 rund 18 % mehr. **Weiche Bodenmarkierungen aus.** Die angekündigten Angriffe treffen deine Gruppe mit dreifachem Schaden. Ein einzelner Treffer kann bis zu 90 % deiner maximalen Lebenspunkte kosten.
+
+In **Molten Core**, **Naxxramas** und **Hollow Spire** verursachen Gegner und Raidmechaniken 15 % mehr Schaden als bisher. Lass den Tank die Gruppe zuerst binden und halte den Weg aus den markierten Flächen frei.
 
 **Hold the line** beginnt in Welle 4 und kehrt alle zehn Wellen zurück. Zwei Minuten lang rückt alle zehn Sekunden Verstärkung an. Der Sprecher kündigt die Welle und das Ende des Ansturms an. Bei 0:00 müsst ihr nur noch die verbliebenen Gegner besiegen. Dann folgt die normale Pause.
 
@@ -123,12 +131,18 @@ Leg **Shadow Word: Pain** auf einen Gegner und aktiviere **Vampiric Embrace**. D
 
 **Death Pact** rettet dich in knappen Kämpfen. Du bekommst sofort 25 % deines maximalen Lebens zurück und verlierst über acht Sekunden wieder 15 %. Gib deinem Heiler Zeit, die Schuld aufzufangen.
 
+### Heilen als Schamane und Paladin
+
+Wirke als **Schamane** die Kettenheilung **Chain Heal** auf einen verwundeten Verbündeten. Die Heilung springt auf bis zu zwei weitere Verbündete über und bevorzugt Verletzte. Zwischen zwei Zielen dürfen höchstens 8 m liegen und die Sichtlinie muss frei sein. Die Heilung nimmt pro Sprung um 25 % ab.
+
+Als **Paladin** kannst du **Holy Shock** auch im Laufen wirken. Der Zauber heilt einen Verbündeten sofort oder trifft einen Gegner mit Heiligschaden. Ohne Ziel heilst du dich selbst. Plane dafür 42 Mana ein, für **Flash of Light** 34 Mana.
+
 ### Frontlinie und Nahkampf
 
 | Klasse | So spielst du sie |
 | --- | --- |
 | **Krieger · Warrior** | Wirf mit **Spell Reflection** den nächsten gezielten Zauber zurück. Spring mit **Intervene** zu deinem Heiler und fang einen Treffer für ihn ab. |
-| **Paladin** | Löse mit **Hand of Freedom** Wurzeln und Verlangsamungen und gib dem Ziel 15 % mehr Tempo. **Blessing of Kings** stärkt die Attribute zwei Minuten lang um 10 %. Die aufsteigende Krone zeigt, wen du gerade gesegnet hast. |
+| **Paladin** | Löse mit **Hand of Freedom** Wurzeln und Verlangsamungen und gib dem Ziel 15 % mehr Tempo. **Blessing of Kings** stärkt die Attribute um 10 %, **Blessing of Might** erhöht Angriffs- und Zauberkraft um 12 %. Beide Segen halten fünf Minuten, wirken zusammen und haben nur die globale Abklingzeit. |
 | **Schurke · Rogue** | **Blind** verschafft dir eine Pause, solange dein Gegner keinen Schaden nimmt. Achte auf laufende Gifte. **Dismantle** sperrt Waffenangriffe, solange die gekreuzten Waffen über dem Ziel stehen. |
 | **Druide · Druid** | Mit **Wild Charge** springst du als Katze hinter deine Beute oder hältst sie als Bär fest. **Cyclone** hebt einen Gegner aus dem Kampf. In der Luft ist er auch vor Schaden und Heilung geschützt. |
 

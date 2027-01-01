@@ -252,6 +252,21 @@ def test_loatheb_corruption_tracks_each_healer_and_spores_boost_nearby_damage(cl
     assert all(tactics.active(p, "nx_bloom", clock[0]) for p in (priest, second))
 
 
+def test_loatheb_corruption_only_limits_friendly_holy_shock(clock):
+    game, boss, (paladin,) = encounter(6, "paladin")
+    key = "paladin_holy_shock"
+    paladin.x, paladin.z, paladin.hp = boss.x, boss.z, 100
+    game._finish_cast_locked(paladin, key, boss.id)
+    assert boss.hp < boss.max_health and not tactics.active(paladin, "nx_corrupted", clock[0])
+    clock[0] = paladin.cooldowns[key]
+    game._finish_cast_locked(paladin, key, paladin.id)
+    assert paladin.hp > 100 and tactics.active(paladin, "nx_corrupted", clock[0])
+    clock[0] = paladin.cooldowns[key]
+    hp = boss.hp
+    game._finish_cast_locked(paladin, key, boss.id)
+    assert boss.hp < hp
+
+
 def test_gothik_living_to_spectral_gate(clock):
     game, boss, (hero,) = encounter(8)
     for enemy in list(game.enemies.values()):

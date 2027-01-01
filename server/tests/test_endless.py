@@ -110,12 +110,43 @@ def test_pack_durability_has_no_heavy_roster_spikes(size):
         assert 1 < durability[after] / durability[before] < (1.12 if after > 15 else 1.28)
 
 
-def test_late_wave_increases_are_gentle_and_do_not_spike_at_ascent_boundaries():
+def test_wave_health_growth_applies_to_bosses_and_normalized_packs():
+    game, _ = party()
+    assert wave_multipliers(1)[0] == 1
+    assert wave_multipliers(10)[0] == pytest.approx(2.8)
+    game._start_wave_locked(25)
+    boss, = (enemy for enemy in game.enemies.values() if enemy.boss)
+    base = max(b["maxHealth"] for b in game.bosses.values())
+    expected = 3 + 1.25 * (.9 * math.log1p(14 / 6) + .002 * 3 ** 2)
+    assert boss.max_health == pytest.approx(base * expected, abs=.06)
+    game.enemies.clear()
+    game._start_wave_locked(26)
+    units = 5 + 2.25 * math.log1p(20 / 2.5)
+    effective_hp = sum(e.max_health * (1 + e.armor / 100) for e in game.enemies.values())
+    assert effective_hp == pytest.approx(units * 110 * wave_multipliers(26)[0], abs=1)
+
+
+def test_wave_damage_starts_higher_and_grows_faster_without_changing_raids():
+    from app.raid import RaidGame
+
+    game, _ = party()
+    raid = RaidGame()
+    for kind, data in {**game.enemies_data, **game.bosses}.items():
+        assert game._enemy_stats_locked(kind, 0)["damage"] == pytest.approx(data["damage"] * 1.25)
+    for wave, multiplier, raid_growth in [(1, 1.25, 0), (2, 1.45, .085), (11, 3.25, .898), (25, 6.05, 1.388)]:
+        game.wave["number"] = wave
+        base = game.enemies_data["goblin"]["damage"]
+        assert game._enemy_stats_locked("goblin", 0)["damage"] == pytest.approx(base * multiplier)
+        assert raid._encounter_multipliers(wave, 1)[1] == pytest.approx(1 + raid_growth * .25)
+    assert raid._encounter_multipliers(11, 1)[0] == pytest.approx(1.40)
+
+
+def test_late_wave_health_grows_smoothly_and_damage_keeps_rising_across_ascents():
     previous_hp, previous_damage = wave_multipliers(11)
     for n in range(12, 10001):
         hp, damage = wave_multipliers(n)
         assert previous_hp < hp < previous_hp * 1.06
-        assert previous_damage < damage < min(previous_damage * 1.04, 2.88)
+        assert damage - previous_damage == pytest.approx(.20)
         previous_hp, previous_damage = hp, damage
 
 
@@ -128,16 +159,17 @@ def test_burst_budget_includes_dot_lane_and_multiple_attackers_across_ticks():
     game._start_enemy_cast_locked(boss, player, "boss_sunburst", now)
     impact = boss.casting["endAt"]
     game._tick_ground_effects_locked(impact)
-    assert player.hp == pytest.approx(maximum * .50)
+    assert player.hp == pytest.approx(maximum * .10)
     game._warn_locked("arena", "arena_lava", [{"x": 0, "z": 0}], 999, impact - 2.5)
     game._tick_ground_effects_locked(impact + .11)
-    assert player.hp == pytest.approx(maximum * .44)
+    assert player.hp == pytest.approx(maximum * .05)
     player.dots.append({"sourceId": boss.id, "abilityId": "enemy_withering_curse", "school": "shadow",
                         "amount": 500, "nextTick": impact, "endAt": impact + 5, "tickInterval": 1.5})
     game._tick_player_dots_locked(player, impact + .72)
-    assert player.hp == pytest.approx(maximum * .44)
+    assert player.hp == pytest.approx(maximum * .05)
+    player.hp = maximum
     game._tick_player_dots_locked(player, impact + 2.25)
-    assert player.hp == pytest.approx(maximum * .04)
+    assert player.hp == pytest.approx(maximum * .60)
 
 
 @pytest.mark.parametrize("number", [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 80, 85])

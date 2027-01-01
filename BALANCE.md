@@ -6,6 +6,8 @@
 
 Warriors and Paladins start with two-handed weapons. Selecting Tank in the lobby equips a one-handed weapon and shield. Druids and Death Knights switch in combat with Bear Form and Frost Presence. Each active tank generates 4× threat per point of damage in PvE. Auto-attacks for these four classes use `autoAttackDamage + 0.35 * attackPower`.
 
+The Paladin Tank Quick build includes Avenger's Shield and Consecration. Each shield hit and each Consecration tick generates an extra 2.5× threat while tanking. Including the spell and tank multipliers, that gives 18 threat per point of damage for Avenger's Shield and 16 for Consecration. Damage Paladins keep the normal 1.8× and 1.6× spell multipliers.
+
 In waves, level growth includes the equipped shield or active stance. In raids and PvP, percentage attribute points scale the equipped values. For these four classes, `fixedBuildPowerShare` moves 60% of the flat part of power-scaling attacks into the coefficient at the mode's starting power. This preserves the starting two-handed hit while making weapon choice and power upgrades matter. The client receives the recalculated coefficients. See [class equipment](server/app/game_data/classes.json), [stance effects](server/app/game_data/abilities.json) and [arena overrides](server/app/game_data/pvp_balance.json).
 
 Run comparisons from `server/` with the same maps, party members and seeds.
@@ -20,6 +22,16 @@ python simulate_molten.py --roster trio --seed 43 --no-dodge --retries 0
 python simulate_molten.py --roster trio-no-tank --seed 43 --retries 0
 ```
 
+## Shaman and Paladin support
+
+These [spell values](server/app/game_data/abilities.json) apply before mode-specific adjustments.
+
+- Chain Heal costs 40 mana, takes 1.5 seconds to cast and has a six-second cooldown. It heals one ally within 18 m for 30 + 0.7 × spell power, then up to two more allies at 75% and 56.25% of the original amount. Each jump looks for the nearest injured ally within 8 m and line of sight of the previous recipient. A healthy ally can carry the chain onward. Each recipient, including the caster, can receive the spell once per cast.
+- Holy Shock costs 42 mana compared with 34 for Flash of Light. It is instant with a 14 m range and a six-second cooldown. It heals an ally for 30 + 0.65 × spell power or hits an enemy for 28 + 0.6 × spell power as holy damage. With no target it heals the caster.
+- Blessing of Kings grants 10% more attributes. Blessing of Might grants 12% more attack and spell power. Both last five minutes and use only the global cooldown. They can coexist. Recasting either refreshes its own duration.
+
+Shaman healer bots use Chain Heal when a jump can reach another wounded ally. Paladin healers prioritize Holy Shock below 60% health and try Lay on Hands first below 30% when available. Paladin tank bots can open an ordered raid pull with Avenger's Shield and cast Consecration in melee.
+
 ## PvP tuning
 
 [PvP overrides](server/app/game_data/pvp_balance.json) apply to the server's arena copies of class stats and spells, including the values sent to clients. Co-op progression stays separate. A ten-point build can include up to six spells. The opening eight seconds allow preparation, with movement and damage locked. A warrior gets 25 temporary rage for this window. Spending it costs a normal cooldown and any leftover reserve expires when the gates lift.
@@ -30,7 +42,7 @@ Frost Nova deals 16 base damage in co-op or 20 in PvP, plus 35% of spell power. 
 
 Mage Silence (16 m, 15 mana, 15s cooldown) interrupts casts and channels and blocks new casts for one second, even against an idle target. Rogue Kick (2.4 m, 10 energy, 10s cooldown) applies that same lockout only on a successful interrupt. Both are instant, deal no damage and leave player movement and auto-attacks available. A mistimed Kick still spends energy and starts its cooldown.
 
-Blessing of Might lasts five minutes. Chain Lightning takes 1.5 seconds to cast and Thunderstorm interrupts attacks on knockback.
+Chain Lightning takes 1.5 seconds to cast and Thunderstorm interrupts attacks on knockback.
 
 Hunters and rogues apply these multipliers once to the full hit, including power scaling. Ability modifiers also apply to periodic damage. The arena-wide multiplier still applies in PvP.
 
@@ -77,17 +89,19 @@ Molten Core, Naxxramas and Hollow Spire share the PvP spell pool, twelve action 
 | Death Knight | 24 | 122 in Frost Presence |
 | Warrior | 24 | 104 with shield |
 
-Most avoidable heavy attacks deal at least 285 raw damage in Molten Core and 210 in the other raids. Before shields, a 285-point hit costs a Paladin 234 HP with a two-handed mace or 120 HP with a shield and hammer. The first Molten Giants have 42 base damage. Their basic strikes track a single target. Keep the tank in front and move the party out of ground effects and cones.
+Most avoidable heavy attacks deal at least 327.75 raw damage in Molten Core and 241.5 in the other raids. Before shields, a 327.75-point hit costs a Paladin about 269 HP with a two-handed mace or 138 HP with a shield and hammer. The first Molten Giants have 42 base damage. Their basic strikes track a single target. Keep the tank in front and move the party out of ground effects and cones.
 
 Raid specials cap at 84% per hit and 86% in 750 ms to limit overlapping warnings. Lethal attacks, forced control, shared damage and marked targets retain separate mechanics. Boss auto-attacks between casts deal 75% of the damage stat in Molten Core and 35% in Naxxramas and Hollow Spire. Tracked basic strikes in Molten Core and Naxxramas multiply the normal boss swing by 1.8 and 1.2 respectively.
 
-The server applies [raidScaling](server/app/game_data/constants.json) to each encounter. Room progression adds 25% of the usual wave increases to health and damage. Each ally, including companions, adds 28% health for regular enemies and 86% for bosses. Solo reductions start at zero and reach 40% health and 65% damage reduction at the sixth encounter. Room stats, elite bonuses and scripted hazards keep their own rules.
+The server applies [raidScaling](server/app/game_data/constants.json) to each encounter. Room progression uses 25% of the shared health growth and 25% of the [raid damage growth](server/app/raid.py), which tapers off after room 11. Each ally, including companions, adds 28% health for regular enemies and 86% for bosses. Solo reductions start at zero and reach 40% health and 65% damage reduction at the sixth encounter.
+
+Enemy damage scales by 2.07× at spawn, a 15% increase from 1.80×. Fixed hits, damage floors and health-based damage use a separate 1.15× multiplier. Attacks derived from the enemy's damage stat already include the increase. Decimate still sets a health threshold.
 
 | Enemy | Health multiplier | Damage multiplier |
 |---|---:|---:|
-| Regular enemies and most adds | ×2.50 | ×1.80 |
-| Recurring Naxxramas adds | ×1.25 | ×1.80 |
-| Bosses | ×1.25 | ×1.80 |
+| Regular enemies and most adds | ×2.50 | ×2.07 |
+| Recurring Naxxramas adds | ×1.25 | ×2.07 |
+| Bosses | ×1.25 | ×2.07 |
 
 For two heroes, each opening Molten Giant has 380 HP. In Naxxramas, the party chooses its own wing order. Encounter scaling and elite spawns use the group's progress. Defeated posts persist through retries. Dense flocks have lower individual health and damage. Use [the offline playthrough](server/simulate_naxx.py) to compare a two-tank, two-healer party against groups missing a role.
 
@@ -100,13 +114,15 @@ The server reads the roster, attack shapes and encounter schedule from [the game
 - Each additional participant increases regular pack size by roughly 25% up to 20 living enemies and adds 40% of the solo health allocation. Boss health scales linearly with party size. Companions count toward these increases. Spectators and disconnected players do not count at wave start. The XP divisor stops increasing at six participants.
 - **Hold the line** starts on wave 4 and repeats every ten waves. The normal opening pack is followed by 2–5 reinforcements every ten seconds from 0:10 to 1:50. Groups never exceed 20 living enemies and missed spawns do not accumulate. Reinforcements exclude healers and award at most half the opening pack's XP in total. With no connected fighters the countdown pauses during the reconnect window.
 - A wave has no kill deadline. After the two-minute survival timer, or at any point in an ordinary wave, clearing the field awards exactly one clear and starts a 20-second break. Survivors recover 15% health. The break doubles resource regeneration and ends early on a unanimous vote. Fallen players return at 60% health as the next wave begins.
-- Starting with wave 6, each regular formation shares a health budget measured in physical damage before armor. The budget grows smoothly with wave number and party size. One multiplier adjusts the whole pack, preserving the relative durability of each role and elite. For three players, waves 21 and 22 require approximately 9,701 and 9,984 raw physical damage, a 2.9% increase. These figures exclude healing and overkill.
-- After wave 11, health grows logarithmically, with a gradual additional increase from wave 23 through 70 and a linear continuation of that increase thereafter. Damage approaches 2.878 times base before elite and ability bonuses. Movement speed and basic attack interval adjustments are capped at +22% and −18%. From wave 8 onward, each fifth regular enemy in a formation is empowered with 30% more health and 25% more damage.
-- Arena surges and boss specials can take up to 50% of max HP per hit. Other hits cap at 40%. All enemy hits, arena surges and curse ticks together cost at most 56% of max HP in a rolling 750 ms window. These limits apply after armor and before shield absorption. Sustained damage remains lethal.
+- Starting with wave 6, each regular formation shares a health budget measured in physical damage before armor. The budget grows smoothly with wave number and party size. One multiplier adjusts the whole pack, preserving the relative durability of each role and elite. For three players, waves 21 and 22 require approximately 11,430 and 11,774 raw physical damage, a 3% increase. These figures exclude healing and overkill.
+- Enemy health starts at 1× and increases by 0.20× per wave through wave 11. Subsequent health gains are 25% larger than before. At wave 25, regular packs and bosses have about 18% more health than before.
+- After wave 11, health grows logarithmically, with a gradual additional increase from wave 23 through 70 and a linear continuation of that increase thereafter. Movement speed and basic attack interval adjustments are capped at +22% and −18%. From wave 8 onward, each fifth regular enemy in a formation is empowered with 30% more health and 25% more damage.
+- Enemy damage grows linearly without a plateau. The multiplier before elite and ability bonuses is `1.25 + 0.20 × (wave − 1)`. It starts at 1.25× on wave 1 and reaches 3.05× on wave 10, 6.05× on wave 25 and 11.05× on wave 50. The same increase continues when the encounter schedule loops.
+- Ground warnings deal triple damage to the party, including arena surges and the curse applied by a Plague Cultist. Direct impacts cap at 90% of maximum health per hit and 95% including other damage in the preceding 750 ms. Auto attacks and individual curse ticks retain their 40% single-hit and 56% rolling limits. These limits apply after armor and before shield absorption.
 - The Warrior enters each fresh wave with at least 20 Rage, enough for Strike. Shield users, bears and Death Knights in Frost Presence generate four times the usual threat from damage. Taunting Blow takes the lead on a single target. Healing generates half the actual healing as threat, shared across engaged enemies.
 - In all modes, Mages and Priests have 14 m wands and Warlocks have 13 m wands. These weak attacks cost no mana and restore two mana per hit in PvE.
 - Divine Storm heals the Paladin for 10% of the health enemies lose to that cast. Other nearby allies keep the separate spell-power heal. Blood Presence heals the Death Knight for 2% of damage dealt while active, including attacks, spells and periodic damage. Absorbed and excess damage grant no healing.
-- In waves, enemies also make direct single-target attacks between casts. These deal 25% of the enemy's damage stat before mitigation. Melee swings, arrows and bolts require range and a clear line of sight. They use the normal attack interval and never fire during a cast.
+- Between casts, enemies make direct single-target attacks for 25% of their damage stat before mitigation. Outside normal attack range, wave bosses can fire a bolt while pursuing a visible target up to 24 m away. The bolt deals 75% of the boss's damage stat and shares the normal attack timer. All attacks require line of sight.
 - Patrols follow routes independent of player positions. Enemies spot visible players within 11 m in waves or 12.5 m in raids, up to 55° either side of their facing. Cover and stealth prevent detection. A hit can also start combat. Sight cones are hidden. Attack telegraphs remain visible.
 - A level jump takes 584 ms and peaks at 1.07 m. The first 6 m of a drop are safe. Each additional metre costs 4.5% of maximum health, measured between takeoff and landing surfaces. Landing in deep water on Suncrest prevents fall damage.
 - Arena surges hit players, regular enemies and bosses once per cast. Enemies take damage after armor and share the same impact geometry as players. They try to leave warnings at their normal movement speed once free to move. A timely Frost Nova can hold them in place. Environmental kills award party XP without adding player damage, threat or personal kills.
@@ -116,7 +132,7 @@ The server reads the roster, attack shapes and encounter schedule from [the game
 - Hostile single-target casts acquire the closest valid opponent within range and line of sight if there is no living enemy selected. They respect a manual target even when it moves out of range. The cast keeps its target through the windup.
 - Backstep and Shadowstep let a Rogue pass behind a regular enemy. The enemy waits 450 ms before turning to pursue the Rogue. This does not interrupt an existing cast, slow a boss or prevent a response to a different target.
 - [Enemy attacks](server/app/game_data/enemy_attacks.json) use a fixed windup, at least 0.95 seconds. The server checks the center of each player's feet against the displayed circle, ring or round-ended lane at impact. Overlapping shapes in the same cast hit once. Stuns and caster deaths cancel pending attacks. A Plague Cultist's curse only ticks after the initial marked area connects.
-- Below half health, boss special cooldowns shorten by 26%. The four new bosses also add a move to their rotation. A short counterplay hint accompanies each special. Arena surges warn for 2.6 seconds in the Caldera and Tide arenas, cap at 120 raw damage and wait for boss specials to resolve. Caldera rotates lava fissures, volcanic vents and crossing faults. Tide rotates a breaking wave, a whirlpool with a safe eye and a lightning cluster. The wave travels for 2.4 seconds after the warning and can hit each player once. The existing 9 to 15 second schedule is unchanged.
+- Below half health, boss special cooldowns shorten by 26%. The four new bosses also add a move to their rotation. A short counterplay hint accompanies each special. Arena surges warn for 2.6 seconds in the Caldera and Tide arenas, cap at 360 raw damage against the party and 120 against enemies, and wait for boss specials to resolve. Caldera rotates lava fissures, volcanic vents and crossing faults. Tide rotates a breaking wave, a whirlpool with a safe eye and a lightning cluster. The wave travels for 2.4 seconds after the warning and can hit each player once. The existing 9 to 15 second schedule is unchanged.
 
 ### Learning the encounters
 
@@ -135,20 +151,22 @@ The server reads the roster, attack shapes and encounter schedule from [the game
 Run from the repository root with the server's Python environment. The script starts an isolated game with guest players and a simulated clock. It does not open a port or connect to a running game.
 
 ```sh
-python3 server/simulate_pve.py
+python3 server/simulate_pve.py --waves 75 --team warrior --team warrior,priest,hunter --team warrior,priest,hunter,mage,rogue --team hunter
 python3 server/simulate_pve.py --team mage --team warrior,priest,hunter --waves 10 --seed 66 --reaction 0.7
 ```
 
-With `--waves 75`, the default seed 22, a 20 Hz simulation and decisions every 200 ms, the first run for each party ignores warning zones. The second reacts to them after 450 ms. Both pursue visible enemies, cast abilities, choose upgrades and take the first relic offered. They wait through every break.
+The first command uses seed 22, a 20 Hz simulation and decisions every 200 ms. The first run for each party ignores warning zones. The second reacts to them after 450 ms. Both pursue visible enemies, cast abilities, choose upgrades and take the first relic offered. They wait through every break.
 
 | Party | Reaction | Outcome | Clears | Seconds | Damage taken | Healing | Deaths |
 |---|---|---|---:|---:|---:|---:|---:|
-| warrior | ignore | wipe 5 | 4 | 162 | 386 | 0 | 1 |
-| warrior | 0.45s | wipe 20 | 19 | 1139 | 1431 | 0 | 1 |
-| warrior, priest, hunter | ignore | wipe 5 | 4 | 228 | 1710 | 756 | 3 |
-| warrior, priest, hunter | 0.45s | beat 75 | 75 | 4047 | 6410 | 2336 | 0 |
-| warrior, priest, hunter, mage, rogue | ignore | wipe 5 | 4 | 214 | 2256 | 606 | 7 |
-| warrior, priest, hunter, mage, rogue | 0.45s | beat 75 | 75 | 4014 | 12635 | 4255 | 0 |
+| warrior | ignore | wipe 3 | 2 | 75 | 278 | 0 | 1 |
+| warrior | 0.45s | wipe 5 | 4 | 270 | 345 | 0 | 1 |
+| warrior, priest, hunter | ignore | wipe 3 | 2 | 89 | 1414 | 587 | 5 |
+| warrior, priest, hunter | 0.45s | wipe 10 | 9 | 598 | 4732 | 2749 | 4 |
+| warrior, priest, hunter, mage, rogue | ignore | wipe 2 | 1 | 54 | 1274 | 328 | 6 |
+| warrior, priest, hunter, mage, rogue | 0.45s | wipe 10 | 9 | 667 | 7319 | 4127 | 9 |
+| hunter | ignore | wipe 3 | 2 | 76 | 243 | 0 | 1 |
+| hunter | 0.45s | wipe 7 | 6 | 341 | 437 | 0 | 1 |
 
 These runs compare two scripted movement policies. They do not measure human completion rates, rendering performance or network delay. The bots have exact knowledge of visible danger geometry, make simple build choices and can lose time on cover.
 

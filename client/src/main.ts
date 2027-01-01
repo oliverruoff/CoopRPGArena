@@ -94,7 +94,7 @@ type GroundEffect = Danger & { id: string; type: string; sourceId?: string; abil
 type Upgrade = { rank?: number; maxRank?: number; id: string; name: string; choiceType?: string; abilityId?: string; description?: string; stat?: string; mode?: string; value?: number };
 type ClassData = { tankThreatMultiplier?: number; id: string; name: string; description: string; resourceType: string; startingResource: number; baseStats: Record<string, number>; statGrowth: Record<string, number>; startingAbilities: string[]; arenaDamageMultiplier?: number; damageMultipliers?: { auto: number; ability: number }; wand?: { school: string; pveScaling: number; pveMana: number } };
 type Ability = { pveLevel?: number; formSkill?: boolean; id: string; name: string; classId: string; slot: number; targetType: string; cooldown: number; resourceCost?: { type: string; amount: number }; castTime?: number; range?: number; requiredForm?: string; description?: string; effects?: Array<{ type: string; amount?: number; percent?: number; school?: string; scaling?: { stat: string; coefficient: number }; duration?: number; tickInterval?: number; slowPercent?: number; angle?: number; radius?: number; multiplier?: number; add?: number; stat?: string; center?: string; behindDistance?: number; stopDistance?: number; stunDuration?: number; form?: string; statMultipliers?: Record<string, number>; statAdds?: Record<string, number> }> };
-type CombatEvent = Partial<Danger> & { facing?: number; action?: string; team?: string; kind?:string; y?:number; firstBlood?:boolean; streak?:number; killerClass?:string; id: number; type: string; sourceId?: string; targetId?: string; abilityId?: string; castTime?: number; duration?: number; amount?: number; mana?: number; school?: string; status?: string; critical?: boolean; x?: number; z?: number; radius?: number };
+type CombatEvent = Partial<Danger> & { chainFromId?: string; chainIndex?: number; facing?: number; action?: string; team?: string; kind?:string; y?:number; firstBlood?:boolean; streak?:number; killerClass?:string; id: number; type: string; sourceId?: string; targetId?: string; abilityId?: string; castTime?: number; duration?: number; amount?: number; mana?: number; school?: string; status?: string; critical?: boolean; x?: number; z?: number; radius?: number };
 type MatchStats = { name: string; classId: string | null; spectator: boolean; level: number; damageDealt: number; healingDone: number; damageTaken: number; kills: number; deaths: number; biggestHit: number };
 type Snapshot = { attributes?: BuildState["attributes"]; buildPoints?: number; moltenFloors?: NaxxFloor[]; naxxFloors?: NaxxFloor[]; endMatchVote?: EndMatchVote; raid?: RaidState; raidGuide?: RaidChapter[]; mode?: string; arenaRadius?: number; enemyVision?: {range: number; halfAngle: number}; legacy?: LegacyState; type: string; you: string; reconnectToken?: string; matchState: string; countdown: number | null; players: Record<string, PlayerState>; enemies: Record<string, EnemyState>; mapObjects: MapObject[]; mapRevision?: number; groundEffects?: GroundEffect[]; wave: Wave & { zone?: Region }; abilities: Record<string, Ability>; classes: Record<string, ClassData>; upgrades: Upgrade[]; events: CombatEvent[]; matchStats: Record<string, MatchStats> };
 type IncomingSnapshot = Omit<Snapshot, "mapObjects" | "abilities" | "classes" | "upgrades" | "matchStats"> & { mapObjects?: MapObject[]; abilities?: Record<string, Ability>; classes?: Record<string, ClassData>; upgrades?: Upgrade[]; matchStats?: Record<string, MatchStats>; reconnectToken?: string; profileData?: ProfileData | null };
@@ -2502,6 +2502,14 @@ function startTechnique(event: CombatEvent) {
   }
   releases.push({ action, event, at: action.start + skill.contact * skill.ms });
 }
+function afterFlight(delay: number, anchor: TransformNode, hit: () => void) {
+  const launched = performance.now();
+  const observer = scene.onBeforeRenderObservable.add(() => {
+    if (performance.now() - launched < delay) return;
+    scene.onBeforeRenderObservable.remove(observer);
+    if (!anchor.isDisposed() && state?.matchState === "running") hit();
+  });
+}
 function releaseTechniques(now: number) {
   for (let i = releases.length - 1; i >= 0; i--) {
     const { action, event, at } = releases[i];
@@ -2534,6 +2542,13 @@ function releaseTechniques(now: number) {
     }
     const delay = flightTimes[id] ?? 0;
     const destination = atFeet.clone();
+    // The individual heal events carry the route, including a self-cast.
+    if (id === "shaman_chain_heal") continue;
+    if (id === "paladin_holy_shock") {
+      spells.holyShock(destination, event.kind === "heal");
+      lighting.pulse(destination, color, skill.radius);
+      continue;
+    }
     if(id==="warrior_concussive_slam"){
       const hit=actor.position.add(new Vector3(Math.sin(angle),0,Math.cos(angle)).scale(.98));
       hit.y=actor.metadata.floorY??0;
@@ -2583,12 +2598,7 @@ function releaseTechniques(now: number) {
           spells.flight(start,null,destination.subtract(side),id,delay);
         }
       }
-      const launched = performance.now();
-      const observer = scene.onBeforeRenderObservable.add(() => {
-        if (performance.now() - launched < delay) return;
-        scene.onBeforeRenderObservable.remove(observer);
-        if (!actor.isDisposed() && state?.matchState === "running") hit();
-      });
+      afterFlight(delay, actor, hit);
     } else hit();
   }
 }
@@ -2771,7 +2781,21 @@ function processEvents(events: CombatEvent[]) {
         (chain.jumps ??= []).push(next.position.clone());
     }
     if (event.type === "damage") { if (event.abilityId?.includes("arcane_missiles")) playArcaneMissileTick(event); playImpactEffect(event, false); playHitSound(event); }
-    if (event.type === "heal") { playImpactEffect(event, true); playHealSound(event); }
+    if (event.type === "heal") {
+      const target = event.abilityId === "shaman_chain_heal" && event.targetId && meshes.get(event.targetId);
+      if (target && event.chainFromId && event.chainIndex !== undefined) {
+        const delay = spells.chainHeal(meshes.get(event.chainFromId), target, event.chainIndex);
+        afterFlight(delay, target, () => {
+          const skill = techniques.shaman_chain_heal;
+          lighting.pulse(target.position, Color3.FromHexString(skill.tint), skill.radius);
+          playImpactEffect(event, true);
+          playHealSound(event);
+        });
+      } else {
+        playImpactEffect(event, true);
+        playHealSound(event);
+      }
+    }
   }
 }
 
@@ -2898,7 +2922,7 @@ function abilityIndicatorRadius(ability: Ability, me: PlayerState) {
   if (ability.range && ability.range > 0) {
     // The server measures targeted attacks to the nearest point of the
     // selected enemy. Ground placement and area sizes still use base reach.
-    const hostile = ability.targetType === "enemy" ||
+    const hostile = ability.targetType === "enemy" || (ability.targetType === "unit" && !me.allyTargetId) ||
       (ability.id === "druid_wild_charge" && me.form && me.form !== "none");
     const target = isRaidMode && !inSpire && hostile && me.targetId ? state?.enemies[me.targetId] : null;
     return ability.range + (target?.hitRadius ?? 0);
@@ -3098,7 +3122,7 @@ function renderClassAbility(ability: Ability) {
   return `<div class="classAbility"><span class="abilitySigil" data-ability-id="${ability.id}" style="--sigil:${sigil(ability.id)}"></span><div class="abilityCopy">
     <div class="classAbilityHeader"><b>${ability.name}</b>${key ? `<span class="classAbilityKey">${keyHtml(key)}</span>` : ""}</div>
     ${previewMetrics(ability)}
-    <div class="classAbilityTags">${!isRaidMode && ability.pveLevel ? `<span>Lv. ${ability.pveLevel}</span>` : ""}<span>${ability.targetType}</span>${ability.range ? `<span>${ability.range}m</span>` : ""}<span>${formatAbilityCooldown(abilityCooldown(ability, stats))} CD</span><span>${castTime ? castTime + "s cast" : "Instant"}</span></div>
+    <div class="classAbilityTags">${!isRaidMode && ability.pveLevel ? `<span>Lv. ${ability.pveLevel}</span>` : ""}<span>${ability.targetType === "unit" ? "Ally or enemy" : ability.targetType}</span>${ability.range ? `<span>${ability.range}m</span>` : ""}<span>${formatAbilityCooldown(abilityCooldown(ability, stats))} CD</span><span>${castTime ? castTime + "s cast" : "Instant"}</span></div>
     <p>${ability.description || abilityDescription(ability.id)}</p>
     ${effects ? `<div class="classAbilityEffects">${effects}</div>` : ""}</div>
   </div>`;
@@ -4519,6 +4543,11 @@ function projectToScreen(position: Vector3) {
   return {x,y,visible:z >= 0 && z <= 1 && x >= 0 && x <= screenSpace.width && y >= 0 && y <= screenSpace.height};
 }
 
+const waveBossBolts: Record<string, string> = {
+  arcane: "mage_arcane_missiles", fire: "warlock_immolate", frost: "mage_frostbolt",
+  lightning: "shaman_lightning_bolt", nature: "druid_wild_growth", shadow: "warlock_auto",
+};
+
 function playAutoAttackEffect(event: CombatEvent) {
   const source = event.sourceId ? meshes.get(event.sourceId) : null;
   const target = event.targetId ? meshes.get(event.targetId) ?? companionMeshes.get(event.targetId) : null;
@@ -4533,7 +4562,8 @@ function playAutoAttackEffect(event: CombatEvent) {
     if (event.kind === "arrow" || event.kind === "bolt") {
       const height = source.metadata.modelHeight ?? source.metadata.size * 1.6;
       const start = source.position.add(new Vector3(0, height * .64, 0));
-      const id = event.kind === "arrow" ? "hunter_auto" : event.school === "fire" ? "warlock_immolate" : "warlock_auto";
+      const bolt = sourceEnemy.boss && !isRaidMode ? waveBossBolts[event.school ?? ""] : undefined;
+      const id = event.kind === "arrow" ? "hunter_auto" : bolt ?? (event.school === "fire" ? "warlock_immolate" : "warlock_auto");
       spells.flight(start, target, target.position, id, 265);
       if (event.kind === "arrow") looseArrow(event);
       else shadowPulse(.028);
@@ -5050,6 +5080,8 @@ const specialReleases: Record<string, [Sample, number, number?, number?][]> = {
   druid_maim: [["whip", .56, 1.28], ["beast", .29, 1.6]],
   shaman_grounding_totem: [["grounding", .69], ["storm", .24, 1.51, .12]],
   shaman_spirit_wolves: [["spirits", .49, .85], ["spirits", .25, 1.11, .13]],
+  shaman_chain_heal: [["radiance", .32, .9]],
+  paladin_holy_shock: [["radiance", .5, 1.3], ["storm", .2, 1.4]],
   paladin_hand_of_freedom: [["freedom", .44], ["steel", .24, 1.53]],
   paladin_blessing_of_kings: [["kings", .4, 1.07], ["radiance", .28, .9, .06]],
   deathknight_death_pact: [["pact", .49], ["beast", .16, .69]],
@@ -5239,6 +5271,10 @@ function playHitSound(event: CombatEvent) {
 
 let lastHealAt = 0;
 function playHealSound(event: CombatEvent) {
+  if (event.abilityId === "shaman_chain_heal") {
+    foley(event, "radiance", .16, 1.1 + .1 * (event.chainIndex ?? 0), 0, "chain-heal");
+    return;
+  }
   if (event.abilityId === "enemy_chime" || event.abilityId === "enemy_mend") {
     const chime = event.abilityId === "enemy_chime";
     const source = meshes.get(event.sourceId || ""), target = meshes.get(event.targetId || "");

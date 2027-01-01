@@ -206,6 +206,7 @@ def test_heat_uses_armor_and_spacing_instead_of_role_or_loadout(raid):
     hero.stats["armor"] = 0
     game._tick_heat(boss, clock[0]+6)
     baseline = hero.dots[0]["amount"]
+    assert baseline == pytest.approx(20 * 1.15)
     before = hero.hp
     game._tick_player_dots_locked(hero, clock[0]+9)
     assert before - hero.hp == pytest.approx(baseline)
@@ -227,7 +228,7 @@ def test_heat_uses_armor_and_spacing_instead_of_role_or_loadout(raid):
     ally.x, ally.z = hero.x+7, hero.z
     boss.target_id = ally.id
     game._tick_heat(boss, clock[0]+20)
-    assert hero.dots[0]["amount"] == baseline + 8
+    assert hero.dots[0]["amount"] == pytest.approx(baseline + 8 * 1.15)
     assert ally.dots[0]["amount"] == baseline
     ally.x = hero.x + 8
     game._tick_heat(boss, clock[0]+27)

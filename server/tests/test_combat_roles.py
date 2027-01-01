@@ -134,6 +134,43 @@ def test_only_active_tanks_get_threat_and_mitigation_in_a_real_raid_pull(hero):
             assert damage == pytest.approx(100 / (1 + player.stats["armor"] / 100))
 
 
+@pytest.mark.parametrize("spell,base_threat,ticks", [
+    ("paladin_avengers_shield", 1.8, 1),
+    ("paladin_consecration", 1.6, 4),
+])
+def test_paladin_tank_threat_applies_to_every_bounce_and_aura_tick(spell, base_threat, ticks):
+    game = Game()
+    damage, tank = game.add_player_locked(), game.add_player_locked()
+    combat_stats.equip(damage, "paladin", "damage")
+    combat_stats.equip(tank, "paladin", "tank")
+    game._start_match_locked()
+    game.map_objects.clear()
+    game.enemies.clear()
+    pack = [game.spawn_enemy_locked("brute", {"x": x, "z": 0}) for x in (1, 2, 3)]
+    # A fourth enemy is close enough for another bounce but outside the aura.
+    spare = game.spawn_enemy_locked("brute", {"x": 6, "z": 0})
+
+    for player, multiplier in ((damage, 1), (tank, 4 * 2.5)):
+        player.x = player.z = 0
+        player.stats["critChance"] = 0
+        player.abilities, player.ability_slots = [spell], {spell: 1}
+        player.target_id = pack[0].id
+        for tick in range(ticks):
+            before = [(e.hp, e.threat.get(player.id, 0)) for e in pack]
+            if tick == 0:
+                game._cast_ability_locked(player, 1)
+            if spell == "paladin_consecration":
+                game._tick_player_auras_locked(player, player.auras[0]["nextTick"])
+            for enemy, (hp, threat) in zip(pack, before):
+                # Normalize by actual damage so weaker tank gear and ricochet
+                # falloff cannot disguise a missing or doubled threat bonus.
+                hit = hp - enemy.hp
+                assert hit > 0
+                assert enemy.threat[player.id] - threat == pytest.approx(hit * base_threat * multiplier)
+                assert enemy.target_id == player.id
+        assert player.id not in spare.threat and spare.hp == spare.max_health
+
+
 @pytest.mark.parametrize("hero", ["warrior", "paladin"])
 def test_arena_actual_weapon_and_spell_damage_use_power_and_unified_armor(hero):
     game = PvPGame()

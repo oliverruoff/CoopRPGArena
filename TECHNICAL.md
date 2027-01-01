@@ -110,6 +110,8 @@ Combat events (damage, heals, casts, deaths, status applications) are appended t
 
 Event types: `cast`, `cast_complete`, `cast_cancelled`, `auto_attack`, `damage`, `heal`, `death`, `status`, `enemy_alert`.
 
+Chain Heal emits an ordered `heal` event per recipient, even when the effective amount is zero. `sourceId` always identifies the caster. The client draws each link from `chainFromId` to `targetId` in `chainIndex` order, starting at zero.
+
 ---
 
 ## 3. Combat System
@@ -157,7 +159,7 @@ Each ability has an `effects[]` array. Each effect is processed independently:
 | `dot` | Damage over time: `amount` per `tickInterval` for `duration` seconds |
 | `slow` | Reduces movement speed by `slow_percent` for `duration` seconds |
 | `stun` | Freezes enemy for `duration` seconds (sets `slow_percent = 1.0`) |
-| `heal` | Heals ally, capped at maxHealth. Generates threat on all enemies. |
+| `heal` | Restores missing health. PvE threat uses effective healing. For effects with `jumps`, each recipient anchors the next range and sight check. `jumpFalloff` scales the heal before overhealing. |
 | `hot` | Heal over time: `amount` per `tickInterval` for `duration` seconds |
 | `shield` | Absorb shield on ally with expiry timestamp |
 | `resource` | Restores resource directly |
@@ -169,6 +171,7 @@ Each ability has an `effects[]` array. Each effect is processed independently:
 
 - `targetType: "enemy"` — requires enemy target
 - `targetType: "ally"` — requires ally target, falls back to self if none
+- `targetType: "unit"` — Holy Shock resolves to a heal for a selected ally, damage for an enemy or a self-heal with no target. An ally selection takes priority when a bot also tracks an enemy. The server validates only the selected effect and sends `heal` or `damage` in `cast_complete.kind`.
 - `targetType: "self"` — targets caster
 - AoE effects with `radius` hit all valid targets within radius of either `target` or `caster` (based on `center: "caster"` field)
 - Line-of-sight check: spells cannot hit through walls (`blocksSight` objects)
@@ -193,6 +196,7 @@ Every action generates threat on enemies:
 | Action | Threat |
 |---|---|
 | Damage dealt | `damage * threatMultiplier` per enemy hit, multiplied by 4 for shield users, bears and Death Knights in Frost Presence |
+| Tank spell bonus | `extraTankThreat` multiplies each hit after the tank multiplier. It defaults to 1 and is 2.5 for Avenger's Shield and Consecration. |
 | Healing done | `healed * 0.5` split among engaged enemies |
 | Taunting Blow | Starts at the current leader’s threat and adds the hit with a 3× multiplier |
 
@@ -317,15 +321,11 @@ Actual spawn counts scale with player count: `ceil(baseCount × (0.45 + 0.18 × 
 
 ### 6.3 Wave Scaling
 
-Per-wave multipliers applied to each spawned enemy:
+[Endless Waves](server/app/encounters.py) uses the actual wave number throughout repeat rotations. The enemy damage multiplier is `1.25 + 0.20 × (wave − 1)` before elite bonuses. Both individual spawns and the pack health budget use the health curve from `wave_multipliers`. Base XP scales by `1 + 0.05 × (wave − 1)` before the party adjustment.
 
-```
-health = base × (1 + (wave - 1) × 0.12)
-damage = base × (1 + (wave - 1) × 0.08)
-xp     = base × (1 + (wave - 1) × 0.05)
-```
+For wave encounters, `_warn_locked` applies `waveTelegraphDamage` once when creating a ground warning. The effect carries the party damage. Arena surges retain their original damage against enemies in `_enemyDamage`. Direct auto attacks skip this multiplier.
 
-At wave 9: health ×1.96, damage ×1.64, xp ×1.40.
+[Raids](server/app/raid.py) use their own damage curve. `_scale_raid_enemy` applies `raidScaling.damage` at spawn. Fixed and health-based mechanics use `_mechanic_damage` separately to avoid scaling enemy damage twice. See [raid difficulty](BALANCE.md#raid-difficulty).
 
 ### 6.4 Enemy AI
 
@@ -333,7 +333,7 @@ At wave 9: health ×1.96, damage ×1.64, xp ×1.40.
 2. **Vision check**: 55-degree cone, 11-unit range, line-of-sight check (walls, trees, and tubes block; bushes don't).
 3. **Alert**: On first sight of a player, emit `enemy_alert` event, target closest player.
 4. **Chase**: Move toward highest-threat target at full speed.
-5. **Attack**: When within `attackRange`, attack on cooldown.
+5. **Attack** when within `attackRange` and ready. Wave bosses can also fire at visible targets beyond normal range while pursuing them. `rangedSchool` sets the bolt's school and `waveBossRangedAuto` sets its range and damage multiplier. Both attack types share `auto_attack_at`.
 6. **Stunned**: Skip all AI processing (movement + attack).
 7. **Slowed**: Movement speed reduced by `slow_percent`.
 

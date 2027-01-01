@@ -395,8 +395,8 @@ def test_health_does_not_increase_incoming_damage_and_armor_precedes_absorption(
     raid._start_enemy_cast_locked(boss, tank, "boss_earthquake", clock[0])
     assert len(raid.ground_effects) == 1
     raid._resolve_warnings_locked(clock[0] + 2.65)
-    assert tank.hp == pytest.approx(10000 - (285 / 1.5 - 100))
-    assert caster.hp == pytest.approx(3000 - 285)
+    assert tank.hp == pytest.approx(10000 - (285 * 1.15 / 1.5 - 100))
+    assert caster.hp == pytest.approx(3000 - 285 * 1.15)
 
 
 def test_guard_boss_basic_and_boss_special_multipliers_are_raid_only(clock):

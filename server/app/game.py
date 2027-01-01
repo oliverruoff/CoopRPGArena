@@ -165,8 +165,11 @@ class Enemy:
 class Game:
     manual_pulls = False
     mastery_enabled = True
-    heavy_hit_limit = .50
-    heavy_burst_limit = .56
+    wave_telegraphs = True
+    # A missed ground warning can nearly kill a full-health player.
+    # Overlaps within the same dodge window still leave a chance to recover.
+    heavy_hit_limit = .90
+    heavy_burst_limit = .95
 
     def __init__(self, store: ProfileStore | None = None) -> None:
         self.constants = load_json("constants.json")
@@ -1112,6 +1115,14 @@ class Game:
                 continue
             dist = self._distance(enemy, target)
             if dist > enemy.attack_range or self._line_of_sight_blocked_locked(enemy.x, enemy.z, target.x, target.z):
+                # Wave bosses can fire while pursuing. Share the swing clock with
+                # close attacks so stepping across the range boundary never doubles up.
+                if enemy.boss and dist > enemy.attack_range and (school := self.bosses[enemy.type].get("rangedSchool")):
+                    if enemy.auto_attack_at is None:
+                        enemy.auto_attack_at = now + enemy.attack_interval * .5
+                    if (now >= enemy.auto_attack_at and dist <= self.constants["waveBossRangedAuto"]["range"]
+                            and not self._line_of_sight_blocked_locked(enemy.x, enemy.z, target.x, target.z)):
+                        self._enemy_auto_attack_locked(enemy, target, now, ranged_school=school)
                 self._pursue_locked(enemy, target, now, dt, hazards)
             elif now >= enemy.attack_at:
                 data = self.bosses[enemy.type] if enemy.boss else self.enemies_data[enemy.type]
@@ -1123,18 +1134,23 @@ class Game:
                 # or a blocked line of sight always takes priority over a swing.
                 self._enemy_auto_attack_locked(enemy, target, now)
 
-    def _enemy_auto_attack_locked(self, enemy: Enemy, target: Player, now: float) -> None:
+    def _enemy_auto_attack_locked(self, enemy: Enemy, target: Player, now: float, *, ranged_school: str | None = None) -> None:
         if tactics.protected(target, now) or self._is_ice_blocked_locked(target, now):
             return
         data = self.bosses[enemy.type] if enemy.boss else self.enemies_data[enemy.type]
         basic = data.get("basic", "enemy_swing")
-        kind = "arrow" if basic == "enemy_volley" else "bolt" if enemy.attack_range >= 5 else "melee"
-        school = self.enemy_attacks[basic]["school"] if kind == "bolt" else "physical"
+        if ranged_school:
+            kind, school = "bolt", ranged_school
+            multiplier = self.constants["waveBossRangedAuto"]["damage"]
+        else:
+            kind = "arrow" if basic == "enemy_volley" else "bolt" if enemy.attack_range >= 5 else "melee"
+            school = self.enemy_attacks[basic]["school"] if kind == "bolt" else "physical"
+            multiplier = self.constants["pveEnemyAutoDamage"]
         disarmed = tactics.active(enemy, tactics.DISARM, now)
         if (disarmed and not enemy.boss) or (kind == "bolt" and tactics.silenced(enemy, now)):
             return
         enemy.auto_attack_at = now + enemy.attack_interval
-        raw = enemy.damage * self.constants["pveEnemyAutoDamage"]
+        raw = enemy.damage * multiplier
         if disarmed:
             raw *= .7
         image = None if enemy.boss else self._mirror_target_locked(enemy, target, now)
@@ -1426,6 +1442,8 @@ class Game:
         attack = self.enemy_attacks[ability_id]
         impact = now + attack["windup"]
         group = self._ground_effect_seq + 1
+        base_damage = damage * attack.get("power", 1)
+        party_damage = base_damage * self.constants["waveTelegraphDamage"] if self.wave_telegraphs else base_damage
         # All parts of one cast share a hit list, including across moving wave ticks.
         hit_ids: set[str] = set()
         for shape in shapes:
@@ -1434,9 +1452,12 @@ class Game:
                 "id": f"warning_{self._ground_effect_seq}", "type": attack.get("type", "enemy_strike"),
                 "telegraph": True, "group": group, "sourceId": source_id, "abilityId": ability_id, "_hit": hit_ids,
                 "radius": attack["radius"], "innerRadius": attack.get("innerRadius", 0), **shape,
-                "school": attack["school"], "damage": damage * attack.get("power", 1),
+                "school": attack["school"], "damage": party_damage,
                 "duration": attack["windup"], "impactAt": impact, "expiresAt": impact,
             })
+            if source_id == "arena":
+                # Luring a boss into a surge should not speed up the kill.
+                self.ground_effects[-1]["_enemyDamage"] = base_damage
             if attack.get("travel"):
                 self.ground_effects[-1].update(travel=attack["travel"], expiresAt=impact + attack["travel"])
 
@@ -1524,7 +1545,7 @@ class Game:
         for enemy, effect in arena_hits:
             if enemy.id not in self.enemies:
                 continue
-            damage = self._mitigate(effect["damage"], enemy.armor)
+            damage = self._mitigate(effect["_enemyDamage"], enemy.armor)
             tactics.release(enemy, tactics.BREAKABLE, now)
             enemy.hp = max(0, enemy.hp - damage)
             self._emit_locked({"type": "damage", "sourceId": "arena", "targetId": enemy.id,
@@ -1559,9 +1580,9 @@ class Game:
         ability = effect["abilityId"]
         raw = effect["damage"] * scale
         melee = ability in {"enemy_swing", "enemy_pierce"} or effect.get("kind") == "melee"
-        return self._incoming_hit_locked(player, raw, now,
-                                         heavy=effect["sourceId"] == "arena" or ability.startswith("boss_"),
-                                         melee=source if melee else None)
+        heavy = (self.wave_telegraphs and effect.get("telegraph", False)
+                 or effect["sourceId"] == "arena" or ability.startswith("boss_"))
+        return self._incoming_hit_locked(player, raw, now, heavy=heavy, melee=source if melee else None)
 
     def _apply_curse_locked(self, target: Player, effect: dict, now: float) -> None:
         ability, source = effect["abilityId"], effect["sourceId"]
@@ -1760,7 +1781,7 @@ class Game:
             return tactics.cancel_ice_block(self, player, now, pvp=False)
         if player.casting or player.charge:
             return self._reject_cast_locked(player, ability_id, "casting")
-        ability = self.abilities[ability_id]
+        ability = tactics.selected_spell(player, self.abilities[ability_id])
         if now < player.global_cooldown_until or now < player.cooldowns.get(ability_id, 0):
             return self._reject_cast_locked(player, ability_id, "cooldown")
         if not self._ability_form_allowed_locked(player, ability):
@@ -1795,6 +1816,8 @@ class Game:
             target = player if ability["targetType"] == "self" else self.players.get(player.ally_target_id or player.id)
         # Friendly spells that require an ally target fall back to self if no valid ally is selected.
         if ability["targetType"] == "ally":
+            if ability_id in tactics.REQUIRE_LIVING_ALLY and not tactics.living_ally(player, target, now, False):
+                return self._reject_cast_locked(player, ability_id, "target")
             if target and not self._is_present_locked(target):
                 return
             target = target or player
@@ -1842,11 +1865,15 @@ class Game:
     def _finish_cast_locked(self, player: Player, ability_id: str, target_id: str | None, started_cast: bool = False) -> None:
         now = time.monotonic()
         ability = self.abilities[ability_id]
+        if ability["targetType"] == "unit":
+            ability = tactics.unit_spell(ability, friendly=not target_id or target_id in self.players)
         cost = self._ability_cost_locked(player, ability)
         if player.dead or player.resource < cost or (not started_cast and now < player.global_cooldown_until) or now < player.cooldowns.get(ability_id, 0) or not self._ability_form_allowed_locked(player, ability):
             return
         target = player if ability["targetType"] == "self" else self.enemies.get(target_id or "") if ability["targetType"] == "enemy" else self.players.get(target_id or player.id)
         if ability["targetType"] == "ally":
+            if ability_id in tactics.REQUIRE_LIVING_ALLY and not tactics.living_ally(player, target, now, False):
+                return self._reject_cast_locked(player, ability_id, "target")
             if target and not self._is_present_locked(target):
                 return
             target = target or player
@@ -1870,6 +1897,8 @@ class Game:
             player.global_cooldown_until = now + self.constants["globalCooldown"] * (1 - cdr)
         if ability_id != "warrior_charge":
             event = {"type": "cast_complete", "sourceId": player.id, "targetId": getattr(target, "id", None), "abilityId": ability_id}
+            if self.abilities[ability_id]["targetType"] == "unit":
+                event["kind"] = ability["effects"][0]["type"]
             if any(e["type"] == "cone_damage" for e in ability["effects"]):
                 event["facing"] = player.facing
             self._emit_locked(event)
@@ -1938,6 +1967,8 @@ class Game:
             elif effect["type"] == "stun":
                 for target in enemy_targets:
                     self._stun_enemy_locked(player, target, ability_id, effect.get("duration", 2), now)
+            elif effect["type"] == "heal" and effect.get("jumps"):
+                tactics.chain_heal(self, player, target, effect, amount, now, False)
             elif effect["type"] == "heal":
                 for target in ally_targets:
                     if target.dead or (target is player and effect.get("excludeCaster")):
@@ -1946,7 +1977,7 @@ class Game:
                     target.hp += healed
                     player.healing_done += healed
                     self._healing_threat_locked(player, healed)
-                    self._emit_locked({"type": "heal", "sourceId": player.id, "targetId": target.id, "amount": round(healed, 1), "school": "holy"})
+                    self._emit_locked({"type": "heal", "sourceId": player.id, "targetId": target.id, "amount": round(healed, 1), "school": "holy", "abilityId": ability_id})
             elif effect["type"] == "heal_percent":
                 for target in ally_targets:
                     if target.dead:
@@ -2643,6 +2674,8 @@ class Game:
                 self._emit_locked({"type": "enemy_alert", "sourceId": enemy.id, "targetId": player.id})
             if combat_stats.is_tank(player):
                 threat_multiplier *= self.constants["tankThreatMultiplier"]
+                if ability_id in self.abilities:
+                    threat_multiplier *= self.abilities[ability_id].get("extraTankThreat", 1)
             # Taunting Blow can recover a lost boss even late in a fight.
             base = max(enemy.threat.values(), default=0) if ability_id == "warrior_taunting_blow" else enemy.threat.get(player.id, 0)
             enemy.threat[player.id] = base + damage * threat_multiplier

@@ -190,7 +190,8 @@ class MoltenCore(CorePopulation, RaidGame):
                 # The threat holder can move the hot spot away from allies.
                 # Each tick uses the normal armor and shield rules.
                 close = target and hero is not target and self._distance(hero, target) < 8
-                self._dot_locked(hero, boss, "mc_heat", intensity + (8 if close else 0), "fire", 3, 6.1, now)
+                self._dot_locked(hero, boss, "mc_heat", self._mechanic_damage(intensity + (8 if close else 0)),
+                                 "fire", 3, 6.1, now)
 
     def _surface_locked(self, now):
         super()._surface_locked(now)

@@ -654,7 +654,96 @@ def test_mind_flay_extends_only_own_pain(arena):
     assert victim.slow_percent == .4
 
 
-def test_pve_blessings_persist_through_level_up_and_expire_independently():
+def test_holy_shock_learned_in_waves_heals_or_damages_one_target_while_moving(arena):
+    _, _, _, stamp = arena
+    game = Game()
+    paladin, ally = game.add_player_locked(), game.add_player_locked()
+    paladin.class_id, ally.class_id = "paladin", "hunter"
+    game._start_match_locked()
+    game.map_objects.clear()
+    game._give_xp_locked(paladin, 100)
+    key = "paladin_holy_shock"
+    game._choose_upgrade_locked(paladin, "learn:" + key)
+    slot = paladin.ability_slots[key]
+    cost = game.abilities[key]["resourceCost"]["amount"]
+    assert cost > game.abilities["paladin_flash_of_light"]["resourceCost"]["amount"]
+    paladin.input = {"right": True}
+    paladin.x = paladin.z = ally.z = 0
+    ally.x = 2
+    paladin.hp = ally.hp = 10
+    enemy = game.spawn_enemy_locked("brute", {"x": 4, "z": 0})
+    hp = enemy.hp
+    mana = paladin.resource
+    paladin.ally_target_id = ally.id
+    game._cast_ability_locked(paladin, slot)
+    assert not paladin.casting and paladin.resource == mana - cost
+    assert ally.hp > 10 and paladin.hp == 10 and enemy.hp == hp
+    healed = ally.hp
+
+    paladin.ally_target_id, paladin.target_id = None, enemy.id
+    stamp[0] = paladin.global_cooldown_until
+    game._cast_ability_locked(paladin, slot)
+    assert enemy.hp == hp and paladin.resource == mana - cost
+    stamp[0] = paladin.cooldowns[key]
+    game._cast_ability_locked(paladin, slot)
+    assert enemy.hp < hp and ally.hp == healed and paladin.hp == 10
+    assert paladin.resource == mana - 2 * cost
+    assert [(e["kind"], e["targetId"]) for e in game.events
+            if e["type"] == "cast_complete" and e["abilityId"] == key] == [("heal", ally.id), ("damage", enemy.id)]
+
+
+def test_arena_holy_shock_respects_target_preparation_and_counters(arena):
+    game, add, cast, stamp = arena
+    paladin, ally, foe = add("paladin"), add("hunter"), add("warrior", "red")
+    key = "paladin_holy_shock"
+    game._toggle_build_locked(paladin, "spell:" + key)
+    slot = paladin.ability_slots[key]
+    paladin.hp = ally.hp = 10
+    paladin.resource = paladin.stats["maxResource"]
+    game.gates_open_at = stamp[0] + 3
+    game._select_target_locked(paladin, foe.id)
+    game._cast_locked(paladin, slot, None)
+    assert game.events[-1]["status"] == "early_attack" and key not in paladin.cooldowns
+    game._select_target_locked(paladin, ally.id)
+    game._cast_locked(paladin, slot, None)
+    assert ally.hp > 10 and paladin.hp == 10
+
+    stamp[0] = paladin.cooldowns[key]
+    paladin.ally_target_id = None
+    game._cast_locked(paladin, slot, None)
+    assert paladin.hp > 10
+    stamp[0] = paladin.cooldowns[key]
+    hp = paladin.hp
+    cast(paladin, key, foe)
+    assert foe.hp < foe.stats["maxHealth"] and paladin.hp == hp
+    assert game.events[-1]["school"] == "holy"
+    stamp[0] = paladin.cooldowns[key]
+    cast(foe, tactics.REFLECT, foe)
+    cast(paladin, key, foe)
+    # Reflection must return only the offensive half of the spell.
+    assert len([e for e in game.events if e["type"] == "damage" and e["abilityId"] == tactics.REFLECT]) == 1
+
+
+@pytest.mark.parametrize("key", ["paladin_blessing_of_might", tactics.KINGS])
+def test_paladin_blessings_last_five_minutes_and_only_need_global_cooldown(arena, key):
+    game, add, _, stamp = arena
+    paladin, ally = add("paladin"), add("hunter")
+    paladin.resource = paladin.stats["maxResource"]
+    paladin.ability_slots = {key: 1}
+    game._select_target_locked(paladin, ally.id)
+    game._cast_locked(paladin, 1, None)
+    first = tactics.active(ally, key, stamp[0])
+    assert first["endAt"] == stamp[0] + 300
+    game._select_target_locked(paladin, paladin.id)
+    game._cast_locked(paladin, 1, None)
+    assert not tactics.active(paladin, key, stamp[0])
+    stamp[0] = paladin.global_cooldown_until
+    game._cast_locked(paladin, 1, None)
+    assert tactics.active(paladin, key, stamp[0])["endAt"] == stamp[0] + 300
+
+
+def test_pve_blessings_persist_through_level_up_and_expire_independently(arena):
+    _, _, _, stamp = arena
     game = Game()
     paladin, ally = game.add_player_locked(), game.add_player_locked()
     paladin.class_id, ally.class_id = "paladin", "hunter"
@@ -662,16 +751,16 @@ def test_pve_blessings_persist_through_level_up_and_expire_independently():
     before = ally.stats["attackPower"]
     now = time.monotonic()
     for key in ["paladin_blessing_of_might", tactics.KINGS]:
-        paladin.global_cooldown_until = 0
         game._finish_cast_locked(paladin, key, ally.id)
+        stamp[0] += 2
     game._give_xp_locked(ally, 100)
     base = before + game.classes["hunter"]["statGrowth"]["attackPower"]
     assert ally.stats["attackPower"] == pytest.approx(base * 1.1 * 1.12)
-    game._tick_stat_buffs_locked(ally, now + 61)
+    game._tick_stat_buffs_locked(ally, now + 299)
     assert ally.stats["attackPower"] == pytest.approx(base * 1.1 * 1.12)
-    game._tick_stat_buffs_locked(ally, now + 121)
-    assert ally.stats["attackPower"] == pytest.approx(base * 1.12)
     game._tick_stat_buffs_locked(ally, now + 301)
+    assert ally.stats["attackPower"] == pytest.approx(base * 1.1)
+    game._tick_stat_buffs_locked(ally, now + 303)
     assert ally.stats["attackPower"] == pytest.approx(base)
 
 
@@ -715,7 +804,8 @@ def test_pve_bolt_counter_does_not_consume_on_ground_effect(hero, skill):
     now = time.monotonic()
     game._finish_cast_locked(player, skill, player.id)
     for attack in ("enemy_small_meteor", "enemy_bolt"):
-        game._warn_locked(enemy.id, attack, [{"x": 0, "z": 0}], 4 if attack == "enemy_small_meteor" else 20, now - 2)
+        # A nonlethal meteor can damage the totem without using its interception.
+        game._warn_locked(enemy.id, attack, [{"x": 0, "z": 0}], 2 if attack == "enemy_small_meteor" else 20, now - 2)
         game._resolve_warnings_locked(now + .01)
         if attack == "enemy_small_meteor":
             assert player.hp < hp

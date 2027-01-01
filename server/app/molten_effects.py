@@ -111,7 +111,8 @@ class MoltenEffects:
     def _reflect_locked(self, player, guard, raw, now):
         # A reflected area spell has a single return hit, not one per elite.
         if not tactics.active(player, "mc_reflected", now):
-            self._dot_locked(player, guard, "mc_reflected", min(raw * .4, player.stats["maxHealth"] * .18),
+            reflected = self._mechanic_damage(min(raw * .4, player.stats["maxHealth"] * .18))
+            self._dot_locked(player, guard, "mc_reflected", reflected,
                              "arcane", .55, 1, now)
 
     def _tick_player_dots_locked(self, player, now):
@@ -144,7 +145,7 @@ class MoltenEffects:
             self._upsert_active_effect_locked(player, source.id, key, "debuff", 10, now)
             return 0
         if key == "boss_doom":
-            self._dot_locked(player, source, key, self.boss_attacks[key]["minDamage"], "shadow", 5, 5.5, now,
+            self._dot_locked(player, source, key, self._mechanic_damage(self.boss_attacks[key]["minDamage"]), "shadow", 5, 5.5, now,
                              heavy=True)
             return 0
         if key == "boss_ignite_mana":

@@ -69,6 +69,55 @@ def test_ranged_auto_requires_clear_sight_and_applies_shields_then_death(unit, k
     assert player.dead and player.deaths == 1
 
 
+@pytest.mark.parametrize("unit", ["arena_overlord", "tidecaller", "storm_drake", "thorn_king",
+                                  "sun_empress", "void_hydra", "hourglass"])
+def test_wave_boss_fires_repeatedly_while_chasing_a_hunter(unit):
+    game, hunter, _ = fight(Game, "hunter")
+    game.enemies.clear()
+    boss = game.spawn_enemy_locked(unit, dict(x=18, z=0))
+    boss.alerted, boss.target_id, boss.special_attack_at = True, hunter.id, float("inf")
+    now = time.monotonic()
+    before = hunter.hp
+    game._tick_enemies_locked(now, .05)
+    assert boss.x < 18 and boss.auto_attack_at > now and hunter.hp == before
+    for i in range(2):
+        x = boss.x
+        hunter.x = x - 18
+        game._tick_enemies_locked(boss.auto_attack_at, .05)
+        assert boss.x < x
+        hit = .75 * boss.damage * 100 / (100 + hunter.stats["armor"])
+        assert before - hunter.hp == pytest.approx((i + 1) * hit)
+    shots = [e for e in game.events if e["type"] == "auto_attack"]
+    assert len(shots) == 2
+    assert all(e["sourceId"] == boss.id and e["targetId"] == hunter.id and e["kind"] == "bolt"
+               and e["school"] == game.bosses[unit]["rangedSchool"] for e in shots)
+
+
+def test_wave_boss_shot_obeys_cover_range_and_shared_melee_timer():
+    game, hunter, _ = fight(Game, "hunter")
+    game.enemies.clear()
+    boss = game.spawn_enemy_locked("arena_overlord", dict(x=25, z=0))
+    boss.alerted, boss.target_id, boss.special_attack_at = True, hunter.id, float("inf")
+    now = time.monotonic()
+    boss.auto_attack_at, boss.attack_at = now, now + 30
+    before = hunter.hp
+    game._tick_enemies_locked(now, .05)
+    assert hunter.hp == before
+    boss.x = 18
+    game.map_objects = [dict(x=9, z=0, radius=1, blocksSight=True)]
+    game._tick_enemies_locked(now + .1, .05)
+    assert hunter.hp == before and boss.auto_attack_at == now
+    game.map_objects.clear()
+    game._tick_enemies_locked(now + .2, .05)
+    after = hunter.hp
+    assert after < before
+    boss.x = 1
+    game._tick_enemies_locked(now + .3, .05)
+    assert hunter.hp == after
+    game._tick_enemies_locked(boss.auto_attack_at, .05)
+    assert [e["kind"] for e in game.events if e["type"] == "auto_attack"] == ["bolt", "melee"]
+
+
 @pytest.mark.parametrize("kind", [Game, RaidGame, SpireGame, NaxxGame, PvPGame])
 @pytest.mark.parametrize("hero,school,spell", [("mage", "arcane", "mage_fireball"),
                                                 ("priest", "holy", "priest_smite"),

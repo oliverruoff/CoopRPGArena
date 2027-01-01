@@ -241,6 +241,67 @@ async def test_druid_bot_uses_temporary_form_slots(kind, role, form, attack, clo
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("kind", [RaidGame, PvPGame])
+@pytest.mark.parametrize("gap", [7, 9])
+async def test_shaman_weights_chain_heal_by_distance_between_wounded_allies(kind, gap, clock):
+    game, human = lobby(kind)
+    healer = await recruit(game, human, "shaman", "healer")
+    other = await recruit(game, human, "warrior", "damage")
+    if kind is PvPGame:
+        await recruit(game, human, "warrior", "tank", "enemy")
+    start(game, human)
+    human.x, other.x = 9, 9 - gap
+    human.hp *= .7
+    other.hp *= .8
+    bots.drive(game, healer, clock[0], kind is PvPGame)
+    assert healer.ally_target_id == human.id
+    assert healer.casting["abilityId"] == (tactics.CHAIN_HEAL if gap <= 8 else "shaman_healing_wave")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", [RaidGame, PvPGame])
+async def test_paladin_healer_shocks_a_wounded_ally_while_tracking_an_enemy(kind, clock):
+    game, human = lobby(kind)
+    healer = await recruit(game, human, "paladin", "healer")
+    if kind is PvPGame:
+        foe = await recruit(game, human, "warrior", "tank", "enemy")
+    start(game, human)
+    if kind is RaidGame:
+        foe = game.spawn_enemy_locked("mc_11658", dict(x=4, z=0))
+    foe.x, human.x = 4, 9
+    human.hp *= .4
+    before = human.hp, foe.hp
+    bots.drive(game, healer, clock[0], kind is PvPGame)
+    assert healer.ally_target_id == human.id and healer.target_id == foe.id
+    assert "paladin_holy_shock" in healer.cooldowns and not healer.casting
+    assert human.hp > before[0] and foe.hp == before[1]
+    clock[0] = healer.global_cooldown_until
+    human.hp *= .7
+    bots.drive(game, healer, clock[0], kind is PvPGame)
+    assert healer.casting["abilityId"] == "paladin_flash_of_light"
+
+
+@pytest.mark.asyncio
+async def test_paladin_tank_uses_shield_for_ordered_pull_then_consecrates_in_melee(clock):
+    game, human = lobby(RaidGame)
+    tank = await recruit(game, human, "paladin", "tank")
+    start(game, human)
+    foe = game.spawn_enemy_locked("mc_11658", dict(x=14, z=0))
+    await game.handle_message(human.id, dict(type="raid_pull", target=foe.id))
+    for _ in range(2):
+        clock[0] += .05
+        game._tick_players_locked(clock[0], .05)
+    assert game._target_distance(tank, foe) > 10
+    assert "paladin_avengers_shield" in tank.cooldowns and foe.threat[tank.id] > 0
+    foe.x = 2
+    # A missing blessing may consume one global cooldown before the attack.
+    for _ in range(2):
+        clock[0] = tank.global_cooldown_until
+        bots.drive(game, tank, clock[0], False)
+    assert "paladin_consecration" in tank.cooldowns
+
+
+@pytest.mark.asyncio
 async def test_pvp_healer_restores_ally_tank_intervenes_and_damage_favors_enemy_healer(clock):
     game, human = lobby(PvPGame)
     healer = await recruit(game, human, "priest", "healer")

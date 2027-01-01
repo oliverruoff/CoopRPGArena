@@ -26,6 +26,9 @@ BLIND = "rogue_blind"
 DISARM = "rogue_dismantle"
 CYCLONE = "druid_cyclone"
 WILD = "druid_wild_charge"
+CHAIN_HEAL = "shaman_chain_heal"
+HOLY_SHOCK = "paladin_holy_shock"
+REQUIRE_LIVING_ALLY = {CHAIN_HEAL, HOLY_SHOCK}
 FREEDOM = "paladin_hand_of_freedom"
 KINGS = "paladin_blessing_of_kings"
 PACT = "deathknight_death_pact"
@@ -88,6 +91,20 @@ def ability_cost(player, ability: dict) -> float:
         return 0
     amount = ability.get("resourceCost", {}).get("amount", 0)
     return max(0, amount * player.stats.get("resourceCostMultiplier", 1))
+
+
+def unit_spell(ability, *, friendly):
+    """Resolve Holy Shock before checking attacks, counters or healing targets."""
+    kind = "heal" if friendly else "damage"
+    return dict(ability, targetType="ally" if friendly else "enemy",
+                effects=[effect for effect in ability["effects"] if effect["type"] == kind])
+
+
+def selected_spell(player, ability):
+    if ability["targetType"] != "unit":
+        return ability
+    # Bots can retain an enemy while temporarily selecting a wounded ally.
+    return unit_spell(ability, friendly=bool(player.ally_target_id) or not player.target_id)
 
 
 def active(actor, key, now, owner=None):
@@ -199,6 +216,39 @@ def can_see(game, source, target, pvp):
     if pvp:
         return game._has_los_locked(source, target)
     return not game._line_of_sight_blocked_locked(source.x, source.z, target.x, target.z)
+
+
+def living_ally(source, ally, now, pvp):
+    return (ally is not None and not ally.dead and not ally.spectator and ally.disconnected_at is None
+            and (not pvp or (ally.team == source.team and not ally.surrendered)) and not protected(ally, now))
+
+
+def chain_heal(game, source, target, effect, amount, now, pvp):
+    """Resolve each jump from its predecessor, keeping healing credit on the caster."""
+    visited = set()
+    previous = source
+    for index in range(effect["jumps"] + 1):
+        visited.add(target.id)
+        healed = min(target.stats["maxHealth"] - target.hp, amount) if pvp else game._heal_amount_locked(target, amount)
+        healed = max(0, healed)
+        target.hp += healed
+        source.healing_done += healed
+        if not pvp:
+            game._healing_threat_locked(source, healed)
+        # Include overhealed links so the client can draw a continuous path.
+        game._emit_locked(dict(type="heal", sourceId=source.id, targetId=target.id, abilityId=CHAIN_HEAL,
+                               amount=round(healed, 1), school=effect["school"], chainFromId=previous.id,
+                               chainIndex=index))
+        if index == effect["jumps"]:
+            break
+        previous = target
+        candidates = (ally for ally in game.players.values()
+                      if ally.id not in visited and living_ally(source, ally, now, pvp)
+                      and game._distance(previous, ally) <= effect["jumpRange"] and can_see(game, previous, ally, pvp))
+        target = min(candidates, key=lambda a: (a.hp >= a.stats["maxHealth"], game._distance(previous, a)), default=None)
+        if target is None:
+            break
+        amount *= effect["jumpFalloff"]
 
 
 def apply_stats(game, source, target, key, values, duration, now, pvp):
@@ -923,7 +973,7 @@ def apply(game, source, target, ability, now, pvp):
             clear_slows(game, target, now, True)
         apply_stats(game, source, target, key, {"moveSpeed": 1.15}, 4, now, pvp)
     elif key == KINGS:
-        apply_stats(game, source, target, key, KING_STATS, 120, now, pvp)
+        apply_stats(game, source, target, key, KING_STATS, ability["effects"][0]["duration"], now, pvp)
     elif key == PACT:
         maximum = source.stats["maxHealth"]
         dark.restore(game, source, maximum * .25, key, pvp)

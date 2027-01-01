@@ -90,7 +90,19 @@ def test_boss_auto_attack_is_separate_from_specials(kind, room):
     assert not tank.damage_taken and not raid.ground_effects
 
 
-def test_wave_boss_uses_ordinary_mitigation_and_original_half_health_cap():
+@pytest.mark.parametrize("kind", [MoltenCore, NaxxGame, SpireGame])
+def test_raid_boss_does_not_gain_wave_pursuit_shots(kind):
+    raid, boss, mage, tank = encounter(kind, 1)
+    raid.map_objects.clear()
+    now = time.monotonic()
+    mage.z = tank.z = boss.z - 18
+    boss.auto_attack_at, boss.special_attack_at = now, now + 30
+    raid._tick_enemies_locked(now, .05)
+    assert boss.auto_attack_at == now
+    assert not any(e["type"] == "auto_attack" and e["sourceId"] == boss.id for e in raid.events)
+
+
+def test_wave_boss_warning_triples_damage_before_mitigation_and_caps_at_ninety_percent():
     game = Game()
     hero = game.add_player_locked()
     hero.class_id = "mage"
@@ -100,14 +112,14 @@ def test_wave_boss_uses_ordinary_mitigation_and_original_half_health_cap():
     boss = next(e for e in game.enemies.values() if e.boss)
     key = "boss_triple_meteor"
     # Keep the first strike below the level-one mage's health cap.
-    boss.damage = 25
+    boss.damage = 10
     end = impact(game, boss, hero, key, time.monotonic())
-    raw = boss.damage * game.enemy_attacks[key]["power"]
+    raw = 3 * boss.damage * game.enemy_attacks[key]["power"]
     assert hero.damage_taken == pytest.approx(game._mitigate(raw, hero.stats["armor"]))
     boss.damage *= 100
-    hp = hero.hp
+    hp = hero.hp = hero.stats["maxHealth"]
     impact(game, boss, hero, key, end + 1)
-    assert hp - hero.hp == pytest.approx(hero.stats["maxHealth"] / 2)
+    assert hp - hero.hp == pytest.approx(hp * .90)
 
 
 @pytest.mark.parametrize("kind", [MoltenCore, NaxxGame, SpireGame])
