@@ -70,6 +70,8 @@ Ein Profil kann jeweils in einer Sitzung aktiv sein. Abmelden kannst du dich in 
 
 [Alle zehn Klassen in Bewegung ansehen](media/hero-motion.mp4) · Die Vorschau zeigt Lauf, Sprung und Landung aus mehreren Blickwinkeln.
 
+[Waffenangriffe in Echtzeit und Zeitlupe](media/weapon-motion.mp4) · Bei schweren Schlägen verlagert der Held zuerst sein Gewicht. Die Hüfte dreht sich vor den Schultern, die Waffe zieht nach und schwingt über den Treffpunkt hinaus. Beim Zweihänder bleiben beide Hände am Griff.
+
 Unter **Journal → Armor** kannst du die fünf Rüstungen jeder Klasse drehen und die Freischaltbedingungen ansehen. Sobald du mit einer Klasse eine neue Rüstung verdient hast, erscheint für sie in der Lobby die Schaltfläche **Armor**. Wähle dort ein Set und drücke **Equip**. Deine letzte Auswahl gilt für diese Klasse in allen Spielmodi. Sie verändert nur das Aussehen.
 
 In Arena und Schlachtfeld trägt jeder Bot pro Runde zufällig eines der vier freischaltbaren Sets seiner Klasse samt passenden Waffen.
@@ -112,6 +114,8 @@ In **Molten Core**, **Naxxramas** und **Hollow Spire** verursachen Gegner und Ra
 ### Wellenbosse
 
 [Bossangriffe im Spiel ansehen](media/wave-bosses.mp4) · Die Aufnahmen stammen aus lokalen Testkämpfen mit gezielt ausgelösten Phasen.
+
+[Wellengegner und Bosse](media/enemy-motion.mp4) · [Eine Auswahl aus allen drei Raids](media/raid-motion.mp4) · Die stummen Modellstudien zeigen Laufbewegungen, Schläge, Zauber und Flügelschläge aus der Nähe.
 
 | Erste Welle | Boss | So reagiert ihr |
 | --- | --- | --- |

@@ -3,23 +3,33 @@ import { visuals } from "./visuals";
 
 // Find the luminous inlays in hand space, not the end of a nominal blade.
 // This also works for an offset censer, angled glaives and asymmetrical shields.
-function focus(hand: TransformNode) {
+function focus(hand: TransformNode, cutting: boolean) {
   const local = hand.computeWorldMatrix(true).clone().invert();
   const p = new Vector3(), sum = new Vector3();
-  let total = 0;
+  let total = 0, reach = .26;
+  const tip = new Vector3();
   for (const mesh of hand.getChildMeshes()) {
     if (mesh.name.endsWith("-grip") || mesh.name.endsWith("-arrow")) continue;
     const pos = mesh.getVerticesData("position"), paint = mesh.getVerticesData("color");
     if (!pos || !paint) continue;
     const matrix = mesh.computeWorldMatrix(true).multiply(local);
     for(let i=0,j=3;i<pos.length;i+=3,j+=4){
-      if(paint[j]<1.5) continue;
+      if (!cutting && paint[j]<1.5) continue;
       Vector3.TransformCoordinatesFromFloatsToRef(pos[i],pos[i+1],pos[i+2],matrix,p);
+      // The leading tine of a twin crescent extends towards -Z. Prefer
+      // that edge when both tines are equally far from the wrist.
+      const distance = p.lengthSquared() - p.z*.075;
+      if (cutting && distance>reach && p.y>-.05) {
+        reach=distance;
+        tip.copyFrom(p);
+      }
+      if(paint[j]<1.5) continue;
       const score = Math.min(1, p.lengthSquared());
       sum.addInPlace(p.scaleInPlace(score));
       total += score;
     }
   }
+  if (reach>.26) hand.metadata = {...hand.metadata, bladeTip:tip};
   return total ? sum.scaleInPlace(1/total) : undefined;
 }
 
@@ -81,13 +91,14 @@ export function gearLight(root: TransformNode, neck: TransformNode, arms: {arm: 
       indices.push(index,index+1,index+2,index+2,index+3,index);
     }
   }
+  const melee = ["warrior","deathknight","paladin","shaman","rogue","druid"].includes(root.metadata.classId);
   for(const {hand,arm,d} of arms){
     const bow=hand.getChildMeshes().find(m=>m.name.endsWith("-bow"));
     if(bow) {
       // The bow itself is rotated separately when the arrow is nocked.
       for(const side of [-1,1]) add(bow,new Vector3(.016,.414*side,0),enhanced?.39:.18,enhanced?5:0);
     } else {
-      const weapon=focus(hand);
+      const weapon=focus(hand,melee);
       if(weapon) add(hand,weapon,enhanced?.51:.29,enhanced?8:0);
     }
     if(enhanced) {

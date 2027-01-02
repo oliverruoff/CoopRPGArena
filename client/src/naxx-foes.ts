@@ -2,6 +2,7 @@ import {
   Bone, Color3, Constants, Matrix, Mesh, ShaderMaterial, Skeleton,
   TransformNode, Vector3, VertexData,
 } from "@babylonjs/core";
+import { RaidMotion } from "./raid-foes-motion";
 import { forgeBody, type Forge } from "./molten-forge";
 import { both, roster, type Spec, type Form } from "./naxx-foes-kit";
 import { bestiary } from "./naxx-foes-bestiary";
@@ -53,62 +54,116 @@ function rigFor(body: Mesh, spec: Spec) {
   }
   for (const s of both) pivot("leg"+s,s*(beast?.178:.112),mounted?.29:.402,mounted?.26:beast?.29:0);
   pivot("head",0,mounted?.806:beast?.607:.704,crawling||beast?-.37:-.07,!beast);
-  pivot("jaw",0,mounted?.431:form==="wyrm"?.76:.536,mounted?-.248:form==="wyrm"?-.819:-.522);
+  if (beast) new Bone("jaw",skeleton,skeleton.bones[6],
+    Matrix.Translation(0,form==="wyrm"?.153:-.071,form==="wyrm"?-.449:-.152));
+  else pivot("jaw",0,mounted?.431:.536,mounted?-.248:-.522);
   pivot("tail",0,beast?.525:.365,.29);
   for (const s of both) pivot("wing"+s,s*.127,mounted?.332:.616,mounted?-.225:.086);
   for (const s of both) pivot("tendril"+s,s*.22,.44,.03);
   pivot("halo",0,.726,.016,true);
+  const armed = form==="knight" || form==="rider";
+  const channel = form==="caster" || form==="lich" || form==="shade";
+  if (armed) {
+    for(const d of both) new Bone("grip"+d,skeleton,skeleton.bones[d<0?2:3],
+      mounted ? Matrix.Translation(d*(.462*.638-.112),.496*.638+.261-.706,-.204*.638)
+        : Matrix.Translation(d*.128,-.169,-.204));
+  } else if (form==="brute") {
+    new Bone("cleaver",skeleton,skeleton.bones[2],Matrix.Translation(-.143,-.301,-.211));
+    new Bone("hook",skeleton,skeleton.bones[3],Matrix.Translation(.145,-.321,-.233));
+  } else if (crawling) {
+    for(const d of both) new Bone("mandible"+d,skeleton,skeleton.bones[6],
+      Matrix.Translation(.144*d,-.285,-.147));
+  }
   body.skeleton=skeleton;
 
   const [, , right, left, rearR, rearL, head, jaw, tail, wingR, wingL, legR, legL, halo] = skeleton.bones;
   const rise = new Vector3();
   const legs = [right,left,rearR,rearL,wingR,wingL,legR,legL];
-  return (t:number,gait:number,run:number,cast:number,impact:number) => {
+  const dragon = form==="wyrm";
+  const flyer = form==="bat" || form==="gargoyle";
+  const [hingeR,hingeL] = skeleton.bones.slice(14);
+  return (t:number,step:number,run:number,m: RaidMotion) => {
+    const {cast,wind,drive,strike,trail,side,stun,recoil} = m;
+    const gait=Math.sin(step)*run, lift=Math.cos(step)*run;
     const wave = Math.sin(t*2.7), chant = Math.cos(t*2.07);
-    const lunge = .76*cast-.32*impact;
-    const brace = .16*cast-.26*impact;
-    const float = floating ? .044+.033*wave : form==="wyrm"?.073*cast:0;
-    base.setPosition(rise.set(0,float+.019*Math.abs(gait),0));
+    const flight = dragon ? Math.max(cast,m.air) : flyer ? 1 : 0;
+    const beat = t*(dragon?4.8:form==="bat"?10.65:6.42);
+    const flap = Math.sin(beat)+.19*Math.sin(2*beat-.61);
+    const curl = .78*cast+.93*wind;
+    const twist = side*(.48*drive-.414*wind-.148*cast-.078*recoil);
+    const float = (floating?.044+.033*wave:0)+flight*((dragon?.221:.052)-.051*Math.cos(beat-.46));
+    const shift = (mounted||beast||crawling?.101:floating?.143:.059);
+    base.setPosition(rise.set(.017*gait,float+.022*gait*gait+.018*cast-.009*drive,shift*(.39*curl-drive)));
     if(form==="slime" || form==="spore" || form==="grub") {
-      // The soft bodies displace sideways as they compress into the floor.
-      const height=1+.034*wave+.083*gait-.139*cast+.071*impact;
+      const height=1+.034*wave+.083*gait-.185*curl+.15*drive;
       const stretch=1/Math.sqrt(height);
       base.setScale(rise.set(stretch,height,stretch));
     }
-    core.setYawPitchRoll(.069*gait+.045*wave+brace,.023*chant,-.035*gait);
-    head.setYawPitchRoll(.124*chant+.099*cast,.034*wave+.105*cast-.139*impact,.03*wave);
-    if(beast) jaw.setYawPitchRoll(.117*chant+.099*cast,.034*wave-.066*cast-.139*impact,0);
-    else jaw.setYawPitchRoll(.038*chant,.053*wave-.194*cast+.115*impact,0);
-    tail.setYawPitchRoll(.24*wave+.32*gait,.099*chant,.089*wave);
-    halo.setYawPitchRoll(0,0,form==="relic"? t*.361 : .048*chant+.22*cast);
-    rearR.setYawPitchRoll(0,-gait*.42,0);
-    rearL.setYawPitchRoll(0,gait*.42,0);
+    const turn = beast || crawling ? .089*gait+.16*twist : .135*gait+twist;
+    core.setYawPitchRoll(turn+.032*wave,.023*chant+.113*curl-(beast?.08:.235)*drive-.25*stun,
+      -.046*gait+side*(.096*wind-.083*strike));
+    if(beast) {
+      // The jaw inherits neck motion. Opening it before the lunge and
+      // closing it late keeps both rows of teeth locked to the muzzle.
+      head.setYawPitchRoll(.073*chant+.114*twist,.037*wave+.264*curl-.218*strike-.186*stun,.07*lift);
+      jaw.setYawPitchRoll(0,-.038-.035*wave-.47*curl+.104*trail,0);
+    } else {
+      head.setYawPitchRoll(.093*chant-.74*turn,.034*wave+.047*cast+.106*strike-.206*stun,.03*wave);
+      jaw.setYawPitchRoll(.038*chant,.053*wave-.194*cast+.115*strike,0);
+    }
+    tail.setYawPitchRoll(.276*wave+.31*gait-.47*twist,.079*chant-.167*flight,.089*wave);
+    halo.setYawPitchRoll(0,0,form==="relic"? t*.361 : .048*chant+.41*cast-.23*trail);
+    rearR.setYawPitchRoll(0,-gait*.42+.12*Math.max(0,lift)-.235*flight,0);
+    rearL.setYawPitchRoll(0,gait*.42+.12*Math.max(0,-lift)-.235*flight,0);
     if(crawling) {
-      // Alternating tripods support a beetle; spiders add a fourth pair.
-      const lift=.12*run;
+      // Opposite tripods take the weight in turn. Only the recovering
+      // legs rise, with each successive pair following the one ahead.
       for(let index=0;index<legs.length;index++){
         const s=index%2?1:-1, k=(index%4===0||index%4===3)?1:-1;
-        const delta = k*(.17*gait+.027*wave);
-        legs[index].setYawPitchRoll(delta*s, index<2?lunge*.51:.04*chant,s*(lift+delta*.63));
+        const arc = step-.17*Math.floor(index/2);
+        const delta = k*(.236*Math.sin(arc)*run+.013*wave);
+        const support = Math.max(0,k*Math.cos(arc))*run;
+        const front = index<2;
+        legs[index].setYawPitchRoll(delta*s+(front?s*(.21*strike-.156*wind):0),
+          front?.423*curl-.13*drive:.026*chant,s*(.168*support+(front?.108*wind:0)));
       }
+      const spread = .047+.063*wave+.39*curl-.18*trail;
+      hingeR.setYawPitchRoll(spread,-.12*drive,-spread);
+      hingeL.setYawPitchRoll(-spread,-.12*drive,spread);
     } else if (mounted || beast) {
       const frontR=mounted?wingR:right, frontL=mounted?wingL:left;
-      frontR.setYawPitchRoll(0,.461*gait+.15*cast,0);
-      frontL.setYawPitchRoll(0,-.461*gait+.15*cast,0);
+      frontR.setYawPitchRoll(0,.465*gait+.117*lift+.19*curl+.18*flight,0);
+      frontL.setYawPitchRoll(0,-.465*gait-.117*lift+.19*curl+.18*flight,0);
     }
     if (!crawling && !beast) {
-      const channel=form==="lich" || form==="caster" || form==="shade";
-      right.setYawPitchRoll(-brace,.114+.051*wave+.34*gait+lunge,-.08-.122*cast);
-      left.setYawPitchRoll(.087*cast,.046-.057*wave-.34*gait+(channel?.91:.37)*cast,.077+.15*cast);
+      const high = channel?.92:girth?1.38:.97;
+      const reach = channel?.65:girth?.89:.34;
+      const main = armed || side<0;
+      const rightArm = main ? high*wind+reach*strike-.139*recoil : .44*wind-.137*drive;
+      const leftArm = main ? .35*wind-.138*drive : high*wind+reach*strike-.139*recoil;
+      const pace = mounted || channel ? .061*gait : .32*gait;
+      right.setYawPitchRoll(.207*wind-.15*strike,
+        .126+.051*wave+pace+.89*cast+rightArm-.18*stun,-.115-.326*cast-.249*wind);
+      left.setYawPitchRoll(-.13*wind+.11*strike,
+        .055-.056*wave-pace+(channel?1.12:.572)*cast+leftArm-.172*stun,.128+.354*cast+.212*wind);
       legR.setYawPitchRoll(.12*wave,.152*chant,.12*wave);
       legL.setYawPitchRoll(-.13*wave,-.17*chant,-.1*wave);
+      if (form==="brute") {
+        hingeR.setYawPitchRoll(.127*wave,-.31-.731*curl-1.947*trail,.112-.28*wind-.137*strike);
+        hingeL.setYawPitchRoll(-.13*chant,-.08-.43*curl+.471*trail-.283*drive,.107*wave);
+      }
+      if (armed) {
+        hingeR.setYawPitchRoll(.104*wave,-.23-.43*curl-1.72*trail,.154-.42*wind-.277*strike);
+        hingeL.setYawPitchRoll(-.093*wave,-.116-.22*curl-.33*strike,-.123+.14*drive);
+      }
     }
     if(!mounted && !crawling) {
-      const a = form==="bat" ? Math.sin(t*7.7)*.4 :
-        form==="wyrm"? .16*wave+.152*cast*Math.sin(t*6.28):.148*wave;
-      wingR.setYawPitchRoll(.095*chant,-.041*wave,-a-.218*cast);
-      wingL.setYawPitchRoll(-.095*chant,-.041*wave,a+.218*cast);
+      const a = .124*wave*(1-flight)+flight*(.112+.558*flap)+.208*cast-.221*drive;
+      const fold = .084*chant+.226*flight*Math.cos(beat-.21);
+      wingR.setYawPitchRoll(fold,-.056*wave+.113*flight*flap,-a);
+      wingL.setYawPitchRoll(-fold,-.056*wave+.113*flight*flap,a);
     }
+    const brace = .16*cast-.26*strike, lunge = .76*cast-.32*strike;
     if(form==="portal") core.setYawPitchRoll(0,0,.325*t);
     if(form==="relic" && spec.id===16216) {
       right.setYawPitchRoll(-brace,.124+gait*.25-lunge,-.169+.24*wave-.334*cast);
@@ -199,6 +254,8 @@ export function sculptNaxxEnemy(root:TransformNode,kind:string,size:number,elite
   body.metadata={baseY:body.position.y};
   root.metadata ??= {};
   const pose = rigFor(body,s), skeleton=body.skeleton;
+  const motion = new RaidMotion(root);
+  const weapon = s.form==="knight" || s.form==="rider" || (s.form==="brute" && s.variant<4);
   forgeBody(body,kind,model);
   const glow = (s.boss||elite||["spore","eye","slime","shade","portal","relic","totem"].includes(s.form)||
     [16127,16148,16149,16150,16775,16776,16777,16778].includes(s.id)) ? aura(body,s) : null;
@@ -212,9 +269,9 @@ export function sculptNaxxEnemy(root:TransformNode,kind:string,size:number,elite
     step+=distance*4.8/size;
     heat+=((root.metadata.raidPhase??1)-1-heat)*dt*3;
     t+=dt*(1+.139*heat);
-    const cast=Math.max(0,Math.min(1,root.rotation.x/.19)), hit=Math.max(0,-root.rotation.x/.29);
-    pose(t,run*Math.sin(step),run,cast,hit);
-    glow?.(t,cast+.37*heat+.6*hit);
+    motion.update(dt,weapon?-1:undefined);
+    pose(t,step,run,motion);
+    glow?.(t,motion.cast+.37*heat+.6*motion.strike);
   });
   root.onDisposeObservable.addOnce(()=>{
     scene.onBeforeRenderObservable.remove(tick);

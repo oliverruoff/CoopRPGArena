@@ -213,32 +213,32 @@ export function combatFx(scene: Scene, low: boolean) {
       !["spin", "jab", "chop", "cross", "cut", "claw"].includes(motion)
     )
       return;
-    if (motion !== "spin" && (p < contact * 0.47 || p > contact * 1.52)) return;
+    if (motion !== "spin" && (p < contact*.57 || p > contact + (1-contact)*.48)) return;
+    const twoHands = node.metadata.classId==="deathknight" || (node.metadata.combatRole!=="tank" &&
+      (node.metadata.classId==="paladin" || node.metadata.classId==="warrior"));
     for (const arm of node.metadata.rig.arms) {
-      if (arm.d !== action.side && motion !== "cross" && !(motion === "spin" && node.metadata.classId === "rogue"))
+      if (arm.d !== (twoHands ? 1 : action.side) && motion !== "cross" && !(motion === "spin" && node.metadata.classId === "rogue"))
         continue;
       const grip = arm.hand as TransformNode;
       const world = grip.computeWorldMatrix(true);
-      const length =
-        (
-          { warrior: arm.d < 0 ? 0.39 : 1.13, paladin: 0.74, rogue: 0.48, shaman: 0.65, druid: 1.14 } as Record<
-            string,
-            number
-          >
-        )[node.metadata.classId] ?? 0.5;
-      const a = V.TransformCoordinates(new V(0, length * 0.28, 0), world);
-      const tip = node.metadata.classId === "rogue"
-        ? new V(.112 * arm.d, length, -.664)
-        : node.metadata.classId === "druid" ? new V(.48, 1.04, -.08) : new V(0, length, 0);
+      const tip: V = grip.metadata?.bladeTip ?? new V(0,.52,0);
+      const a = V.TransformCoordinates(tip.scale(.31), world);
       const b = V.TransformCoordinates(tip, world);
       const last = trails.get(grip),
         time = performance.now();
       trails.set(grip, { a, b, action, time });
       if (!last || last.action !== action || time - last.time > 160) continue;
+      // A quick cutting edge leaves a hot, narrow rim. Fade it as the
+      // weapon brakes, independent of frame rate. Discard teleport gaps.
+      const distance=V.Distance(last.b,b);
+      const speed=Math.min(1,distance*110/Math.max(1,time-last.time));
+      if (speed<.12 || distance>2.65) continue;
       const color = Color3.FromHexString(tint);
-      add(motion === "spin" ? 185 : 128, (t) => {
-        quad(last.a, a, b, last.b, color, 0, (1 - t) * 0.62);
-        line(last.b, b, 0.032, color, 1 - t);
+      const white = Color3.Lerp(color, Color3.White(), .54);
+      add(motion === "spin" ? 156 : twoHands ? 116 : 87, (t) => {
+        const alpha = (1-t)*(1-t)*speed;
+        quad(last.a, a, b, last.b, color, 0, alpha*.51);
+        line(last.b, b, .009+speed*.01, white, alpha*.93);
       });
     }
   }

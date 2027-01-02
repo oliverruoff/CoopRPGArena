@@ -1,3 +1,4 @@
+import { stroke, twoHandStrike, oneHandStrike, holdHaft, type HaftPose } from "./melee";
 import { gearLight } from "./hero-light";
 import { heraldry } from "./regalia";
 import { approach, hipHeight, rebound, stride } from "./stride";
@@ -808,6 +809,8 @@ type Rig = {
   sprint:number;
   braked:number;
   stowed?: TransformNode[];
+  lastBlow?: HaftPose;
+  interrupt?: HaftPose;
   archery?: { bow: AbstractMesh; arrow: AbstractMesh; string: AbstractMesh };
   chest: TransformNode;
   neck: TransformNode;
@@ -920,11 +923,18 @@ export function poseHero(
   const banner = casting === "suncrest_capture";
   const swimming = root.metadata.swimming as number | undefined;
   const freeSwim = swimming && !casting && !root.metadata.action;
+  // IK orientations are rebuilt from this frame's gait. On recovery or
+  // a mount transition no previous quaternion may override the Euler pose.
+  for (const {arm, elbow, hand} of arms) {
+    arm.rotationQuaternion = elbow.rotationQuaternion = hand.rotationQuaternion = null;
+  }
+  rig.pelvis.position.z = 0;
   const stowing=horse?.isEnabled() || mounting || banner || freeSwim;
   if(visuals.motion) rig.fabric.set(time*5.8,.061+.145*move+.113*charge,.046*Math.sin(time*1.6)+.079*move*Math.sin(phase-.83));
   else rig.fabric.setAll(0);
   rig.hem.setAll(0);
   if (stowing) {
+    rig.lastBlow = rig.interrupt = undefined;
     rig.pennant?.rotation.set(-.37-.58*move,0,0);
     rig.light.setEnabled(false);
     rig.pelvis.rotation.setAll(0);
@@ -981,6 +991,7 @@ export function poseHero(
   const motion = skill?.motion;
   const contact = skill?.contact ?? 0.42;
   const p = active ? Math.max(0, age) : contact * 0.6;
+  const strike = active && !spin ? stroke(active,p,kind,twoHanded,root.metadata.targetSize ?? 1.3) : undefined;
   const ritual = !!skill && !lobby && (active ? root.metadata.charged : casting) &&
     ["mage", "warlock", "shaman", "priest", "paladin"].includes(kind);
   const channel = (active?.id ?? casting) === "mage_arcane_missiles" || casting === "priest_mind_flay";
@@ -997,7 +1008,7 @@ export function poseHero(
   const push = channel ? .52 - .38 * beat : release;
   const recoil = active ? Math.sin(Math.PI * smooth((p - contact) / .29)) : 0;
   const recover = smooth((p - Math.max(0.56, contact * 1.18)) / 0.34);
-  const weight = skill ? (active && root.metadata.charged ? 1 : draw) * (1 - recover) : 0;
+  const weight = strike ? strike.weight : skill ? (active && root.metadata.charged ? 1 : draw) * (1 - recover) : 0;
   // Carry the decorated limbs clear of the pauldrons. Turn the grip back
   // into the shooting plane as the archer draws the string.
   const carryBow = rig.archery && root.metadata.armorSet !== "default" ? 1 - weight : 0;
@@ -1005,6 +1016,9 @@ export function poseHero(
   const cut = motion === "cut" || motion === "cross" || motion === "claw";
   const chop = motion === "chop" || motion === "plant" || motion === "stomp";
   const aim = motion === "shoot" || motion === "loft";
+  const bolt = !ritual && motion === "thrust" && (kind === "mage" || kind === "priest" || kind === "warlock");
+  const snap = active ? smooth((p/contact-.54)/.49) : 0;
+  const kickback = active ? Math.sin(Math.PI*smooth((p-contact)/.31)) : 0;
   const up = motion === "loft" ? 1.04 : 0;
   const drive = motion === "jab" || motion === "rush";
   const turn = ritual
@@ -1040,7 +1054,7 @@ export function poseHero(
   const crouch = ritual
     ? force * (.14 + .035 * beat - .05 * wind + .045 * push)
     : motion === "plant" ? 0.22 : motion === "stomp" ? 0.14 * release : chop ? 0.09 * release : drive ? 0.08 : 0.024;
-  const dip=bob - weight*crouch - landing - .064*brake - .058*charge - .021*run;
+  const dip=bob - (strike ? strike.dip : weight*crouch) - landing - .064*brake - .058*charge - .021*run;
   chest.position.y = hipHeight+.061+dip;
   chest.position.x = .023*Math.cos(phase-.28)*move;
   chest.position.z = cut || drive || motion === "chop" ? -.15 * weight * Math.sin(release * Math.PI) : 0;
@@ -1061,6 +1075,34 @@ export function poseHero(
                 : 0.12 - 0.22 * release);
   chest.rotation.y = (lobby ? 0.109 : 0) - Math.sin(phase-.31) * move * 0.211 * (1 - weight) + weight * turn;
   chest.rotation.z = Math.cos(phase-.29) * move * -.063 + weight * (cut ? side * (0.16 - release * 0.32) : 0);
+  // An ability can replace an automatic swing on any frame. Carry its
+  // torso and weapon into the next wind-up without delaying contact.
+  if (!strike || !twoHanded || !active) rig.lastBlow = rig.interrupt = undefined;
+  if (rig.lastBlow && rig.lastBlow.action !== active) rig.interrupt = rig.lastBlow;
+  const handover = smooth(p / (contact*.51));
+  if (handover >= 1) rig.interrupt = undefined;
+  if (strike) {
+    chest.position.x += strike.sway;
+    chest.position.z = strike.shift;
+    chest.rotation.x = -bend - move*(.218+.071*run) + strike.pitch;
+    chest.rotation.y = strike.turn - Math.sin(phase-.31)*move*.211*(1-weight);
+    chest.rotation.z = strike.roll-.063*move*Math.cos(phase-.29);
+    if (rig.interrupt) {
+      Vector3.LerpToRef(rig.interrupt.torso, chest.rotation, handover, chest.rotation);
+      Vector3.LerpToRef(rig.interrupt.hip, chest.position, handover, chest.position);
+    }
+    if(visuals.motion) rig.fabric.z += (strike.hips-strike.turn)*.32;
+  }
+  if (bolt || aim) {
+    // Brace into the shot. The drawing elbow and bow hand separate as
+    // the string leaves the fingers. Spell foci kick back into the shoulder.
+    const recoil = weight * kickback;
+    chest.position.z += weight * (bolt ? .064-.197*snap : -.071) + .079*recoil;
+    chest.position.y -= weight * (bolt ? .061 : .039);
+    chest.rotation.y += weight * (bolt ? -.51+.85*snap : .12) - (bolt?.22:.135)*recoil;
+    chest.rotation.x += weight * (bolt ? -.151*snap : -.105) + .122*recoil;
+    chest.rotation.z += weight * (bolt ? .132-.196*snap : -.084) + .078*recoil;
+  }
   if (motion === "kick") chest.rotation.x += weight * (.24 + .16 * release);
   if (ritual) {
     chest.position.z = force * weight * (.09 * wind - .24 * push + .05 * recoil);
@@ -1103,7 +1145,11 @@ export function poseHero(
     const pump=Math.sin(phase-.24)*move*d;
     clavicle.position.set(0, .009*breathing+.016*pump+.023*balance+.032*weight,
       .041*pump*(1-weight)-.021*weight*release);
-    if (twoHanded) arm.rotationQuaternion = elbow.rotationQuaternion = grip.rotationQuaternion = null;
+    if (strike) {
+      const leading = d===strike.side || strike.cross;
+      clavicle.position.z += weight * ((leading || twoHanded ? -.086 : .071)*strike.reach + .039*(1-strike.reach));
+      clavicle.position.y += weight * ((strike.overhead ? .099 : .035)*(1-strike.reach)-.029*strike.through);
+    }
     const lead = d === side || motion === "cross";
     const idle = Math.sin(time * 2.14 + 0.6 * d);
     const guard = kind === "deathknight" || kind === "warrior" || kind === "paladin" ? 0.21 : kind === "rogue" ? 0.25 : 0.04;
@@ -1121,6 +1167,14 @@ export function poseHero(
       flex = d > 0 ? -0.72 : 0.67;
       z = d > 0 ? 0.1 : -0.52;
       pitch = up * 0.68;
+      if (d < 0) {
+        y += .55*kickback;
+        z -= .42*kickback;
+        flex += .39*kickback;
+      } else {
+        x += .118*kickback;
+        flex += .122*kickback;
+      }
     } else if (motion === "spin" || spin) {
       x = 0.4;
       z = d * 1.28;
@@ -1171,6 +1225,21 @@ export function poseHero(
       pitch = d > 0 ? 0.17 - push * 1.17 : -0.2;
       z = d * (0.59 - 0.44 * push);
     }
+    if (bolt) {
+      if (d>0) {
+        x = .48 + .99*snap - .32*kickback;
+        y = -.58+.934*snap;
+        z = .79-.61*snap+.18*kickback;
+        flex = .93-1.6*snap+.44*kickback;
+        pitch = .29-1.39*snap+.294*kickback;
+      } else {
+        x = 1.02 - .76*snap;
+        flex = .42+.13*kickback;
+        z = -.37-.22*snap;
+        y = -.27;
+        pitch = -.15;
+      }
+    }
     if (ritual) {
       // The book/axe hand sweeps out to aim as the other arm folds back.
       // Bend the elbow first, then extend through the staff on release.
@@ -1190,8 +1259,11 @@ export function poseHero(
         roll = .41 - .28 * wind;
       }
     }
-    const mix = (a: number, b: number) => a + (b - a) * weight;
-    arm.rotation.set(mix(rest, x), y * weight, mix(d * (0.064 + idle * 0.017), z));
+    // A striking wrist blends from the actual carry pose into the solved
+    // target. The opposite arm still guards or counterbalances.
+    const manual = strike && lead && !twoHanded;
+    const mix = (a: number, b: number) => manual ? a : a + (b - a) * weight;
+    arm.rotation.set(mix(rest, x), manual ? 0 : y * weight, mix(d * (0.064 + idle * 0.017), z));
     elbow.rotation.x = mix(idle*.03 + move*.387 - pump*.288, flex);
     if (jump) {
       const [raise, spread] = d === 1 ? style.right : style.left;
@@ -1225,6 +1297,14 @@ export function poseHero(
       mix((kind === "warrior" || kind === "deathknight") && d > 0 ? -.095 : kind === "paladin" && d > 0 ? -.38 : arm.rotation.z * 0.61, roll) - arm.rotation.z,
     );
   }
+  if (strike && !twoHanded) {
+    for (const chain of arms) {
+      if (chain.d === side || strike.cross) {
+        const shield = (kind === "warrior" || kind === "paladin") && chain.d < 0;
+        oneHandStrike(chain, strike, kind, shield);
+      }
+    }
+  }
   if (charge>0) {
     // Drop behind the leading shoulder during acceleration, then drive
     // the shield with the cadence of the supporting leg.
@@ -1249,7 +1329,9 @@ export function poseHero(
   if (twoHanded) {
     const blade = kind !== "paladin";
     const striking = chop || cut || motion === "spin";
-    if(casting==="deathknight_army_of_the_dead"){
+    if (strike && active) {
+      rig.lastBlow = twoHandStrike(arms, strike, kind, step*move, rig.charge, chest, active, rig.interrupt, handover);
+    } else if(casting==="deathknight_army_of_the_dead"){
       const plant=smooth(progress*13);
       chest.rotation.set(-.164*plant,0,0);
       neck.rotation.x=.096*plant+.029*Math.sin(time*12.566);
@@ -1258,11 +1340,19 @@ export function poseHero(
   }
   if (rig.archery) {
     rig.archery.bow.rotation.set(0, Math.PI / 2 - .93 * carryBow, -.49 * carryBow);
-    poseBow(rig, aim ? weight : 0, release, up);
+    if (strike) {
+      // A quick melee follow-up may interrupt a shot before the nock resets.
+      const { arrow, string } = rig.archery;
+      arrow.parent = arms[0].hand;
+      arrow.position.setAll(0);
+      arrow.rotation.set(-.15,.15,.41);
+      arrow.setEnabled(true);
+      string.scaling.x=1;
+    } else poseBow(rig, aim ? weight : 0, release, up);
   }
   stride(legs,rig.pelvis,phase,move,root.metadata.strideAngle??0,weight,dip-.056*lurch,
     run,charge,lurch,jump,style,motion==="stomp"?weight*(1-release):0,
-    motion==="kick"?weight:0,release*(1-smooth((p-contact)/.31)));
+    motion==="kick"?weight:0,release*(1-smooth((p-contact)/.31)),strike);
   // A short hero still needs air while casting or attacking in the lake.
   if (swimming && kind==="rogue") chest.position.y+=.61*swimming;
 }
@@ -1360,31 +1450,13 @@ function poseTwoHanded(rig: Rig, swing: number, release: number, motion: string 
   const restRoll = kind === "warrior" ? .53 : blade ? -.37 : -.83;
   const orientation = Quaternion.FromEulerAngles(pitch, 0, tilt)
     .multiply(Quaternion.RotationAxis(Vector3.Up(), restRoll * (1 - swing) + roll * swing));
-  const axis = Vector3.Up().applyRotationQuaternion(orientation);
   const center = new Vector3(.026,(blade ? 1.073 : 1.055) + stride * .024, blade ? -.343 : -.401);
   const targetHeight = sweep ? 1.17 : 1.423 - release * .347;
   center.y += swing * (targetHeight - center.y);
   center.z += swing * (.107 - .058 * Math.sin(Math.PI * release));
   if(motion==="army") center.z-=.21*swing;
   center.x += swing * (sweep ? (blade ? .029 : .057) * (1 - 2 * release) : -.026);
-  for (const {arm, clavicle, elbow, hand, d} of rig.arms) {
-    const upper = elbow.position.length(), lower = hand.position.length();
-    const wrist = center.add(axis.scale(.126 * d)).subtract(arm.position).subtract(clavicle.position);
-    const reach = wrist.length();
-    const along = wrist.scale(1 / reach);
-    const pole = new Vector3(d, -.55, .28);
-    const outward = pole.subtract(along.scale(Vector3.Dot(pole, along))).normalize();
-    const offset = (upper * upper - lower * lower + reach * reach) / (2 * reach);
-    const joint = along.scale(offset).add(outward.scale(Math.sqrt(Math.max(0, upper * upper - offset * offset))));
-    const shoulderQ = Quaternion.Identity(), elbowQ = Quaternion.Identity();
-    Quaternion.FromUnitVectorsToRef(elbow.position.clone().normalize(), joint.normalizeToNew(), shoulderQ);
-    const forearm = wrist.subtract(joint).normalize().applyRotationQuaternion(shoulderQ.conjugate());
-    Quaternion.FromUnitVectorsToRef(hand.position.clone().normalize(), forearm, elbowQ);
-    const wristQ = shoulderQ.multiply(elbowQ).conjugate().multiply(orientation);
-    arm.rotationQuaternion = Quaternion.Slerp(Quaternion.FromEulerVector(arm.rotation), shoulderQ, hold);
-    elbow.rotationQuaternion = Quaternion.Slerp(Quaternion.FromEulerVector(elbow.rotation), elbowQ, hold);
-    hand.rotationQuaternion = Quaternion.Slerp(Quaternion.FromEulerVector(hand.rotation), wristQ, hold);
-  }
+  holdHaft(rig.arms, center, orientation, hold);
 }
 
 // Bow local +X points along the shot. Use the same nock for both halves of

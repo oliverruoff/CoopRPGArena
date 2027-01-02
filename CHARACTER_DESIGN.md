@@ -12,6 +12,14 @@ The ten heroes share the same articulated 3D models in the lobby, co-op and PvP.
 - `beasts.ts` and `druid-spirits.ts` contain the four druid forms. `foes.ts` contains the enemy and boss models.
 - The [class guide](README.md#klassen) describes each playstyle. See [model previews](media/classes) for screenshots from the live browser renderer.
 
+## Combat motion
+
+Watch the silent browser previews of [weapon attacks at normal speed and in slow motion](media/weapon-motion.mp4), [wave creatures and bosses](media/enemy-motion.mp4) and [a selection from all three raids](media/raid-motion.mp4).
+
+- [Melee](client/src/melee.ts) moves weight onto the supporting foot before the hips, shoulders and wrists turn in sequence. Heavy weapons lag behind the hands and carry past contact. A two-arm reach constraint keeps both hands on the same shaft. The trail follows the weapon tip and tapers as it slows.
+- [Enemy motion](client/src/enemy-motion.ts) interpolates the cast clock between server updates and separates the release from the next swing. Keep the target ring on the floor when a creature lunges or takes flight. The wave rigs animate paws, weapon arms, jaws and wings independently. The hydra can open each mouth separately.
+- [Raid motion](client/src/raid-foes-motion.ts) shares movement by anatomy across 158 raid entries. Check the [weapon](client/tests/e2e/weapon-motion.spec.ts), [wave](client/tests/e2e/foe-poses.spec.ts), [late wave](client/tests/e2e/ascendant-motion.spec.ts) and [raid](client/tests/e2e/raid-motion.spec.ts) tests when editing contact timing or joints.
+
 ## Archived MVP notes
 
 The original voxel art direction below has been superseded.

@@ -3,6 +3,7 @@ import { Mesh, StandardMaterial, TransformNode, VertexData } from "@babylonjs/co
 import type { JumpFrame } from "./jump";
 import { Sculpt, type Point, type Row } from "./sculpt";
 import { smooth } from "./techniques";
+import { stroke } from "./melee";
 import { poseSpirit, spiritModel, type SpiritRig } from "./druid-spirits";
 
 const sides = [-1, 1];
@@ -584,7 +585,9 @@ export function animateBeast(root: TransformNode, time: number, phase: number, b
   const press = bash ? smooth((bash - .82) / .26) * (1 - smooth((bash - 1.08) / .72)) : 0;
   const pitch = .48 * rear - .15 * press;
   const rise = Math.sin(pitch), shift = 1 - Math.cos(pitch);
-  const bite = bash ? 0 : Math.sin(Math.PI * Math.min(1, swing));
+  const swipePose = action && stroke(action, 1-swing, bear ? "druid" : "rogue", bear, 1);
+  const bite = swipePose ? swipePose.weight*swipePose.reach*(1-.41*swipePose.through) :
+    bash ? 0 : Math.sin(Math.PI * Math.min(1, swing));
   const jump: JumpFrame | undefined = root.metadata.jump;
   const tuck = jump?.tuck ?? 0;
   const landing = (jump?.compress ?? 0) * (bear ? .16 : .105);
@@ -600,12 +603,17 @@ export function animateBeast(root: TransformNode, time: number, phase: number, b
   spine.position.y = bob - landing + bearHeight * shift + bearHipZ * rise + .055*coil;
   spine.scaling.z=1-.065*coil;
   spine.position.z = bearHipZ * shift - bearHeight * rise;
-  const swipe = action?.skill.motion==="claw" ? bite : 0;
-  spine.rotation.z = sway * 0.039 + swipe*.18;
-  spine.rotation.y = swipe*(swing-.5)*1.4 + sway*(bear?.055:.035);
+  const swipe = swipePose?.weight ?? 0;
+  const rake = swipePose?.reach ?? 0;
+  const lead = swipePose?.side ?? 1;
+  spine.position.z += (swipePose?.shift ?? 0)*(bear?.68:1.04);
+  spine.position.y -= .43*(swipePose?.dip ?? 0);
+  spine.rotation.z = sway * 0.039 + (swipePose?.roll ?? 0)*1.28;
+  spine.rotation.y = (swipePose?.turn ?? 0)*.43 + sway*(bear?.055:.035);
   spine.rotation.x = -bite * 0.19 + swipe*.29 + (jump?.pitch ?? 0) * (bear ? .48 : .74) + pitch;
   head.rotation.x = 0.128 + 0.021 * Math.cos(time * 2.7) - bite * 0.128 + 0.045 * blend * Math.sin(phase * 2);
   head.rotation.y = 0.076 * Math.sin(time * 1.47) * (1 - blend) - 0.066 * sway;
+  head.rotation.y -= spine.rotation.y*.68;
   head.position.z = (bear ? -0.888 : -0.755) - bite * (bear ? 0.151 : 0.128);
   tail.rotation.y = Math.sin(time * 2.32) * 0.37 + sway * 0.39;
   tail.rotation.x = bear ? 0 : 0.092 * Math.sin(time * 2.77) - 0.15 * blend;
@@ -623,20 +631,21 @@ export function animateBeast(root: TransformNode, time: number, phase: number, b
     const sign = front ? -1 : 1;
     const stride = side * sign;
     const beat=phase+sign*rush*.55;
-    const z = -stride * Math.sin(beat)*blend * (bear ? .234 : .267) + sign * tuck * (bear ? .12 : .34) - (front ? rear * .4 : 0);
+    const pawDrive = front && side===lead ? swipe : 0;
+    const z = -stride * Math.sin(beat)*blend * (bear ? .234 : .267) + sign * tuck * (bear ? .12 : .34) - (front ? rear * .4 : 0) + pawDrive*(.088-.521*rake);
     const lift = Math.max(0, stride * Math.cos(beat)) * blend;
-    const h = lift * (bear ? 0.116 : 0.149) + (front && side===1 ? swipe*.26 : 0) + (front ? rear * .81 : 0);
+    const h = lift * (bear ? 0.116 : 0.149) + pawDrive*(.235+.101*(1-rake)) + (front ? rear * .81 : 0);
     upper.position.y = height + bob * 0.47 - landing + .055*coil;
-    upper.rotation.z = .071*side*lift;
+    upper.rotation.z = .071*side*lift + side*pawDrive*(.51-.647*rake);
     if (front && bear) {
       upper.position.y += (bearHipZ - bearShoulderZ) * rise;
       upper.position.z = bearShoulderZ + (bearHipZ - bearShoulderZ) * shift;
     }
     const drop = upper.position.y - (bear ? 0.108 : 0.075) - h - tuck * (bear ? .26 : .13);
     const halfBend = Math.acos(Math.min(1, Math.hypot(z, drop) / (2 * length)));
-    upper.rotation.x = Math.atan2(-z, drop) + sign * halfBend + (front && side===1 ? swipe*.98 : 0);
+    upper.rotation.x = Math.atan2(-z, drop) + sign * halfBend + pawDrive*(.19+.358*rake);
     lower.rotation.x = -sign * halfBend * 2;
-    paw.rotation.x = -(upper.rotation.x + lower.rotation.x) - lift * (.261+.153*rush);
+    paw.rotation.x = -(upper.rotation.x + lower.rotation.x) - lift * (.261+.153*rush) + pawDrive*(.63-.93*rake);
     if (swim) {
       upper.position.y += float - upper.position.z * swim * .095;
       upper.rotation.x += swim * (stride * .64 * Math.sin(paddle) - .32);

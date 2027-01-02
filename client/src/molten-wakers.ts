@@ -1,7 +1,7 @@
 import type { Forge, V } from "./molten-forge";
 
 // The lower coils use the root and tail joints, the breastplate rides on the
-// chest, and all hand-held details share their owner's shoulder joint.
+// chest, and the wrist pivots at the grasp of each weapon.
 type Heraldry = {
   office: "oracle" | "pyre" | "seer" | "marshal" | "regent" | "warden" | "blade" | "priest" | "lotus" | "reaver";
   hide: string; scale: string; plate: string; edge: string; inlay: string; light: string;
@@ -166,6 +166,12 @@ function arms(f: Forge, h: Heraldry) {
       f.pipe(b,fan?h.inlay:h.edge,[p,[s*(x+.035),y+.055,z+.009],tip],[.041,.029,0],6);
       if (h.boss) f.rod(b,i===0?h.light:h.scale,[s*(x+.022),y+.039,z-.014],tip,.013,.001,5);
     }
+    for (let j=0;j<3;j++) {
+      const x=.205+j*.052;
+      f.gem(b,h.edge,[s*x,.587+.022*j,-.124],[.009,.009,.009],5,3);
+      f.pipe(b,h.plate,[[s*x,.655,-.12],[s*(x+.046),.712,-.057],[s*(x+.095),.778-j*.019,.041]],
+        [.002,.023,.001],5);
+    }
     if (h.boss || heavy) jewel(f,b,h,s*.243,.637,-.141,.017,.024);
   }
 }
@@ -181,7 +187,14 @@ function face(f: Forge, h: Heraldry) {
       [[s*.065,.779],[s*.12,.805],[s*.105,.724],[s*.073,.659],[s*.059,.733]]);
     f.gem(6,black,[s*.042,.759,-.165],[.046,.026,.014],6,3,[0,0,s*.23]);
     f.gem(6,h.light,[s*.04,.76,-.178],[.032,.012,.008],6,3,[0,0,s*.23]);
-    f.rod(6,h.plate,[s*.012,.776,-.179],[s*.096,.796,-.148],.018,.024,5);
+    f.pipe(6,h.plate,[[s*.005,.761,-.193],[s*.078,.792,-.168],[s*.148,.823,-.105]],
+      [.011,.026,.004],6);
+    for(let i=0;i<3;i++){
+      const y=.731-.019*i;
+      f.pipe(6,i===0?h.edge:h.plate,[[s*.045,y,-.174],[s*.082,y+.011,-.164],
+        [s*(.124-i*.007),y-.041,-.135]],[.004,.012,.001],5);
+    }
+    f.rod(6,"!#fffdd1",[s*.023,.756,-.184],[s*.054,.766,-.185],.002,.005,4);
     f.pipe(6,ivory,[[s*.051,.711,-.166],[s*.063,.684,-.176],[s*.053,.643,-.172]],
       [.012,.009,.001],6);
     f.pipe(6,h.scale,[[s*.083,.741,-.052],[s*.127,.759,.012],[s*.181,.82,.081]],[.039,.035,0],6);
@@ -336,11 +349,11 @@ function shield(f: Forge, h: Heraldry) {
 // Its angle keeps the head clear of the shoulder in the three-quarter view.
 function staff(f: Forge, h: Heraldry) {
   const at = (y:number): V => [-.267-.398*(y-.309),y,-.098-.214*(y-.309)];
-  f.rod(2,soot,at(.045),at(.774),.017,.02,8);
-  f.rod(2,h.edge,at(.038),at(.135),.003,.024,7);
-  f.rod(2,h.inlay,at(.158),at(.259),.019,.018,7);
-  f.rod(2,h.inlay,at(.354),at(.597),.018,.021,7);
-  for(const y of [.14,.244,.348,.574,.649]) f.rod(2,h.edge,at(y),at(y+.017),.026,.023,7);
+  f.rod(9,soot,at(.045),at(.774),.017,.02,8);
+  f.rod(9,h.edge,at(.038),at(.135),.003,.024,7);
+  f.rod(9,h.inlay,at(.158),at(.259),.019,.018,7);
+  f.rod(9,h.inlay,at(.354),at(.597),.018,.021,7);
+  for(const y of [.14,.244,.348,.574,.649]) f.rod(9,h.edge,at(y),at(y+.017),.026,.023,7);
   const [x,y,z] = at(.74);
   const local = (u:number,v:number,depth=0): V => [x+u,y+v,z+depth];
   if (h.boss) {
@@ -351,7 +364,7 @@ function staff(f: Forge, h: Heraldry) {
         const p = at(.376+i*.016);
         path.push([p[0]+s*.02*Math.cos(i*.83),p[1],p[2]+s*.02*Math.sin(i*.83)]);
       }
-      f.pipe(2,s<0?h.edge:h.light,path,path.map(() => .0035),4);
+      f.pipe(9,s<0?h.edge:h.light,path,path.map(() => .0035),4);
     }
   }
   switch(h.office) {
@@ -369,82 +382,82 @@ function staff(f: Forge, h: Heraldry) {
       for(let i=0;i<9;i++) {
         for(const s of sides) {
           const ridge = (j:number): V => [line[j][0],line[j][1],z+.029*s];
-          f.quad(2,h.edge,edge[i],ridge(i),ridge(i+1),edge[i+1]);
-          f.quad(2,h.plate,ridge(i),spine[i],spine[i+1],ridge(i+1));
+          f.quad(9,h.edge,edge[i],ridge(i),ridge(i+1),edge[i+1]);
+          f.quad(9,h.plate,ridge(i),spine[i],spine[i+1],ridge(i+1));
         }
       }
-      f.pipe(2,h.light,line,line.map(() => .006),4);
-      f.rod(2,h.edge,local(-.14,0),local(.043,0),.021,.031,6);
-      f.rod(2,h.edge,local(-.117,.102),local(.051,.008),.013,.022,6);
-      jewel(f,2,h,x,y,z-.04,.042,.078);
+      f.pipe(9,h.light,line,line.map(() => .006),4);
+      f.rod(9,h.edge,local(-.14,0),local(.043,0),.021,.031,6);
+      f.rod(9,h.edge,local(-.117,.102),local(.051,.008),.013,.022,6);
+      jewel(f,9,h,x,y,z-.04,.042,.078);
       break;
     }
     case "pyre": {
       // An open censer with a striped cast-iron bowl and flame tongues.
-      f.band(2,h.plate,local(0,.01),[.051,.053,.051],2.08,8);
-      f.band(2,h.edge,local(0,.057),[.115,.011,.115],1.02,8);
+      f.band(9,h.plate,local(0,.01),[.051,.053,.051],2.08,8);
+      f.band(9,h.edge,local(0,.057),[.115,.011,.115],1.02,8);
       for(let i=0;i<7;i++) {
         const a=i*Math.PI*2/7, px=Math.cos(a), pz=Math.sin(a);
-        f.pipe(2,h.edge,[local(.04*px,-.043,.04*pz),local(.11*px,.056,.11*pz),
+        f.pipe(9,h.edge,[local(.04*px,-.043,.04*pz),local(.11*px,.056,.11*pz),
           local(.122*px,.116,.122*pz)],[.009,.014,0],5);
-        f.pipe(2,i%2?h.light:h.scale,[local(.062*px,.064,.06*pz),local(.036*px,.117,.05*pz),
+        f.pipe(9,i%2?h.light:h.scale,[local(.062*px,.064,.06*pz),local(.036*px,.117,.05*pz),
           local(.067*px,.168+.048*Math.sin(5*a),.066*pz)],[.032,.025,0],6);
       }
-      f.pipe(2,"!#ffdd70",[local(0,.063),local(.012,.148),local(-.041,.225)],[.055,.031,0],7);
+      f.pipe(9,"!#ffdd70",[local(0,.063),local(.012,.148),local(-.041,.225)],[.055,.031,0],7);
       break;
     }
     case "seer": {
       const core = local(-.018,.06);
-      arc(f,2,h.edge,core,.129,.012);
-      arc(f,2,h.light,core,.106,.005);
+      arc(f,9,h.edge,core,.129,.012);
+      arc(f,9,h.light,core,.106,.005);
       for(let i=0;i<4;i++) {
         const a = i*Math.PI*.5 + .37;
         const dot = (r:number) => local(-.018+Math.cos(a)*r,.06+Math.sin(a)*r);
-        f.rod(2,h.inlay,dot(.101),dot(.177),.03,0,5);
-        f.gem(2,h.light,dot(.146),[.017,.017,.017],6,3);
+        f.rod(9,h.inlay,dot(.101),dot(.177),.03,0,5);
+        f.gem(9,h.light,dot(.146),[.017,.017,.017],6,3);
       }
-      jewel(f,2,h,core[0],core[1],core[2],.062,.085);
+      jewel(f,9,h,core[0],core[1],core[2],.062,.085);
       break;
     }
     case "marshal": {
-      relief(f,2,h.edge,ivory,z,.039,[[x+.06,y],[x-.078,y+.264],[x-.092,y+.097],[x-.052,y+.024],[x,y-.035]]);
+      relief(f,9,h.edge,ivory,z,.039,[[x+.06,y],[x-.078,y+.264],[x-.092,y+.097],[x-.052,y+.024],[x,y-.035]]);
       for(const s of sides) {
-        f.pipe(2,h.edge,[local(.036,-.052),local(.089*s,.004),local(.113*s-.032,.113)],[.019,.026,0],6);
+        f.pipe(9,h.edge,[local(.036,-.052),local(.089*s,.004),local(.113*s-.032,.113)],[.019,.026,0],6);
       }
-      f.rod(2,h.light,local(.013,.001,-.043),local(-.065,.211,-.014),.012,.001,5);
+      f.rod(9,h.light,local(.013,.001,-.043),local(-.065,.211,-.014),.012,.001,5);
       break;
     }
     case "regent": {
       // An imperial mace, six blade flanges and a crown of fire opals.
-      f.rod(2,h.edge,local(.049,-.116),local(0,.132),.045,.042,8);
+      f.rod(9,h.edge,local(.049,-.116),local(0,.132),.045,.042,8);
       for(let i=0;i<6;i++) {
         const a = Math.PI*i/3;
         const rim = (r:number,q:number) => local(.016+r*Math.cos(a),q,r*Math.sin(a));
-        f.pipe(2,h.plate,[rim(.012,-.091),rim(.091,-.025),rim(.117,.056),rim(.073,.159)],
+        f.pipe(9,h.plate,[rim(.012,-.091),rim(.091,-.025),rim(.117,.056),rim(.073,.159)],
           [.021,.035,.038,.002],6);
-        f.pipe(2,h.edge,[rim(.026,-.09),rim(.117,-.026),rim(.152,.065),rim(.073,.159)],
+        f.pipe(9,h.edge,[rim(.026,-.09),rim(.117,-.026),rim(.152,.065),rim(.073,.159)],
           [.015,.014,.019,.001],5);
-        f.gem(2,h.light,rim(.15,.061),[.016,.025,.016],5,4);
+        f.gem(9,h.light,rim(.15,.061),[.016,.025,.016],5,4);
       }
-      f.gem(2,h.light,local(0,.158),[.041,.067,.041],6,4);
+      f.gem(9,h.light,local(0,.158),[.041,.067,.041],6,4);
       break;
     }
     case "lotus":
       for(let i=-2;i<=2;i++) {
-        f.gem(2,i%2?h.scale:h.inlay,local(i*.039,.043-i*i*.012),[.028,.084,.026],5,4,[0,.28,-.48*i]);
+        f.gem(9,i%2?h.scale:h.inlay,local(i*.039,.043-i*i*.012),[.028,.084,.026],5,4,[0,.28,-.48*i]);
       }
-      jewel(f,2,h,x,y+.066,z-.043,.03,.067);
+      jewel(f,9,h,x,y+.066,z-.043,.03,.067);
       break;
     case "priest":
-      arc(f,2,h.edge,local(0,.057),.094,.013,0,Math.PI*2,14);
-      jewel(f,2,h,x,y+.057,z-.028,.036,.076);
-      for(const s of sides) f.rod(2,h.edge,local(s*.084,.054),local(s*.123,.128),.022,0,5);
+      arc(f,9,h.edge,local(0,.057),.094,.013,0,Math.PI*2,14);
+      jewel(f,9,h,x,y+.057,z-.028,.036,.076);
+      for(const s of sides) f.rod(9,h.edge,local(s*.084,.054),local(s*.123,.128),.022,0,5);
       break;
   }
 }
 
 function melee(f: Forge, h: Heraldry, s: number) {
-  const b = s<0 ? 2 : 3;
+  const b = s<0 ? 9 : 10;
   const pole = (y:number): V => [s*(.263+.52*(y-.309)),y,-.098-.14*(y-.309)];
   f.rod(b,soot,pole(.172),pole(.432),.018,.021,7);
   f.rod(b,h.edge,pole(.154),pole(.214),.008,.029,6);

@@ -113,6 +113,9 @@ function horse(f:Forge,s:Spec) {
   f.gem(7,hide,[0,muzzle+.066,-.404],[.095,.105,.116]);
   f.gem(7,hide,[0,muzzle-.033,-.527],[.065,.054,.07]);
   for(const d of both){
+    f.pipe(7,iron,[[d*.013,muzzle+.057,-.528],[d*.089,muzzle+.107,-.453],
+      [d*.116,muzzle+.151,-.344]],[.011,.027,.003],6);
+    f.rod(7,bone,[d*.041,muzzle-.056,-.553],[d*.079,muzzle+.003,-.592],.014,.001,5);
     f.rod(7,hide,[d*.049,muzzle+.109,-.387],[d*.091,muzzle+.214,-.348],.034,.003,6);
     eye(f,7,glow,[d*.062,muzzle+.064,-.467],.027,d*.23);
     f.gem(7,voidBlack,[d*.031,muzzle-.021,-.573],[.014,.016,.017],6,3);
@@ -158,6 +161,24 @@ function soldier(f:Forge,s:Spec) {
     const b=d<0?2:3,l=riding?1:d<0?4:5;
     const knee=at(d*(riding?.314:.135),riding?.342:.228,-.071),foot=at(d*(riding?.351:.149),riding?.138:.079,.015);
     f.rod(l,shade,at(d*.086,.405,0),knee,.074*r,.061*r);
+    if (!riding) {
+      for(let j=0;j<3;j++){
+        const x=d*(.101+.009*j), h=.439-.043*j;
+        plate(f,l,j===1?iron:shade,trim,-.106-.012*j,.019,[[x-d*.064,h],
+          [x+d*.064,h+.021],[x+d*.088,h-.054],[x,h-.088],[x-d*.062,h-.062]]);
+      }
+      f.pipe(l,trim,[[d*.134,.267,-.123],[d*.144,.174,-.103],[d*.149,.073,-.143]],
+        [.013,.028,.002],5);
+    }
+    for(let j=0;j<2;j++) {
+      const h=.675-.058*j;
+      f.pipe(1,j?iron:trim,[at(0,h-.052,-.15),at(d*.092,h,-.153),at(d*.156,h+.03,-.112)],
+        [.003,.011*r,.005*r],5);
+    }
+    f.pipe(6,shade,[at(.004*d,.834,-.152),at(.078*d,.873,-.138),at(.126*d,.889,-.037)],
+      [.009*r,.022*r,.003*r],6);
+    f.pipe(6,trim,[at(.076*d,.814,-.119),at(.126*d,.854,-.067),at(.153*d,.927,.043)],
+      [.005*r,.019*r,.001*r],6);
     f.rod(l,iron,knee,foot,.067*r,.048*r);
     f.gem(l,trim,[knee[0],knee[1],knee[2]-.047*r],[.059*r,.065*r,.035*r],6,3);
     f.gem(l,shade,[foot[0],foot[1]-.02*r,foot[2]-.035*r],[.072*r,.061*r,.119*r]);
@@ -176,6 +197,19 @@ function soldier(f:Forge,s:Spec) {
     const width=elite?.143:knight?.119:.084;
     f.gem(b,tone,shoulder,[width*r,width*r*.87,width*r]);
     f.band(b,trim,at(.201*d,.665,0),[width*1.07*r,.019*r,width*1.07*r],.93,8);
+    // A peaked pauldron over the socket, trimmed in two layers.
+    for(let i=0;i<2;i++){
+      const x=.198+i*.021, h=.705-.057*i;
+      const rim=width*(1.027-.159*i);
+      plate(f,b,i?shade:tone,trim,(-rim+.004)*r,.017*r,
+        [[d*(x-rim*.87)*r,y(h)],[d*x*r,y(h+.051)],[d*(x+rim*1.14)*r,y(h+.022)],
+         [d*(x+rim*.98)*r,y(h-.062)],[d*(x+.021)*r,y(h-.091)]]);
+      f.rod(b,trim,at(d*(x+rim),h+.022,.019),at(d*(x+rim*1.55),h+.091,.105),.031*r,0,5);
+    }
+    for(let j=0;j<3;j++) {
+      const dx=hand[0]+d*(.023*j-.019)*r;
+      f.rod(b,trim,[dx,hand[1]+.026*r,hand[2]-.051*r],[dx,hand[1]-.031*r,hand[2]-.054*r],.013*r,.009*r,5);
+    }
     if(knight){
       for(let j=0;j<(elite?3:n%3+1);j++){
         const u=.135+j*.061;
@@ -183,7 +217,7 @@ function soldier(f:Forge,s:Spec) {
       }
       prism(f,b,glow,at(.219*d,.711,-width*.958),.019*r,.036*r);
     }
-    if(d<0||offhand) arm(f,b,s,d<0?sword:elite?"blade":"knife",hand,r*(riding?1.184:1),d);
+    if(d<0||offhand) arm(f,d<0?14:15,s,d<0?sword:elite?"blade":"knife",hand,r*(riding?1.184:1),d);
     else {
       const x=hand[0],h=hand[1],z=hand[2]-.059*r,w=r*(knight?.147:.118);
       const points:[number,number][]=[];
@@ -410,7 +444,15 @@ function caster(f:Forge,s:Spec) {
     for(const d of both){
       f.pipe(6,tone,[[0,.903,-.143],[d*.098,.881,-.121],[d*.134,.739,-.079],[d*.191,.661,-.063]],
         [.032,.041,.045,.01],6);
-      if(!harvest)eye(f,6,glow,[d*.044,.827,-.186],.022,d*.342);
+      if(!harvest){
+        eye(f,6,glow,[d*.044,.827,-.186],.024,d*.446);
+        f.pipe(6,trim,[[0,.892,-.173],[d*.091,.867,-.149],[d*.144,.742,-.093],[d*.182,.662,-.076]],
+          [.007,.011,.008,0],5);
+        for(let i=0;i<3;i++){
+          const x=d*(.012+.023*i);
+          f.rod(6,iron,[x,.793,-.204],[x*1.27,.688+.022*i,-.168],.013,.002,5);
+        }
+      }
     }
     if(harvest){
       skull(f,6,[0,.808,-.144],.091,glow);

@@ -63,12 +63,21 @@ function crawling(f:Forge, s:Spec) {
   f.gem(6,shadow,[0,.42,-.506],[.19,.112,.129],10,5);
   for(const a of both) {
     // Nested hooked mandibles meet at the mouth, below the rows of eyes.
-    f.pipe(6,edge,[[a*.144,.419,-.517],[a*.173,.322,-.621],[a*.114,.231,-.638],
+    const jaw=a<0?14:15;
+    f.pipe(jaw,edge,[[a*.144,.419,-.517],[a*.173,.322,-.621],[a*.114,.231,-.638],
       [a*.046,.204,-.593]],[.065,.047,.021,0],7);
-    f.pipe(6,glow,[[a*.087,.355,-.574],[a*.086,.299,-.648],[a*.049,.224,-.621]],
+    f.pipe(jaw,glow,[[a*.087,.355,-.574],[a*.086,.299,-.648],[a*.049,.224,-.621]],
       [.03,.011,0],5);
     for(let j=0;j<3;j++) eye(f,6,glow,[a*(.061+j*.061),.524+j*.026,-.588+j*j*.021],.052-j*.009,a*.233);
-    f.rod(6,dark,[a*.036,.583,-.55],[a*.197,.623,-.45],.022,.052,6);
+    f.pipe(6,dark,[[a*.011,.532,-.623],[a*.119,.597,-.559],[a*.224,.613,-.421]],
+      [.015,.048,.025],6);
+    for(let i=0;i<3;i++) {
+      const y=.412-.036*i, x=.152-.009*i;
+      f.rod(jaw,bone,[a*x,y,-.55-.034*i],[a*(x-.059),y-.061,-.616-.027*i],.018,0,5);
+      const u=.096+.036*i;
+      f.pipe(6,i===1?edge:dark,[[a*u,.574,-.489],[a*(u+.076),.677-i*.028,-.414],
+        [a*(u+.115),.737-i*.014,-.309]],[.036,.025,.001],5);
+    }
   }
   if (beetle) {
     // The beetle prince wears an articulated lapis and brass solar mask.
@@ -151,6 +160,14 @@ function wings(f:Forge,s:Spec,wide:number,y:number,span:number,depth:number) {
         f.tri(b,s.tone,wrist,tear,right);
       } else f.tri(b,s.tone,wrist,fold,right);
       f.rod(b,dragon?s.trim:s.dark,wrist,left,.028,.009,5);
+      for(let j=1;j<=3;j++) {
+        const f0=j*.238;
+        const start:V=[wrist[0]+(left[0]-wrist[0])*f0,wrist[1]+(left[1]-wrist[1])*f0,
+          wrist[2]+(left[2]-wrist[2])*f0-.014];
+        const end:V=[start[0]+(fold[0]-left[0])*f0,start[1]+(fold[1]-left[1])*f0,
+          start[2]+(fold[2]-left[2])*f0];
+        f.rod(b,dragon?s.glow:s.trim,start,end,j===1?.01:.006,.001,4);
+      }
       if(dragon) {
         const spot:V = [(wrist[0]+left[0])*.5,(wrist[1]+left[1])*.5,(wrist[2]+left[2])*.5-.011];
         f.rod(b,s.glow,spot,tear,.008,.001,4);
@@ -186,7 +203,11 @@ function flying(f:Forge,s:Spec) {
     f.pipe(6,s.dark,[[a*.106,.724,-.028],[a*.189,.834,-.009],[a*(bat?.28:.227),.992,.051]],
       [.077,.078,0],7);
     f.tri(6,s.trim,[a*.123,.752,-.111],[a*.208,.777,-.092],[a*.227,.927,.001]);
-    eye(f,6,s.glow,[a*.077,.707,-.184],.048,a*.363);
+    eye(f,6,s.glow,[a*.077,.707,-.184],.043,a*.45);
+    f.pipe(6,s.dark,[[a*.011,.701,-.214],[a*.093,.762,-.184],[a*.189,.811,-.111]],
+      [.009,.031,.004],6);
+    f.pipe(6,s.trim,[[a*.142,.68,-.116],[a*.116,.609,-.148],[a*.089,.556,-.221]],
+      [.027,.019,.001],6);
     f.rod(6,bone,[a*.058,.612,-.211],[a*.047,.543,-.231],.018,0,6);
     if(!bat) {
       const joint=a<0?2:3;
@@ -345,6 +366,9 @@ function organic(f:Forge,s:Spec) {
     f.gem(1,dark,[.024,.44,.037],[.264-.012*k,.299+.018*k,.259],10,6);
     for(let i=0;i<10;i++){
       const a=tau*i/10, r=.066+.058*Math.sin(i*3.86)**2;
+      const x=Math.sin(a),z=Math.cos(a);
+      f.pipe(1,i%2?dark:tone,[[.085*x,.64,.094*z],[.229*x,.469,.246*z],[.318*x,.279,.304*z],[.391*x,.121,.394*z]],
+        [.013,.046,.039,.001],5);
       f.gem(0,i%3?tone:trim,[.373*Math.sin(a),.076,.346*Math.cos(a)],[r,.083,r],7,4);
       f.gem(6,i%2?glow:trim,[.147*Math.cos(i),.681+.106*Math.sin(1.7*i),.145*Math.sin(i)],
         [.034,.031,.034],6,3);

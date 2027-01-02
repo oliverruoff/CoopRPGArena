@@ -1,5 +1,6 @@
 import { Constants, Mesh, ShaderMaterial, TransformNode } from "@babylonjs/core";
 import { Sculpt, type Point } from "./sculpt";
+import { Beat, elbow } from "./ascendant-motion";
 
 // The two spirits share a floating rig. Each articulated part is a single
 // colour-baked mesh, including the inlaid veins and the cut crystal faces.
@@ -78,7 +79,7 @@ function flame(b: Sculpt, at: Point, height: number, width: number, lean: number
   );
 }
 
-function fireSpirit(b: Sculpt, elite: boolean) {
+function vortex(b: Sculpt) {
   // A vortex of three strands continues up between the plates of the cuirass.
   for (let i = 0; i < 3; i++) {
     const path: Point[] = [];
@@ -89,6 +90,9 @@ function fireSpirit(b: Sculpt, elite: boolean) {
     }
     b.tube(i === 0 ? hot : magma, path, [0.007, 0.026, 0.057, 0.071, 0.077, 0.091, 0.092, 0.11, 0.14], 7, 1);
   }
+}
+
+function fireSpirit(b: Sculpt) {
   b.loft(magma, [
     [0.61, 0.14, 0.12],
     [0.92, 0.33, 0.23],
@@ -178,6 +182,9 @@ function fireSpirit(b: Sculpt, elite: boolean) {
     flame(b, [s * 0.18, 1.47, 0.012], 0.46, 0.125, s * 0.09);
   }
   b.orb(hot, [0, 1.058, -0.26], [0.117, 0.174, 0.095]);
+}
+
+function fireSkull(b: Sculpt, elite: boolean) {
   flame(b, [0, 1.41, 0.03], 0.79, 0.194, 0.072);
   // A dark V-shaped mask frames the white-hot split eyes.
   b.plate(
@@ -220,7 +227,7 @@ function fireSpirit(b: Sculpt, elite: boolean) {
   if (elite) b.orb(hot, [0, 1.589, -0.344], [0.066, 0.118, 0.074]);
 }
 
-function earthSpirit(b: Sculpt, elite: boolean) {
+function earthSpirit(b: Sculpt) {
   // Exposed seams between the offset basalt slabs reveal a jade geode.
   b.loft(
     granite,
@@ -335,6 +342,10 @@ function earthSpirit(b: Sculpt, elite: boolean) {
     -0.483,
     0.08,
   );
+  shard(b, [0, 1.113, 0.395], 0.213, 0.079, 0);
+}
+
+function earthSkull(b: Sculpt, elite: boolean) {
   b.loft(
     "#382e35",
     [
@@ -422,17 +433,16 @@ function earthSpirit(b: Sculpt, elite: boolean) {
       1,
     );
   }
-  shard(b, [0, 1.113, 0.395], 0.213, 0.079, 0);
   shard(b, [0, 1.515, -0.225], elite ? 0.584 : 0.372, 0.112, 0);
 }
 
 function gauntlet(root: TransformNode, fire: boolean, s: number, elite: boolean) {
-  const a = new Sculpt(root, s < 0 ? "left-arm" : "right-arm");
+  const pauldron = new Sculpt(root, s < 0 ? "left-arm" : "right-arm");
   const shell = fire ? slag : granite,
     light = fire ? magma : jade;
   const metal = elite ? "m#ffdd7d" : fire ? brass : bronze;
   const w = fire ? 0.245 : 0.329;
-  a.loft(
+  pauldron.loft(
     shell,
     [
       [-0.14, w * 0.76, w * 0.7],
@@ -445,10 +455,10 @@ function gauntlet(root: TransformNode, fire: boolean, s: number, elite: boolean)
   );
   for (let j = -1; j <= 1; j++) {
     const center: Point = [j * 0.092 * s, 0.192, j * 0.146];
-    if (fire) flame(a, center, 0.436 + 0.11 * j, 0.1, s * (0.092 + 0.048 * j));
-    else shard(a, center, 0.44 + 0.105 * j, 0.12, s * (0.145 + 0.035 * j));
+    if (fire) flame(pauldron, center, 0.436 + 0.11 * j, 0.1, s * (0.092 + 0.048 * j));
+    else shard(pauldron, center, 0.44 + 0.105 * j, 0.12, s * (0.145 + 0.035 * j));
   }
-  a.tube(
+  pauldron.tube(
     metal,
     [
       [-0.174 * s, 0.032, -w * 0.78],
@@ -459,7 +469,7 @@ function gauntlet(root: TransformNode, fire: boolean, s: number, elite: boolean)
     8,
     1,
   );
-  a.tube(
+  pauldron.tube(
     light,
     [
       [s * 0.055, -0.099, 0],
@@ -470,6 +480,34 @@ function gauntlet(root: TransformNode, fire: boolean, s: number, elite: boolean)
     9,
     1,
   );
+  for (let i = 0; i < 3; i++) {
+    const y = 0.011 + 0.071 * i;
+    pauldron.tube(
+      i === 1 ? metal : fire ? ink : "#92715b",
+      [
+        [s * 0.113, y, -w * 0.741],
+        [s * w, y + 0.024, -w * 0.406],
+        [s * (w + 0.163 - 0.034 * i), y + 0.187 + i * 0.048, 0.122],
+      ],
+      [0.053, 0.091, 0.002],
+      6,
+      1,
+    );
+    pauldron.detailOnly(() =>
+      pauldron.tube(
+        light,
+        [
+          [s * 0.011, y, -w * 0.925],
+          [s * 0.14, y + 0.035, -w * 0.811],
+          [s * (w + 0.13 - 0.033 * i), y + 0.207 + i * 0.038, 0.122],
+        ],
+        [0.005, 0.014, 0.002],
+        5,
+        1,
+      ),
+    );
+  }
+  const a = new Sculpt(root, s < 0 ? "left-fist" : "right-fist");
   const x = 0.119 * s;
   a.loft(
     shell,
@@ -514,7 +552,147 @@ function gauntlet(root: TransformNode, fire: boolean, s: number, elite: boolean)
       1,
     );
   }
-  return a.finish();
+  for (let k = -1; k <= 1; k++) {
+    const u = x + k * 0.51 * w,
+      z = -0.123 - w * 0.831 + 0.033 * Math.abs(k);
+    a.tube(
+      fire ? slag : bronze,
+      [
+        [u, -0.445, z + 0.026],
+        [u, -0.612, z - 0.052],
+        [u, -0.713, z],
+      ],
+      [0.033, 0.062, 0.025],
+      6,
+      1,
+    );
+    a.tube(
+      fire ? "m#ffe185" : "m#526760",
+      [
+        [u, -0.669, z + 0.044],
+        [u + 0.034 * s, -0.841, z - 0.032],
+        [u - 0.045 * s, -0.911 + 0.047 * Math.abs(k), z - 0.193],
+      ],
+      [0.061, 0.043, 0.001],
+      6,
+      1,
+    );
+    a.detailOnly(() =>
+      a.tube(
+        light,
+        [
+          [u, -0.547, z - 0.109],
+          [u, -0.621, z - 0.118],
+          [u + 0.027 * s, -0.791, z - 0.071],
+        ],
+        [0.005, 0.019, 0.001],
+        6,
+        1,
+      ),
+    );
+  }
+  const shoulder = pauldron.finish();
+  return { shoulder, hinge: elbow(shoulder, a.finish(), 0.12 * s, -0.264, 0.028) };
+}
+
+function carapace(shell: Sculpt, skull: Sculpt, fire: boolean) {
+  const edge = fire ? brass : bronze,
+    light = fire ? hot : jade;
+  const z = fire ? -0.379 : -0.521;
+  for (const s of sides) {
+    for (let i = 0; i < 3; i++) {
+      const x = s * (0.038 + i * 0.064);
+      skull.tube(
+        i === 1 ? edge : fire ? "#582539" : "#6c574e",
+        [
+          [x, 1.344, z],
+          [x * 1.152, 1.27, z - 0.047],
+          [x * 0.647, 1.124 + i * 0.043, z - 0.024],
+        ],
+        [0.032, 0.049, 0.004],
+        6,
+        1,
+      );
+      const y = 1.48 + i * 0.043;
+      skull.tube(
+        i === 0 ? edge : fire ? slag : "#6d594d",
+        [
+          [0, y, z + 0.016],
+          [s * 0.14, y + 0.072, z + 0.006],
+          [s * 0.226, y + 0.138, z + 0.082],
+          [s * (0.372 - 0.043 * i), y + 0.248, z + 0.263],
+        ],
+        [0.009, 0.026, 0.034, 0.002],
+        7,
+        1,
+      );
+      const x0 = s * (fire ? 0.101 : 0.223),
+        depth = fire ? -0.273 : -0.41;
+      shell.tube(
+        i === 1 ? edge : fire ? slag : "#765749",
+        [
+          [x0, 0.754 + 0.088 * i, depth + 0.093],
+          [x0 + s * 0.137, 0.876 + 0.094 * i, depth + 0.02],
+          [x0 + s * 0.308, 1.035 + 0.129 * i, depth + 0.083],
+        ],
+        [0.013, 0.046, 0.006],
+        6,
+        1,
+      );
+      const p = 0.073 * i;
+      shell.detailOnly(() =>
+        shell.tube(
+          i === 1 ? light : edge,
+          [
+            [s * (0.089 + p), 0.84, 0.177],
+            [s * (0.173 + p), 1.01, 0.332],
+            [s * (0.269 + p), 1.336, 0.327],
+          ],
+          [0.003, 0.036, 0.006],
+          5,
+          1,
+        ),
+      );
+    }
+    skull.tube(
+      ink,
+      [
+        [s * 0.196, 1.333, z + 0.073],
+        [s * 0.287, 1.197, z + 0.17],
+        [s * 0.306, 1.031, z + 0.16],
+      ],
+      [0.071, 0.06, 0.003],
+      6,
+      1,
+    );
+    skull.tube(
+      light,
+      [
+        [s * 0.202, 1.321, z + 0.025],
+        [s * 0.283, 1.184, z + 0.106],
+        [s * 0.306, 1.031, z + 0.157],
+      ],
+      [0.008, 0.024, 0.002],
+      6,
+      1,
+    );
+  }
+  if (!fire)
+    for (let j = -1; j < 2; j++) {
+      const x = j * 0.175;
+      skull.tube(
+        "#675049",
+        [
+          [x * 0.83, 1.526, -0.433],
+          [x, 1.664, -0.326],
+          [x, 1.741, -0.068],
+        ],
+        [0.061, 0.072, 0.062],
+        6,
+        1,
+      );
+      shard(skull, [x, 1.674, -0.062], j ? 0.273 : 0.38, 0.061, x * 0.31);
+    }
 }
 
 // One small, immutable batch for the aura, trailing embers and launch burst.
@@ -627,9 +805,28 @@ export function sculptElemental(root: TransformNode, fire: boolean, size: number
   rig.scaling.setAll(size);
   root.metadata.modelHeight = size * (fire ? 2.16 : 1.99);
   const sculpture = new Sculpt(rig, "shell");
-  if (fire) fireSpirit(sculpture, elite);
-  else earthSpirit(sculpture, elite);
+  root.metadata.articulated = true;
+  const skull = new Sculpt(rig, "mask");
+  let funnel: Mesh | undefined;
+  if (fire) {
+    fireSpirit(sculpture);
+    fireSkull(skull, elite);
+    const strands = new Sculpt(rig, "vortex");
+    vortex(strands);
+    funnel = strands.finish();
+  } else {
+    earthSpirit(sculpture);
+    earthSkull(skull, elite);
+  }
+  carapace(sculpture, skull, fire);
   sculpture.finish();
+  const head = new TransformNode(root.name + "-neck", root.getScene());
+  head.parent = rig;
+  head.position.set(0, 1.381, -0.154);
+  head.scaling.set(fire ? 0.895 : 0.84, 0.931, 0.944);
+  const mask = skull.finish();
+  mask.parent = head;
+  mask.position.set(0, -1.381, 0.154);
   const arms = sides.map((s) => gauntlet(rig, fire, s, elite));
   const field = new Sculpt(rig, "debris");
   for (let i = 0; i < 8; i++) {
@@ -657,6 +854,11 @@ export function sculptElemental(root: TransformNode, fire: boolean, size: number
     phase = root.uniqueId * 2.4;
   const born = performance.now() / 1000;
   const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const beat = new Beat(root);
+  let x = root.position.x,
+    z = root.position.z,
+    travel = 0,
+    glide = 0;
   const update = scene.onBeforeRenderObservable.add(() => {
     if (root.metadata.fallen) {
       mesh.isVisible = false;
@@ -667,22 +869,71 @@ export function sculptElemental(root: TransformNode, fire: boolean, size: number
     const rise = 1 - (1 - age) ** 3;
     const t = now + phase,
       bob = Math.sin(t * (fire ? 3.8 : 2.8));
-    const charge = Math.max(0, Math.min(1, root.rotation.x / 0.19));
-    rig.position.y = size * (-2.15 * (1 - rise) + Math.sin(age * Math.PI) * 0.17 + bob * 0.064);
-    rig.rotation.y = Math.sin(t * 1.82) * 0.074 + (1 - rise) * 0.97;
-    stones.rotation.y = t * (fire ? 3 : -1.73);
-    stones.position.y = -0.079 * bob;
-    const spread = 1 + 0.17 * charge + 0.075 * Math.cos(t * 2.9);
+    const dt = Math.max(0.001, Math.min(0.08, scene.getEngine().getDeltaTime() / 1000));
+    const distance = Math.min(dt * 7, Math.hypot(x - root.position.x, z - root.position.z));
+    x = root.position.x;
+    z = root.position.z;
+    travel += distance * (fire ? 4.25 : 3.23);
+    glide += (Math.min(1, distance / (dt * 2.7)) - glide) * Math.min(1, dt * 11);
+    beat.update(dt);
+    const { cast: charge, fire: release, strike, reach, load, side, dazed } = beat;
+    const step = Math.sin(travel) * glide;
+    const up = charge * (fire ? 0.196 : 0.113) - release * (fire ? 0.083 : 0.269);
+    rig.position.y =
+      size *
+      (-2.15 * (1 - rise) +
+        Math.sin(age * Math.PI) * 0.17 +
+        bob * 0.064 +
+        up -
+        0.087 * reach -
+        0.109 * dazed +
+        0.032 * glide * Math.cos(2 * travel));
+    rig.position.z = size * (0.091 * load - 0.068 * strike - 0.047 * release);
+    rig.rotation.set(
+      -0.085 * glide - 0.087 * strike - 0.118 * dazed,
+      Math.sin(t * 1.82) * 0.074 + (1 - rise) * 0.97 + 0.107 * step + side * (0.463 * strike - 0.34 * load),
+      -0.077 * step - 0.067 * side * reach,
+    );
+    head.rotation.set(
+      0.16 * charge - 0.268 * release - 0.117 * reach - 0.34 * dazed + 0.058 * bob,
+      -0.73 * rig.rotation.y + 0.031 * Math.sin(t * 3),
+      -0.076 * step,
+    );
+    stones.rotation.y += dt * (fire ? 3 : -1.73) * (1 + 2 * charge + 3 * release);
+    stones.position.y = -0.079 * bob + 0.216 * charge;
+    const spread = 1 + 0.286 * charge + 0.483 * release + 0.075 * Math.cos(t * 2.9);
     stones.scaling.set(spread, 1, spread);
+    if (funnel) {
+      funnel.rotation.y -= dt * (4.97 + 4.4 * charge);
+      funnel.scaling.x = funnel.scaling.z = 1 + 0.33 * charge;
+    }
     for (let i = 0; i < 2; i++) {
-      const side = sides[i],
-        arm = arms[i],
-        swing = Math.sin(t * 3.67 + side * 1.2);
-      arm.position.set(side * (fire ? 0.55 : 0.666), 1.186 + 0.057 * swing + 0.07 * charge, 0);
-      arm.rotation.set(
-        0.095 + swing * 0.16 + charge * 1.03 - Math.min(0, root.rotation.x) * 1.81,
-        side * 0.12,
-        side * (0.084 + 0.45 * charge + 0.43 * (1 - rise)),
+      const s = sides[i],
+        { shoulder, hinge } = arms[i];
+      const sway = Math.sin(t * 3.67 + s * 1.2);
+      const lead = s === side,
+        punch = lead ? strike : -0.21 * strike;
+      const wind = lead ? load : -0.154 * load;
+      shoulder.position.set(
+        s * (fire ? 0.55 : 0.666),
+        1.186 + 0.057 * sway + 0.135 * charge + 0.095 * punch,
+        -0.294 * punch - 0.117 * release + 0.085 * wind,
+      );
+      shoulder.rotation.set(
+        0.095 +
+          sway * 0.16 -
+          0.261 * s * step +
+          (fire ? 0.64 : 1.55) * charge +
+          (fire ? 0.995 : 0.38) * release +
+          1.15 * punch -
+          0.583 * wind,
+        s * (0.127 + 0.348 * punch - 0.417 * wind - 0.22 * charge),
+        s * (0.084 + (fire ? 0.98 : 0.56) * charge + 0.43 * (1 - rise) + 0.354 * wind + 0.11 * release),
+      );
+      hinge.rotation.set(
+        0.103 + 0.071 * sway + 0.541 * wind + 0.303 * charge - 0.293 * release - (lead ? 0.177 * reach : 0),
+        s * 0.133,
+        -s * (0.136 * charge + 0.09 * punch),
       );
     }
     shader.setFloat("birth", age).setFloat("time", t).setFloat("charge", charge);

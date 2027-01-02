@@ -36,7 +36,9 @@ export function mantis(rig: Rig, boss: boolean) {
       const tilt:Point=[.073,-.38*d,-.47*d];
       h.orb(trim,[d*.212,.057,-.083],[.129,.204,.172],tilt);
       h.orb(boss ? "m#8ac142" : jade,[d*.221,.065,-.104],[.117,.18,.176],tilt);
-      h.orb(white,[d*.225,.132,-.246],[.026,.041,.018],tilt,9);
+      h.tube(night,mirror(d,[[.176,-.037,-.279],[.233,.083,-.286],[.266,.181,-.253]]),[.006,.026,.004]);
+      h.tube(trim,mirror(d,[[.109,.011,-.275],[.289,.163,-.233],[.379,.244,-.073]]),[.016,.036,.004]);
+      h.tube(skin,mirror(d,[[.129,-.131,-.225],[.091,-.216,-.339],[.037,-.293,-.351]]),[.047,.031,.001]);
       h.tube(trim,mirror(d,[[.017,-.251,-.251],[.104,-.041,-.276],[.127,.163,-.139],[.053,.23,-.098]]),
         [.012,.017,.024,.004]);
       h.tube(trim,mirror(d,[[.083,.177,-.117],[.244,.383,-.093],[.464,.5,-.04],[.622,.472,.083]]),
@@ -69,9 +71,10 @@ export function mantis(rig: Rig, boss: boolean) {
         const y=.051-.128*j, x=.576+.047*j;
         a.tube(trim,mirror(d,[[x+.054,y,-.429],[x-.027,y-.021,-.441],[x-.104,y-.117,-.456]]),[.061,.039,.001]);
       }
-    }, (p,{t,load,hit}) => {
-      p.rotation.x=.331+.146*Math.sin(2.4*t+d)+.851*load-.483*hit;
-      p.rotation.y=d*(.196+.34*hit-.231*load);
+    }, (p,{t,load,hit,motion:m}) => {
+      const leading = d===m.side;
+      p.rotation.x=.331+.146*Math.sin(2.4*t+d)+.963*load-.629*(leading?hit:m.trail);
+      p.rotation.y=d*(.196+(leading?.724:.304)*hit-.316*load);
     });
     if(boss) rig.reveal(2,d+"-jade-edge", shoulder, s => {
       s.tube(teal,mirror(d,[[.607,.252,-.531],[.794,.083,-.52],[.924,-.17,-.452],
@@ -123,7 +126,9 @@ export function dustwing(rig:Rig, queen:boolean) {
     for(const d of sides) {
       h.orb(night,[d*.134,.026,-.148],[.11,.141,.081],undefined,12);
       h.orb(lilac,[d*.134,.036,-.207],[.074,.089,.046],undefined,12);
-      h.orb(white,[d*.151,.069,-.248],[.026,.031,.021],undefined,8);
+      h.tube(ink,mirror(d,[[.051,.023,-.247],[.158,.089,-.249],[.237,.147,-.163],[.331,.219,.061]]),
+        [.019,.042,.063,.003],7);
+      h.tube(plum,mirror(d,[[.123,-.079,-.181],[.067,-.133,-.263],[.03,-.249,-.314]]),[.044,.034,.001]);
       h.tube(silk,mirror(d,[[.083,.138,.018],[.292,.404,0],[.581,.661,.07],[.792,.727,.099]]),[.026,.023,.013,.001]);
       for(let i=0;i<(queen?13:5);i++){
         const u=i/(queen?13:5), x=.163+.544*u, y=.241+.537*u-.064*u*u;
@@ -136,11 +141,13 @@ export function dustwing(rig:Rig, queen:boolean) {
   },p=>p.rotation.x=.251);
   for(const d of sides) for(const upper of [true,false]) {
     rig.part(d+(upper?"-sail":"-train"),[d*.108,upper?1.193:1.074,.02],s=>silkWing(s,d,queen,upper),
-      (p,{size,t,load,hit})=>{
-        const flutter=Math.sin(t*(queen?4.637:7.242)+(upper?0:-.489));
+      (p,{size,t,load,hit,wingbeat})=>{
+        const phase=t*wingbeat+(upper?0:-.534);
+        const flutter=Math.sin(phase)+.189*Math.sin(2*phase);
         p.scaling.setAll(size*f);
-        p.rotation.y=-d*(.352+flutter*.416+.361*load-.274*hit);
-        p.rotation.z=d*(.133*flutter+.197*load);
+        p.rotation.y=-d*(.352+flutter*.579+.361*load-.274*hit);
+        p.rotation.z=d*(.193*Math.cos(phase)+.197*load);
+        p.rotation.x=.139*flutter-.218*hit;
       });
   }
   if(queen) {

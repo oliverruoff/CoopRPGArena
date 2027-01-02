@@ -1,4 +1,7 @@
-import { Color3, Mesh, MeshBuilder, TransformNode, Vector3 } from "@babylonjs/core";
+import { movement, ramp } from "./foe-stride";
+import { animateGuard } from "./foe-guard";
+import { buildPredator } from "./foe-predator";
+import { Color3, MeshBuilder, TransformNode, Vector3 } from "@babylonjs/core";
 import { Sculpt, type Point } from "./sculpt";
 import { buildAscendant } from "./ascendants";
 import { sculptElemental } from "./elementals";
@@ -15,21 +18,21 @@ const bone = "#ffebc3",
   leather = "#472735",
   sun = "g#fff27a";
 const palette: Record<string, [string, string, string]> = {
-  goblin: ["#6bc751", "#346248", sun],
-  runner: ["#d76523", "#782935", sun],
-  archer: ["#42734b", "#213b39", "g#d2ff90"],
-  sorcerer: ["#64349c", "#352051", "g#f785ff"],
-  brute: ["#ae573c", "#582637", "g#ff9827"],
+  goblin: ["#79a851", "#346248", sun],
+  runner: ["#973c24", "#782935", sun],
+  archer: ["#395746", "#213b39", "g#d2ff90"],
+  sorcerer: ["#4f3480", "#352051", "g#f785ff"],
+  brute: ["#89402e", "#582637", "g#ff9827"],
   cultist: ["#436b40", "#162e29", "g#95fa3e"],
-  pyromancer: ["#c93427", "#77263c", "g#ffb12b"],
+  pyromancer: ["#a42927", "#77263c", "g#ffb12b"],
   lancer: ["#b83131", "#5a2635", "g#ff942c"],
-  frostweaver: ["#4084cd", "#1a406c", "g#96feff"],
+  frostweaver: ["#3e70a1", "#1a406c", "g#96feff"],
   warden: ["m#6784a4", "m#2f415f", "g#92eeff"],
-  oracle: ["#9444bd", "#442759", "g#ffb4f1"],
-  bombardier: ["#f38532", "#7f3621", "g#ffdc62"],
+  oracle: ["#6c3e94", "#442759", "g#ffb4f1"],
+  bombardier: ["#9c5030", "#7f3621", "g#ffdc62"],
   reaper: ["#542c77", "#281f3b", "g#e48cff"],
-  tidecaller: ["#199997", "#183e61", "g#69fffa"],
-  storm_drake: ["#6e58bb", "#312462", "g#abd4ff"],
+  tidecaller: ["#136378", "#183e61", "g#69fffa"],
+  storm_drake: ["#534599", "#312462", "g#abd4ff"],
   arena_overlord: ["m#962934", "m#341e30", "g#ff771f"],
   thornling: ["#70a53b", "#623921", "g#ffe465"],
   thorn_king: ["#317746", "#59302a", "g#b8ff65"],
@@ -47,9 +50,9 @@ function joint(part: Sculpt, scale: number, x: number, y: number, z: number) {
 
 function eyes(h: Sculpt, glint: string, depth: number, spread = 0.134, y = 0.016) {
   for (const s of sides) {
-    const rot: Point = [0, -s * 0.3, s * 0.26];
-    h.orb(ink, [s * spread, y, depth], [0.119, 0.081, 0.047], rot, 12);
-    h.orb(glint, [s * spread, y - 0.008, depth - 0.025], [0.086, 0.047, 0.042], rot, 12);
+    const rot: Point = [0, -s * 0.3, s * 0.39];
+    h.orb(ink, [s * spread, y, depth], [0.111, 0.058, 0.047], rot, 12);
+    h.orb(glint, [s * spread, y - 0.008, depth - 0.025], [0.081, 0.025, 0.042], rot, 12);
     h.tube(
       ink,
       [
@@ -57,7 +60,7 @@ function eyes(h: Sculpt, glint: string, depth: number, spread = 0.134, y = 0.016
         [s * 0.142, y + 0.084, depth - 0.022],
         [s * 0.27, y + 0.097, depth + 0.045],
       ],
-      [0.018, 0.042, 0.006],
+      [0.01, 0.032, 0.006],
       7,
     );
   }
@@ -113,11 +116,11 @@ function flame(b: Sculpt, x: number, y: number, z: number) {
 
 // An articulated recurve bow. The combat animation pulls the string and
 // nocked arrow on this rig using the same coordinates as the bow tips.
-function bow(root: TransformNode, size: number) {
+function bow(root: TransformNode) {
   const scene = root.getScene(),
     bowRig = new TransformNode(root.name + "-archer-bow-rig", scene);
   bowRig.parent = root;
-  bowRig.position.set(0.49 * size, 0.82 * size, -0.65 * size);
+  bowRig.position.set(0.49, 0.82, -0.65);
   bowRig.rotation.z = -0.16;
   const b = new Sculpt(bowRig, "bow");
   for (const s of sides) {
@@ -144,12 +147,8 @@ function bow(root: TransformNode, size: number) {
     );
     b.orb(gold, [0, s * 0.72, 0.19], [0.04, 0.061, 0.04]);
   }
-  joint(b, size, 0, 0, 0);
-  const bowStringPoints = [
-    new Vector3(0, 0.72 * size, 0.19 * size),
-    new Vector3(0, 0, 0.26 * size),
-    new Vector3(0, -0.72 * size, 0.19 * size),
-  ];
+  joint(b, 1, 0, 0, 0);
+  const bowStringPoints = [new Vector3(0, 0.72, 0.19), new Vector3(0, 0, 0.26), new Vector3(0, -0.72, 0.19)];
   const bowString = MeshBuilder.CreateLines(root.name + "-bow-string", { points: bowStringPoints, updatable: true }, scene);
   bowString.parent = bowRig;
   bowString.color = Color3.FromHexString("#ffe6bd");
@@ -175,224 +174,63 @@ function bow(root: TransformNode, size: number) {
     1,
   );
   a.orb("#c8462e", [0, 0, 0.73], [0.031, 0.066, 0.136]);
-  const heldArrow = joint(a, size, 0, 0, -0.68);
-  root.metadata.archerBow = { bowRig, bowString, bowStringPoints, heldArrow, size };
-}
-
-// Pinions run along the leading edge. Overlapping tapered vanes form the
-// lobed trailing edge and keep the wings readable against the floor.
-function wings(root: TransformNode, size: number, base: string, trim: string, lit: string) {
-  root.metadata.wings = sides.map((s) => {
-    const w = new Sculpt(root, "wing" + s);
-    for (let i = 0; i < 8; i++) {
-      const u = i / 7,
-        x = s * (0.11 + u * 1.04),
-        y = 0.12 + Math.sin(u * 2.7) * 0.55;
-      const d = 0.58 + 0.25 * Math.sin(u * Math.PI) - u * 0.3;
-      w.tube(
-        i % 2 ? base : "#8267cf",
-        [
-          [x, y, 0.06],
-          [x + s * 0.083, y - d * 0.41, 0.22],
-          [x + s * 0.19, y - d, 0.5 + u * 0.36],
-        ],
-        [0.118, 0.115, 0.002],
-        8,
-        3,
-      );
-    }
-    w.tube(
-      trim,
-      [
-        [0, 0, 0],
-        [s * 0.36, 0.51, 0],
-        [s * 0.72, 0.689, 0],
-        [s * 1.07, 0.53, 0.07],
-        [s * 1.49, 0.08, 0.28],
-      ],
-      [0.14, 0.125, 0.089, 0.073, 0.004],
-      10,
-      3,
-    );
-    w.tube(
-      lit,
-      [
-        [s * 0.37, 0.51, -0.103],
-        [s * 0.72, 0.694, -0.081],
-        [s * 1.07, 0.53, 0.008],
-        [s * 1.46, 0.11, 0.268],
-      ],
-      [0.01, 0.03, 0.021, 0.002],
-      7,
-    );
-    w.tube(
-      bone,
-      [
-        [s * 0.72, 0.635, 0],
-        [s * 0.827, 0.889, -0.14],
-      ],
-      [0.077, 0.002],
-    );
-    return joint(w, size, s * 0.22, 0.965, 0.13);
-  });
-}
-
-function quadruped(root: TransformNode, size: number, dragon: boolean, base: string, dark: string, lit: string, elite: boolean) {
-  const body = new Sculpt(root, "body"),
-    head = new Sculpt(root, "head");
-  const height = dragon ? 0.73 : 0.51,
-    chest = dragon ? 1.09 : 0.86;
-  body.orb(base, [0, 0, 0.01], [0.388, 0.369, 0.69]);
-  body.orb(dark, [0, 0.04, -0.31], [0.423, 0.411, 0.384]);
-  body.tube(
-    base,
-    [
-      [0, 0.03, -0.21],
-      [0, 0.16, -0.36],
-      [0, chest - height, -0.52],
-    ],
-    [0.344, 0.307, 0.236],
-    12,
-  );
-  body.tube(
-    base,
-    [
-      [0, 0, 0.38],
-      [0.13, 0.14, 0.77],
-      [0.27, 0.23, 1.04],
-      [0.43, 0.34, 1.28],
-      [0.49, 0.62, 1.48],
-    ],
-    [0.226, 0.178, 0.124, 0.081, 0.008],
-    10,
-    3,
-  );
-  for (let i = 0; i < 6; i++) {
-    const z = -0.34 + i * 0.19,
-      y = 0.396 - i * 0.04;
-    body.tube(
-      dragon ? "#af9bf9" : "#ffa529",
-      [
-        [0, y, z],
-        [0, y + 0.144, z + 0.09],
-        [0, y + 0.228 - i * 0.013, z + 0.21],
-      ],
-      [0.114, 0.07, 0.001],
-      8,
-    );
-  }
-  for (const s of sides) {
-    body.orb(base, [s * 0.29, 0.045, -0.32], [0.175, 0.295, 0.259]);
-    for (let i = 0; i < 3; i++) {
-      body.tube(
-        dragon ? base : "#fb9f39",
-        [
-          [s * 0.207, 0.17 - i * 0.099, -0.503],
-          [s * 0.44, 0.2 - i * 0.117, -0.24],
-          [s * 0.595, 0.157 - i * 0.173, 0.143],
-        ],
-        [0.131, 0.11, 0.003],
-      );
-    }
-    head.tube(
-      base,
-      [
-        [s * 0.195, 0.145, 0.05],
-        [s * 0.31, 0.344, 0.167],
-        [s * 0.338, 0.437, 0.24],
-      ],
-      [0.109, 0.079, 0.002],
-    );
-    if (dragon) {
-      horn(head, s, 0.213, 0.134, 0.097);
-      for (let j = 0; j < 3; j++) {
-        head.tube(
-          j === 1 ? "#7a83d9" : "#5f43af",
-          [
-            [s * 0.173, 0.105 - 0.096 * j, -0.124],
-            [s * 0.302, 0.164 - 0.115 * j, 0.054],
-            [s * 0.469, 0.286 - 0.168 * j, 0.243],
-          ],
-          [0.095, 0.081, 0.005],
-        );
-      }
-      head.tube(
-        "#cfb8f5",
-        [
-          [s * 0.107, -0.048, -0.314],
-          [s * 0.093, -0.067, -0.478],
-          [s * 0.134, -0.102, -0.581],
-        ],
-        [0.109, 0.079, 0.087],
-      );
-      head.orb(ink, [s * 0.135, -0.039, -0.598], [0.043, 0.035, 0.038]);
-      head.tube(
-        bone,
-        [
-          [s * 0.121, -0.132, -0.58],
-          [s * 0.118, -0.242, -0.59],
-        ],
-        [0.031, 0.003],
-      );
-      body.tube(
-        lit,
-        [
-          [s * 0.054, 0.121, 0.545],
-          [s * 0.16, 0.263, 0.809],
-          [s * 0.331, 0.344, 1.128],
-          [s * 0.419, 0.45, 1.364],
-        ],
-        [0.019, 0.037, 0.039, 0.001],
-      );
-    }
-    head.tube(
-      bone,
-      [
-        [s * 0.137, -0.098, -0.348],
-        [s * 0.144, -0.234, -0.351],
-      ],
-      [0.045, 0.002],
-    );
-    head.orb(ink, [s * 0.078, -0.063, -0.456], [0.034, 0.024, 0.021]);
-  }
-  head.orb(base, [0, 0, 0], [0.339, 0.297, 0.303]);
-  head.orb(dragon ? "#9783df" : "#f5bb76", [0, -0.103, -0.261], [0.21, 0.121, 0.223]);
-  head.orb(dark, [0, -0.067, -0.442], [0.128, 0.074, 0.077]);
-  eyes(head, lit, -0.225, 0.173, 0.038);
-  if (dragon) {
-    head.orb(base, [0, -0.076, -0.464], [0.157, 0.102, 0.195]);
-    head.orb(ink, [0, -0.174, -0.458], [0.137, 0.038, 0.16]);
-    head.orb("#a499df", [0, -0.218, -0.413], [0.141, 0.053, 0.194]);
-    head.tube(
-      lit,
-      [
-        [0, 0.172, -0.232],
-        [0, 0.288, -0.119],
-        [0, 0.421, 0.13],
-      ],
-      [0.004, 0.081, 0.002],
-    );
-    wings(root, size, base, dark, lit);
-  }
-  if (elite)
-    for (const s of sides) {
-      body.orb(gold, [s * 0.32, 0.103, -0.24], [0.209, 0.208, 0.246]);
-      body.tube(
-        gold,
-        [
-          [s * 0.38, 0.173, -0.21],
-          [s * 0.548, 0.43, -0.17],
-        ],
-        [0.084, 0.002],
-      );
-    }
-  joint(body, size, 0, height, 0);
-  joint(head, size, 0, chest, -0.59);
-  return height;
+  const heldArrow = joint(a, 1, 0, 0, -0.68);
+  return { bowRig, bowString, bowStringPoints, heldArrow };
 }
 
 function goblin(h: Sculpt, skin: string, lit: string, bombs: boolean) {
-  h.orb(skin, [0, 0.01, 0], [0.353, 0.292, 0.308], undefined, 20);
+  h.loft(
+    skin,
+    [
+      [-0.223, 0.139, 0.161, 0, -0.076],
+      [-0.103, 0.257, 0.225, 0, -0.053],
+      [0.008, 0.326, 0.298],
+      [0.142, 0.326, 0.272],
+      [0.255, 0.208, 0.184],
+      [0.306, 0.069, 0.083],
+    ],
+    19,
+    0.87,
+  );
+  for (const s of sides) {
+    h.tube(
+      "#354126",
+      [
+        [s * 0.069, 0.067, -0.296],
+        [s * 0.251, 0.119, -0.161],
+        [s * 0.435, 0.227, 0.006],
+      ],
+      [0.071, 0.078, 0.002],
+    );
+    h.plate(
+      "#526234",
+      [
+        [s * 0.076, -0.084],
+        [s * 0.296, -0.043],
+        [s * 0.209, -0.179],
+      ],
+      -0.255,
+      0.072,
+    );
+    h.tube(
+      gold,
+      [
+        [s * 0.442, 0.124, -0.021],
+        [s * 0.442, 0.011, -0.038],
+      ],
+      0.027,
+    );
+  }
+  h.loft(
+    "#465438",
+    [
+      [-0.277, 0.133, 0.154, 0, -0.177],
+      [-0.213, 0.199, 0.179, 0, -0.173],
+      [-0.089, 0.154, 0.147, 0, -0.152],
+    ],
+    15,
+    0.87,
+  );
   h.orb(skin, [0, -0.103, -0.12], [0.265, 0.158, 0.22]);
   for (const s of sides) {
     h.tube(
@@ -401,7 +239,7 @@ function goblin(h: Sculpt, skin: string, lit: string, bombs: boolean) {
         [s * 0.218, 0.029, 0],
         [s * 0.395, 0.054, 0],
         [s * 0.591, 0.153, 0.045],
-        [s * 0.722, 0.253, 0.115],
+        [s * 0.739, 0.358, 0.348],
       ],
       [0.151, 0.119, 0.067, 0.002],
       10,
@@ -421,13 +259,30 @@ function goblin(h: Sculpt, skin: string, lit: string, bombs: boolean) {
       bone,
       [
         [s * 0.176, -0.195, -0.258],
-        [s * 0.192, -0.138, -0.301],
-        [s * 0.203, -0.055, -0.316],
+        [s * 0.208, -0.142, -0.371],
+        [s * 0.245, 0.057, -0.438],
       ],
-      [0.052, 0.042, 0.002],
+      [0.067, 0.048, 0.002],
     );
   }
-  h.orb(skin, [0, -0.061, -0.277], [0.098, 0.091, 0.143], [0.28, 0, 0]);
+  h.tube(
+    skin,
+    [
+      [0, 0.047, -0.266],
+      [0, -0.067, -0.369],
+      [0, -0.141, -0.494],
+    ],
+    [0.091, 0.074, 0.009],
+  );
+  for (let i = -2; i <= 2; i++)
+    h.tube(
+      bone,
+      [
+        [i * 0.049, -0.177, -0.336],
+        [i * 0.05, -0.113, -0.349],
+      ],
+      [0.018, 0.001],
+    );
   h.tube(
     ink,
     [
@@ -444,10 +299,10 @@ function goblin(h: Sculpt, skin: string, lit: string, bombs: boolean) {
         "#20583e",
         [
           [0, 0.21, -0.12 + i * 0.135],
-          [0, 0.359 - i * 0.044, 0.008 + i * 0.14],
-          [0, 0.396 - i * 0.055, 0.167 + i * 0.125],
+          [0, 0.413 - i * 0.046, 0.008 + i * 0.14],
+          [0, 0.52 - i * 0.068, 0.27 + i * 0.185],
         ],
-        [0.117, 0.072, 0.002],
+        [0.091, 0.067, 0.002],
       );
     }
   } else {
@@ -460,35 +315,54 @@ function goblin(h: Sculpt, skin: string, lit: string, bombs: boolean) {
     ]);
     for (const s of sides) {
       const rot: Point = [0, -s * 0.27, 0];
-      h.orb(gold, [s * 0.155, 0.04, -0.265], [0.157, 0.143, 0.096], rot);
-      h.orb(iron, [s * 0.16, 0.04, -0.303], [0.132, 0.12, 0.08], rot);
-      h.orb("#9cd9ee", [s * 0.162, 0.041, -0.34], [0.11, 0.095, 0.063], rot);
-      h.orb("g#edffff", [s * 0.165 - 0.036, 0.079, -0.393], [0.035, 0.023, 0.014]);
+      h.orb(gold, [s * 0.155, 0.04, -0.265], [0.141, 0.103, 0.096], rot);
+      h.orb(iron, [s * 0.16, 0.04, -0.303], [0.131, 0.096, 0.08], rot);
+      h.orb("g#ff5b1d", [s * 0.162, 0.041, -0.34], [0.105, 0.041, 0.061], rot);
+      h.plate(
+        iron,
+        [
+          [s * 0.04, 0.109],
+          [s * 0.241, 0.184],
+          [s * 0.319, 0.123],
+          [s * 0.012, 0.029],
+        ],
+        -0.371,
+        0.078,
+      );
+      h.tube(
+        iron,
+        [
+          [s * 0.263, 0.103, -0.026],
+          [s * 0.319, 0.378, 0.199],
+          [s * 0.381, 0.544, 0.296],
+        ],
+        [0.12, 0.071, 0.003],
+      );
     }
   }
 }
 
 function bomb(b: Sculpt, s: number) {
-  const x = s * 0.502;
-  b.orb(iron, [x, 0.047, -0.415], [0.213, 0.213, 0.213]);
+  const x = 0;
+  b.orb(iron, [x, 0.047, -0.089], [0.149, 0.149, 0.149]);
   b.tube(
     gold,
     [
-      [x, 0.193, -0.415],
-      [x, 0.283, -0.415],
+      [x, 0.193, -0.089],
+      [x, 0.283, -0.089],
     ],
     0.087,
   );
   b.tube(
     bone,
     [
-      [x, 0.268, -0.415],
-      [x + s * 0.029, 0.345, -0.398],
-      [x + s * 0.077, 0.378, -0.345],
+      [x, 0.268, -0.089],
+      [x + s * 0.029, 0.345, -0.068],
+      [x + s * 0.077, 0.378, -0.015],
     ],
     0.024,
   );
-  b.orb("g#ff612d", [x + s * 0.075, 0.388, -0.35], [0.066, 0.077, 0.062]);
+  b.orb("g#ff612d", [x + s * 0.075, 0.388, -0.028], [0.066, 0.077, 0.062]);
 }
 
 function mantle(h: Sculpt, base: string, dark: string, lit: string, kind: string) {
@@ -506,15 +380,52 @@ function mantle(h: Sculpt, base: string, dark: string, lit: string, kind: string
   );
   h.orb(dark, [0, -0.019, -0.19], [0.275, 0.236, 0.149]);
   h.orb(ink, [0, -0.034, -0.226], [0.226, 0.202, 0.143]);
+  for (const s of sides) {
+    const edge = kind === "reaper" ? mail : gold;
+    h.tube(
+      edge,
+      [
+        [0, 0.247, -0.225],
+        [s * 0.226, 0.148, -0.224],
+        [s * 0.269, -0.026, -0.211],
+        [s * 0.227, -0.243, -0.237],
+      ],
+      [0.023, 0.028, 0.039, 0.001],
+    );
+    h.plate(
+      dark,
+      [
+        [s * 0.051, -0.091],
+        [s * 0.219, -0.064],
+        [s * 0.165, -0.229],
+        [s * 0.033, -0.307],
+      ],
+      -0.322,
+      0.065,
+    );
+    h.detailOnly(() => {
+      for (let j = 0; j < 3; j++)
+        h.tube(
+          edge,
+          [
+            [s * (0.071 + j * 0.044), -0.094, -0.364],
+            [s * (0.052 + j * 0.047), -0.209 + j * 0.031, -0.367],
+          ],
+          [0.009, 0.003],
+        );
+    });
+  }
   if (kind === "oracle") {
     h.orb(gold, [0, 0.01, -0.275], [0.242, 0.228, 0.143]);
     h.orb(lit, [0, 0.02, -0.333], [0.205, 0.186, 0.134]);
-    h.orb(ink, [0, 0.023, -0.451], [0.052, 0.129, 0.03]);
+    h.orb(ink, [0, 0.023, -0.451], [0.034, 0.169, 0.03]);
     h.orb("g#ffffff", [-0.056, 0.099, -0.459], [0.026, 0.028, 0.017]);
     const arc: Point[] = [];
-    for (let i = 0; i <= 24; i++) arc.push([0.495 * Math.cos((i * Math.PI) / 12), 0.478 * Math.sin((i * Math.PI) / 12), 0.036]);
+    for (let i = 0; i <= 24; i++)
+      arc.push([0.495 * Math.cos((i * Math.PI) / 12), 0.478 * Math.sin((i * Math.PI) / 12), 0.036]);
     h.tube(gold, arc, 0.032, 8, 1);
-    for (let i = -2; i <= 2; i++) h.orb(lit, [0.493 * Math.sin(i * 0.65), 0.478 * Math.cos(i * 0.65), 0.03], [0.058, 0.061, 0.06]);
+    for (let i = -2; i <= 2; i++)
+      h.orb(lit, [0.493 * Math.sin(i * 0.65), 0.478 * Math.cos(i * 0.65), 0.03], [0.058, 0.061, 0.06]);
     return;
   }
   eyes(h, lit, -0.326, 0.106);
@@ -564,6 +475,48 @@ function helm(h: Sculpt, kind: string, base: string, dark: string, lit: string) 
     [0.072, 0.308, 0.31],
     [0.096, 0.311, 0.313],
   ]);
+  for (const s of sides) {
+    h.plate(
+      iron,
+      [
+        [s * 0.049, -0.058],
+        [s * 0.196, -0.045],
+        [s * 0.148, -0.247],
+        [s * 0.022, -0.291],
+      ],
+      -0.246,
+      0.066,
+    );
+    h.tube(
+      gold,
+      [
+        [s * 0.056, 0.071, -0.317],
+        [s * 0.271, 0.116, -0.18],
+        [s * 0.329, 0.267, 0.043],
+      ],
+      [0.014, 0.028, 0.002],
+    );
+    if (kind === "arena_overlord") {
+      h.tube(
+        iron,
+        [
+          [s * 0.172, 0.26, 0.119],
+          [s * 0.397, 0.412, 0.083],
+          [s * 0.534, 0.771, 0.133],
+        ],
+        [0.124, 0.077, 0.003],
+      );
+      h.tube(
+        lit,
+        [
+          [s * 0.24, 0.317, 0.029],
+          [s * 0.384, 0.424, -0.006],
+          [s * 0.526, 0.753, 0.118],
+        ],
+        [0.012, 0.025, 0.002],
+      );
+    }
+  }
   eyes(h, lit, -0.246, 0.112, 0.006);
   const visor = kind === "warden" ? mail : dark;
   for (const s of sides) {
@@ -631,20 +584,39 @@ function helm(h: Sculpt, kind: string, base: string, dark: string, lit: string) 
 }
 
 function brute(h: Sculpt, lit: string) {
-  h.orb("#803729", [0, 0.028, 0.022], [0.366, 0.334, 0.312]);
-  h.orb("#c57746", [0, -0.118, -0.223], [0.269, 0.161, 0.191]);
+  h.loft(
+    "#66282a",
+    [
+      [-0.211, 0.279, 0.279],
+      [-0.016, 0.366, 0.323],
+      [0.132, 0.341, 0.29],
+      [0.312, 0.234, 0.231],
+      [0.367, 0.121, 0.121],
+    ],
+    16,
+    0.814,
+  );
+  h.loft(
+    "#a75635",
+    [
+      [-0.239, 0.21, 0.181, 0, -0.223],
+      [-0.096, 0.269, 0.23, 0, -0.234],
+      [0.013, 0.216, 0.16, 0, -0.169],
+    ],
+    13,
+    0.73,
+  );
   eyes(h, lit, -0.242, 0.16, 0.069);
   for (const s of sides) {
-    horn(h, s, 0.241, 0.124, 0.065);
-    h.orb(ink, [s * 0.069, -0.066, -0.393], [0.041, 0.039, 0.023]);
+    h.orb(ink, [s * 0.069, -0.089, -0.451], [0.041, 0.039, 0.023]);
     h.tube(
       bone,
       [
         [s * 0.195, -0.201, -0.343],
-        [s * 0.257, -0.135, -0.39],
-        [s * 0.268, -0.006, -0.437],
+        [s * 0.31, -0.14, -0.507],
+        [s * 0.336, 0.106, -0.587],
       ],
-      [0.056, 0.047, 0.003],
+      [0.081, 0.056, 0.003],
     );
     h.tube(
       "#462532",
@@ -656,8 +628,40 @@ function brute(h: Sculpt, lit: string) {
       [0.12, 0.105, 0.001],
     );
   }
+  for (const s of sides) {
+    h.tube(
+      "#d1b377",
+      [
+        [s * 0.212, 0.182, 0.008],
+        [s * 0.425, 0.317, 0.011],
+        [s * 0.571, 0.461, 0.078],
+        [s * 0.723, 0.784, 0.219],
+      ],
+      [0.142, 0.108, 0.063, 0.002],
+    );
+    h.tube(
+      "#51222c",
+      [
+        [s * 0.046, 0.122, -0.264],
+        [s * 0.229, 0.208, -0.201],
+        [s * 0.33, 0.238, -0.016],
+      ],
+      [0.046, 0.078, 0.103],
+    );
+    for (let i = 0; i < 4; i++)
+      h.tube(
+        "#402234",
+        [
+          [s * 0.08 * i, -0.133, -0.235],
+          [s * (0.032 + i * 0.092), -0.253, -0.279],
+          [s * 0.081 * i, -0.523 + i * 0.063, -0.11],
+        ],
+        [0.092, 0.079, 0.003],
+      );
+  }
   const arc: Point[] = [];
-  for (let i = 0; i <= 12; i++) arc.push([Math.cos((i * Math.PI) / 6) * 0.086, -0.175 + 0.077 * Math.sin((i * Math.PI) / 6), -0.414]);
+  for (let i = 0; i <= 12; i++)
+    arc.push([Math.cos((i * Math.PI) / 6) * 0.086, -0.175 + 0.077 * Math.sin((i * Math.PI) / 6), -0.464]);
   h.tube(gold, arc, 0.023, 7, 1);
 }
 
@@ -694,15 +698,42 @@ function iceCrown(h: Sculpt, kind: string, lit: string) {
 }
 
 function handGear(a: Sculpt, kind: string, side: number, base: string, dark: string, lit: string) {
-  const x = side * 0.15,
-    y = -0.336,
-    z = -0.327;
+  const x = 0,
+    y = 0,
+    z = 0;
   if (side < 0 && (kind === "lancer" || kind === "warden")) {
     const tower = kind === "warden";
     const rx = tower ? 0.407 : 0.291;
-    a.orb(gold, [x, y, z - 0.14], [rx, 0.505, 0.127]);
-    a.orb(dark, [x, y, z - 0.169], [rx * 0.9, 0.456, 0.144]);
-    a.orb(base, [x, y, z - 0.218], [rx * 0.706, 0.351, 0.13]);
+    for (let i = 0; i < 3; i++) {
+      const w = rx * (1 - i * 0.119),
+        h = 0.465 - i * 0.056;
+      a.plate(
+        [gold, iron, dark][i],
+        [
+          [0, h],
+          [w, h * 0.64],
+          [w, -h * 0.36],
+          [0.53 * w, -0.81 * h],
+          [0, -1.16 * h],
+          [-0.53 * w, -0.81 * h],
+          [-w, -h * 0.36],
+          [-w, h * 0.64],
+        ],
+        -0.112 - i * 0.062,
+        0.086,
+        0.023,
+      );
+    }
+    for (const s of sides)
+      a.tube(
+        mail,
+        [
+          [s * rx * 0.767, 0.226, -0.28],
+          [s * rx * 0.56, 0.173, -0.316],
+          [0, -0.146, -0.326],
+        ],
+        [0.031, 0.033, 0.011],
+      );
     a.plate(
       gold,
       [
@@ -711,16 +742,67 @@ function handGear(a: Sculpt, kind: string, side: number, base: string, dark: str
         [x, y - 0.251],
         [x - 0.148, y],
       ],
-      z - 0.357,
+      z - 0.301,
       0.056,
     );
-    a.orb(lit, [x, y, z - 0.382], [0.074, 0.12, 0.038]);
+    a.orb(lit, [x, y, z - 0.331], [0.074, 0.12, 0.038]);
     for (let i = 0; i < 8; i++) {
       const theta = (i * Math.PI) / 4;
-      a.orb(mail, [x + Math.sin(theta) * rx * 0.8, y + 0.4 * Math.cos(theta), z - 0.229], [0.034, 0.036, 0.034]);
+      a.orb(mail, [x + Math.sin(theta) * rx * 0.8, y + 0.321 * Math.cos(theta), z - 0.257], [0.034, 0.036, 0.034]);
     }
   }
   if (side < 0) return;
+  if (kind === "warden") {
+    a.tube(
+      iron,
+      [
+        [0, -0.237, 0],
+        [0, 0.703, 0],
+      ],
+      0.057,
+    );
+    a.loft(
+      iron,
+      [
+        [0.411, 0.21, 0.128],
+        [0.483, 0.328, 0.139],
+        [0.69, 0.328, 0.139],
+        [0.766, 0.203, 0.122],
+      ],
+      10,
+      0.35,
+    );
+    for (const s of sides) {
+      a.tube(
+        gold,
+        [
+          [s * 0.238, 0.579, 0],
+          [s * 0.329, 0.579, 0],
+        ],
+        0.203,
+        9,
+        1,
+      );
+      a.tube(
+        mail,
+        [
+          [s * 0.323, 0.579, 0],
+          [s * 0.381, 0.579, 0],
+        ],
+        0.177,
+        9,
+        1,
+      );
+      a.tube(
+        lit,
+        [
+          [s * 0.094, 0.471, -0.141],
+          [s * 0.094, 0.697, -0.141],
+        ],
+        0.019,
+      );
+    }
+  }
   if (kind === "goblin") {
     a.tube(
       hide,
@@ -753,12 +835,12 @@ function handGear(a: Sculpt, kind: string, side: number, base: string, dark: str
     );
   }
   if (["lancer", "arena_overlord", "reaper", "sorcerer", "frostweaver", "tidecaller"].includes(kind)) {
-    const tip = 0.571,
+    const tip = 0.839,
       X = x + 0.199;
     a.tube(
       kind === "reaper" ? iron : hide,
       [
-        [x - 0.116, -0.865, z],
+        [x - 0.116, -0.528, z],
         [X, tip, z],
       ],
       0.04,
@@ -773,6 +855,21 @@ function handGear(a: Sculpt, kind: string, side: number, base: string, dark: str
       ],
       0.069,
     );
+    a.detailOnly(() => {
+      for (let j = 0; j < 5; j++) {
+        const d = 0.154 + j * 0.118;
+        a.tube(
+          j === 2 ? lit : gold,
+          [
+            [x + d * 0.23, d, z],
+            [x + (d + 0.03) * 0.23, d + 0.03, z],
+          ],
+          0.051,
+          8,
+          1,
+        );
+      }
+    });
     if (kind === "lancer") {
       a.plate(
         mail,
@@ -788,9 +885,9 @@ function handGear(a: Sculpt, kind: string, side: number, base: string, dark: str
       a.tube(
         "#d2412a",
         [
-          [X, 0.478, z],
-          [X + 0.183, 0.456, z + 0.199],
-          [X + 0.269, 0.351, 0.119],
+          [X, 0.772, z],
+          [X + 0.183, 0.74, z + 0.199],
+          [X + 0.269, 0.598, 0.298],
         ],
         [0.063, 0.059, 0.006],
       );
@@ -811,6 +908,29 @@ function handGear(a: Sculpt, kind: string, side: number, base: string, dark: str
           ],
           [0.122, 0.141, 0.231],
           10,
+        );
+        a.plate(
+          iron,
+          [
+            [X, tip + 0.11],
+            [X + s * 0.409, tip + 0.349],
+            [X + s * 0.534, tip + 0.054],
+            [X + s * 0.453, tip - 0.213],
+            [X, tip - 0.047],
+          ],
+          z,
+          0.153,
+        );
+        a.plate(
+          gold,
+          [
+            [X + s * 0.115, tip + 0.05],
+            [X + s * 0.33, tip + 0.169],
+            [X + s * 0.349, tip + 0.057],
+            [X + s * 0.273, tip - 0.127],
+          ],
+          z - 0.133,
+          0.052,
         );
         a.tube(mail, edge, [0.008, 0.111, 0.116, 0.007], 9, 3);
         a.tube(
@@ -873,20 +993,24 @@ function handGear(a: Sculpt, kind: string, side: number, base: string, dark: str
 }
 
 function upright(root: TransformNode, size: number, kind: string, base: string, dark: string, lit: string, elite: boolean) {
+  const actor = root;
+  root = new TransformNode(actor.name + "-guard", actor.getScene());
+  root.parent = actor;
+  root.scaling.setAll(size);
   const b = new Sculpt(root, "body"),
     h = new Sculpt(root, "head");
   const caster = ["sorcerer", "cultist", "pyromancer", "frostweaver", "tidecaller", "oracle", "reaper"].includes(kind);
   const heavy = ["brute", "warden", "arena_overlord"].includes(kind);
   const small = kind === "goblin" || kind === "bombardier";
   const width = heavy ? 0.453 : small ? 0.282 : 0.324;
-  const height = small ? 0.633 : 0.689,
+  const height = small ? 0.886 : caster ? 0.879 : 0.971,
     skirt = caster ? 0.482 : width;
   const jacket = small ? hide : base;
   b.loft(
     jacket,
     [
-      [-0.292, skirt * 0.95, 0.242],
-      [-0.152, width * 0.83, 0.227],
+      [-0.292, skirt * 0.837, 0.242],
+      [-0.152, width * 0.767, 0.227],
       [0.014, width * 0.898, 0.239],
       [0.193, width * 1.12, 0.302],
       [0.301, width * 0.97, 0.261],
@@ -995,14 +1119,14 @@ function upright(root: TransformNode, size: number, kind: string, base: string, 
     }
   if (caster) {
     b.loft(dark, [
-      [-0.576, 0.433, 0.34, 0, 0.101],
+      [-0.751, 0.433, 0.34, 0, 0.101],
       [-0.449, 0.412, 0.322, 0, 0.068],
       [-0.193, 0.29, 0.239],
       [-0.09, 0.268, 0.218],
     ]);
     b.loft(gold, [
-      [-0.558, 0.435, 0.346, 0, 0.098],
-      [-0.522, 0.43, 0.341, 0, 0.092],
+      [-0.731, 0.435, 0.346, 0, 0.098],
+      [-0.701, 0.43, 0.341, 0, 0.092],
     ]);
     for (let i = -1; i <= 1; i++)
       b.tube(
@@ -1062,7 +1186,7 @@ function upright(root: TransformNode, size: number, kind: string, base: string, 
       );
       b.orb("#ee7833", [-0.55 + i * 0.119, 0.679 - i * 0.047, 0.371], [0.044, 0.101, 0.036], [0, 0, 0.45]);
     }
-    bow(root, size);
+    actor.metadata.archerBow = bow(root);
   }
   if (kind === "bombardier") {
     b.orb(hide, [0, 0.081, 0.217], [0.353, 0.366, 0.247]);
@@ -1092,63 +1216,6 @@ function upright(root: TransformNode, size: number, kind: string, base: string, 
         0.022,
       );
     }
-    for (const s of sides) bomb(b, s);
-  }
-  for (const s of sides) {
-    const arm = new Sculpt(root, s < 0 ? "left-arm" : "right-arm");
-    const hand: Point = [s * 0.15, -0.336, -0.327];
-    const radius = heavy ? 0.173 : 0.11;
-    arm.tube(small ? base : dark, [[0, 0, 0], [s * 0.136, -0.271, -0.074], hand], [radius * 0.96, radius, radius * 0.79], 11, 3);
-    arm.tube(
-      heavy ? iron : hide,
-      [
-        [s * 0.138, -0.287, -0.109],
-        [s * 0.146, -0.324, -0.24],
-      ],
-      radius * 1.17,
-      10,
-    );
-    arm.tube(
-      heavy ? mail : gold,
-      [
-        [s * 0.148, -0.32, -0.217],
-        [s * 0.15, -0.323, -0.269],
-      ],
-      radius * 1.22,
-      10,
-    );
-    arm.orb(small ? base : dark, hand, [radius * 1.144, radius * 1.219, radius * 1.203]);
-    handGear(arm, kind, s, base, dark, lit);
-    if (kind === "pyromancer") flame(arm, s * 0.147, -0.227, -0.357);
-    if (kind === "cultist" || kind === "oracle") {
-      arm.orb(lit, [s * 0.145, -0.145, -0.351], [0.102, 0.106, 0.102]);
-      arm.orb(gold, [s * 0.148, -0.216, -0.352], [0.124, 0.077, 0.124]);
-    }
-    arm.orb(heavy ? iron : jacket, [s * 0.026, 0, 0], [radius * 1.348, radius * 1.128, radius * 1.393]);
-    if (heavy) {
-      for (let j = 0; j < 3; j++)
-        arm.tube(
-          j === 1 ? lit : bone,
-          [
-            [s * (0.061 + j * 0.055), 0.104 - j * 0.043, 0.072],
-            [s * (0.146 + j * 0.131), 0.344 - j * 0.104, 0.108],
-          ],
-          [0.071, 0.002],
-        );
-      arm.orb(base, [s * 0.058, -0.068, 0], [0.251, 0.102, 0.254]);
-    }
-    if (kind === "frostweaver")
-      for (let j = 0; j < 3; j++)
-        arm.tube(
-          j % 2 ? mail : lit,
-          [
-            [0, -0.027, 0.04],
-            [s * (0.195 + j * 0.08), 0.44 - j * 0.132, 0.195],
-          ],
-          [0.094, 0.002],
-          6,
-        );
-    joint(arm, size, s * width, height + 0.214, 0);
   }
   if (small) goblin(h, base, lit, kind === "bombardier");
   else if (kind === "brute") brute(h, lit);
@@ -1170,104 +1237,253 @@ function upright(root: TransformNode, size: number, kind: string, base: string, 
         7,
       );
   }
-  joint(b, size, 0, height, 0);
-  joint(h, size, 0, height + (small ? 0.429 : 0.492), heavy ? -0.135 : -0.072);
-  return caster ? 0 : height - 0.202;
-}
-
-function legs(root: TransformNode, size: number, hip: number, kind: string, base: string, dark: string, beast: boolean) {
-  const tree = kind === "thorn_king" || kind === "thornling";
-  const large = kind === "brute" || kind === "arena_overlord" || kind === "warden" || kind === "thorn_king";
-  const girth = large ? 0.162 : beast ? 0.122 : 0.106;
-  const joints: { part: Mesh; phase: number }[] = [];
-  for (const z of beast ? [-0.318, 0.35] : [0])
-    for (const s of sides) {
-      const leg = new Sculpt(root, "leg-" + s + "-" + z);
-      leg.tube(
-        beast ? base : dark,
-        [
-          [0, 0, 0],
-          [s * 0.036, -hip * 0.52, beast ? 0.034 : -0.074],
-          [s * 0.056, -hip + 0.086, 0],
-        ],
-        [girth * 1.14, girth, girth * 0.774],
-        10,
-      );
-      if (!beast)
-        leg.tube(
-          tree ? base : large ? iron : hide,
-          [
-            [s * 0.042, -hip * 0.521, -0.067],
-            [s * 0.056, -hip + 0.093, 0],
-          ],
-          [girth * 1.18, girth],
-          10,
-        );
-      leg.orb(beast ? dark : leather, [s * 0.058, -hip + 0.098, -0.057], [girth * 1.223, 0.092, girth * 1.77]);
-      if (beast || tree)
-        for (let i = -1; i <= 1; i++)
-          leg.tube(
-            tree ? "#a96637" : bone,
-            [
-              [s * 0.05 + i * 0.059, -hip + 0.092, -0.21],
-              [s * 0.05 + i * 0.072, -hip + 0.05, -0.318],
-            ],
-            [0.031, 0.003],
-          );
-      const part = joint(leg, size, s * (beast ? 0.237 : large ? 0.209 : 0.139), hip, z);
-      joints.push({ part, phase: s * (z > 0 ? -1 : 1) });
-    }
-  return joints;
+  armor(b, kind, width, base, dark, lit, heavy, caster);
+  h.enchanted = b.enchanted = elite || kind === "tidecaller" || kind === "arena_overlord";
+  const body = joint(b, 1, 0, height, 0);
+  const head = joint(h, 1, 0, height + (small ? 0.463 : 0.47), 0);
+  actor.metadata.modelHeight = size * (caster || heavy ? 1.793 : small ? 1.473 : 1.689);
+  const girth = heavy ? 0.83 : small ? 0.722 : 0.727;
+  body.scaling.set(girth, 1, heavy ? 0.87 : 0.76);
+  head.scaling.set(small ? 0.529 : 0.504, heavy ? 0.63 : 0.616, small ? 0.648 : 0.588);
+  animateGuard(
+    actor,
+    root,
+    size,
+    kind,
+    base,
+    dark,
+    lit,
+    caster ? 0 : height - 0.205,
+    width * girth,
+    heavy,
+    small,
+    body,
+    head,
+    (a, s) => {
+      handGear(a, kind, s, base, dark, lit);
+      if (kind === "bombardier" && s === 1) bomb(a, s);
+      if (kind === "pyromancer") flame(a, 0, 0.067, 0);
+      if (kind === "cultist" || kind === "oracle") {
+        a.orb(lit, [0, 0.175, -0.041], [0.089, 0.105, 0.086]);
+        a.orb(gold, [0, 0.092, -0.041], [0.115, 0.044, 0.121]);
+      }
+    },
+  );
 }
 
 export function sculptEnemy(root: TransformNode, kind: string, size: number, elite: boolean) {
+  root.metadata ??= {};
   if (kind === "fire_elemental" || kind === "earth_elemental") {
     return sculptElemental(root, kind === "fire_elemental", size, elite);
   }
   if (kind === "thornling") size *= 0.82;
   const [base, dark, lit] = palette[kind] || palette.goblin;
-  const beast = kind === "runner" || kind === "storm_drake" || kind === "voidstalker";
+  const beast = kind === "runner" || kind === "storm_drake";
   const ascendant = buildAscendant(root, kind, elite, (part, x, y, z) => joint(part, size, x, y, z));
-  const hip =
-    ascendant?.hip ??
-    (beast
-      ? quadruped(root, size, kind === "storm_drake", base, dark, lit, elite)
-      : upright(root, size, kind, base, dark, lit, elite));
-  const feet = hip ? legs(root, size, hip, kind, base, dark, beast) : [];
-  const arms = root.getChildMeshes().filter((mesh) => mesh.name.endsWith("-arm"));
-  const body = root.getChildMeshes().find((mesh) => mesh.name.endsWith("-body"))!;
-  const shoulders = arms.map((arm) => arm.position.y);
-  const scene = root.getScene();
+  if (ascendant) {
+    movement(root, size, kind, ascendant.hip, base, dark, (_, phase, run, bob, c, dt) => {
+      ascendant.animate?.(dt, c.casting ? ramp(c.cast) : 0, bob * size, Math.sin(phase) * run, run);
+    });
+  } else if (beast) buildPredator(root, size, kind, base, dark, lit, elite);
+  else upright(root, size, kind, base, dark, lit, elite);
+}
 
-  // Phase follows distance travelled, never render-frame count. Once a pack
-  // stops to telegraph its attack the stance settles and the weapons rise.
-  let x = root.position.x,
-    z = root.position.z,
-    cycle = 0,
-    stride = 0;
-  const movement = scene.onBeforeRenderObservable.add(() => {
-    if (root.metadata.fallen) return;
-    const dt = Math.max(0.001, Math.min(0.08, scene.getEngine().getDeltaTime() / 1000));
-    const distance = Math.min(dt * 7, Math.hypot(root.position.x - x, root.position.z - z));
-    x = root.position.x;
-    z = root.position.z;
-    stride += (Math.min(1, distance / dt / 2.5) - stride) * Math.min(1, dt * 12);
-    cycle += (distance * (beast ? 3.2 : 4.7)) / size;
-    const step = Math.sin(cycle) * stride;
-    for (const { part, phase } of feet) {
-      part.rotation.x = phase * step * (beast ? 0.597 : 0.445);
-      part.position.y = (hip + Math.max(0, phase * Math.cos(cycle)) * 0.075 * stride) * size;
+// Faceted neck guard, lapped cuirass and split cloth. The chamfers and
+// shoulder fittings carry glints from both the front and the chase camera.
+function armor(
+  b: Sculpt,
+  kind: string,
+  w: number,
+  base: string,
+  dark: string,
+  lit: string,
+  heavy: boolean,
+  caster: boolean,
+) {
+  const sea = kind === "tidecaller",
+    lord = kind === "arena_overlord";
+  const border = kind === "reaper" || kind === "frostweaver" ? mail : gold;
+  const accent = sea ? "m#48bbac" : lord ? "m#aa2f22" : heavy ? iron : dark;
+  b.loft(
+    ink,
+    [
+      [0.269, 0.162, 0.148],
+      [0.476, 0.112, 0.127, 0, -0.059],
+    ],
+    16,
+  );
+  b.loft(
+    accent,
+    [
+      [0.235, w * 0.67, 0.219],
+      [0.3, w * 0.73, 0.222],
+      [0.383, w * 0.84, 0.206],
+    ],
+    14,
+    0.73,
+  );
+  b.loft(
+    border,
+    [
+      [0.369, w * 0.85, 0.215],
+      [0.391, w * 0.861, 0.212],
+    ],
+    14,
+    0.73,
+  );
+  for (const s of sides) {
+    for (let i = 0; i < 3; i++) {
+      const y = 0.035 + 0.071 * i;
+      b.plate(
+        i === 1 ? accent : heavy ? base : dark,
+        [
+          [0, y + 0.024],
+          [s * w * 0.796, y + 0.165],
+          [s * w * 0.83, y + 0.068],
+          [s * w * 0.23, y - 0.043],
+          [0, y - 0.06],
+        ],
+        -0.215 - i * 0.027,
+        0.109,
+        0.021,
+      );
+      b.tube(
+        i === 2 ? border : ink,
+        [
+          [0, y - 0.026, -0.283 - i * 0.024],
+          [s * w * 0.263, y - 0.004, -0.281 - i * 0.024],
+          [s * w * 0.752, y + 0.115, -0.267 - i * 0.023],
+        ],
+        [0.018, 0.016, 0.005],
+        5,
+        1,
+      );
     }
-    const bob = body.position.y - body.metadata.baseY;
-    for (let i = 0; i < arms.length; i++) {
-      const side = i === 0 ? -1 : 1;
-      const arm = arms[i];
-      arm.position.y = shoulders[i] + bob * 0.78;
-      const swing = kind === "archer" ? 0 : -side * step * 0.264 + root.rotation.x * 1.417;
-      arm.rotation.x = swing;
-      arm.rotation.z = side * root.rotation.x * 0.83;
+    b.plate(
+      accent,
+      [
+        [s * 0.063, -0.11],
+        [s * w * 0.708, -0.101],
+        [s * w * 0.89, -0.29],
+        [s * 0.17, -0.364],
+      ],
+      -0.221,
+      0.08,
+    );
+    if (caster) {
+      b.plate(
+        base,
+        [
+          [s * 0.023, -0.113],
+          [s * 0.216, -0.083],
+          [s * 0.331, -0.644],
+          [s * 0.13, -0.812],
+          [s * 0.062, -0.486],
+        ],
+        -0.272,
+        0.056,
+      );
+      b.tube(
+        border,
+        [
+          [s * 0.101, -0.129, -0.309],
+          [s * 0.224, -0.529, -0.314],
+          [s * 0.144, -0.65, -0.308],
+        ],
+        [0.019, 0.022, 0.005],
+      );
+      b.tube(
+        lit,
+        [
+          [s * 0.138, -0.204, -0.316],
+          [s * 0.239, -0.471, -0.316],
+        ],
+        [0.011, 0.019],
+      );
     }
-    ascendant?.animate?.(dt, Math.max(0, root.rotation.x / 0.19), bob);
-  });
-  root.onDisposeObservable.addOnce(() => scene.onBeforeRenderObservable.remove(movement));
+    if (sea || lord) {
+      for (let i = 0; i < 4; i++) {
+        const x = s * (0.166 + i * 0.091);
+        b.tube(
+          i % 2 ? border : accent,
+          [
+            [x, 0.276, 0.066],
+            [x + s * 0.141, 0.486 - i * 0.047, 0.215],
+            [x + s * 0.19, 0.824 - i * 0.111, 0.269],
+          ],
+          [0.062, 0.056, 0.003],
+        );
+      }
+    }
+    if (sea || lord || kind === "sorcerer" || kind === "reaper") {
+      for (let j = 0; j < 4; j++) {
+        const dx = 0.199 + 0.097 * j;
+        b.plate(
+          j % 2 ? accent : border,
+          [
+            [s * dx, 0.149],
+            [s * (dx + 0.18), 0.273],
+            [s * (dx + 0.265), 0.546 - j * 0.064],
+            [s * dx, 0.321],
+          ],
+          0.178,
+          0.074,
+        );
+        b.tube(
+          lit,
+          [
+            [s * (dx + 0.07), 0.321, 0.111],
+            [s * (dx + 0.238), 0.49 - j * 0.064, 0.119],
+          ],
+          [0.026, 0.002],
+        );
+      }
+    }
+    b.detailOnly(() => {
+      for (let i = 0; i < 5; i++) {
+        const a = s * (0.21 + i * 0.328);
+        b.orb(border, [w * 0.944 * Math.sin(a), -0.075, -0.25 * Math.cos(a)], [0.018, 0.02, 0.018], undefined, 8);
+      }
+      b.tube(
+        border,
+        [
+          [0, -0.038, 0.269],
+          [s * w * 0.597, 0.202, 0.321],
+          [s * w * 0.942, 0.274, 0.14],
+        ],
+        0.017,
+      );
+      b.tube(
+        ink,
+        [
+          [0, 0.049, 0.289],
+          [s * w * 0.388, 0.209, 0.357],
+          [s * w * 0.818, 0.306, 0.147],
+        ],
+        0.026,
+      );
+    });
+  }
+  b.plate(
+    border,
+    [
+      [0, 0.288],
+      [0.072, 0.2],
+      [0, 0.088],
+      [-0.072, 0.2],
+    ],
+    -0.36,
+    0.045,
+  );
+  b.plate(
+    lit,
+    [
+      [0, 0.26],
+      [0.043, 0.201],
+      [0, 0.13],
+      [-0.043, 0.201],
+    ],
+    -0.385,
+    0.039,
+  );
 }

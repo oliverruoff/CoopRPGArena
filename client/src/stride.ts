@@ -1,3 +1,4 @@
+import type { Stroke } from "./melee";
 import { smooth } from "./techniques";
 import type { JumpFrame } from "./jump";
 import type { jumpStyles } from "./jump";
@@ -25,7 +26,7 @@ export const boneLength=.33*1.1;
 export function stride(
   pair:Leg[], pelvis:TransformNode, phase:number, move:number, angle:number,
   actionWeight:number, crouch:number, run:number, charge:number, limp:number,
-  jump:JumpFrame|undefined, style:typeof jumpStyles[string], stomp:number, kick:number, extension:number,
+  jump:JumpFrame|undefined, style:typeof jumpStyles[string], stomp:number, kick:number, extension:number, strike?: Stroke,
 ){
   const across=Math.sin(angle), along=Math.cos(angle);
   const tuck=Math.min(1,jump?.tuck??0);
@@ -36,6 +37,14 @@ export function stride(
   const drive=move*(1+.11*run+.19*charge);
   pelvis.rotation.set(0,.154*scissor*drive*along,.046*Math.cos(cycle)*move);
   pelvis.position.x=.033*Math.cos(cycle)*move;
+  // Shift over the leading shoe, preserving floor-space foot targets while
+  // the pelvis rotates. Give the stride priority during a running attack.
+  const plantedWeight = (1-move)*(1-tuck);
+  if (strike) {
+    pelvis.rotation.y += strike.hips * (1-.63*move);
+    pelvis.position.z = strike.shift*.64;
+    pelvis.position.x += strike.sway*.71;
+  }
   const yaw=Math.sin(pelvis.rotation.y);
   for(const {leg,knee,foot,d} of pair){
     const t=((cycle/(2*Math.PI)+.68+(d<0?.5:0))%1+1)%1;
@@ -44,21 +53,24 @@ export function stride(
     const roll=sample(rocker,t*12)*move;
     const clearance=Math.max(0, sample(air,t*12))*drive*(1+limp*d*.21);
     const sole=.0935+Math.sin(roll)*(roll<0?-.206:.095);
-    const rise=clearance + (legLead ? style.knee*tuck : style.knee*tuck*.45)
+    const stepping = strike && strike.side !== d ? plantedWeight : 0;
+    const rise=clearance + (strike?.lift ?? 0)*stepping*.064 + (legLead ? style.knee*tuck : style.knee*tuck*.45)
       + (d===1?stomp*.26:0) + (legLead?.06*liftOff:.13*dropping);
     const reachZ=sample(reach,t*12)*drive;
-    const planted=d*(.087+.098*actionWeight)*(1-move)*(1-tuck);
+    const planted= strike
+      ? d*.087*plantedWeight - stepping*strike.step*.158 - pelvis.position.z
+      : d*(.087+.098*actionWeight)*plantedWeight;
     const split=style.stride*tuck*(legLead?-1:1);
     const z=planted+split-reachZ*along + yaw*leg.position.x;
     const drop=Math.max(.086,hipHeight+crouch-sole-rise-d*pelvis.rotation.z*.1);
-    const lateral=-reachZ*across;
+    const lateral=-reachZ*across + (strike ? -.71*strike.sway + d*.051*strike.step*plantedWeight : 0);
     const pitch=Math.atan2(-z,drop);
     const half=Math.acos(Math.min(1,Math.hypot(z,drop,lateral)/(2*boneLength)));
     leg.position.y=hipHeight+crouch;
     leg.rotation.set(pitch+half,-pelvis.rotation.y*.86,Math.atan2(lateral,drop));
     knee.rotation.x=-2*half;
     foot.rotation.set(half-pitch+roll-tuck*(legLead?.13:.91)-dropping*.32,
-      -d*(.192-.106*move)+.22*move*across,-leg.rotation.z-pelvis.rotation.z);
+      -d*(.192-.106*move)+.22*move*across-(strike ? .72*strike.hips*plantedWeight : 0),-leg.rotation.z-pelvis.rotation.z);
     if(kick && d===1){
       leg.rotation.x+=kick*(1.35+.38*extension-leg.rotation.x);
       knee.rotation.x+=kick*(-1.6+1.45*extension-knee.rotation.x);

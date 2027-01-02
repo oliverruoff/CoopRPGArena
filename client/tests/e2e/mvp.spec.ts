@@ -1056,9 +1056,11 @@ test("keyboard badges stay legible on cooldown, and a hunter draws and fires bef
     return [.67,.36,.985].every(d => sounds.some(t => Math.abs(t-d)<.035));
   })).toBe(true);
   await action("set_player_hp", {playerId: me.id, hp:5000});
+  const hydraScore = page.waitForResponse("**/audio/score-void_hydra.mp3");
   await action("force_wave_start", {waveNumber:40});
-  await expect(page.locator("#bossFrame small")).toContainText("three breaths");
-  await expect.poll(() => page.evaluate(() => (window as any).playedSounds.some((t:number) => t>69 && t<73))).toBe(true);
+  await expect(page.locator("#bossFrame small")).toContainText("Jump to escape the vortex");
+  expect((await hydraScore).ok()).toBe(true);
+  await expect.poll(() => page.evaluate(() => (window as any).playedSounds.some((t:number) => Math.abs(t - 56.74) < .1))).toBe(true);
   await expect(page.locator("#bossFrame.special small")).toContainText("three beams", {timeout: 20000});
   await expect(page.locator(".enemyCastName").first()).toContainText("Three Breaths");
 });

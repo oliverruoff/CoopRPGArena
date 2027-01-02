@@ -1,4 +1,5 @@
 import { Bone, Matrix, Mesh, Skeleton, Vector3, type TransformNode } from "@babylonjs/core";
+import { RaidMotion } from "./raid-foes-motion";
 import { moltenFlames } from "./raid-foes-flames";
 import { forgeBody } from "./molten-forge";
 import { sculptWakers } from "./molten-wakers";
@@ -61,6 +62,14 @@ function bindPose(body: Mesh, rig: string) {
     // Pivot at the grip to read the hammer's silhouette from above.
     new Bone("hammer", skeleton, skeleton.bones[2], Matrix.Translation(-.16, -.255, -.215));
   }
+  if (rig === "waker") {
+    for (const side of [-1,1]) new Bone("grip"+side,skeleton,skeleton.bones[side<0?2:3],
+      Matrix.Translation(.073*side,-.311,-.098));
+  }
+  if (dog) {
+    for (const side of [-1,1]) new Bone("jaw"+side,skeleton,skeleton.bones[side<0?6:7],
+      Matrix.Translation(.016*side,-.157,-.147));
+  }
   return skeleton;
 }
 
@@ -78,14 +87,18 @@ export function sculptRaidEnemy(root: TransformNode, kind: string, size: number,
   body.skeleton = skeleton;
   forgeBody(body,kind,designs[rig]);
 
+  const motion = new RaidMotion(root);
   const fire = moltenFlames(body, rig, kind, elite);
   // The boss rises from the lava on first pull and when the last Son dies.
   // Move only his model so targeting and the arrival flare stay on the floor.
   const emerge = rig === "lord" && root.metadata.entityId && !matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (emerge) root.metadata.lavaLord = true;
   let rise = emerge ? 0 : 1;
-  const [base, spine, right, left, rearR, rearL, head, second, tail, hammer] = skeleton.bones;
+  const [base, spine, right, left, rearR, rearL, head, second, tail, rightHinge, leftHinge] = skeleton.bones;
   const hover = new Vector3();
+  const floating = rig === "rock" || rig === "fire";
+  const pole = rig === "waker", lord = rig === "lord";
+  const dual = kind === "mc_11661" || kind === "mc_11664";
   let time = root.uniqueId % 43, stride = 0, cycle = 0, heat = 0;
   let x = root.position.x, z = root.position.z;
   const tick = scene.onBeforeRenderObservable.add(() => {
@@ -106,35 +119,56 @@ export function sculptRaidEnemy(root: TransformNode, kind: string, size: number,
     const phase = root.metadata.raidPhase ?? 1;
     heat += (phase - 1 - heat) * dt * 3;
     time += dt * (1 + heat * .16);
-    const gait = Math.sin(cycle) * stride;
-    const sway = Math.sin(time * 2.6);
-    const windup = Math.min(1, Math.max(0, root.rotation.x / .19));
-    const strike = Math.max(0, -root.rotation.x / .29);
-    const reach = windup * .78 + strike * .31;
-    const twist = windup * .18 - strike * .24;
+    motion.update(dt, lord || (pole && !dual) ? -1 : undefined);
+    const {side, cast, wind, drive, strike, trail, recoil, stun} = motion;
+    const gait = Math.sin(cycle) * stride, lift = Math.cos(cycle) * stride;
+    const sway = Math.sin(time*2.6), tide = Math.sin(time*2.6-.81);
+    const brace = wind + cast;
+    const twist = side*(.47*drive-.39*wind-.16*cast-.095*recoil);
+    // Keep forward reach on the skeleton so targeting and ground circles
+    // never tip with the shoulders, even during the hammer follow-through.
+    const float = floating ? .05+.038*sway : .014*gait*gait;
+    base.setPosition(hover.set(.014*gait, float+.023*cast-.012*drive,
+      (floating?.072:.022)*brace-(floating?.15:rig==="hound"?.107:.055)*drive));
     if (rig === "hound") {
-      right.setYawPitchRoll(0, gait * .44, 0);
-      left.setYawPitchRoll(0, -gait * .44, 0);
-      rearR.setYawPitchRoll(0, -gait * .42, 0);
-      rearL.setYawPitchRoll(0, gait * .42, 0);
-      head.setYawPitchRoll(.09 * sway + twist, .09 * gait + .43 * windup - .22 * strike, -.04);
-      second.setYawPitchRoll(-.1 * sway - twist, -.09 * gait + .24 * windup - .38 * strike, .05);
+      const leading = side === -1;
+      right.setYawPitchRoll(0, gait*.47+.081*lift+.23*drive,0);
+      left.setYawPitchRoll(0, -gait*.47-.081*lift+.23*drive,0);
+      rearR.setYawPitchRoll(0, -gait*.43+.109*lift,0);
+      rearL.setYawPitchRoll(0, gait*.43-.109*lift,0);
+      spine.setYawPitchRoll(.069*gait,.073*brace-.076*drive-.12*stun,.055*lift);
+      // The first jaw lunges and clamps, then the second follows.
+      head.setYawPitchRoll(.081*sway-.101*drive,.085*gait+.33*brace-.33*(leading?strike:trail)-.24*stun,-.072);
+      second.setYawPitchRoll(-.087*tide+.13*drive,-.085*gait+.265*brace-.33*(leading?trail:strike)-.24*stun,.061);
+      rightHinge.setYawPitchRoll(0,-.093-.052*sway-.43*brace+.112*(leading?strike:trail),0);
+      leftHinge.setYawPitchRoll(0,-.072-.054*tide-.36*brace+.114*(leading?trail:strike),0);
     } else {
-      const floating = rig === "rock" || rig === "fire";
-      if (floating) base.setPosition(hover.set(0, .051 + .033 * sway, 0));
-      const swing = floating ? .14 * sway : gait * .34;
-      const weapon = rig === "waker";
-      const lift = (weapon ? .18 : .065) + .11 * windup;
-      spine.setYawPitchRoll(twist + .09 * gait + sway * .057, .025 * sway, -.04 * gait);
-      head.setYawPitchRoll(-.14 * sway, .062 * Math.sin(time * 2.1) - .09 * strike, .034 * sway);
-      right.setYawPitchRoll(-twist, (weapon ? .47 : .085) + reach + swing + .052 * sway, -lift);
-      hammer?.setYawPitchRoll(.19 * sway, -.27 - .81 * strike, .36 + .05 * sway - .41 * windup);
-      left.setYawPitchRoll(twist, .05 + reach * .65 - swing - .047 * sway, lift);
-      rearR.setYawPitchRoll(0, -.49 * gait, 0);
-      rearL.setYawPitchRoll(0, .49 * gait, 0);
+      const swing = floating ? .146*tide : .36*gait;
+      const armR = side<0, radius=pole?.19:.1;
+      spine.setYawPitchRoll(twist+.127*gait+.052*sway,
+        .03*tide+.145*brace-.259*drive-.29*stun-.039*stride,-.057*gait+side*(.107*wind-.092*strike));
+      head.setYawPitchRoll(-.128*sway-.72*twist-.08*gait,.045*tide-.114*brace+.129*strike-.216*stun,.031*sway);
+      const load = pole || lord ? 1.13 : 1.39;
+      const attack = pole || lord ? .52 : .98;
+      const rightArm = armR ? load*wind+attack*strike-.17*recoil : .44*wind-.24*drive;
+      const leftArm = armR ? .41*wind-.218*drive : load*wind+attack*strike-.17*recoil;
+      right.setYawPitchRoll(-.18*strike+.18*wind, (pole?.343:.085)+.88*cast+rightArm+swing+.042*sway-.24*stun,
+        -radius-.298*cast-(armR?.19*wind:.28*strike));
+      left.setYawPitchRoll(.196*strike-.094*wind, .104+1.07*cast+leftArm-swing-.056*tide-.22*stun,
+        radius+.37*cast+(armR?.28*strike:.19*wind));
+      if (pole || lord) {
+        // Counter-rotate a staff as the elbow lifts. Cut across and down
+        // through a separate wrist pivot, lagging the shoulder at contact.
+        const arc = -(lord?1.99:1.817)*trail-.46*cast-.47*wind;
+        rightHinge.setYawPitchRoll(.134*tide+.29*wind,-.33+(armR?arc:-.205*cast),
+          .217+.039*sway-.28*brace-.238*strike);
+        if (dual) leftHinge.setYawPitchRoll(-.09*tide,-.33+(armR?0:arc),-.217+.19*brace);
+      }
+      rearR.setYawPitchRoll(0,-.44*gait+.135*Math.max(0,lift)+side*.17*drive,0);
+      rearL.setYawPitchRoll(0,.44*gait+.135*Math.max(0,-lift)-side*.17*drive,0);
     }
-    tail.setYawPitchRoll(.32 * sway - .4 * gait, .056 * sway, 0);
-    fire.update(time, heat, windup + strike * .7);
+    tail.setYawPitchRoll(.295*tide-.455*gait-.61*twist,.06*tide,.074*lift);
+    fire.update(time, heat, cast + wind*.58 + strike*.86);
   });
   root.onDisposeObservable.addOnce(() => {
     scene.onBeforeRenderObservable.remove(tick);

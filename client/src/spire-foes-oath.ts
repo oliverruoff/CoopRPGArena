@@ -68,7 +68,7 @@ export function oathkeeper(rig: Rig, rank: "guard"|"marshal"|"vow") {
     }
   },(p,{t,load,hit,size})=>{
     p.rotation.set(.193-.052*hit,.147*Math.sin(t*1.813)+.12*load,0);
-    p.scaling.setAll(size*(boss?1.194:1.074));
+    p.scaling.setAll(size*(boss?.968:.913));
   });
   rig.part("mantle",[0,1.322,.094],s=>{
     for(let i=-4;i<=4;i++) {
@@ -90,6 +90,14 @@ export function oathkeeper(rig: Rig, rank: "guard"|"marshal"|"vow") {
     const arm=rig.part(d+"-arm",origin,s=>{
       s.tube(plate,mirror(d,[[0,0,0],[.227,-.3,.019],[.284,-.388,-.331]]),[.149,.112,.097],14);
       s.orb(plate,[d*.067,.043,0],[.269,.207,.273]);
+      for(let j=0;j<3;j++){
+        const x=.072+.064*j, y=.192-.056*j;
+        s.plate(j===1?black:plate,[[d*(x-.143),y],[d*x,y+.044],[d*(x+.141),y+.077],
+          [d*(x+.106),y-.081],[d*(x+.023),y-.169]],-.203,.078);
+        s.tube(edge,mirror(d,[[x-.047,y-.033,-.253],[x+.024,y+.033,-.251],
+          [x+.141,y+.077,-.209],[x+.219,y+.157,-.102]]),[.007,.019,.022,.001],6);
+        gem(s,j===1?ruby:edge,[d*(x+.031),y-.053,-.281],.018,.034);
+      }
       s.tube(edge,mirror(d,[[.254,-.031,-.117],[.126,.196,-.094],[.009,.254,.049]]),
         [.01,.038,.007]);
       s.tube(black,mirror(d,[[.247,-.364,-.166],[.263,-.386,-.282]]),[.149,.112],11);
@@ -97,14 +105,7 @@ export function oathkeeper(rig: Rig, rank: "guard"|"marshal"|"vow") {
       if(vow){
         for(let i=0;i<5;i++) leaf(s,i%2?basalt:black,[d*.021,.137,0],
           [d*(.383+i*.063),.268-.138*i,.116],.131,d*.097,.098);
-        longsword(s,.347*d,-.306,-.347,-.437*d,.716);
-      }else if(d>0){
-        if(marshal) {
-          s.tube(brass,[[.134,-1.11,-.297],[.314,-.364,-.342],[.494,.464,-.373]],[.029,.054,.043],11);
-          s.tube(gold,[[.407,.156,-.365],[.477,.426,-.371]],[.081,.051],12);
-          crystal(s,[.503,.689,-.374],.122,.351,silver,.082);
-        }else longsword(s,.326,-.237,-.358,-.266,.846);
-      }else{
+      }else if(d<0){
         const x=-.287;
         s.plate(plate,[[x,-.031],[x+.292,-.14],[x+.243,-.581],[x,-.913],[x-.243,-.581],[x-.292,-.14]],-.437,.139);
         for(const i of sides)s.tube(edge,[[x,-.037,-.496],[x+.264*i,-.156,-.512],
@@ -113,6 +114,24 @@ export function oathkeeper(rig: Rig, rank: "guard"|"marshal"|"vow") {
         gem(s,ruby,[x,-.41,-.601],.056,.158);
       }
     },swing(d,d>0 || vow ? 1.26 : .583));
+    if(d>0 || vow) {
+      // The weapon pivots inside the closed fist rather than travelling
+      // rigidly with the forearm. The tip follows the wrist after impact.
+      const grip = rig.part(d+"-grip",[0,.79,0],s=>{
+        if(marshal) {
+          s.tube(brass,[[-.18,-.746,.045],[0,0,0],[.18,.828,-.031]],[.029,.054,.043],11);
+          s.tube(gold,[[.093,.52,-.023],[.163,.79,-.029]],[.081,.051],12);
+          crystal(s,[.189,1.053,-.032],.122,.351,silver,.082);
+        } else longsword(s,.045*d,.146,-.016,-.266*d,vow?.741:.846);
+      },(p,{motion:m,t})=>{
+        p.position.y=-.384;
+        const cut = m.side===d ? 1.772*m.trail+.477*m.wind : .372*m.strike;
+        p.rotation.set(-.303-cut-.279*m.cast,.083*Math.sin(t*2.4),d*(.203*m.wind-.113));
+      });
+      grip.parent=arm;
+      grip.scaling.setAll(1);
+      grip.position.set(.281*d,-.384,-.341);
+    }
     if(boss)rig.reveal(2,d+"-oathfire",origin,s=>{
       for(let i=0;i<5;i++){
         const x=.049+.063*i;

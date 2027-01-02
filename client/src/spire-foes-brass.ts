@@ -35,8 +35,11 @@ export function automaton(rig: Rig, boss: boolean) {
         b.tube(ochre,[[-x,v,.619],[x,v,.619]],.024);
       }
     }else{
-      b.tube(brass,[[-.137,.089,.113],[-.417,.891,.299]],.036);
-      for(const d of sides)hoop(b,gold,[-.412+d*.116,.866,.292],.107,.033);
+      for(const d of sides){
+        b.tube(black,mirror(d,[[.071,.049,.097],[.249,.493,.276],[.294,.655,.349]]),
+          [.112,.069,.094],8);
+        b.tube(amber,mirror(d,[[.294,.654,.349],[.331,.816,.451]]),[.062,.003],6);
+      }
       for(let i=0;i<4;i++) b.tube(black,[[-.148,.088-.061*i,-.268],[.148,.088-.061*i,-.268]],.021);
       hoop(b,bronze,[0,-.183,0],.286,.052,true);
     }
@@ -52,9 +55,16 @@ export function automaton(rig: Rig, boss: boolean) {
     }else{
       h.loft(c,[[-.227,.392,.327],[-.102,.367,.316],[.131,.341,.29],[.284,.229,.193],[.337,.051,.056]],16,.744);
       h.loft(brass,[[-.217,.416,.362],[-.151,.407,.335]],14,.746);
-      h.tube(gold,[[0,.312,0],[0,.476,0]],[.082,.002]);
+      h.tube(black,[[0,.312,0],[0,.476,0]],[.082,.002]);
       lens(h,[0,.022,-.293],.137,sun,bronze);
       rivets(h,0,.022,-.339,.202,8);
+      gem(h,night,[0,.022,-.419],.029,.111);
+      for(const d of sides) {
+        h.tube(black,mirror(d,[[0,.081,-.409],[.237,.171,-.301],[.374,.129,-.141],
+          [.467,.367,.043]]),[.04,.061,.092,.001]);
+        for(let i=0;i<3;i++) h.tube(bronze,mirror(d,[[.09+i*.084,-.147,-.353],
+          [.069+i*.089,-.309,-.376]]),[.041,.001],6);
+      }
     }
   },(p,{load,t})=>p.rotation.set(.122+.079*load,.097*Math.sin(2.27*t),0));
   for(const d of sides){
@@ -84,12 +94,17 @@ export function automaton(rig: Rig, boss: boolean) {
         s.tube(bronze,[at(u,-.447,-.737),at(u,-.558,-.886),at(u,-.793,-.866)],
           [.088*f,.119*f,.094*f],11,1);
         s.tube(rim,[at(u,-.475,-.848),at(u,-.582,-.933)],.097*f,11);
+        s.tube(black,[at(u,-.535,-.989),at(u,-.613,-1.143),at(u,-.726,-1.193)],
+          [.068*f,.044*f,.001],6);
+        s.tube(amber,[at(u,-.557,-1.021),at(u,-.609,-1.15)],[.024*f,.002],5);
       }
       s.tube(rim,[at(.034,-.529,-.492),at(-.079,-.622,-.653),at(.053,-.716,-.784)],
         [.141*f,.139*f,.103*f],12);
-    },(p,{t,load,hit,stride,cycle})=>{
-      p.rotation.x=.122*Math.sin(2.33*t+d)+.121*d*stride*Math.cos(cycle)+.871*load-.451*hit;
-      p.rotation.y=d*(.196+.369*hit-.133*load);
+    },(p,{t,motion:m,stride,cycle})=>{
+      const attack = d===m.side ? 1.128*m.wind+.481*m.strike : .196*m.wind-.294*m.strike;
+      p.rotation.x=.091*Math.sin(2.33*t+d)-.297*d*stride*Math.sin(cycle)+.97*m.cast+attack;
+      p.rotation.y=d*(.196+.221*m.strike-.165*m.wind);
+      p.rotation.z=d*(.157*m.cast+.261*m.wind-.156*m.recoil);
     });
     if(boss) rig.reveal(2,d+"-steam",origin,s=>{
       for(let i=0;i<4;i++){
@@ -190,9 +205,9 @@ export function raptor(rig:Rig,owl:boolean) {
   });
   for(const d of sides){
     const origin:Point=[d*.276,1.172,.057];
-    const wing=rig.part(d+"-arm",origin,w=>flight(w,d,owl),(p,{t,load,hit})=>{
-      const f=Math.sin(t*(owl?2.16:3.71));
-      p.rotation.set(.073+.154*f,-d*(.319+.187*f),d*(.283*f+.417*load-.369*hit));
+    const wing=rig.part(d+"-arm",origin,w=>flight(w,d,owl),(p,{t,load,hit,wingbeat})=>{
+      const phase=t*wingbeat, f=Math.sin(phase)+.164*Math.sin(2*phase-.374);
+      p.rotation.set(.073+.193*f,-d*(.264+.247*Math.cos(phase)+.229*hit),d*(.526*f+.379*load-.316*hit));
     });
     rig.reveal(2,d+"-pinions",origin,w=>{
       for(let j=0;j<7;j++){
@@ -209,7 +224,7 @@ export function raptor(rig:Rig,owl:boolean) {
 }
 
 export function ormund(rig:Rig) {
-  const pearl="#d7bb9c";
+  const pearl="#5b597e";
   rig.part("body",[0,.312,0],b=>{
     b.tube(pearl,[[0,-.179,1.203],[0,-.039,.773],[0,.084,.173],[0,.144,-.483],
       [0,.329,-.751],[0,.642,-.823]], [.041,.267,.406,.351,.275,.227],21,4);
@@ -229,7 +244,14 @@ export function ormund(rig:Rig) {
       h.tube(bone,mirror(d,[[.103,.016,0],[.207,.468,-.031],[.307,.719,-.103]]), [.092,.051,.041]);
       lens(h,[d*.312,.746,-.123],.123,"#fcbd51");
       h.orb(night,[d*.312,.759,-.216],[.061,.069,.056]);
-      h.orb(white,[d*.329,.799,-.265],[.021,.021,.014],undefined,8);
+      h.tube(azure,mirror(d,[[.189,.722,-.212],[.326,.851,-.206],[.457,.926,-.039]]),
+        [.024,.062,.001],6);
+      h.tube(azure,mirror(d,[[.173,.074,-.134],[.271,-.078,-.227],[.194,-.317,-.213],
+        [.086,-.36,-.338]]),[.079,.088,.046,.001],9);
+      h.tube(gold,mirror(d,[[.23,-.063,-.291],[.193,-.302,-.266],[.113,-.339,-.319]]),
+        [.024,.012,.001],6);
+      for(let j=0;j<4;j++)h.tube(bone,mirror(d,[[.022+j*.047,-.02,-.209],
+        [.018+j*.037,-.235+.069*(j%2),-.246]]),[.034,.001],6);
       h.tube(bone,mirror(d,[[.151,-.053,-.119],[.389,-.092,-.251],[.641,.022,-.229]]), [.039,.021,.001]);
     }
   },(p,{t,load,hit})=>p.rotation.set(.113*Math.cos(t*2.7)+.391*load-.451*hit,.147*Math.sin(t*1.73),.061*Math.cos(t*1.9)));
@@ -250,6 +272,12 @@ export function ormund(rig:Rig) {
           [x+d*.047,y+.119*v,z-.119*w]],[.009,.022,.003],6,1);
       }
       s.orb(gold,[d*.676,0,0],[.052,.094,.093]);
+      for(let j=0;j<5;j++) {
+        const a=.46+j*.511;
+        s.tube(azure,mirror(d,[[.206,.736*Math.sin(a),.729*Math.cos(a)],
+          [.311,.866*Math.sin(a),.923*Math.cos(a)],[.398,1.132*Math.sin(a),1.186*Math.cos(a)]]),
+          [.137,.092,.003],9);
+      }
       for(let i=0;i<9;i++){
         const a=i*tau/9;
         const at=(u:number,v:number,shift:number):Point=>[d*u,.798*v*Math.sin(a+shift),.839*v*Math.cos(a+shift)];

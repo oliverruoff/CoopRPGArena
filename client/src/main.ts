@@ -58,6 +58,7 @@ import { createWavePickups, showWaveBuffs, wavePower, type WaveBuff } from "./wa
 import { botRoleLabel, installBotPicker } from "./bot-picker";
 import { installRejoin } from "./rejoin";
 import { Soundtrack, gameMusic, type Sample } from "./soundtrack";
+import { EnemyMotion } from "./enemy-motion";
 import { createBossEffects, type BossState } from "./boss-effects";
 import { createPerformanceMeter } from "./performance-meter";
 import { applyVisuals, visuals } from "./visuals";
@@ -601,7 +602,6 @@ const killCallouts = new KillCallouts();
 let autoWalking = false;
 const forwardHeld = () => input.up || autoWalking || orbit.running;
 const movementHeld = () => forwardHeld() || input.down || input.left || input.right;
-const autoSwings = new Map<string, number>();
 const autoSwingHands = new Map<string, "left" | "right">();
 const spinVisuals = new Map<string, number>();
 let lastEventId = 0;
@@ -2830,7 +2830,7 @@ function processEvents(events: CombatEvent[]) {
       wavePickups.flash({x:event.x,z:event.z,radius:event.radius,color:0x5bc8ff});
       foley(event,"frost",.23,1.38);
     }
-    if (event.type === "cast_cancelled" && event.sourceId) autoSwings.delete(event.sourceId);
+    if (event.type === "cast_cancelled" && event.sourceId) meshes.get(event.sourceId)?.metadata?.combat?.cancel();
     if (event.sourceId === state.you) {
       groundAim.result(event);
       const alert = document.querySelector<HTMLElement>("#castFailure")!;
@@ -2854,6 +2854,9 @@ function processEvents(events: CombatEvent[]) {
       gliss(218,370,.155,"sine",.052);
       tone(445,.15,"triangle",.024,.08);
     }
+    if (event.type === "ground_impact" && event.sourceId && event.abilityId) {
+      meshes.get(event.sourceId)?.metadata?.combat?.impact(performance.now(), event.abilityId);
+    }
     if (event.type === "ground_impact" && event.x !== undefined && event.z !== undefined && event.radius && event.abilityId?.match(/^(enemy|boss|arena|raid|spire)_/)) {
       if(event.sourceId==="arena"){
         if(event.abilityId!=="arena_tide" && event.abilityId!=="arena_vines"){
@@ -2875,7 +2878,7 @@ function processEvents(events: CombatEvent[]) {
         if (!event.innerRadius && event.fromX == null)
           lighting.pulse(new Vector3(event.x,0,event.z), Color3.FromInts(r,g,b), Math.min(4, event.radius));
       }
-      if (event.sourceId) autoSwings.set(event.sourceId,performance.now()+360);
+
       playGroundSound(event);
     }
     if (event.type === "cast" && !event.abilityId?.match(/^enemy_(swing|volley|bolt)$/)) { playChargeEffect(event); playCastStartSound(event); }
@@ -3483,7 +3486,7 @@ function renderWorld() {
         removeEnemyBar(id);
         removePlayerNameLabel(id);
       }
-      meshes.clear(); autoSwings.clear(); autoSwingHands.clear(); spinVisuals.clear();
+      meshes.clear(); autoSwingHands.clear(); spinVisuals.clear();
     }
     return;
   }
@@ -3491,7 +3494,7 @@ function renderWorld() {
     if (node.metadata?.lavaLord && state.raid?.phase === 2) retireEnemy(node, true);
     else if (!isPvpMode && node.metadata?.size && defeatedEnemies.has(id)) retireEnemy(node);
     else node.dispose(false,true);
-    meshes.delete(id); actions.delete(id); autoSwings.delete(id); autoSwingHands.delete(id); spinVisuals.delete(id); removeEnemyBar(id);
+    meshes.delete(id); actions.delete(id); autoSwingHands.delete(id); spinVisuals.delete(id); removeEnemyBar(id);
   }
   defeatedEnemies.clear();
   const { x: inputDx, z: inputDz } = movementDirection();
@@ -4167,7 +4170,6 @@ function animateWorld() {
   const t = performance.now() / 1000;
   const dt = Math.min(0.05, engine.getDeltaTime() / 1000);
   const bases = state?.mode==="battleground" ? (state as unknown as PvpState).battleground?.bases : undefined;
-  const poseBlend = Math.min(1, dt * 18);
   let playerIsMoving = false;
   for (const [id, node] of meshes) {
     if (!state?.heroes[id]) continue;
@@ -4301,68 +4303,16 @@ function animateWorld() {
   for (const [id, node] of meshes) {
     const enemy = state?.enemies[id];
     if (!enemy || isChallenger(enemy)) continue;
-    const body = cachedChild(node, "body", (mesh) => mesh.name.endsWith("-body"));
-    const head = cachedChild(node, "head", (mesh) => mesh.name.endsWith("-head"));
-    const leftFist = cachedChild(node, "leftFist", (mesh) => mesh.name.endsWith("-left-fist") || mesh.name.endsWith("-left-claw"));
-    const rightFist = cachedChild(node, "rightFist", (mesh) => mesh.name.endsWith("-right-fist") || mesh.name.endsWith("-right-claw"));
-    const stunned = (enemy.stunRemaining ?? 0) > 0;
-    const speedBob = stunned ? 0 : enemy.casting ? 2 : enemy.alerted ? 8.5 : 3.5;
-    const windup=enemy.casting ? Math.sin(Math.PI*.5*enemy.casting.progress) : 0;
-    const slam=stunned ? 0 : Math.max(0,((autoSwings.get(id)||0)-t*1000)/360);
-    // Swing the whole model so even single-mesh raid enemies visibly attack.
-    const progress = (t*1000 - node.metadata.autoStrike) / 420;
-    const strike = !stunned && progress >= 0 && progress < 1 ? Math.sin(Math.PI * Math.sqrt(progress)) : 0;
-    node.rotation.x=lerpValue(node.rotation.x,stunned ? .24 : windup*.19-slam*.29-strike*.33,poseBlend);
-    node.rotation.z = strike * (node.metadata.strikeSide || 0) * .14;
-    const wings=node.metadata.wings as Mesh[]|undefined;
-    if (wings) {
-      const lift = enemy.airborne ?? 0;
-      const beat = t * 5.85;
-      const flap = .62*Math.sin(beat) + .13*Math.sin(beat*2.);
-      const fold = .18 + (stunned ? 0 : .35*Math.sin(t*4.5)) + windup*.4;
-      wings.forEach((w,i) => {
-        w.rotation.z=(i?1:-1)*lerpValue(fold,flap+.09,lift);
-        w.rotation.y=(i?1:-1)*lift*.21*Math.cos(beat);
-      });
-      if (enemy.type === "storm_drake") {
-        const altitude = lerpValue(node.position.y, lift * (5.1 - .32*Math.cos(beat)), Math.min(1,dt*22));
-        node.position.y = altitude < .01 ? 0 : altitude;
-        node.rotation.x -= lift*.05*Math.cos(beat)*poseBlend;
-        // The airborne model keeps its selection circle on the floor.
-        const ring = node.metadata.footingMesh as Mesh;
-        ring.rotation.x = -node.rotation.x;
-        const h = .045 - node.position.y;
-        ring.position.set(0,h*Math.cos(node.rotation.x),-h*Math.sin(node.rotation.x));
-      }
-    }
-    const bob = stunned ? 0 : Math.abs(Math.sin(t * speedBob + id.length)) * (enemy.alerted ? 0.13 : 0.055);
-    if (body) {
-      body.position.y = Number(body.metadata?.baseY || body.position.y) + bob;
-      body.rotation.z = Math.sin(t * speedBob + id.length) * (enemy.alerted ? 0.08 : 0.03);
-    }
-    if (head) head.position.y = Number(head.metadata?.baseY || head.position.y) + bob * 0.8;
-    if (leftFist) leftFist.rotation.x = Math.sin(t * speedBob) * 0.55 + strike * .6;
-    if (rightFist) rightFist.rotation.x = -Math.sin(t * speedBob) * 0.55 - strike * 1.3;
-    if (enemy.type === "archer" && node.metadata?.archerBow) {
-      const bowData = node.metadata.archerBow as { bowRig: TransformNode; bowString: any; bowStringPoints: Vector3[]; heldArrow: Mesh; size: number };
-      const shotRemaining = Math.max(0, (autoSwings.get(id) || 0) - performance.now()) / 520;
-      const pull = shotRemaining > 0 ? Math.min(1, shotRemaining * 1.7) : 0.18 + Math.sin(t * 2.2 + id.length) * 0.06;
-      bowData.bowRig.rotation.x = -0.12 + pull * 0.22;
-      bowData.bowRig.rotation.y = Math.sin(t * 1.7 + id.length) * 0.04;
-      bowData.bowRig.position.y = bowData.size * 0.82 + bob * 0.55;
-      bowData.bowStringPoints[1].z = bowData.size * (0.16 + pull * 0.56);
-      MeshBuilder.CreateLines(bowData.bowString.name, {
-        points: bowData.bowStringPoints,
-        instance: bowData.bowString,
-      });
-      bowData.heldArrow.position.z = -bowData.size * (0.68 - pull * 0.52);
-      bowData.heldArrow.isVisible = shotRemaining === 0 || shotRemaining > 0.42;
-      const marker = cachedChild(node, "archerMarker", (mesh) => mesh.name.endsWith("-archer-marker"));
-      if (marker) {
-        const pulse = 1 + Math.sin(t * 4.2 + id.length) * 0.08;
-        marker.scaling.setAll(pulse);
-        (marker.material as StandardMaterial).alpha = 0.32 + (enemy.alerted ? 0.2 : 0.06) + Math.sin(t * 4.2) * 0.06;
-      }
+    const combat: EnemyMotion = node.metadata.combat;
+    combat.sample(t * 1000, snapshotReceivedAt, enemy);
+    if (enemy.type === "storm_drake") {
+      const altitude = lerpValue(node.position.y, combat.airborne * (5.1 - .32*Math.cos(t*5.85)), Math.min(1,dt*22));
+      node.position.y = altitude < .01 ? 0 : altitude;
+      // The airborne model keeps its selection circle on the floor.
+      const ring = node.metadata.footingMesh as Mesh;
+      ring.rotation.x = -node.rotation.x;
+      const h = .045 - node.position.y;
+      ring.position.set(0,h*Math.cos(node.rotation.x),-h*Math.sin(node.rotation.x));
     }
   }
   for (const [, node] of mapMeshes) {
@@ -4450,7 +4400,7 @@ function createEnemy(e: EnemyState) {
     ? !inSpire ? e.modelSize ?? moltenSize(e.type, !!e.boss, !!e.elite)
       : e.boss ? (e.type === "spire_stag" ? 3.6 : 2.4) : e.elite ? 1.4 : 1.15
     : e.boss ? 2.4 : (e.elite ? 1.18 : 1) * (["brute","warden"].includes(e.type) ? 1.42 : ["runner","goblin"].includes(e.type) ? .98 : 1.15);
-  root.metadata = { entityId: e.id, size };
+  root.metadata = { entityId: e.id, size, combat: new EnemyMotion() };
   if (isRaidMode) {
     if (inSpire) sculptSpireEnemy(root, e.type, size, !!e.elite);
     else {
@@ -4742,23 +4692,25 @@ function playAutoAttackEffect(event: CombatEvent) {
   const sourcePlayer = event.sourceId ? state?.heroes[event.sourceId] : null;
   const sourceEnemy = event.sourceId ? state?.enemies[event.sourceId] : null;
   if (sourceEnemy && !sourcePlayer) {
-    source.metadata.autoStrike = performance.now();
-    source.metadata.strikeSide = event.id % 2 ? 1 : -1;
-    if (sourceEnemy.type === "archer") autoSwings.set(sourceEnemy.id, performance.now() + 520);
-    // Use the shared sprite batch even for a whole pack attacking at once.
-    if (event.kind === "arrow" || event.kind === "bolt") {
-      const height = source.metadata.modelHeight ?? source.metadata.size * 1.6;
-      const start = source.position.add(new Vector3(0, height * .64, 0));
-      const bolt = sourceEnemy.boss && !isRaidMode ? waveBossBolts[event.school ?? ""] : undefined;
-      const id = event.kind === "arrow" ? "hunter_auto" : bolt ?? (event.school === "fire" ? "warlock_immolate" : "warlock_auto");
-      spells.flight(start, target, target.position, id, 265);
-      if (event.kind === "arrow") looseArrow(event);
-      else shadowPulse(.028);
-    } else {
-      spells.impact(target.position, techniques.warrior_auto, "enemy_auto", sourceEnemy.facing ?? 0);
-      if (sourceEnemy.boss || sourceEnemy.type === "brute") beastSwipe("bear", .045);
-      else beastSwipe("cat", .032);
-    }
+    const duration = sourceEnemy.boss ? 710 : sourceEnemy.type === "brute" ? 675 : event.kind === "arrow" ? 540 : 565;
+    const motion: EnemyMotion = source.metadata.combat;
+    motion.attack(performance.now(), event.id % 2 ? 1 : -1, duration, () => {
+      if (target.isDisposed() || !target.isEnabled() || !source.isEnabled()) return;
+      // Use the shared sprite batch even for a whole pack attacking at once.
+      if (event.kind === "arrow" || event.kind === "bolt") {
+        const height = source.metadata.modelHeight ?? source.metadata.size * 1.6;
+        const start = source.position.add(new Vector3(0, height * .64, 0));
+        const bolt = sourceEnemy.boss && !isRaidMode ? waveBossBolts[event.school ?? ""] : undefined;
+        const id = event.kind === "arrow" ? "hunter_auto" : bolt ?? (event.school === "fire" ? "warlock_immolate" : "warlock_auto");
+        spells.flight(start, target, target.position, id, 265);
+        if (event.kind === "arrow") looseArrow(event);
+        else shadowPulse(.028);
+      } else {
+        spells.impact(target.position, techniques.warrior_auto, "enemy_auto", sourceEnemy.facing ?? 0);
+        if (sourceEnemy.boss || sourceEnemy.type === "brute") beastSwipe("bear", .045);
+        else beastSwipe("cat", .032);
+      }
+    });
     return;
   }
   if (sourcePlayer?.classId === "warlock" || sourcePlayer?.classId === "mage" || sourcePlayer?.classId === "priest") {

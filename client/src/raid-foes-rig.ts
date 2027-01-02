@@ -1,4 +1,5 @@
-import type { Mesh, TransformNode } from "@babylonjs/core";
+import { type Mesh, TransformNode } from "@babylonjs/core";
+import { RaidMotion } from "./raid-foes-motion";
 import { Sculpt, type Point } from "./sculpt";
 
 export const sides = [-1, 1], tau = 2 * Math.PI;
@@ -7,12 +8,16 @@ export const brass = "m#ba692c", gold = "m#ffc064", bone = "#ffe4b2";
 export const magma = "g#fa400d", sun = "g#ffb72a", white = "g#fff7b2", cyan = "g#38f7ff";
 
 // Coordinates in the drawings are local metres for a unit-size actor. The
-// arena moves the root and poses the body/head. Other joints follow that
-// movement in the same frame and measure stride by distance travelled.
+// feet remain siblings of the sternum so their position does not change
+// as the torso winds into a strike. Hands and ornaments follow the chest.
 type Pose = (part: Mesh, frame: Rig) => void;
 export class Rig {
   private readonly joints: {part: Mesh; pose: Pose}[] = [];
-  private body!: Mesh;
+  private readonly sternum: TransformNode;
+  readonly motion: RaidMotion;
+  readonly flying: boolean;
+  readonly armored: boolean;
+  readonly wingbeat: number;
   t = 0;
   stride = 0;
   cycle = 0;
@@ -22,8 +27,15 @@ export class Rig {
   heat = 0;
   inferno = 0;
 
-  constructor(readonly root: TransformNode, readonly size: number, readonly elite: boolean) {
-    root.metadata ??= {};
+  constructor(readonly root: TransformNode, readonly size: number, readonly elite: boolean,
+              readonly kind:string) {
+    this.motion = new RaidMotion(root);
+    this.flying = ["spire_moth","spire_mothqueen","spire_owl","spire_eagle"].includes(kind);
+    this.armored = ["spire_knight","spire_crown","spire_blade"].includes(kind);
+    this.wingbeat = kind==="spire_moth" ? 9.8 : kind==="spire_mothqueen" ? 6.7 : kind==="spire_owl" ? 4.1 : 5.2;
+    this.sternum = new TransformNode(root.name+"-sternum",root.getScene());
+    this.sternum.parent = root;
+    this.sternum.position.y = .79 * size;
     for (const char of root.name) this.t = (this.t * 37 + char.charCodeAt(0)) % 127;
   }
 
@@ -31,10 +43,11 @@ export class Rig {
     const sculpt = new Sculpt(this.root, name);
     draw(sculpt);
     const part = sculpt.finish();
-    part.position.set(x * this.size, y * this.size, z * this.size);
+    const leg = name.endsWith("-leg");
+    if (!leg) part.parent = this.sternum;
+    part.position.set(x * this.size, (leg ? y : y-.79) * this.size, z * this.size);
     part.scaling.setAll(this.size);
     part.metadata = {baseY: part.position.y};
-    if (name === "body") this.body = part;
     if (pose) this.joints.push({part, pose});
     if (name.endsWith("glow")) part.isPickable = false;
     return part;
@@ -54,7 +67,7 @@ export class Rig {
   }
 
   animate() {
-    const {root, size, body} = this;
+    const {root, size, sternum, motion} = this;
     const scene = root.getScene();
     let x = root.position.x, z = root.position.z;
     const tick = scene.onBeforeRenderObservable.add(() => {
@@ -69,11 +82,22 @@ export class Rig {
       this.heat = Math.min(1, Math.max(0, this.heat + (phase >= 2 ? 1 : -1) * dt * 1.65));
       this.inferno = Math.min(1, Math.max(0, this.inferno + (phase >= 3 ? 1 : -1) * dt * 1.65));
       this.t += dt * (1 + this.heat * .28 + this.inferno * .32);
-      this.bob = (body.position.y - body.metadata.baseY) / size;
-      this.load = Math.min(1, Math.max(0, root.rotation.x / .19));
-      this.hit = Math.max(0, -root.rotation.x / .29);
+      motion.update(dt,this.armored && this.kind!=="spire_crown" ? 1 : undefined);
+      const {side,cast,wind,drive,strike,recoil,stun} = motion;
+      const gait = this.stride*Math.sin(this.cycle);
+      this.load = cast+.868*wind;
+      this.hit = strike;
+      const float = this.flying
+        ? .104-.098*Math.cos(this.t*this.wingbeat-.54)+.186*cast-.091*strike
+        : .057*gait*gait+.023*Math.sin(this.t*2.36);
+      this.bob = float+.046*wind-.061*drive-.099*stun;
+      sternum.rotation.set(.133*this.load-.233*drive-.249*stun-.068*this.stride,
+        .119*gait+side*(.43*drive-.386*wind-.127*cast-.073*recoil),
+        -.051*gait+side*(.072*wind-.061*strike));
+      sternum.position.set(.047*gait*size,(.79+this.bob)*size,
+        (.062*this.load-(this.flying?.322:.142)*drive)*size);
       for (const {part, pose} of this.joints) {
-        part.position.y = part.metadata.baseY + this.bob * size;
+        part.position.y = part.metadata.baseY;
         pose(part, this);
       }
     });
@@ -83,16 +107,23 @@ export class Rig {
 
 export function step(side: number, span = .5): Pose {
   return (part, rig) => {
-    part.rotation.x = side * Math.sin(rig.cycle) * rig.stride * span;
-    part.position.y = part.metadata.baseY + Math.max(0, side * Math.cos(rig.cycle)) * .09 * rig.stride * rig.size;
+    const lift = Math.max(0,side*Math.cos(rig.cycle))*rig.stride;
+    const brace = side*rig.motion.side*(.107*rig.hit-.081*rig.load);
+    part.rotation.x = side*Math.sin(rig.cycle)*rig.stride*span - .092*lift + brace;
+    part.position.y = part.metadata.baseY + (.086*lift-.015*rig.stride)*rig.size;
   };
 }
 
 export function swing(side: number, reach = 1): Pose {
-  return (part, {cycle, stride, t, load, hit}) => {
-    part.rotation.x = (.08 * Math.sin(t * 2.4 + side) - side * Math.sin(cycle) * stride * .3
-      + .68 * load - .32 * hit) * reach;
-    part.rotation.z = side * (.05 + load * .27 + .06 * Math.sin(t * 2 + side));
+  return (part, {cycle, stride, t, motion, armored}) => {
+    const {cast,wind,strike,drive,recoil} = motion;
+    const action = side===motion.side
+      ? .981*wind+(armored?.244:.548)*strike-.185*recoil
+      : .337*wind-.236*strike;
+    part.rotation.x = (.08*Math.sin(t*2.4+side)-side*Math.sin(cycle)*stride*.267
+      + .703*cast + action)*reach;
+    part.rotation.y = side*(.224*drive-.187*wind+.047*cast);
+    part.rotation.z = side*(.075 + .362*cast + .291*wind + .058*Math.sin(t*2+side));
   };
 }
 

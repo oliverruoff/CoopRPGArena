@@ -162,16 +162,21 @@ void main(){
   float rim = pow(1.-clamp(dot(n,eye),0.,1.),3.);
   vec3 shade = vec3(.55,.48,.52) + vec3(.61,.61,.58)*key
     + vec3(.47,.17,.025)*max(0.,-n.y) + vec3(.11,.18,.26)*max(0.,n.x);
-  light = mix(color.rgb * shade + .19*spec + rim*vec3(.14,.125,.18),
-      color.rgb*1.12+vec3(.048,.019,0.),color.a);
-  #ifdef CINEMATIC
-  // Grazing light picks out the facets in the close shots. In the crypts
-  // the blue window light replaces the reflected glow of the lava.
+  // More contrast where plates meet under the jaw and breastplate.
+  // The grazing light travels across a bevel when the wearer turns.
+  float cavity = max(0.,-n.y)*.19 + .173*(1.-smoothstep(.07,.53,position.y));
+  float back = max(0.,dot(n,normalize(vec3(.71,.337,.54))));
   #ifdef CRYPT
   vec3 bounce = vec3(.19,.62,1.);
   #else
   vec3 bounce = vec3(1.,.34,.08);
   #endif
+  light = mix(color.rgb*(shade-.156-cavity+.113*key+.106*back*bounce)
+    + .329*spec + rim*(.116+.367*back)*vec3(.67,.85,1.),
+    color.rgb*1.09+vec3(.043,.023,.016),color.a);
+  #ifdef CINEMATIC
+  // Grazing light picks out the facets in the close shots. In the crypts
+  // the blue window light replaces the reflected glow of the lava.
   float edge = max(0., dot(n,normalize(vec3(.76,.49,.53))));
   vec3 natural = vec3(.31,.28,.35) + vec3(.63,.62,.56)*key;
   natural += bounce*(.36*max(0.,-n.y)+.27*edge);
@@ -202,8 +207,8 @@ export function forgeBody(mesh:Mesh,kind:string,sculpt:(f:Forge,kind:string)=>vo
   mesh.hasVertexAlpha=false;
   const shader=new ShaderMaterial(mesh.name,scene,{vertexSource,fragmentSource},{
     attributes:["position","normal","color"], uniforms:["world","view","viewProjection"],
-    defines: mesh.parent?.metadata?.cinematic
-      ? ["#define CINEMATIC", ...(kind.startsWith("nx_") ? ["#define CRYPT"] : [])] : [],
+    defines: [...(mesh.parent?.metadata?.cinematic ? ["#define CINEMATIC"] : []),
+      ...(kind.startsWith("nx_") ? ["#define CRYPT"] : [])],
   });
   shader.backFaceCulling=false;
   mesh.material=shader;

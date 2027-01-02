@@ -137,7 +137,94 @@ function wyrm(root: TransformNode, low: boolean) {
   b.orb(hide, [0, 0.39, 0.45], [0.63, 0.37, 0.69]);
   b.orb(black, [0, 0.01, 0.46], [0.58, 0.27, 0.68]);
   b.orb(hot, [0, 0, 0.26], [0.5, 0.24, 0.63]);
-  b.orb(red, [0, -0.28, 0.56], [0.56, 0.18, 0.72]);
+  // Tapered ridges flank the bridge of the nose. Keep each eye in shadow
+  // under the swept crest, with a bright edge that survives camera zoom.
+  for (const s of sides) {
+    b.tube(
+      brass,
+      [
+        [s * 0.069, 0.628, -0.042],
+        [s * 0.078, 0.88, 0.439],
+        [s * 0.163, 1.237, 0.842],
+        [s * 0.196, 1.504, 1.41],
+      ],
+      [0.018, 0.067, 0.117, 0.004],
+      9,
+      1,
+    );
+    b.tube(
+      black,
+      [
+        [s * 0.179, 1.012, 0.259],
+        [s * 0.526, 1.119, 0.354],
+        [s * 0.813, 1.24, 0.687],
+        [s * 1.193, 1.343, 1.382],
+      ],
+      [0.039, 0.109, 0.126, 0.002],
+      9,
+      1,
+    );
+    for (let i = 0; i < 4; i++) {
+      const y = 0.79 - 0.203 * i;
+      b.tube(
+        i === 1 ? brass : mail,
+        [
+          [s * 0.523, y, 0.421],
+          [s * 0.778, y + 0.083, 0.87],
+          [s * (1.17 - 0.09 * i), y + 0.128, 1.491],
+        ],
+        [0.035, 0.112, 0.006],
+        8,
+        1,
+      );
+      if (!low)
+        b.tube(
+          hot,
+          [
+            [s * 0.547, y + 0.066, 0.453],
+            [s * 0.786, y + 0.131, 0.878],
+            [s * (1.172 - 0.09 * i), y + 0.129, 1.46],
+          ],
+          [0.009, 0.033, 0.002],
+          6,
+          1,
+        );
+    }
+    for (let i = 0; i < 5; i++) {
+      const x = s * (0.247 + i * 0.051),
+        z = -0.162 + i * 0.093;
+      b.tube(
+        ivory,
+        [
+          [x, 0.223, z],
+          [x, 0.063, z - 0.028],
+          [x, -0.093, z + 0.029],
+        ],
+        [0.068, 0.048, 0.002],
+        6,
+        1,
+      );
+    }
+    // Overlap the flank scales, reducing density on touch devices.
+    for (let i = 2; i < (low ? 7 : 10); i++) {
+      const [, y, z] = path[i],
+        w = widths[i];
+      for (let j = 0; j < (low ? 1 : 3); j++) {
+        const a = 0.437 + j * 0.56;
+        b.tube(
+          j === 1 ? brass : mail,
+          [
+            [s * w * 0.84 * cos(a), y - w * 0.831 * sin(a), z - 0.18],
+            [s * w * 1.09 * cos(a), y - w * 0.974 * sin(a), z + 0.23],
+            [s * w * 1.13 * cos(a), y - w * 1.084 * sin(a), z + 0.642],
+          ],
+          [w * 0.071, w * 0.131, 0.002],
+          7,
+          1,
+        );
+      }
+    }
+  }
   for (const s of sides) {
     b.tube(
       black,
@@ -151,7 +238,7 @@ function wyrm(root: TransformNode, low: boolean) {
     b.orb(brass, [s * 0.25, 0.54, -0.055], [0.14, 0.135, 0.18]);
     b.orb(black, [s * 0.25, 0.57, -0.135], [0.08, 0.116, 0.14]);
     b.orb(black, [s * 0.47, 0.86, 0.54], [0.31, 0.23, 0.26]);
-    b.orb(white, [s * 0.51, 0.88, 0.435], [0.26, 0.105, 0.23], [0, 0, s * 0.33]);
+    b.orb(white, [s * 0.51, 0.88, 0.435], [0.26, 0.077, 0.235], [0, 0, s * 0.394]);
     b.tube(
       mail,
       [
@@ -216,6 +303,65 @@ function wyrm(root: TransformNode, low: boolean) {
   );
   b.orb(white, [0, 1.38, 0.73], [0.11, 0.19, 0.1], [-0.68, 0, 0]);
   return b.finish();
+}
+
+// The lower mandible has its own deformation group and pivots from
+// the hinge behind the mouth. The projectile origin stays at local zero.
+function jaw(root: TransformNode) {
+  const bone = new Sculpt(root, "jaw");
+  bone.loft(
+    hide,
+    [
+      [-0.567, 0.262, 0.376, 0, 0.554],
+      [-0.378, 0.539, 0.691, 0, 0.479],
+      [-0.208, 0.55, 0.703, 0, 0.473],
+      [-0.161, 0.466, 0.64, 0, 0.478],
+    ],
+    14,
+    0.821,
+  );
+  bone.orb(hot, [0, -0.179, 0.413], [0.387, 0.092, 0.571]);
+  for (const s of sides) {
+    bone.tube(
+      mail,
+      [
+        [0, -0.242, -0.226],
+        [s * 0.461, -0.356, 0.132],
+        [s * 0.584, -0.243, 0.684],
+        [s * 0.68, 0.075, 1.145],
+      ],
+      [0.067, 0.164, 0.122, 0.009],
+      9,
+      1,
+    );
+    bone.tube(
+      brass,
+      [
+        [0, -0.422, -0.158],
+        [s * 0.349, -0.471, 0.164],
+        [s * 0.686, -0.59, 0.861],
+      ],
+      [0.025, 0.064, 0.003],
+      7,
+      1,
+    );
+    for (let i = 0; i < 5; i++) {
+      const x = s * (0.316 + i * 0.032),
+        z = 0.045 + i * 0.143;
+      bone.tube(
+        ivory,
+        [
+          [x, -0.236, z],
+          [x * 1.16, -0.121, z - 0.031],
+          [x * 1.21, 0.025 + i * 0.027, z + 0.093],
+        ],
+        [0.063, 0.049, 0.004],
+        7,
+        1,
+      );
+    }
+  }
+  return bone.finish();
 }
 
 // Each membrane is a scalloped sail between two fingers of the wing. A
@@ -285,6 +431,23 @@ function wings(root: TransformNode, low: boolean) {
     b.tube(mail, [[s * 0.58, 1.24, 3.56], [s * 2.28, 1.95, 3.48], hand], [0.54, 0.35, 0.3], 16, 4);
     b.tube(brass, [[s * 0.75, 1.52, 3.18], [s * 2.36, 2.16, 3.15], hand], [0.21, 0.11, 0.19], 11, 4);
     b.tube(ivory, [hand, [s * 4.05, 3.54, 2.04], [s * 4.36, 3.91, 1.91]], [0.27, 0.15, 0.001], 12);
+    for (let i = 0; i < 5; i++) {
+      const f = i * 0.16 + 0.12,
+        x = 0.65 + 3.45 * f,
+        y = 1.38 + 1.57 * f,
+        z = 3.41 - 1.11 * f;
+      b.tube(
+        i % 2 ? brass : mail,
+        [
+          [s * x, y, z],
+          [s * (x + 0.086), y + 0.36, z - 0.067],
+          [s * (x + 0.275), y + 0.693, z + 0.319],
+        ],
+        [0.136, 0.122, 0.002],
+        7,
+        1,
+      );
+    }
     b.orb(brass, hand, [0.44, 0.37, 0.39]);
     b.orb(white, [hand[0], 3.06, 2.01], [0.21, 0.26, 0.22]);
   }
@@ -308,21 +471,42 @@ void main() {
   if(wing>.5){
     float side=sign(q.x), span=abs(q.x);
     float beat=4.2*time-.18*(q.z-2.2);
+    // The loaded downstroke is shorter than the folding recovery.
+    beat+=.263*sin(beat-1.571);
     // Downstroke starts at the shoulder. The wrist follows a fraction later.
-    mat2 shoulder=turn(side*(.33*sin(beat)-.045)*smoothstep(.58,2.1,span));
-    mat2 wrist=turn(side*(.39*sin(beat-1.42)+.035)*smoothstep(3.9,6.1,span));
+    mat2 shoulder=turn(side*(.341*sin(beat)+.099)*smoothstep(.58,2.1,span));
+    mat2 wrist=turn(side*(.392*sin(beat-1.36)+.16)*smoothstep(3.9,6.1,span));
     vec2 h=vec2(4.12*side,2.96), pivot=vec2(.65*side,1.3);
     q.xy=h+wrist*(q.xy-h);
     q.xy=pivot+shoulder*(q.xy-pivot);
-    q.z+=smoothstep(1.,8.,span)*(.88*cos(beat));
+    q.z+=smoothstep(1.,8.,span)*(.94*cos(beat)+.12*sin(beat*2.));
+    q.y+=.21*sin(time*4.2+.65*p.z)*(1.-smoothstep(.6,3.,span));
     n.xy=shoulder*wrist*n.xy;
   } else {
     float tail=max(0.,q.z-5.);
     q.x+=tail*(.30*sin(time*2.7-tail*.71)-.22);
     q.y+=tail*.15*cos(time*2.7-tail*.82);
-    q.y-=.22*burst*(1.-smoothstep(-.24,.0,q.y))*(1.-smoothstep(.1,1.3,q.z));
+    if(wing<-.5){
+      mat2 hinge=turn(-.074-.437*burst-.041*sin(5.2*time));
+      vec2 pivot=vec2(.054,1.071);
+      q.yz=pivot+hinge*(q.yz-pivot);
+      n.yz=hinge*n.yz;
+    } else {
+      // Forelimbs draw in as the wings recover. The hind pair trails with
+      // a short delay, then braces during the exhalation.
+      float leg=smoothstep(2.58,3.05,p.z)*(1.-smoothstep(6.78,7.39,p.z));
+      leg*=1.-smoothstep(-.06,.899,p.y);
+      float front=1.-smoothstep(4.55,5.08,p.z);
+      float flex=.168*cos(time*4.2+front*1.08+sign(p.x)*.46)+.119*burst;
+      vec2 knee=vec2(.594,mix(5.85,3.52,front));
+      mat2 bend=turn(flex*leg);
+      q.yz=knee+bend*(q.yz-knee);
+      n.yz=bend*n.yz;
+    }
     q.y+=.21*sin(time*4.2+.65*q.z)*smoothstep(0.,2.8,q.z);
-    q.y+=.25*burst*(1.-smoothstep(0.,2.3,q.z));
+    float throat=1.-smoothstep(.15,2.52,p.z);
+    q.y+=.167*burst*throat;
+    q.z+=.199*burst*throat;
   }
   worldPoint=(world*vec4(q,1.)).xyz;
   N=mat3(world)*n;
@@ -369,7 +553,7 @@ void main(){
 }`,
 };
 
-function skinMaterial(mesh: Mesh, wing: boolean) {
+function skinMaterial(mesh: Mesh, wing: boolean | -1) {
   // Sculpt batches the surfaces. Replace its standard rigid character paint
   // with the skin deformation and the same sight window used by foliage.
   mesh.material!.dispose();
@@ -600,7 +784,7 @@ function projectiles(root: TransformNode) {
 const arrival = (time: number) => Math.max(0, 1 - time / 1.3) ** 2;
 const departure = (time: number) => Math.max(0, (time - 59.15) / 0.85) ** 2;
 const mouthHeight = (time: number) =>
-  3.64 + 0.32 * sin(4.2 * time - 0.85) + 0.31 * sin(time * 1.7) + 13 * arrival(time) + 24 * departure(time);
+  3.96 + 0.32 * sin(4.2 * time - 0.85) + 0.31 * sin(time * 1.7) + 13 * arrival(time) + 24 * departure(time);
 
 export function createSkyfire(scene: Scene, low: boolean) {
   const root = new TransformNode("skyfire-event", scene);
@@ -610,6 +794,7 @@ export function createSkyfire(scene: Scene, low: boolean) {
   body.parent = orbit;
   const armor = skinMaterial(wyrm(body, low), false);
   const sails = skinMaterial(wings(body, low), true);
+  const mandible = skinMaterial(jaw(body), -1);
   const shade = shadow(orbit);
   const draw = projectiles(root);
   return {
@@ -621,19 +806,24 @@ export function createSkyfire(scene: Scene, low: boolean) {
       const radius = 9 + swoop * 15 + exit * 16;
       const x = radius * cos(a),
         z = radius * sin(a);
-      let burst = 0;
+      let burst = 0,
+        recoil = 0;
       for (const [start] of volleys) {
-        if (start <= elapsed) burst = Math.max(burst, 1 - 5 * (elapsed - start));
+        const phase = (elapsed - start) * 3.76;
+        if (phase < 0 || phase > 1) continue;
+        burst = Math.max(burst, 1 - phase * phase * (3 - 2 * phase));
+        recoil = Math.max(recoil, sin(phase * PI) ** 2);
       }
       orbit.position.set(x, 0, z);
       orbit.rotation.y = PI / 2 - a;
       body.position.y = y;
       body.rotation.set(
-        -swoop * 0.4 + exit * 0.65,
+        -swoop * 0.4 + exit * 0.65 + 0.045 * recoil + 0.031 * sin(elapsed * 4.2 - 0.81),
         0.22 + 0.09 * cos(elapsed * 1.5),
-        -0.11 + 0.13 * sin(elapsed * 1.7),
+        -0.057 + 0.103 * sin(elapsed * 1.7),
       );
       armor.setFloat("time", elapsed).setFloat("burst", burst);
+      mandible.setFloat("time", elapsed).setFloat("burst", burst);
       sails.setFloat("time", elapsed).setFloat("burst", burst);
       shade
         .setFloat("time", elapsed)

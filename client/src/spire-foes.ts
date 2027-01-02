@@ -6,7 +6,7 @@ import { automaton, raptor, ormund, eclipse } from "./spire-foes-brass";
 import { oathkeeper } from "./spire-foes-oath";
 
 export function sculptSpireEnemy(root: TransformNode, kind: string, size: number, elite: boolean): void {
-  const rig = new Rig(root, size, elite);
+  const rig = new Rig(root, size, elite, kind);
   switch (kind) {
     case "spire_mantis": mantis(rig, true); break;
     case "spire_ram": harbinger(rig, false); break;
