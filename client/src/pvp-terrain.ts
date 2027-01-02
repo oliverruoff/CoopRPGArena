@@ -7,6 +7,9 @@ import { buildSkyreach } from "./skyreach";
 import { buildDuskveil } from "./duskveil";
 import { terraceHeight } from "./pvp-moonwake-surface";
 import { buildMoonwake } from "./pvp-moonwake";
+import { Paving } from "./paving";
+import { worldAir } from "./world-air";
+import { visuals } from "./visuals";
 
 // The same surface test as the server. Lower-floor players can aim under
 // the bridge, upper-floor players can drop effects onto the deck.
@@ -33,6 +36,7 @@ precision highp float;
 varying vec2 worldXZ;
 uniform float time;
 uniform float cold;
+uniform float atmosphere;
 void main(){
   vec2 p=worldXZ;
   float r=length(p);
@@ -46,6 +50,24 @@ void main(){
   float heat=1.-smoothstep(.0,.63,abs(crust));
   vec3 fire=mix(vec3(.21,.036,.048),vec3(.99,.225,.02),.16+.63*heat+.13*wave);
   fire+=vec3(.92,.44,.03)*pow(heat,5.)*(.54+.43*glint);
+  if(atmosphere>.5){
+    float chop=sin(3.1*p.y+sin(1.59*p.x+time*.72)+time*.65)+.63*cos(4.6*p.x+time*.93);
+    if(cold>.5){
+      // Short ripples catch the sky between the longer swells. The
+      // breakers curl around the twelve perimeter pylons.
+      float crest=.5+.5*cos(p.y*10.+chop*1.72+time*2.7+caustic);
+      float eddy=abs(sin(atan(p.y,p.x)*6.))*3.71;
+      float pier=length(vec2(eddy,r-22.23));
+      float foam=.5+.5*sin(pier*8.-time*2.4+chop);
+      water+=vec3(.019,.22,.33)*(.33+.23*chop+.39*wave);
+      water+=vec3(.29,.83,.97)*pow(crest,8.)*smoothstep(.15,1.63,chop)*.51;
+      water+=vec3(.32,1.,.89)*foam*(1.-smoothstep(.97,2.52,pier))*.68;
+    }else{
+      float vents=1.-smoothstep(.0,.24,abs(crust+chop*.18));
+      fire*=vec3(.75,.55,.49)+chop*.09;
+      fire+=vec3(1.,.54,.087)*vents*(.53+.47*wave);
+    }
+  }
   float mountain=1.-smoothstep(38.,64.,r);
   gl_FragColor=vec4(mix(fire,water,cold)*(.36+.64*mountain),1.);
 }`;
@@ -53,6 +75,7 @@ void main(){
 function buildTidevault(scene: Scene, radius: number, pillars: { x:number; z:number; radius:number }[]) {
   const root = new TransformNode("tidevault",scene);
   const slabs = new StandardMaterial("sea slate",scene);
+  new Paving(slabs,"tidevault");
   slabs.diffuseTexture = new Texture("/art/flagstones.jpg",scene);
   slabs.diffuseColor.set(.67,.83,.97);
   slabs.specularColor.set(.045,.054,.06);
@@ -69,7 +92,16 @@ function buildTidevault(scene: Scene, radius: number, pillars: { x:number; z:num
     batches.get(color)!.push(piece);
   }
   const basalt="#26344c", stone="#516080", brass="#bc854d", glow="#48e7d2";
-  const ring = (r:number,thickness:number) => MeshBuilder.CreateTorus("ring",{diameter:r*2,thickness,tessellation:80},scene);
+  // The circumference needs a smooth silhouette. The narrow cross
+  // section of the brass wire only occupies a few pixels.
+  function ring(radius:number,thickness:number) {
+    const count=radius>8?112:64;
+    const path=Array.from({length:count+1},(_,i)=>{
+      const a=i*Math.PI*2/count;
+      return new Vector3(Math.cos(a)*radius,0,Math.sin(a)*radius);
+    });
+    return MeshBuilder.CreateTube("ring",{path,radius:thickness*.5,tessellation:6},scene);
+  }
   const column = (top:number,base:number,height:number) => MeshBuilder.CreateCylinder("pillar",{diameterTop:top,diameterBottom:base,height,tessellation:8},scene);
   batch(ring(radius-.15,.23),brass,0,.03,0);
   batch(ring(radius-.47,.09),glow,0,.02,0);
@@ -79,9 +111,22 @@ function buildTidevault(scene: Scene, radius: number, pillars: { x:number; z:num
     batch(column(p.radius*2,p.radius*2,.48),basalt,p.x,.24,p.z);
     batch(column(2.4,2.7,.28),brass,p.x,.57,p.z);
     batch(column(1.4,2.4,2.45),stone,p.x,1.9,p.z);
+    batch(column(2.39,2.48,.21),basalt,p.x,.83,p.z);
+    batch(column(2.37,2.41,.054),glow,p.x,.963,p.z);
+    batch(column(1.78,1.91,.16),brass,p.x,2.89,p.z);
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4,c=Math.cos(a),s=Math.sin(a);
+      const ridge=MeshBuilder.CreateBox("fluting",{width:.115,height:1.9,depth:.17},scene);
+      ridge.rotation.z=.2;
+      batch(ridge,brass,p.x+.98*c,1.92,p.z+.98*s,-a);
+      const facet=MeshBuilder.CreatePolyhedron("inlay",{type:1,size:.186},scene);
+      facet.scaling.set(.72,2.3,.96);
+      batch(facet,glow,p.x+1.013*c,1.94,p.z+1.013*s,-a);
+    }
     batch(column(1.92,1.78,.24),brass,p.x,3.18,p.z);
     batch(column(1.8,1.8,.14),glow,p.x,3.36,p.z);
     batch(column(2.16,1.96,.28),basalt,p.x,3.55,p.z);
+    batch(column(2.04,2.16,.071),brass,p.x,3.72,p.z);
     batch(MeshBuilder.CreatePolyhedron("lens",{type:1,size:.55},scene),glow,p.x,4.34,p.z);
     for(let i=0;i<4;i++){
       const a=i*Math.PI/2;
@@ -123,12 +168,15 @@ export function installPvpTerrain(scene: Scene, firstArenaMesh: number, low: boo
     else if (!mesh.parent.parent) mesh.parent.parent=gorge;
   }
   const floor = scene.getMeshByName("lower-arena-inset")!.material as StandardMaterial;
+  new Paving(floor,"gorge");
   const flagstones = new Texture("/art/flagstones.jpg",scene);
   floor.diffuseTexture = flagstones;
   floor.diffuseColor.set(.59,.60,.71);
   floor.specularColor.set(.04,.04,.06);
   const fighter = new Vector3(0, -100, 0);
   const gorgeLights=fortress(scene,gorge,flagstones,false,low,fighter);
+  const sparks=worldAir(gorge,"forge",low);
+  let jets:ReturnType<typeof worldAir>|undefined;
   let seaLights:ReturnType<typeof fortress>|undefined;
   finishBridge(scene,gorge,flagstones,fighter);
   scene.getMeshByName("pvp-canyon-floor")!.setEnabled(false);
@@ -136,7 +184,7 @@ export function installPvpTerrain(scene: Scene, firstArenaMesh: number, low: boo
   ocean.position.y=-5.4;
   ocean.isPickable=false;
   const water = new ShaderMaterial("pvp-water",scene,{vertexSource,fragmentSource:oceanSource},{
-    attributes:["position"], uniforms:["worldViewProjection","time","cold"]
+    attributes:["position"], uniforms:["worldViewProjection","time","cold","atmosphere"]
   });
   ocean.material=water;
   let vault: TransformNode | undefined;
@@ -166,11 +214,16 @@ export function installPvpTerrain(scene: Scene, firstArenaMesh: number, low: boo
     if(bridge) {
       trackFighter(scene,state,fighter);
       showBridgeFighters(scene,state);
+      sparks(t);
     }
-    if(sea && vault && !seaLights)seaLights=fortress(scene,vault,flagstones,true,low);
+    if(sea && vault) {
+      seaLights??=fortress(scene,vault,flagstones,true,low);
+      jets??=worldAir(vault,"tidevault",low);
+      jets(t);
+    }
     (sea?seaLights:gorgeLights)?.(t);
     ocean.position.y=sea?-1.24:-5.4;
-    water.setFloat("time",t).setFloat("cold",sea ? 1 : 0);
+    water.setFloat("time",t).setFloat("cold",sea ? 1 : 0).setFloat("atmosphere",visuals.world?1:0);
   };
 }
 

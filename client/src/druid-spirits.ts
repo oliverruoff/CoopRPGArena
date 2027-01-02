@@ -1,3 +1,4 @@
+import { visuals } from "./visuals";
 import { TransformNode, type Mesh } from "@babylonjs/core";
 import { armorTheme } from "./armor-sets";
 import { Sculpt, type Point } from "./sculpt";
@@ -240,6 +241,14 @@ function crown(head:Mesh,c:Colors) {
   }
   s.orb(leaf,[0,.633,.095],[.182,.143,.192],undefined,12);
   blossom(s,c,[0,.692,-.063],.112);
+  s.detailOnly(()=>{
+    for(const d of sides){
+      const hanging:Point[]=[[.662*d,.432,.055],[.721*d,.285,.077],[.686*d,.137,.129]];
+      s.tube(jade,hanging,[.012,.011,.002],6,2);
+      blossom(s,c,hanging[2],.058);
+      vane(s,lime,hanging[1],[.804*d,.217,.092],.047,-.021);
+    }
+  });
   return s.finish();
 }
 
@@ -344,6 +353,13 @@ function moonHalo(head:Mesh,c:Colors) {
   // A floating astrolabe, readable from the chase camera and edge-on.
   arc(s,c.trim,[0,.038,.193],.487,.021,.083,PI-.083);
   arc(s,c.glow,[0,.038,.193],.451,.01,.198,PI-.198);
+  s.detailOnly(()=>{
+    for(let i=0;i<12;i++){
+      const a=PI*.5+(i-5.5)*.24;
+      const point=(r:number):Point=>[r*cos(a),.038+r*sin(a),.192];
+      s.tube(i%3?c.trim:c.light,[point(.438),point(.492),point(i%3?.53:.568)],[.005,.014,0],6,1);
+    }
+  });
   for(let i=-2;i<=2;i++) {
     const a=PI*.5+i*.559;
     star(s,c,[.494*cos(a),.038+.494*sin(a),.192],i===0?.092:.046);
@@ -559,6 +575,7 @@ export function poseSpirit(root:TransformNode,rig:SpiritRig,time:number,phase:nu
   else halo.scaling.setAll(1+.033*hold+.07*burst);
   tail.rotation.x=.106*idle-.265*run+.238*lift+.299*tuck;
   tail.rotation.y=.148*sin(time*1.903)+.243*sway;
+  wisps.setEnabled(visuals.motion);
   wisps.rotation.y=time*(owl?-.724:.411);
   wisps.position.y=.219+.134*sin(time*1.92)+.164*lift;
   wisps.scaling.setAll(.862+.139*lift+.224*burst);
@@ -567,18 +584,19 @@ export function poseSpirit(root:TransformNode,rig:SpiritRig,time:number,phase:nu
     const spread=wide?weight:0;
     const paddle=swim*sin(phase*.741+d*PI/2);
     if(owl) {
-      const open=Math.max(weight,tuck*.814,swim*.515);
+      const flap=tuck*Math.sin(time*16.8)*.162;
+      const open=Math.max(weight,tuck*.814+flap,swim*.515);
       shoulder.rotation.set(-.252+.151*idle-.281*run+.482*weight+.381*burst+paddle*.307,
         d*(.151+.362*open),d*(.184+.043*idle+.196*run+.104*sway*d+1.151*open+.409*spread-.247*burst));
       elbow.rotation.set(-.149+.327*open+.205*burst,d*(-.159+.251*open),d*(.091+.327*open+.219*burst));
       // Rotate the fan of primaries from a folded vertical stack into the
       // viewer's plane as the shoulder lifts, then flick the tips on release.
-      hand.rotation.set(-.254+.254*open,d*(-.371-.752*open),d*(-.214+.28*open-.251*burst));
+      hand.rotation.set(-.254+.254*open,d*(-.371-.752*open),d*(-.214+.28*open-.251*burst+.11*tuck*Math.sin(time*16.8-.96)));
     } else {
       shoulder.rotation.set(.042-.536*sway*d*(1-weight)+.047*idle+1.061*weight-.309*spread+.239*burst+.212*tuck+paddle*.526,
         d*(.159-.086*weight),d*(.188+.033*idle+.103*run+.827*spread+.077*weight+.379*tuck));
       elbow.rotation.set(.304+.137*run+.447*weight+.233*burst,.039*d,d*(-.111-.273*weight+.277*spread));
-      hand.rotation.set(-.168+.123*idle-.382*weight+.114*burst,.261*d*weight,d*.091);
+      hand.rotation.set(-.168+.123*idle-.382*weight+.114*burst+.195*d*run*sin(phase-.86),.261*d*weight,d*.091);
     }
     const intensity=Math.max(.001,weight*(.891+.128*sin(time*8+d))+.391*burst);
     focus.scaling.setAll(intensity);
@@ -588,8 +606,8 @@ export function poseSpirit(root:TransformNode,rig:SpiritRig,time:number,phase:nu
   for(const {side:d,upper,lower,paw,length} of legs) {
     // Solve the folded knee against a level talon/root target. Each planted
     // foot compensates for the vertical motion of the body and landing.
-    const step=Math.max(0,d*cos(phase))*run;
-    const z=-d*sway*.244-tuck*.097+swim*(.084+.117*d*sin(phase));
+    const step=Math.max(0,d*cos(phase+.254))*run;
+    const z=-d*sway*(owl?.244:.283)-tuck*(.097+d*.116)+swim*(.084+.117*d*sin(phase));
     const drop=Math.max(.163,hip-.095-.151*step-.181*tuck-.225*swim);
     const bend=Math.acos(Math.min(1,Math.hypot(z,drop)/(2*length)));
     upper.position.y=hip;

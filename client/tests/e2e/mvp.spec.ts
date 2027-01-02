@@ -350,6 +350,11 @@ test("single player can start, move, target, level, and reach the boss wave", as
   expect(afterMove.players[playerId].position.z).toBeGreaterThan(before.players[playerId].position.z);
 
   const playerPosition = afterMove.players[playerId].position;
+  // The hero stands still through the cast, tooltips and upgrade menu.
+  // Keep the nearby brute from ending the run while we inspect the UI.
+  await request.post("http://127.0.0.1:8000/debug/action", {
+    data: { action: "spawn_pickup", payload: { kind: "aegis", x: playerPosition.x, z: playerPosition.z } }
+  });
   const spawn = await (await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "spawn_enemy", payload: { type: "brute", position: { x: playerPosition.x + 0.75, z: playerPosition.z } } } })).json();
   await request.post("http://127.0.0.1:8000/debug/action", { data: { action: "set_enemy_target", payload: { playerId, targetId: spawn.enemyId } } });
   await expect(page.getByTestId("target-frame")).toContainText("Brute");

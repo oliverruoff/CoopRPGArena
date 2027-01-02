@@ -39,7 +39,7 @@ void main(){
   gl_FragColor=vec4(light,1.);
 }`;
 
-export function createRaidLinks(scene: Scene) {
+export function createRaidLinks(scene: Scene, heartwood = false) {
   const edges = new VertexData();
   const vertices: number[] = [], indices: number[] = [];
   for (let i=0; i<=48; i++) {
@@ -49,10 +49,10 @@ export function createRaidLinks(scene: Scene) {
   }
   edges.positions=vertices;
   edges.indices=indices;
-  const amber = new Vector3(1,.27,.03);
+  const tint = heartwood ? new Vector3(.055,.91,.54) : new Vector3(1,.27,.03);
   const pool: Array<{ mesh: Mesh; material: ShaderMaterial; source: Vector3; sink: Vector3 }> = [];
   function make(index: number) {
-    const mesh = new Mesh("raid-ward-"+index, scene);
+    const mesh = new Mesh((heartwood ? "heartwood-link-" : "raid-ward-")+index, scene);
     edges.applyToMesh(mesh);
     mesh.isPickable=false;
     mesh.alwaysSelectAsActiveMesh=true;
@@ -76,7 +76,10 @@ export function createRaidLinks(scene: Scene) {
         mesh.setEnabled(true);
         material.setVector3("eye",scene.activeCamera!.globalPosition);
         material.setFloat("time",performance.now()*.001);
-        if (empowerGuards) {
+        if (heartwood) {
+          source.set(link.fromX, 1.15, link.fromZ);
+          sink.set(link.toX, 1.84, link.toZ);
+        } else if (empowerGuards) {
           source.set(link.toX, 2.75, link.toZ);
           sink.set(link.fromX, 1.3, link.fromZ);
         } else {
@@ -85,7 +88,7 @@ export function createRaidLinks(scene: Scene) {
         }
         material.setVector3("source", source);
         material.setVector3("sink", sink);
-        material.setVector3("tint", amber);
+        material.setVector3("tint", tint);
       }
     },
     dispose() { for (const {mesh} of pool) mesh.dispose(false,true); pool.length=0; },

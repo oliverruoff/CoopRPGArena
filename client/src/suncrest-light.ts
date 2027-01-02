@@ -1,4 +1,5 @@
 import { Mesh, MeshBuilder, RawTexture, ShaderMaterial, Texture, Vector3, VertexData, type Scene, type TransformNode } from "@babylonjs/core";
+import { visuals } from "./visuals";
 
 const vertexSource = `
 precision highp float;
@@ -38,6 +39,7 @@ const ground = `
 precision highp float;
 varying vec3 p,n;
 uniform sampler2D albedo;
+uniform float atmosphere;
 uniform vec3 flash,flashColor;
 ${light}
 void main() {
@@ -61,6 +63,20 @@ void main() {
   float cloudShadow=smoothstep(.22,.74,noise(p.xz*.011+time*.012));
   c*=vec3(.48,.53,.62)*(.76+.24*N.y)+vec3(.79,.65,.41)*lit*(.79+.21*cloudShadow);
   c+=vec3(.035,.025,.007)*soil;
+  if(atmosphere>.5) {
+    // Two bands of sun race across the valley, breaking up in the taller
+    // grass. Keep the roads warm and the low ground beside the lake cool.
+    float meadow=smoothstep(.03,.16,c.g-c.r)*smoothstep(.72,.93,N.y);
+    vec2 gust=uv*vec2(.043,.081)-vec2(.17,.043)*time;
+    float wind=smoothstep(.28,.81,noise(gust)+.13*soil);
+    float thatch=noise(uv*vec2(4.,1.2)+.18*wind);
+    float shore=1.-smoothstep(.09,3.,abs(p.y));
+    c*=mix(vec3(.72,.82,.98),vec3(1.13,1.08,.96),cloudShadow);
+    c*=1.+(.44*thatch-.27+.19*wind)*meadow;
+    c+=vec3(.18,.113,.043)*wind*wind*(.11+.46*meadow);
+    c+=vec3(.09,.43,.42)*shore*(.28+.3*grain);
+    c+=vec3(.31,.22,.074)*smoothstep(.80,.94,grain*.47+soil*.41+wind*.22)*meadow;
+  }
   c+=flashColor*max(0.,1.-length(p-flash)*.14);
   gl_FragColor=vec4(air(c,p),1.);
 }`;
@@ -69,6 +85,7 @@ const water = `
 precision highp float;
 varying vec3 p;
 uniform sampler2D depth;
+uniform float atmosphere;
 ${light}
 float height(vec2 q){
   return noise(q*1.7+time*vec2(.28,.65))+.52*noise(q*5.2-time*vec2(.84,.34));
@@ -85,6 +102,12 @@ void main() {
   c=mix(c,sky(refl),.16+.63*fresnel);
   c+=vec3(1.,.91,.54)*pow(max(0.,dot(refl,normalize(sun))),91.)*1.8;
   c+=vec3(.58,.8,.71)*(foam*(.13+.39*a)+.14*smoothstep(1.09,1.36,a));
+  if(atmosphere>.5) {
+    float wave=.5+.5*sin(p.z*3.4+p.x*.72+time*2.35+a*3.5);
+    float crest=pow(wave,9.)*smoothstep(.60,1.2,a);
+    c+=vec3(.74,.97,1.)*crest*(.24+.64*fresnel);
+    c+=vec3(.09,.61,.58)*(1.-smoothstep(.04,.17,abs(shore-.47)))*wave*.32;
+  }
   float shadow=(1.-smoothstep(6.,10.,abs(p.x-2.6)))*(1.-smoothstep(25.,31.,abs(abs(p.z)-76.)));
   gl_FragColor=vec4(air(c*(1.-.41*shadow),p),1.);
 }`;
@@ -115,6 +138,7 @@ precision highp float;
 varying vec3 p,n;
 varying vec4 tint;
 uniform vec3 focus;
+uniform float atmosphere;
 ${light}
 void main(){
   vec3 v=p-cameraPosition, boom=focus-cameraPosition;
@@ -128,6 +152,11 @@ void main(){
     c+=vec3(.16,.105,.021)*smoothstep(.76,1.,grain*.46+f*.65)*sunlit;
   }
   c*=vec3(.48,.56,.67)*(.93+.19*n.y)+vec3(.91,.76,.44)*sunlit;
+  if(atmosphere>.5 && tint.a>.5){
+    float silk=smoothstep(.33,.9,grain*.37+.81*f);
+    c*=mix(vec3(.73,.81,.94),vec3(1.09,1.06,1.),silk);
+    c+=vec3(.16,.109,.032)*silk*sunlit;
+  }
   gl_FragColor=vec4(air(c,p),1.);
 }`;
 
@@ -146,7 +175,7 @@ export function buildLandscape(scene:Scene,root:TransformNode,height:(x:number,z
   function material(name:string,fragmentSource:string,vertex=vertexSource) {
     const m=new ShaderMaterial("basin-"+name,scene,{vertexSource:vertex,fragmentSource},{
       attributes:vertex===foliageVertex?["position","normal","color"]:["position","normal"],
-      uniforms:["worldViewProjection","cameraPosition","time","focus","flash","flashColor"],
+      uniforms:["worldViewProjection","cameraPosition","time","focus","flash","flashColor","atmosphere"],
       samplers:["flecks","albedo","depth"]
     });
     m.setTexture("flecks",flecks);
@@ -221,7 +250,7 @@ export function buildLandscape(scene:Scene,root:TransformNode,height:(x:number,z
   const glow=new Vector3();
   return {plants,flecks,update(time:number,target:Vector3) {
     sky.position.copyFrom(scene.activeCamera!.position);
-    for(const ink of [plants,grass,ripples,clouds]) ink.setFloat("time",time);
+    for(const ink of [plants,grass,ripples,clouds]) ink.setFloat("time",time).setFloat("atmosphere",visuals.world?1:0);
     plants.setVector3("focus",target);
     const lamp=scene.metadata?.spellLight;
     if(lamp) {

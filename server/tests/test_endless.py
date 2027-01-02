@@ -82,6 +82,8 @@ def test_special_wave_schedule_uses_real_number_across_template_wraps():
             expected = "horde"
         elif number % 15 == 0:
             expected = "twinBoss"
+        expected = {2: "flood", 7: "skyfire", 8: "volcano", 12: "sundering",
+                    13: "rift", 17: "glacier", 18: "grove"}.get(number % 20, expected)
         assert plan.get("special") == expected
     assert all("special" not in template for template in game.waves_data)
     assert "goblin" in game.waves_data[2]["composition"] and "archer" in game.waves_data[2]["composition"]
@@ -190,12 +192,13 @@ def test_pack_durability_has_no_heavy_roster_spikes(size):
     game, _ = party(size)
     durability = {}
     for n in range(6, 121):
-        if n % 5 == 0 or n % 10 in (6, 9):
+        if n % 5 == 0 or n % 10 in (6, 9) or n % 20 == 7:
             continue
         game.enemies.clear()
         game._start_wave_locked(n)
         assert game.wave["nextWaveAt"] is None
-        durability[n] = sum(e.max_health * (1 + e.armor / 100) for e in game.enemies.values())
+        reserve = game.wave_event.reserves if game.wave_event else []
+        durability[n] = sum(e.max_health * (1 + e.armor / 100) for e in [*game.enemies.values(), *reserve])
     assert 1 < durability[22] / durability[21] < 1.04
     for before, after in zip(durability, list(durability)[1:]):
         # Two skipped class waves can surround the same boss.
@@ -213,10 +216,10 @@ def test_wave_health_growth_applies_to_bosses_and_normalized_packs():
     expected = 3 + 1.25 * (.9 * math.log1p(14 / 6) + .002 * 3 ** 2)
     assert boss.max_health == pytest.approx(base * expected, abs=.06)
     game.enemies.clear()
-    game._start_wave_locked(27)
-    units = 5 + 2.25 * math.log1p(21 / 2.5)
+    game._start_wave_locked(28)
+    units = 5 + 2.25 * math.log1p(22 / 2.5)
     effective_hp = sum(e.max_health * (1 + e.armor / 100) for e in game.enemies.values())
-    assert effective_hp == pytest.approx(units * 110 * wave_multipliers(27)[0], abs=1)
+    assert effective_hp == pytest.approx(units * 110 * wave_multipliers(28)[0], abs=1)
 
 
 def test_wave_damage_starts_higher_and_grows_faster_without_changing_raids():

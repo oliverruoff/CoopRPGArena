@@ -3,6 +3,8 @@ import { Scenery, type Point } from "./scenery";
 import type { PvpState } from "./pvp-mode";
 import { grassPixel, sceneryPixel, sceneryVertex, skyPixel, surfaceVertex } from "./skyreach-shaders";
 import { trackFighter } from "./arena-visibility";
+import { worldAir } from "./world-air";
+import { visuals } from "./visuals";
 
 const tau = Math.PI * 2;
 const {sin,cos} = Math;
@@ -12,6 +14,7 @@ const radial = (a:number,r:number,y:number):Point => [cos(a)*r,y,sin(a)*r];
 
 export function buildSkyreach(scene:Scene,arena:NonNullable<PvpState["arena"]>,low:boolean) {
   const root=new TransformNode("skyreach",scene);
+  const breeze=worldAir(root,"meadow",low);
   let seed=82711;
   const rand=()=>(seed=seed*16807%2147483647)/2147483647;
   const texture=RawTexture.CreateLuminanceTexture(Uint8Array.from({length:256*256},()=>rand()*256),256,256,scene,false,false,Texture.BILINEAR_SAMPLINGMODE);
@@ -19,7 +22,7 @@ export function buildSkyreach(scene:Scene,arena:NonNullable<PvpState["arena"]>,l
   const shader=(name:string,vertexSource:string,fragmentSource:string,scenery=false)=>{
     const material=new ShaderMaterial("skyreach-"+name,scene,{vertexSource,fragmentSource},{
       attributes:scenery?["position","normal","color"]:["position"],
-      uniforms:["worldViewProjection","cameraPosition","time","edge","pillar","gate","fighter","reduced"],
+      uniforms:["worldViewProjection","cameraPosition","time","edge","pillar","gate","fighter","reduced","atmosphere"],
       samplers:["grain"]
     });
     material.setTexture("grain",texture);
@@ -319,13 +322,15 @@ export function buildSkyreach(scene:Scene,arena:NonNullable<PvpState["arena"]>,l
   let opening=-1;
   const fighter = new Vector3();
   return {root,update(t:number,state:PvpState,reduced=false){
-    if(extras.isEnabled()===reduced)extras.setEnabled(!reduced);
+    breeze(t);
+    const simple=reduced||!visuals.world;
+    if(extras.isEnabled()===simple)extras.setEnabled(!simple);
     if(state.preparation>0)opening=t;
     const f=opening<0||t<opening?1:Math.min(1,(t-opening)/1.07);
     paint.setFloat("time",t).setFloat("gate",f*f*(3-2*f));
     paint.setVector3("fighter",trackFighter(scene,state,fighter));
     backdrop.setFloat("time",t).setFloat("reduced",low||reduced?1:0);
-    field.setFloat("time",t).setFloat("reduced",low||reduced?1:0);
+    field.setFloat("time",t).setFloat("reduced",low||simple?1:0).setFloat("atmosphere",visuals.world?1:0);
     halo.setFloat("time",t);
   }};
 }

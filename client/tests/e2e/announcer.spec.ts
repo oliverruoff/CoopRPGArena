@@ -216,6 +216,10 @@ test("PvE calls a critical paladin and the recovery once, even through a second 
   await expect.poll(heard).toEqual(sequence.slice(0, 2));
   const warnedAt = Date.now();
   await setHp(maxHealth);
+  // Keep the idle player alive through the voice cooldown. A defeat during
+  // this wait ends the health announcements before the second dip.
+  const {x, z} = state.players[playerId].position;
+  await debug("spawn_pickup", {kind: "aegis", x, z});
   await expect.poll(heard, { timeout: 5500 }).toEqual(sequence);
   const [start, low, safe] = (await trace()).played;
   expect(low.at).toBeGreaterThan(start.end);

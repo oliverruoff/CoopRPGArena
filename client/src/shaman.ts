@@ -1,3 +1,4 @@
+import { coronet } from "./regalia";
 import type { TransformNode } from "@babylonjs/core";
 import { Sculpt, type Point } from "./sculpt";
 import { sides } from "./hero-head";
@@ -142,6 +143,7 @@ export function stormArmor(upper: TransformNode, neck: TransformNode) {
   }
   crystal(h, 0, 0.128, -0.195, 0.064);
   crystal(h, 0, 0.054, 0.203, 0.044);
+  coronet(h, "shaman");
   h.finish();
   const s = new Sculpt(upper, "body");
   s.loft(

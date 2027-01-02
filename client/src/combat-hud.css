@@ -339,6 +339,14 @@
   transform-origin: left;
   transition: transform 1s linear;
 }
+#hud :is(#wave, #waveIntro)[data-special="flood"] { --sand: #7ce9ff; }
+#hud :is(#wave, #waveIntro)[data-special="rift"] { --sand: #ffb264; }
+#hud :is(#wave, #waveIntro)[data-special="glacier"] { --sand: #a4efff; }
+#hud :is(#wave, #waveIntro)[data-special="grove"] { --sand: #98f4a8; }
+#hud :is(#wave, #waveIntro)[data-special="volcano"] { --sand: #ff985d; }
+#hud :is(#wave, #waveIntro)[data-special="sundering"] { --sand: #ffca7c; }
+#hud :is(#wave, #waveIntro)[data-special="skyfire"], #hud #wave.skyfire { --sand: #ffad78; }
+#hud #wave.skyfire.urgent { --sand: #fff3bb; border-color: #ff834e; background: #663029ed; }
 #hud :is(#wave, #waveIntro)[data-special="horde"] { --sand: #ff9a79; }
 #hud :is(#wave, #waveIntro)[data-special="mirror"] { --sand: #80ebfc; }
 #hud :is(#wave, #waveIntro)[data-special="challengers"] { --sand: #d3acff; }
@@ -567,6 +575,15 @@ body:not(.pvpUnified) #hud #target.idle { display: none !important; }
 #hud #levelPanel .upgradeCol:not(:has(button)) { display: none; }
 #hud #levelPanel .upgradeColumns:has(.upgradeColTitle:only-child) { grid-template-columns: 1fr; }
 #hud #dangerAlert { top: 64%; }
+#hud #dangerAlert.inWater {
+  color: #b6f9ff;
+  background: linear-gradient(90deg, transparent, #082f48da 20% 80%, transparent);
+  font-weight: 600;
+}
+#hud #dangerAlert.healingGrove {
+  color: #b7ffc4;
+  background: linear-gradient(90deg, transparent, #084535e0 20% 80%, transparent);
+}
 #hud #end {
   background: radial-gradient(ellipse at 50% 40%,#112b36ce,#030c15fa);
   color: #ffedc5;

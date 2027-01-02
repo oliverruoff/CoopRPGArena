@@ -1,3 +1,4 @@
+import { coronet } from "./regalia";
 import type { TransformNode } from "@babylonjs/core";
 import { Sculpt, type Point } from "./sculpt";
 import { sides } from "./hero-head";
@@ -147,6 +148,7 @@ export function forgeHelm(root: TransformNode) {
     ],
     [0.024, 0.016, 0.002],
   );
+  coronet(s, "warrior");
   s.finish();
 }
 

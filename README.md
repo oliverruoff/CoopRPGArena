@@ -68,6 +68,8 @@ Ein Profil kann jeweils in einer Sitzung aktiv sein. Abmelden kannst du dich in 
 
 ### Rüstungen sammeln
 
+[Alle zehn Klassen in Bewegung ansehen](media/hero-motion.mp4) · Die Vorschau zeigt Lauf, Sprung und Landung aus mehreren Blickwinkeln.
+
 Unter **Journal → Armor** kannst du die fünf Rüstungen jeder Klasse drehen und die Freischaltbedingungen ansehen. Sobald du mit einer Klasse eine neue Rüstung verdient hast, erscheint für sie in der Lobby die Schaltfläche **Armor**. Wähle dort ein Set und drücke **Equip**. Deine letzte Auswahl gilt für diese Klasse in allen Spielmodi. Sie verändert nur das Aussehen.
 
 In Arena und Schlachtfeld trägt jeder Bot pro Runde zufällig eines der vier freischaltbaren Sets seiner Klasse samt passenden Waffen.
@@ -107,15 +109,40 @@ Die Gegner haben in Welle 1 gleich viel Leben wie bisher, in Welle 25 rund 18 % 
 
 In **Molten Core**, **Naxxramas** und **Hollow Spire** verursachen Gegner und Raidmechaniken 15 % mehr Schaden als bisher. Lass den Tank die Gruppe zuerst binden und halte den Weg aus den markierten Flächen frei.
 
+### Wellenbosse
+
+[Bossangriffe im Spiel ansehen](media/wave-bosses.mp4) · Die Aufnahmen stammen aus lokalen Testkämpfen mit gezielt ausgelösten Phasen.
+
+| Erste Welle | Boss | So reagiert ihr |
+| --- | --- | --- |
+| 5 | Neris | Weicht den Geysiren aus. Wer hochgeschleudert wird, trifft bei der Landung auch Verbündete im markierten Kreis. |
+| 10 | Arena Overlord | Zieht ihn als Tank von der Gruppe weg. Sein Hieb reicht quer über die Arena. Stellt euch hinter ihn, sobald er die Richtung festlegt. |
+| 15 | Vael | Bei halbem Leben hebt er für neun Sekunden ab. Fernkämpfer greifen weiter an. Nahkämpfer wechseln zum zweiten Boss und räumen die Landezone. |
+| 20 | Thorn King | Bei 70 % Leben schützen ihn zwei verbundene Wächter. Besiegt beide, um den Schild zu brechen. |
+| 30 | Aurea | Bei der Sonnenfinsternis schützt euch nur ein kleiner Lichtkreis. Sucht ihn bei jedem Zauber neu. |
+| 40 | Nyx | Lauft gegen den Sog an oder springt nach außen, bevor der Kern explodiert. |
+| 50 | Orin | Verlasst die Zeitmarken. Sobald Orin euch zurückversetzt, weicht ein zweites Mal aus. |
+
 ### Spezialwellen
+
+[Alle sieben Verwandlungen mit Spielton ansehen](media/wave-events.mp4) · Für die Vorschau wurden die Wellen in lokalen Testspielen direkt gestartet.
 
 | Wellen | Begegnung | Taktik |
 | --- | --- | --- |
+| 2, 22, 42, … | **High tide** | Die Flut spült Helden, Begleiter, Gegner und Funde ans Ufer. Nur der trockene Teil bleibt begehbar. Kleinere Brecher schieben die Grenze immer wieder vor. Haltet euch einen Fluchtweg frei. |
 | 3, 11, 21, 31, … | **Horde** | Eine große Gruppe desselben Gegnertyps greift an. Sammelt die Gegner für Flächenangriffe. In Welle 3 sind es Goblins. |
 | 4, 14, 24, … | **Hold the line** | Zwei Minuten lang rückt alle zehn Sekunden Verstärkung an. Der Sprecher kündigt das Ende des Ansturms an. Besiegt danach die verbliebenen Gegner. |
 | 6, 16, 26, … | **Mirror Wave** | Für jedes Gruppenmitglied tritt ein Doppelgänger mit derselben Klasse und den erlernten Fähigkeiten an. Sprecht ab, wen ihr zuerst ausschaltet. |
+| 7, 27, 47, … | **Veyra, the Skyfire** | Weicht 60 Sekunden lang den Feuerkugeln aus. Achtet auf die Ringe am Boden. Bei 44 und 27 Sekunden Restzeit erscheint jeweils eine grüne Heilblüte nahe der Mitte. Sobald der Timer abläuft, fliegt Veyra davon und die Gruppe erhält die Wellen-EP. |
+| 8, 28, 48, … | **Cinder peaks** | Drei Vulkane steigen auf. Lockt Gegner in die wachsenden Lavaseen und weicht den angekündigten Eruptionen aus. |
 | 9, 19, 29, … | **Challengers** | Ihr trefft auf ein gleich großes Team zufällig ausgewählter Helden. Achtet auf gegnerische Heiler und unterbrecht ihre Zauber. |
+| 12, 32, 52, … | **The Sundering** | Die Arena bricht in sechs Platten auseinander. Springt über schmale Risse oder wechselt durch die freie Mitte auf eine andere Platte. |
+| 13, 33, 53, … | **Earthsplit** | Die Arena wächst von 56 auf 72 m Breite. Aus den beiden Portalen im neuen Basalt steigen drei Paare von Feuer- und Erdelementaren. Bleibt im Auge des Feuerrings oder außerhalb. Schlüpft zwischen den drei Erdspalten hindurch. |
 | 15, 30, 45, … | **Twin bosses** | Zwei Bosse kämpfen gleichzeitig. Konzentriert den Schaden auf einen und achtet auf die Spezialangriffe beider Bosse. Die Pause beginnt erst, wenn beide besiegt sind. |
+| 17, 37, 57, … | **Frost gates** | Eiswände teilen das Feld in drei Bahnen. Nutzt die Lücken zum Wechseln und die Kristalle als Deckung. Die leuchtende Mittelbahn macht euch 65 % schneller. |
+| 18, 38, 58, … | **Elderwood** | Neun uralte Bäume wachsen aus dem Boden. Folgt dem grünen Licht zwischen den Stämmen, um pro Sekunde 4,5 % eurer maximalen Lebenspunkte zurückzugewinnen. |
+
+Nach jeder Verwandlung kehrt die Arena in der Wellenpause in ihren Ausgangszustand zurück. Flut, Vulkane, Lavagräben, Eiswände und Bäume ändern bei jeder Wiederholung ihre Ausrichtung. Der englische Arenasprecher kündigt die Veränderungen an und warnt beim ersten Durchbruch der Elementare.
 
 In **Mirror Wave** und **Challengers** kämpft ihr auf eurer Karte nach PvP-Regeln. Die Gefahrenzonen der Arena pausieren dafür. Nach dem Kampf geht es mit euren Helden und der üblichen Wellenpause weiter.
 
@@ -223,13 +250,13 @@ Als **Paladin** kannst du **Holy Shock** auch im Laufen wirken. Der Zauber heilt
 | Automatisch laufen | **J** zum Starten und Stoppen | Auf **Walk** oder **Stop** tippen |
 | Schlachtross im Battleground | **B** zum Auf- und Absatteln | Auf **Mount** oder **Dismount** tippen |
 | Banner oder Flagge | **T** oder anklicken | Aktion am Ziel antippen |
-| Karte und Live-Statistik im Battleground | **M** für Karte, **Strg+X** oder **L** für Statistik gedrückt halten | Karte oder Punktestand antippen |
+| Karte und Live-Statistik im Battleground | **M** für Karte, **Strg+Y** oder **L** für Statistik gedrückt halten | Karte oder Punktestand antippen |
 | Ziel wählen | **Tab** für Gegner, **Umschalt+Tab** oder **Y** für Verbündete. Du kannst auch auf Namen oder Balken klicken. | Figur oder Gruppenrahmen antippen, **Target** oder **Ally** zum Wechseln |
 | Fähigkeiten einsetzen | Taste oben auf dem Symbol drücken | Mit dem zweiten Daumen auf die Fähigkeit tippen |
 | Bodenzauber platzieren | Position anklicken, Esc zum Abbrechen | Grünen Zielkreis ausrichten und loslassen |
 | Kamera | Links ziehen zum Umschauen. Rechts halten und lenken, mit W in Blickrichtung laufen, mit A/D seitlich gehen. Beide Maustasten zum Laufen und Lenken. Mausrad zum Zoomen, Pos1 zum Zentrieren | Mit einem Finger drehen, mit zwei Fingern zoomen, Kompass zum Zentrieren |
 
-Halte **Strg+X** oder **L** gedrückt, um in allen Modi die laufende Spielstatistik zu sehen. Sobald du eine der gedrückten Tasten loslässt, verschwindet sie. **X** allein löst im Wellenmodus die Fähigkeit auf Platz 15 aus. In Textfeldern schneidet **Strg+X** wie gewohnt Text aus. Die Statistik zeigt unter anderem letzte Treffer, ausgeteilten und erlittenen Schaden sowie gewirkte und erhaltene Heilung. Mit **V** siehst du Leben und Ressourcen der Verbündeten. Das optionale **ArcHUD** zeigt links außen das Leben des Ziels und rechts außen den Fortschritt deines Zaubers.
+Halte **Strg+Y** oder **L** gedrückt, um in allen Modi die laufende Spielstatistik zu sehen. Sobald du eine der gedrückten Tasten loslässt, verschwindet sie. **X** allein löst im Wellenmodus die Fähigkeit auf Platz 15 aus. In Textfeldern bleiben die üblichen Tastenkürzel erhalten. Die Statistik zeigt unter anderem letzte Treffer, ausgeteilten und erlittenen Schaden sowie gewirkte und erhaltene Heilung. Mit **V** siehst du Leben und Ressourcen der Verbündeten. Das optionale **ArcHUD** zeigt links außen das Leben des Ziels und rechts außen den Fortschritt deines Zaubers.
 
 Schalte **Auto-walk** bei Bedarf über das Zahnrad ein. Die Funktion ist anfangs ausgeschaltet. Das Grundtempo beträgt in Suncrest Basin 7 m/s, sonst 5 m/s. Fähigkeiten und Buffs können das Tempo im Spiel verändern. Im Koop liegt der 20. Aktionsplatz auf **K**.
 
@@ -237,7 +264,9 @@ Bleib zum Aufsatteln zwei Sekunden stehen. Dein Schlachtross verdoppelt dein Tem
 
 Bleib für Zauber mit Wirkzeit und Kanalisierungen stehen. Sofortfähigkeiten kannst du im Laufen einsetzen. Im Zahnrad-Menü kannst du die Grafik automatisch anpassen lassen und Musik, Effekte und Sprecher getrennt regeln.
 
-In **Endless Waves** hat jeder der sieben Bosse sein eigenes Musikstück. Bei zwei Bossen spielt [Two Thrones at War](client/public/audio/score-twinBoss.mp3). Auch die fünf PvP-Arenen und die beiden Schlachtfelder haben jeweils ein eigenes Thema. Vor dem Öffnen der Tore hörst du die Musik leiser.
+Unter **Settings → Interface → FPS & server latency** blendest du Bildrate und Serverlaufzeit in Millisekunden ein. Die Anzeige ist standardmäßig aus. In den Grafikeinstellungen kannst du Umgebungsdetails, leuchtende Ausrüstung, verzierte Bodenmarkierungen und Bewegungsspuren einzeln abschalten. Die Warnflächen bleiben dabei sichtbar.
+
+In **Endless Waves** hat jeder der sieben regulären Bosse sein eigenes Musikstück. Veyras Flug begleitet das Thema des Storm Drake. Bei zwei Bossen spielt [Two Thrones at War](client/public/audio/score-twinBoss.mp3). Auch die fünf PvP-Arenen und die beiden Schlachtfelder haben jeweils ein eigenes Thema. Vor dem Öffnen der Tore hörst du die Musik leiser.
 
 Ein klappernder Totenkopf über einer Figur zeigt in allen Spielmodi Furcht an. Er verschwindet, sobald die Figur wieder die Kontrolle hat oder der Effekt entfernt wird.
 

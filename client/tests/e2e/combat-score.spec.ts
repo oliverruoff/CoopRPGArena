@@ -113,6 +113,13 @@ test("wave music follows each boss, both twin deaths and the quieter wave break"
   await jump(2);
   await hear("battle");
   expect(requests).toEqual(["lobby", "sunfall", "score-tidecaller", "score-twinBoss"]);
+  await jump(7);
+  await hear("score-storm_drake");
+  await debug("force_wave_complete");
+  await hear("rest");
+  await jump(8);
+  await hear("battle");
+  expect(requests.slice(4)).toEqual(["score-storm_drake"]);
 });
 
 test("muted music skips downloads and resumes only the current boss", async ({ page, request }) => {
@@ -135,8 +142,8 @@ test("muted music skips downloads and resumes only the current boss", async ({ p
 });
 
 test("a missing boss track falls back to Timekeeper without a retry loop", async ({ page, request }) => {
-  const { requests, hear, jump } = await waves(page, request);
   await page.route("**/audio/score-tidecaller.mp3", route => route.fulfill({ status: 404 }));
+  const { requests, hear, jump } = await waves(page, request);
   await hear("battle");
   await jump(5);
   await hear("timekeeper");

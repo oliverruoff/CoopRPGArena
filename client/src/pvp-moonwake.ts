@@ -5,6 +5,8 @@ import { templeTiles, seedMoonwake } from "./pvp-moonwake-floor";
 import { terraceSurface, wardZ } from "./pvp-moonwake-surface";
 import { fallsPixel, seaPixel, skyPixel, spritePixel, spriteVertex, stonePixel, stoneVertex, templeVertex, tilesPixel } from "./pvp-moonwake-shaders";
 import { Scenery, type Point } from "./scenery";
+import { worldAir } from "./world-air";
+import { visuals } from "./visuals";
 
 const { sin, cos, PI }=Math, tau=2*PI;
 const brass=0xcb9250, bronze=0x875143, ebony=0x152640, teal=0x377a82, slate=0x425974;
@@ -16,13 +18,14 @@ const polar=(p:Point,a:number,r:number,h:number)=>shift(p,cos(a)*r,h,sin(a)*r);
 
 export function buildMoonwake(scene:Scene, arena:NonNullable<PvpState["arena"]>, low:boolean){
   const root=new TransformNode("moonwake",scene);
+  const petals=worldAir(root,"temple",low);
   const t=arena.terraces!;
   const rand=seedMoonwake(), fighter=new Vector3(0,-100,0);
   const materials:ShaderMaterial[]=[];
   function material(name:string,vertexSource:string,fragmentSource:string,transparent=false){
     const m=new ShaderMaterial("moonwake-"+name,scene,{vertexSource,fragmentSource},{
       attributes:vertexSource===templeVertex?["position"]:["position","normal","color"],
-      uniforms:["worldViewProjection","viewProjection","eye","focus","fighter","time","ward","summit","extent","clock","wellRadius"],
+      uniforms:["worldViewProjection","viewProjection","eye","focus","fighter","time","ward","summit","extent","clock","wellRadius","colonnade","atmosphere"],
       samplers:name==="tiles"?["tiles"]:[],
       needAlphaBlending:transparent,
     });
@@ -34,6 +37,8 @@ export function buildMoonwake(scene:Scene, arena:NonNullable<PvpState["arena"]>,
   const tiles=material("tiles",templeVertex,tilesPixel)
     .setTexture("tiles",templeTiles(scene,arena,t,low)).setFloat("summit",t.height)
     .setVector2("extent",new Vector2(t.halfWidth,t.halfDepth)).setFloat("wellRadius",t.wardRadius);
+  const [inner,,outer]=arena.pillars;
+  tiles.setVector3("colonnade",new Vector3(Math.abs(inner.x),Math.abs(outer.x),Math.abs(outer.z)));
   const floor=terraceSurface(scene,t,"moonwake-floor");
   floor.parent=root;floor.material=tiles;floor.freezeWorldMatrix();
   const stone=material("bronze",stoneVertex,stonePixel);
@@ -246,6 +251,8 @@ export function buildMoonwake(scene:Scene, arena:NonNullable<PvpState["arena"]>,
   lights.alwaysSelectAsActiveMesh=true;
 
   function update(time:number,state:PvpState,reduced:boolean){
+    petals(time);
+    tiles.setFloat("atmosphere",visuals.world?1:0);
     const camera=scene.activeCamera as ArcRotateCamera;
     trackFighter(scene,state,fighter);
     if(trees.isEnabled()===reduced)trees.setEnabled(!reduced);

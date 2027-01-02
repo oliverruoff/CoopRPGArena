@@ -15,6 +15,8 @@
   "reaper":{"id":"reaper","name":"Dusk Reaper","role":"backline_dive","maxHealth":112,"damage":16,"attackInterval":2.15,"attackRange":1.8,"moveSpeed":4.8,"armor":9,"xp":120,"budgetCost":6,"special":"enemy_reap"},
   "thornling":{"id":"thornling","name":"Thornling","role":"briar_sentry","maxHealth":92,"damage":13,"attackInterval":2.2,"attackRange":1.7,"moveSpeed":4.1,"armor":10,"xp":98,"budgetCost":5,"special":"enemy_brambles"},
   "sunblade":{"id":"sunblade","name":"Sunblade","role":"solar_duelist","maxHealth":111,"damage":16,"attackInterval":2.45,"attackRange":2.4,"moveSpeed":4.2,"armor":13,"xp":115,"budgetCost":6,"special":"enemy_sun_cut"},
+  "fire_elemental":{"id":"fire_elemental","name":"Fire Elemental","role":"cinder_guardian","maxHealth":98,"damage":13,"attackInterval":2.85,"attackRange":11,"moveSpeed":3.05,"armor":5,"xp":110,"budgetCost":6,"basic":"enemy_fire_seed","special":"enemy_kiln"},
+  "earth_elemental":{"id":"earth_elemental","name":"Earth Elemental","role":"stone_guardian","maxHealth":155,"damage":18,"attackInterval":2.8,"attackRange":2.4,"moveSpeed":3.4,"armor":22,"xp":125,"budgetCost":6,"special":"enemy_stone_fork"},
   "voidstalker":{"id":"voidstalker","name":"Voidstalker","role":"shadow_hound","maxHealth":94,"damage":14,"attackInterval":2,"attackRange":1.7,"moveSpeed":4.9,"armor":8,"xp":110,"budgetCost":5,"special":"enemy_void_fork"},
   "chronomancer":{"id":"chronomancer","name":"Chronomancer","role":"time_caster","maxHealth":95,"damage":13,"attackInterval":2.55,"attackRange":12,"moveSpeed":3.0,"armor":4,"xp":115,"budgetCost":6,"basic":"enemy_bolt","special":"enemy_echo"}
 }

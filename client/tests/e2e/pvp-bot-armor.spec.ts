@@ -38,12 +38,12 @@ test("PvP bot models match the shared armor roll and the victim can review the l
   await expect(fatal).toHaveAttribute("data-source-id", foe);
   await expect(fatal).toContainText("Ash");
   await page.keyboard.down("Control");
-  await page.keyboard.down("x");
+  await page.keyboard.down("y");
   await expect(page.locator("#liveMatch")).toBeVisible();
   await expect(panel).toBeHidden();
   await page.keyboard.up("Control");
   await expect(panel).toBeVisible();
-  await page.keyboard.up("x");
+  await page.keyboard.up("y");
   await debug("set_player_hp", {playerId, hp: players[playerId].maxHealth});
   await expect(panel).toBeHidden();
 });

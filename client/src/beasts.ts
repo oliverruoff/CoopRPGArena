@@ -1,3 +1,4 @@
+import { visuals } from "./visuals";
 import { Mesh, StandardMaterial, TransformNode, VertexData } from "@babylonjs/core";
 import type { JumpFrame } from "./jump";
 import { Sculpt, type Point, type Row } from "./sculpt";
@@ -160,6 +161,18 @@ function trunk(spine: TransformNode, coat: Coat, bear: boolean) {
   back.orb(bronze, [0, sealY, z + 0.06], [0.135, 0.045, 0.147]);
   back.orb(gold, [0, sealY + 0.017, z + 0.06], [0.115, 0.046, 0.128]);
   back.orb(coat.marking, [0, sealY + 0.042, z + 0.06], [0.073, 0.048, 0.087]);
+  // Layer a second row of guard hairs and brass collar scales into the
+  // existing mantle. Their tips point along the running silhouette.
+  back.detailOnly(()=>{
+    for(const d of sides) for(let i=0;i<6;i++) {
+      const a=.205+.21*i, x=Math.sin(a)*d, up=Math.cos(a);
+      const tuft=(r:number,offset:number):Point=>[x*radius*r,y+up*radius*.93*r,z+offset];
+      back.tube(i%2?coat.light:coat.dark,[tuft(.91,.061),tuft(1.09,.112),tuft(1.05,.26)],
+        [.013,radius*.119,.002],7,2);
+      back.tube(i%2?bronze:gold,[tuft(1.03,-.034),tuft(1.163,.03),tuft(1.126,.104)],
+        [.011,radius*.076,.001],6,1);
+    }
+  });
   for (const side of sides) {
     if (bear) {
       back.tube(
@@ -580,13 +593,16 @@ export function animateBeast(root: TransformNode, time: number, phase: number, b
   const float = swim * ((bear ? .34 : .57) + .038 * Math.sin(2 * paddle));
   blend *= (1 - tuck) * (1 - swim);
   if (bash) blend *= 1 - smooth(bash / .34) * (1 - smooth((bash - 1.08) / .72));
+  const rush = blend * (root.metadata.charging||root.metadata.sprinting?1:bear?.26:.48);
+  const coil = Math.cos(phase-.61)*rush;
   const sway = Math.sin(phase) * blend;
   const bob = 0.016 * Math.sin(time * 2.7) * (1 - blend) + 0.032 * Math.cos(phase * 2) * blend;
-  spine.position.y = bob - landing + bearHeight * shift + bearHipZ * rise;
+  spine.position.y = bob - landing + bearHeight * shift + bearHipZ * rise + .055*coil;
+  spine.scaling.z=1-.065*coil;
   spine.position.z = bearHipZ * shift - bearHeight * rise;
   const swipe = action?.skill.motion==="claw" ? bite : 0;
   spine.rotation.z = sway * 0.039 + swipe*.18;
-  spine.rotation.y = swipe*(swing-.5)*1.4;
+  spine.rotation.y = swipe*(swing-.5)*1.4 + sway*(bear?.055:.035);
   spine.rotation.x = -bite * 0.19 + swipe*.29 + (jump?.pitch ?? 0) * (bear ? .48 : .74) + pitch;
   head.rotation.x = 0.128 + 0.021 * Math.cos(time * 2.7) - bite * 0.128 + 0.045 * blend * Math.sin(phase * 2);
   head.rotation.y = 0.076 * Math.sin(time * 1.47) * (1 - blend) - 0.066 * sway;
@@ -594,6 +610,7 @@ export function animateBeast(root: TransformNode, time: number, phase: number, b
   tail.rotation.y = Math.sin(time * 2.32) * 0.37 + sway * 0.39;
   tail.rotation.x = bear ? 0 : 0.092 * Math.sin(time * 2.77) - 0.15 * blend;
   tail.rotation.x += tuck * (bear ? .28 : .68);
+  if(visuals.motion) tail.rotation.x+=rush*.29*Math.sin(phase-.95);
   head.rotation.x -= (jump?.pitch ?? 0) * .28 + pitch * .65;
   // The head stays above water as opposing paws pull beneath the body.
   spine.position.y += float;
@@ -605,10 +622,12 @@ export function animateBeast(root: TransformNode, time: number, phase: number, b
   for (const { upper, lower, paw, height, length, front, side } of legs) {
     const sign = front ? -1 : 1;
     const stride = side * sign;
-    const z = -stride * sway * (bear ? 0.215 : 0.226) + sign * tuck * (bear ? .12 : .34) - (front ? rear * .4 : 0);
-    const lift = Math.max(0, stride * Math.cos(phase)) * blend;
+    const beat=phase+sign*rush*.55;
+    const z = -stride * Math.sin(beat)*blend * (bear ? .234 : .267) + sign * tuck * (bear ? .12 : .34) - (front ? rear * .4 : 0);
+    const lift = Math.max(0, stride * Math.cos(beat)) * blend;
     const h = lift * (bear ? 0.116 : 0.149) + (front && side===1 ? swipe*.26 : 0) + (front ? rear * .81 : 0);
-    upper.position.y = height + bob * 0.47 - landing;
+    upper.position.y = height + bob * 0.47 - landing + .055*coil;
+    upper.rotation.z = .071*side*lift;
     if (front && bear) {
       upper.position.y += (bearHipZ - bearShoulderZ) * rise;
       upper.position.z = bearShoulderZ + (bearHipZ - bearShoulderZ) * shift;
@@ -617,7 +636,7 @@ export function animateBeast(root: TransformNode, time: number, phase: number, b
     const halfBend = Math.acos(Math.min(1, Math.hypot(z, drop) / (2 * length)));
     upper.rotation.x = Math.atan2(-z, drop) + sign * halfBend + (front && side===1 ? swipe*.98 : 0);
     lower.rotation.x = -sign * halfBend * 2;
-    paw.rotation.x = -(upper.rotation.x + lower.rotation.x) - lift * 0.146;
+    paw.rotation.x = -(upper.rotation.x + lower.rotation.x) - lift * (.261+.153*rush);
     if (swim) {
       upper.position.y += float - upper.position.z * swim * .095;
       upper.rotation.x += swim * (stride * .64 * Math.sin(paddle) - .32);

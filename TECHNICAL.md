@@ -80,6 +80,7 @@ Full snapshots include the static class and ability data used for damage and cos
 | Type | Fields | Description |
 |---|---|---|
 | `set_name` | `name` | Set player display name |
+| `ping` | `id` (integer) | Optional performance meter probe on the active game socket. Sent once every two seconds while enabled and visible. |
 | `select_class` | `classId` | Choose warrior/hunter/priest/mage |
 | `ready` | `ready` | Toggle ready state |
 | `input` | `movement: {up, down, left, right}`, optional `direction` and `look` as `{x, z}` | World-space travel and facing. Right-drag steers W along the camera heading and A/D across it. Left-drag preserves the travel direction. Auto-walk sets the forward key. |
@@ -95,6 +96,8 @@ Full snapshots include the static class and ability data used for damage and cos
 #### Server → Client
 
 Sends a full `state_snapshot` every tick. No delta compression, no batching. The snapshot includes all players and all enemies — there is no fog-of-war or spatial culling.
+
+Only the requesting connection receives `pong: [id, serverElapsedMs]` on its next snapshot. The meter subtracts the server's wait for that tick from the measured round trip. It samples rendered frames over at least 750 ms and resets both readings on visibility or connection changes. The `performanceMeter` preference defaults to off. Automatic quality adjustments temporarily suppress `world`, `gear`, `runes` and `motion` details while preserving the player's stored preferences.
 
 ### 2.4 Lobby & Match Start
 
@@ -323,6 +326,14 @@ Actual spawn counts scale with player count: `ceil(baseCount × (0.45 + 0.18 × 
 
 [Endless Waves](server/app/encounters.py) uses the actual wave number throughout repeat rotations. The enemy damage multiplier is `1.25 + 0.20 × (wave − 1)` before elite bonuses. Both individual spawns and the pack health budget use the health curve from `wave_multipliers`. Base XP scales by `1 + 0.05 × (wave − 1)` before the party adjustment.
 
+[WaveEvent](server/app/wave_events.py) owns the encounter clock, collision checks and bot avoidance. Terrain snapshots carry the current shoreline, pool radius or fissure half-width in `wave.event.value`, plus the orientation and the progress of the transformation. The server sets `wave.terrainContact` for the affected viewer. While Veyra is airborne, the server sends each live volley as `[start, x, z, speed, angles]` in arena coordinates. The [renderer](client/src/wave-events.ts) reconstructs the projectile positions from elapsed time. The server sweeps each armed shot between ticks and awards the reference pack's XP once at the deadline.
+
+[ChangingFloor](server/app/changing_floor.py) moves occupants with the rising tide or separating banks before movement and checks the boundary again after combat. Ice and tree layouts send full obstacle radii once per map revision. The server and client scale them by `wave.event.strength` as they grow. Once growth finishes, [LayoutPaths](server/app/layout_paths.py) routes bots, pets and enemies through gaps using a visibility graph.
+
+Earthsplit holds three elemental pairs in reserve. The wave stays active until every pair has emerged and all enemies have fallen. The [rift test](client/tests/e2e/rift.spec.ts) checks the releases and listens for the terrain announcements and the separate warning when the first pair arrives.
+
+The original cover list stays with the event. When obstacles disappear or return, `mapRevision` changes so clients receive the updated collision map. During the break the client animates a 1.5-second return to the original floor. A wave skip or reset disposes the event immediately. The [two-client test](client/tests/e2e/world-events.spec.ts) checks these transitions, decoded effect playback, keyboard movement, touch input and the boss HUD.
+
 For wave encounters, `_warn_locked` applies `waveTelegraphDamage` once when creating a ground warning. The effect carries the party damage. Arena surges retain their original damage against enemies in `_enemyDamage`. Direct auto attacks skip this multiplier.
 
 [Raids](server/app/raid.py) use their own damage curve. `_scale_raid_enemy` applies `raidScaling.damage` at spawn. Fixed and health-based mechanics use `_mechanic_damage` separately to avoid scaling enemy damage twice. See [raid difficulty](BALANCE.md#raid-difficulty).
@@ -444,7 +455,7 @@ Entirely procedural using Web Audio API oscillators and noise buffers — no aud
 | Tab | Cycle enemy target |
 | Shift+Tab or Y | Cycle ally target |
 | M | Toggle the battleground map |
-| Hold Ctrl+X or L | Show live match statistics in every mode until key release or focus loss |
+| Hold Ctrl+Y or L | Show live match statistics in every mode until key release or focus loss |
 | T, B | Interact with a battleground objective or toggle the warhorse respectively |
 | 1–7, Q, E, F, R, `<` | Ability slots 1–12 |
 | G, C, X, T, B, H, N, K | Additional slots 13–20 in Endless Waves and raids |
@@ -497,7 +508,7 @@ All objects respect minimum spacing (1.1 units) and arena bounds (radius 28).
 - Auto-attack timer behavior
 - Enemy wandering patrol
 - Target selection (enemy vs ally clearing)
-- Shift+Tab ally cycling and Ctrl+X match statistics
+- Shift+Tab ally cycling and Ctrl+Y match statistics
 - Wall line-of-sight blocking
 - Wall movement collision
 - Name setting/truncation

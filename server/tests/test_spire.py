@@ -255,12 +255,13 @@ def test_ghostlight_mends_wounded_boss_only_after_uninterrupted_channel(interrup
     start = light.special_attack_at
     raid._tick_enemy_special_locked(light, start)
     assert light.casting["abilityId"] == "spire_restore" and light.casting["targetId"] == boss.id
-    raid._tick_enemies_locked(start + 2.99, 0)
+    assert light.special_attack_at == pytest.approx(start + 5.5)
+    raid._tick_enemies_locked(start + 2.24, 0)
     assert boss.hp == before
     if interrupt:
         raid._interrupt_enemy_locked(light)
-    raid._tick_enemies_locked(start + 3, 0)
-    assert boss.hp == before + (0 if interrupt else 75)
+    raid._tick_enemies_locked(start + 2.25, 0)
+    assert boss.hp == before + (0 if interrupt else 115)
 
 
 @pytest.mark.parametrize("number,lamps", [(6, 2), (12, 1), (15, 1)])

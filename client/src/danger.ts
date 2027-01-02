@@ -1,3 +1,5 @@
+import { engraving } from "./field-engraving";
+import { visuals } from "./visuals";
 import { Color3, MeshBuilder, Scene, ShaderMaterial, TransformNode, Vector2, Vector4 } from "@babylonjs/core";
 
 const palette: Record<string, [number, number, number]> = {
@@ -43,7 +45,9 @@ varying vec2 p;
 uniform vec2 ends;
 uniform vec4 cone;
 uniform vec3 burstColor;
-uniform float radius, inner, progress, cold, impact, time, lethal;
+uniform float radius, inner, progress, cold, impact, time, lethal, ornate, motif;
+uniform vec2 center;
+${engraving}
 void main(){
   float along = clamp(dot(p,ends)/max(.00001,dot(ends,ends)),0.,1.);
   float d = length(p - ends*along);
@@ -51,23 +55,55 @@ void main(){
   if (inner>0.) sdf = max(sdf,inner-d);
   bool fan = dot(cone.xy,cone.xy)>.5;
   if(fan) sdf=max(sdf,max(dot(cone.xy,p),dot(cone.zw,p)));
-  if(sdf>.08) discard;
-  float edge = 1.-smoothstep(.0,.105,abs(sdf+.025));
+  if(sdf>.08 || (radius>30. && motif>0. && length(center+p)>28.)) discard;
+  float depth=-sdf;
+  float edge = strokeAt(sdf+.025,.115);
   float wave = inner+(radius-inner)*progress;
   float fill = 1.-smoothstep(-.05,.05,d-wave);
-  float band = 1.-smoothstep(.0,.095,abs(d-wave));
-  float stripes = smoothstep(.5,.8,sin((p.x+p.y)*8.-time*2.5));
-  float flow = .5+.5*sin(p.x*3.+p.y*4.+time*9.+sin(p.x*2.-time*5.)*2.);
-  vec3 heat = mix(vec3(1.,.12,.025),vec3(.95,.10,.55),cold);
-  vec3 light = mix(vec3(1.,.81,.34),vec3(1.,.76,.94),cold);
-  vec3 color = mix(heat,light,max(edge,band*.85));
-  if(cold>1.5) color = mix(vec3(.015,.65,1.),vec3(.8,1.,1.),max(edge,band*.85));
-  float alpha = min(.99,.23+.08*stripes+.25*fill+.24*progress*progress+edge*.76+band*.32);
-  if(fan){
-    float tongue=pow(.5+.5*sin(d*2.-time*6.+flow*1.6),4.);
-    color=mix(color,vec3(1.,.51,.044),tongue*(1.-edge)*.6);
-    alpha=min(.99,alpha+.14+.12*tongue);
+  float band = strokeAt(d-wave,.105);
+  float flow=.5+.5*sin(p.x*3.+p.y*4.+time*9.+sin(p.x*2.-time*5.)*2.);
+  float heat=progress*progress;
+  vec3 core=mix(vec3(.59,.014,.028),vec3(.62,.018,.24),cold);
+  vec3 bright=mix(vec3(1.,.26,.033),vec3(1.,.19,.67),cold);
+  vec3 light=mix(vec3(1.,.88,.51),vec3(1.,.8,.99),cold);
+  if(cold>1.5) {
+    core=vec3(.04,.11,.61);
+    bright=vec3(.02,.64,1.);
+    light=vec3(.77,.98,1.);
   }
+  float halo=strokeAt(depth,.58)+.55*strokeAt(d-wave,.54);
+  float lastBeat=smoothstep(.72,1.,progress);
+  vec2 detail=vec2(0.);
+  if(ornate>.5 && impact<.5) {
+    detail=inlay(p,d,depth,radius,inner,ends,time,progress);
+    // Broad, slow wakes let a tank read facing and movement through the
+    // crowd. Boss-specific patterns do not change the damage mask.
+    if(fan) {
+      float lane=strokeAt(fract(d*.38-time*.84)-.5,.09);
+      detail.y+=lane*.47+strokeAt(depth,.54)*.6;
+    } else if(motif==2.) {
+      float phase=atan(p.y,p.x+.00001)*.95493+d*.32+time*1.54;
+      detail.y+=.63*strokeAt(abs(fract(phase)-.5),.125);
+      core=vec3(.24,.006,.42); bright=vec3(.86,.06,.6);
+    } else if(motif==3.) {
+      float a=atan(p.y,p.x+.00001);
+      float hand=a+time*2.7;
+      detail.x+=strokeAt(sin(hand)*d,.095)*step(0.,cos(hand))*step(d,radius*.72);
+      detail.y+=.76*strokeAt(fract(a*1.90986)-.5,.09)*strokeAt(d-radius*.59,.28);
+    } else if(motif==4.) {
+      float rim=strokeAt(d-inner-.28,.85);
+      float rays=sin(atan(p.y,p.x+.00001)*24.+time*.8);
+      detail.x+=rim*(.7+.3*rays);
+      detail.y+=.43*strokeAt(fract((d-inner)*.33+time*.72+.08*rays)-.5,.085);
+    } else if(motif==5.) {
+      detail.y+=.58*strokeAt(fract(d*.66+time*1.6)-.5,.102);
+    }
+  }
+  float ink=clamp(max(edge,max(detail.x,band*.9))+.46*detail.y,0.,1.);
+  vec3 color=mix(core,bright,clamp(.24+.27*fill+.24*heat+.4*halo+.08*flow,0.,1.));
+  color=mix(color,light,ink);
+  float alpha=min(.99,.23+.14*fill+.08*heat+.14*lastBeat+.23*halo+ink*.78);
+  if(fan || motif==4.) alpha*=.84+.16*ink;
   if(lethal>.5){
     // Broad stripes distinguish a kill zone even without colour. Only the
     // actual hit area is filled, so the hollow centre remains readable.
@@ -113,11 +149,15 @@ export function dangerField(scene: Scene, id: string, zone: Danger, burst = fals
     { vertexSource, fragmentSource },
     {
       attributes: ["position"],
-      uniforms: ["worldViewProjection", "ends", "cone", "radius", "inner", "progress", "time", "cold", "impact", "burstColor", "lethal"],
+      uniforms: ["worldViewProjection", "ends", "cone", "radius", "inner", "progress", "time", "cold", "impact", "burstColor", "lethal", "ornate", "center", "motif"],
       needAlphaBlending: true,
     },
   );
   mesh.material = shader;
+  const motif: Record<string, number> = {
+    boss_cleave: 1, boss_vortex: 2, boss_time_lock: 3, boss_paradox: 3,
+    boss_eclipse: 4, boss_geyser: 5, boss_crash: 5, boss_dive: 5,
+  };
   shader
     .setVector2("ends", new Vector2(x, z))
     .setVector4("cone", zone.cone ? new Vector4(...zone.cone) : Vector4.Zero())
@@ -126,7 +166,10 @@ export function dangerField(scene: Scene, id: string, zone: Danger, burst = fals
     .setColor3("burstColor", Color3.FromInts(...strikeRGB(zone.school)))
     .setFloat("impact", burst ? 1 : 0)
     .setFloat("lethal", zone.lethal ? 1 : 0)
-    .setFloat("cold", zone.school === "frost" || zone.school === "arcane" ? 1 : 0);
+    .setVector2("center", new Vector2(zone.x,zone.z))
+    .setFloat("motif", motif[zone.abilityId || ""] ?? 0)
+    .setFloat("cold", zone.school === "frost" || zone.school === "lightning" ? 2 :
+      zone.school === "arcane" || zone.school === "shadow" ? 1 : 0);
   root.position.set(zone.x, 0, zone.z);
   const start = performance.now() / 1000;
   let last = 0;
@@ -136,7 +179,7 @@ export function dangerField(scene: Scene, id: string, zone: Danger, burst = fals
     const remaining =
       (root.metadata?.remaining ?? zone.remaining ?? duration) - (now - (root.metadata?.sampleTime ?? start));
     last = Math.min(1, Math.max(last, burst ? (now - start) / 0.45 : 1 - remaining / duration));
-    shader.setFloat("progress", last).setFloat("time", now % 200);
+    shader.setFloat("progress", last).setFloat("time", now % 200).setFloat("ornate", visuals.runes ? 1 : 0);
     if (burst && last >= 1) root.dispose(false, true);
   });
   root.onDisposeObservable.addOnce(() => scene.onBeforeRenderObservable.remove(observer));

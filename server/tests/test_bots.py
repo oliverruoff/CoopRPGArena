@@ -103,7 +103,7 @@ async def test_coop_bot_levels_up_dodges_and_does_not_vote():
     assert game._break_votes_locked() == (0, 1)
 
 
-async def test_mending_chime_targets_an_ally_with_four_second_cast_and_fixed_cooldown():
+async def test_mending_chime_targets_an_ally_with_short_cast_and_fixed_cooldown():
     game = Game()
     p = game.add_player_locked()
     p.class_id = "mage"
@@ -116,20 +116,20 @@ async def test_mending_chime_targets_an_ally_with_four_second_cast_and_fixed_coo
     wing = next(e for e in game.enemies.values() if e.type == "bellwing")
     ally = next(e for e in game.enemies.values() if e.type != "bellwing")
     ally.x, ally.z = wing.x + 1, wing.z
-    ally.hp -= 100
+    ally.hp = ally.max_health - 180
     before = ally.hp
     now = time.monotonic() + 5
     game._tick_enemy_special_locked(wing, now)
-    assert wing.casting["targetId"] == ally.id and wing.casting["endAt"] == now + 4
-    assert wing.special_attack_at == now + 10
-    game._tick_enemies_locked(now + 3.99, .05)
+    assert wing.casting["targetId"] == ally.id and wing.casting["endAt"] == now + 2.4
+    assert wing.special_attack_at == now + 5.5
+    game._tick_enemies_locked(now + 2.39, .05)
     assert ally.hp == before
-    game._tick_enemies_locked(now + 4, .05)
-    assert ally.hp == before + 65
-    game._tick_enemy_special_locked(wing, now + 9.99)
+    game._tick_enemies_locked(now + 2.4, .05)
+    assert ally.hp == before + 110
+    game._tick_enemy_special_locked(wing, now + 5.49)
     assert not wing.casting
-    game._tick_enemy_special_locked(wing, now + 10)
+    game._tick_enemy_special_locked(wing, now + 5.5)
     assert wing.casting
     game._interrupt_enemy_locked(wing)
-    game._tick_enemies_locked(now + 14, .05)
-    assert ally.hp == before + 65
+    game._tick_enemies_locked(now + 7.9, .05)
+    assert ally.hp == before + 110

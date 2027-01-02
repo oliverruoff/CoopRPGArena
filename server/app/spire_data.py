@@ -29,7 +29,7 @@ HINTS = {
 }
 GUARD_ATTACKS = {
     "spire_restore": dict(name="Soul Wick", hint="Interrupt the lantern", shape="heal", school="arcane",
-                          amount=75, range=17, windup=3, cooldown=9),
+                          amount=115, range=17, windup=2.25, cooldown=5.5),
     "spire_jaws": dict(name="Venom Maw", hint="Move behind the bloom", shape="cone", halfAngle=.68,
                        radius=7, windup=1.6, power=1.45, school="nature"),
     "spire_blight": dict(name="Blight", hint="Avoid the thorns", shape="target", radius=3.1,

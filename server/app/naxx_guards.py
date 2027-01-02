@@ -43,7 +43,7 @@ GUARD_ATTACKS = {
     "nx_sunder": _attack("Sunder Armor", "cone", 4.5, "physical"),
     "nx_switch": _attack("Fixate", radius=2, school="physical"),
     "nx_freeze": _attack("Frost Nova", "self", 5.4, "frost"),
-    "nx_mend": _attack("Greater Heal", "heal", 0, "arcane", windup=3, range=17, amount=68),
+    "nx_mend": _attack("Greater Heal", "heal", 0, "arcane", windup=2.2, range=17, amount=108, cooldown=5),
     "nx_chain": _attack("Chain Lightning", "salvo", 2.3, "nature"),
     "nx_sludge": _attack("Corrosive Slime", "target", 2.8, "nature"),
     "nx_knock": _attack("Slime Bolt", "target", 2.6, "nature"),

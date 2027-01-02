@@ -170,7 +170,7 @@ def test_priests_can_heal_each_other_unless_interrupted_or_separated(clock):
     priest = raid._spawn_locked(mc.PRIEST, 0, 0, clock[0])
     ally = raid._spawn_locked(mc.PRIEST, 0, 3, clock[0])
     priest.alerted, priest.target_id = True, hero.id
-    ally.hp -= 80
+    ally.hp -= 120
     before = ally.hp
     priest.special_attack_at = 0
     raid._tick_enemies_locked(clock[0], .05)
@@ -188,7 +188,7 @@ def test_priests_can_heal_each_other_unless_interrupted_or_separated(clock):
     raid._tick_enemies_locked(clock[0], .05)
     clock[0] += 4
     raid._tick_enemies_locked(clock[0], .05)
-    assert ally.hp == before + 56
+    assert ally.hp == before + 90
 
 
 def test_sons_drain_nearby_mana_once_per_pulse(clock):

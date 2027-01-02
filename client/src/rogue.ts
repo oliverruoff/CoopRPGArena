@@ -1,3 +1,4 @@
+import { coronet } from "./regalia";
 import type { TransformNode } from "@babylonjs/core";
 import { Sculpt, type Point } from "./sculpt";
 import { sides } from "./hero-head";
@@ -106,6 +107,7 @@ export function nightArmor(upper: TransformNode, neck: TransformNode) {
     -0.231,
     0.026,
   );
+  coronet(hood, "rogue");
   hood.finish();
   const s = new Sculpt(upper, "body");
   s.loft(

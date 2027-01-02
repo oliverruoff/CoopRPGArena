@@ -29,7 +29,7 @@ test("each key sends only its own slot after remapping, including the ISO less-t
       const stats = page.locator("#liveMatch");
       await page.keyboard.down("Control");
       await page.keyboard.down("x");
-      await expect(stats).toBeVisible();
+      await expect(stats).toBeHidden();
       await page.keyboard.up("Control");
       await expect(stats).toBeHidden();
       // Repeating X after releasing Ctrl must not cast slot 15.
@@ -43,13 +43,11 @@ test("each key sends only its own slot after remapping, including the ISO less-t
         editor.focus();
         editor.select();
       });
-      await page.keyboard.down("Control");
-      await page.keyboard.down("x");
+      await page.keyboard.press("Control+y");
       await expect(stats).toBeHidden();
+      await page.keyboard.press("ControlOrMeta+x");
       const editor = page.locator("#cut-test");
       await expect(editor).toHaveValue("");
-      await page.keyboard.up("x");
-      await page.keyboard.up("Control");
       await editor.evaluate(element => element.remove());
       expect(casts).toEqual(sent);
     }

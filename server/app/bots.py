@@ -94,8 +94,29 @@ def unsafe_dash(game, bot, target):
 
 
 def dodge(game, bot, now):
-    zones = [a for a in game.ground_effects if a.get("telegraph") and not a.get("_targetOnly")
-             and a["impactAt"] - now < 1.15]
+    zones = []
+    for zone in game.ground_effects:
+        if not zone.get("telegraph") or zone.get("_targetOnly"):
+            continue
+        move = zone.get("abilityId")
+        if move == "boss_eclipse":
+            # Start running at the tell, since crossing the room takes several seconds.
+            if danger_clearance(zone, bot.x, bot.z) < 1.6:
+                game._interrupt_movement_locked(bot)
+                steer(bot, *game._approach_direction(bot, zone["x"], zone["z"]))
+                return True
+            continue
+        if move == "boss_cleave" and zone.get("_braced") == bot.id and bot.bot_role == "tank" and fraction(bot) > .3:
+            continue
+        if move == "boss_vortex":
+            # Allow for the inward current between two AI decisions.
+            zones.append(dict(zone, radius=zone["radius"] + 1.2))
+        elif move in ("boss_geyser", "boss_time_lock", "boss_paradox"):
+            # Multiple allies can be marked together. Seek the far side of the
+            # whole cluster and leave enough margin for the next AI decision.
+            zones.append(dict(zone, radius=zone["radius"] + .75))
+        elif move == "boss_cleave" or zone["impactAt"] - now < 1.15:
+            zones.append(zone)
     if not any(in_danger(a, bot.x, bot.z) for a in zones):
         return False
 
@@ -104,12 +125,18 @@ def dodge(game, bot, now):
         score = 0
         for distance in (1, 2.5, 5):
             x, z = bot.x + dx * distance, bot.z + dz * distance
-            if math.hypot(x, z) > game.constants["arenaRadius"] - 1 or any(
+            if not game._inside_arena_locked(x, z, 1) or any(
                 o.get("blocksMovement") and math.hypot(x-o["x"], z-o["z"]) < o.get("radius", 0) + .55
                 for o in game.map_objects
             ):
                 score += 5
-            score += sum(in_danger(a, x, z) for a in zones)
+            for a in zones:
+                clearance = danger_clearance(a, x, z)
+                score += clearance <= 0
+                if a.get("abilityId") in ("boss_vortex", "boss_cleave", "boss_geyser", "boss_time_lock", "boss_paradox"):
+                    # Deep in a cone, all short probes can be unsafe. Favour
+                    # the nearest flank rather than running along the axis.
+                    score += max(0, -clearance) * .03
         return score
 
     game._interrupt_movement_locked(bot)
@@ -516,6 +543,10 @@ def drive(game, bot, now, pvp):
         upgrade(game, bot)
         if dodge(game, bot, now):
             return
+        if game.wave_event and (step := game.wave_event.dodge(bot, now, DIRECTIONS)):
+            game._interrupt_movement_locked(bot)
+            steer(bot, *step)
+            return
     steer(bot, 0, 0)
     frozen = pvp and tactics.frozen(bot, now)
     if bot.casting:
@@ -546,7 +577,9 @@ def drive(game, bot, now, pvp):
                 and tactics.visible(bot, p, now) and not tactics.protected(p, now)
                 and (not isinstance(bg, suncrest.Battleground) or sight(p))]
     else:
-        foes = [e for e in game.enemies.values() if e.hp > 0 and not tactics.protected(e, now)]
+        foes = [e for e in game.enemies.values() if e.hp > 0 and not tactics.protected(e, now)
+                and not (e.signature and (e.signature.links or e.signature.takeoff is not None
+                         and (bot.class_id not in RANGED or form in ("cat", "bear"))))]
 
     def score(foe):
         priority = role_priority(game, bot, foe, pvp) + (3 if foe.id == bot.target_id else 0)
@@ -563,6 +596,8 @@ def drive(game, bot, now, pvp):
             priority -= 30
         elif not pvp:
             priority += 5 * foe.alerted + 6 * (foe.type in ("bellwing", "oracle"))
+            if foe.linked_to and bot.bot_role != "tank":
+                priority += 16
             if hasattr(game, "raid_priority"):
                 priority += game.raid_priority(bot, foe, now)
         return target_distance(bot, foe) + 5 * fraction(foe) - priority + (0 if sight(foe) else 6)
@@ -625,6 +660,17 @@ def drive(game, bot, now, pvp):
             game._route_bot_locked(bot, goal, visible)
         else:
             steer(bot, *game._approach_direction(bot, goal.x, goal.z))
+    elif (not pvp and not hurt and bot.bot_role == "tank" and enemy.type == "arena_overlord"
+          and enemy.target_id == bot.id):
+        # Turn Crown Cleaver away from the party before the direction locks.
+        others = [p for p in allies(game, bot, False) if p is not bot]
+        if others:
+            dx = sum(enemy.x-p.x for p in others)
+            dz = sum(enemy.z-p.z for p in others)
+            length = max(.01, math.hypot(dx, dz))
+            x, z = enemy.x + dx*1.35/length, enemy.z + dz*1.35/length
+            if math.hypot(x-bot.x, z-bot.z) > .45 and game._inside_arena_locked(x, z, 1):
+                steer(bot, *game._approach_direction(bot, x, z))
     elif (not pvp and not hurt and bot.bot_role == "damage" and reach < 2 and enemy.target_id
           and enemy.target_id != bot.id):
         # Melee specialists go behind a distracted enemy.
@@ -643,6 +689,8 @@ def drive(game, bot, now, pvp):
         if not slot or now < bot.cooldowns.get(key, 0):
             continue
         ability = game.abilities[key]
+        if not pvp and not hurt and enemy.signature and enemy.signature.blocked(game, bot, key):
+            continue
         if not game._ability_form_allowed_locked(bot, ability):
             continue
         if order and order.carrier and name in ("divine_shield", "vanish", "ice_block"):

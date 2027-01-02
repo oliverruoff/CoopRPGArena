@@ -19,6 +19,7 @@ import { actionSlot, arenaKeys, coopKeys, installMatchStatsHold, keyHtml, matchS
 import { installPvpTerrain, resetPvpNames as resetNameplates, placePvpName as placeNameplate } from "./pvp-terrain";
 import "./pvp-unified.css";
 import { arenaField } from "./arena-field";
+import { createWaveEvents } from "./wave-events";
 import { strikeRGB, dangerField, insideZone, localWarning, type Danger } from "./danger";
 import { sculptEnemy } from "./foes";
 import { isRaidMode, installRaid, type RaidState, type RaidChapter } from "./raid-mode";
@@ -57,6 +58,9 @@ import { createWavePickups, showWaveBuffs, wavePower, type WaveBuff } from "./wa
 import { botRoleLabel, installBotPicker } from "./bot-picker";
 import { installRejoin } from "./rejoin";
 import { Soundtrack, gameMusic, type Sample } from "./soundtrack";
+import { createBossEffects, type BossState } from "./boss-effects";
+import { createPerformanceMeter } from "./performance-meter";
+import { applyVisuals, visuals } from "./visuals";
 import { settings, installSettings, mobileGraphics, type EndMatchVote } from "./settings";
 import { installArcHud, type ArcTarget } from "./arc-hud";
 import { allyBarHeight, toggleAllyHealthBars, updateAllyHealthBar } from "./ally-health";
@@ -91,8 +95,8 @@ type CastState = { name?: string; hint?: string; abilityId: string; targetId: st
 type AutoAttackState = { remaining: number; interval: number; progress: number };
 type ActiveEffect = { id: string; abilityId: string; sourceId: string; kind: "buff" | "debuff"; duration: number | null; remaining: number | null; permanent: boolean; stacks: number };
 type PlayerState = { armorSet?: ArmorSet; waveBuffs?: WaveBuff[]; combatRole?: CombatRole; build?: string[]; mounted?: boolean; mountHealth?: number; executeReady?: boolean; isBot?: boolean; randomClass?: boolean; botRole?: string; team?: string | null; summons?: Summon[]; occluded?: boolean; leapTime?:number; petPosition?:Vec; petFacing?:number; presence?:string; pet?:string; feared?:boolean; stunRemaining?: number; damageDealt?: number; waveDamage?: number; charging?: boolean; nextWaveReady?:boolean; relic?: string; pendingUpgradeCount?: number; id: string; name: string; classId: string | null; ready: boolean; spectator?: boolean; hp: number; maxHealth: number; resource: number; maxResource: number; resourceType: string | null; level: number; xp: number; xpToNextLevel?: number; dead: boolean; targetId: string | null; allyTargetId: string | null; position: Vec; facing: number; jumping: boolean; jumpProgress: number; jumpBase?: number; jumpTime?: number; jumpLift?: number; aiming?: boolean; abilities: string[]; abilitySlots?: Record<string, number>; cooldowns: Record<string, number>; globalCooldown: number; autoAttack: AutoAttackState; pendingUpgrades: Upgrade[]; stats: Record<string, number>; baseStats?: Record<string, number>; shield?: number; shieldRemaining?: number; casting: CastState | null; stealthed?: boolean; stealthRemaining?: number; iceBlocked?: boolean; sprinting?: boolean; activeBuffs?: Array<{ abilityId: string; remaining: number }>; activeEffects?: ActiveEffect[]; form?: string | null; formSkillReplaces?: string | null; lobbyUpgradePoints?: number; lobbyUpgrades?: Upgrade[] };
-type EnemyState = { distant?: boolean; hitRadius?: number; modelSize?: number; feared?:boolean; stunRemaining?: number; elite?: boolean; phase?: number; targetId?: string; id: string; type: string; name: string; hp: number; maxHealth: number; position: Vec; boss: boolean; alerted?: boolean; facing?: number; activeEffects?: ActiveEffect[]; casting?: CastState | null };
-type MapObject = { id: string; type: string; x: number; z: number; radius?: number; width?: number; depth?: number; blocksSight?: boolean; variant?: number; rotation?: number };
+type EnemyState = BossState & { distant?: boolean; hitRadius?: number; modelSize?: number; feared?:boolean; stunRemaining?: number; elite?: boolean; phase?: number; targetId?: string; id: string; type: string; name: string; hp: number; maxHealth: number; position: Vec; boss: boolean; alerted?: boolean; facing?: number; activeEffects?: ActiveEffect[]; casting?: CastState | null };
+type MapObject = { fullRadius?: number; id: string; type: string; x: number; z: number; radius?: number; width?: number; depth?: number; blocksSight?: boolean; variant?: number; rotation?: number };
 type GroundEffect = Danger & { id: string; type: string; sourceId?: string; abilityId?: string; x: number; z: number; radius: number; remaining?: number; totemType?: string };
 type Upgrade = { rank?: number; maxRank?: number; id: string; name: string; choiceType?: string; abilityId?: string; description?: string; stat?: string; mode?: string; value?: number };
 type ClassData = { tankThreatMultiplier?: number; id: string; name: string; description: string; resourceType: string; startingResource: number; baseStats: Record<string, number>; statGrowth: Record<string, number>; startingAbilities: string[]; arenaDamageMultiplier?: number; damageMultipliers?: { auto: number; ability: number }; wand?: { school: string; pveScaling: number; pveMana: number } };
@@ -134,6 +138,7 @@ const enemyAbilityNames: Record<string, string> = {
   mc_reflection: "Magic Reflection", mc_reflected: "Reflected Spell", mc_pyro_burn: "Pyroblast",
   mc_mana_burn: "Mana Burn", mc_magma_bond: "Magma Bond", mc_inspire: "Inspire", mc_dampen: "Dampen Magic",
   enemy_swing: "Cleave", enemy_volley: "Piercing Shot", enemy_bolt: "Spellbolt",
+  enemy_fire_seed: "Fireseed", enemy_kiln: "Cinder Ring", enemy_stone_fork: "Splintering Fault",
   enemy_charge: "Charge", enemy_pierce: "Impale", enemy_ice_ring: "Ice Ring",
   enemy_quake: "Earthshatter", enemy_mend: "Dark Mend", enemy_chime: "Mending Chime", enemy_bombs: "Powder Keg",
   enemy_reap: "Soul Dive", boss_tidal_cross: "Tidal Cross", boss_maelstrom: "Maelstrom",
@@ -141,6 +146,9 @@ const enemyAbilityNames: Record<string, string> = {
   boss_tempest: "Tempest", arena_lava: "Lava fissure", arena_tide: "Breaking wave",
   arena_vines: "Thorn rush", arena_eruption: "Volcanic vents", arena_fault: "Fault lines",
   arena_maelstrom: "Maelstrom", arena_tempest: "Stormcall",
+  boss_geyser: "Geyser", boss_crash: "Riptide Crash", boss_cleave: "Crown Cleaver",
+  boss_dive: "Thunderfall", boss_heartwood: "Heartwood Ward", boss_vortex: "Gravity Well",
+  boss_eclipse: "Total Eclipse", boss_time_lock: "Time Lock", boss_paradox: "Paradox",
   enemy_small_meteor: "Meteor",
   enemy_withering_curse: "Withering Curse",
   enemy_flame_burst: "Flame Burst",
@@ -352,6 +360,9 @@ const engine = new Engine(canvas, useMultisampling(), {alpha:true});
 const renderPixelRatio = lowSpecMode ? 1 : Math.min(window.devicePixelRatio || 1, 2);
 let isShowingHero = false;
 const budget = new FrameBudget();
+const performanceMeter = createPerformanceMeter();
+performanceMeter.show(settings.performanceMeter);
+applyVisuals(settings, false);
 function applyResolution() {
   // Supersample the small curved details on standard-density displays.
   const previewRatio = Math.min(2, Math.sqrt(4200000 / Math.max(1, innerWidth * innerHeight)));
@@ -366,7 +377,10 @@ function adaptResolution(running: boolean) {
   if (!running || !settings.adaptive) budget.reset();
   else if (!document.hidden) budget.measure(engine.getDeltaTime());
   if (scale !== budget.scale) applyResolution();
-  if (reduced !== budget.reduced) lighting.setReduced(budget.reduced);
+  if (reduced !== budget.reduced) {
+    lighting.setReduced(budget.reduced);
+    applyVisuals(settings, budget.reduced);
+  }
 }
 applyResolution();
 const scene = new Scene(engine);
@@ -490,17 +504,29 @@ function buildUnifiedPvpArena() {
   // The visible inner ledge uses the exact same forty-point contour as the
   // authoritative server collision. Rocks and teeth sit beyond that line, so
   // actors meet the visible rim instead of an invisible rectangle.
+  const ledges = [rockHighlight,rockMat].map((material,i)=>{
+    const piece=MeshBuilder.CreateBox(`rim-ledge-${i}`,{width:1,depth:1.15,height:.58},scene);
+    piece.material=material;
+    piece.receiveShadows=true;
+    return piece;
+  });
+  const tooth=MeshBuilder.CreateCylinder("rim-spike-0",{diameterTop:0,diameterBottom:1,height:1,tessellation:5},scene);
+  tooth.material=metalMat;
   for(let i=0;i<boundary.length;i++){
     const point=boundary[i];const next=boundary[(i+1)%boundary.length];
     const dx=next.x-point.x;const dz=next.z-point.z;
     const midpoint=new Vector3((point.x+next.x)/2,0,(point.z+next.z)/2);
     const outward=midpoint.normalizeToNew();
-    const ledge=MeshBuilder.CreateBox(`rim-ledge-${i}`,{width:Math.hypot(dx,dz)+.28,depth:1.15,height:.58},scene);
-    ledge.position.set(midpoint.x+outward.x*.5,.05,midpoint.z+outward.z*.5);ledge.rotation.y=-Math.atan2(dz,dx);ledge.material=i%2?rockMat:rockHighlight;ledge.receiveShadows=true;
+    const ledge=i<2?ledges[i]:ledges[i%2].createInstance(`rim-ledge-${i}`);
+    ledge.scaling.x=Math.hypot(dx,dz)+.28;
+    ledge.position.set(midpoint.x+outward.x*.5,.05,midpoint.z+outward.z*.5);
+    ledge.rotation.y=-Math.atan2(dz,dx);
     const height=1.1+(i%3)*.21;
-    const spike=MeshBuilder.CreateCylinder(`rim-spike-${i}`,{diameterTop:0,diameterBottom:.58+(i%3)*.12,height,tessellation:5},scene);
+    const width=.58+(i%3)*.12;
+    const spike=i?tooth.createInstance(`rim-spike-${i}`):tooth;
+    spike.scaling.set(width,height,width);
     spike.position.set(point.x+outward.x*1.05,height/2-.05,point.z+outward.z*1.05);
-    spike.rotation.z=-outward.x*.34;spike.rotation.x=outward.z*.34;spike.rotation.y=Math.atan2(outward.x,outward.z);spike.material=metalMat;
+    spike.rotation.set(outward.z*.34,Math.atan2(outward.x,outward.z),-outward.x*.34);
   }
 
   for(const [side,color] of [[-1,new Color3(.12,.38,.85)],[1,new Color3(.8,.12,.08)]] as const){
@@ -564,6 +590,7 @@ let staticWorldDirty = true;
 let lastStaticWorldSignature = "";
 const meshes = new Map<string, TransformNode>();
 const wavePickups = createWavePickups(scene, meshes, lowSpecMode || mobileGraphics);
+const renderWaveEvent = createWaveEvents(scene, lowSpecMode || mobileGraphics, cameraImpact, meshes);
 const magic = battleMagic(scene,meshes,lowSpecMode);
 const mapMeshes = new Map<string, TransformNode>();
 const groundEffectMeshes = new Map<string, TransformNode>();
@@ -648,7 +675,7 @@ const groundAim = installGroundAim(scene, canvas, (slot, id) => {
   else if (cooldown > 0) unavailable = `On cooldown · ${cooldown.toFixed(1)} s`;
   else if (me.globalCooldown > 0) unavailable = `Global cooldown · ${me.globalCooldown.toFixed(1)} s`;
   else if (shortfall > 0) unavailable = `${formatResourceAmount(shortfall)} more ${resourceLabel(me.resourceType)} required`;
-  return { origin: me.position, map: state.mapObjects, arenaRadius: state.arenaRadius, pvp, unavailable,
+  return { origin: me.position, map: state.mapObjects, arenaRadius: state.arenaRadius, event: state.wave.event, pvp, unavailable,
     dungeon: naxxSurface(state.naxxFloors ?? state.moltenFloors, state.raid) };
 }, (abilitySlot, groundPosition) => send({ type: "cast_ability", abilitySlot, groundPosition }));
 
@@ -754,7 +781,9 @@ function connect() {
       }
     } else unfinishedMotion.clear();
     previousState = state;
-    const incoming = adaptPvpSnapshot(JSON.parse(event.data), state) as IncomingSnapshot;
+    const packet = JSON.parse(event.data);
+    if (packet.pong) performanceMeter.receive(packet.pong, received);
+    const incoming = adaptPvpSnapshot(packet, state) as IncomingSnapshot;
     rejoin.update(incoming);
     const incomingHasStatic = incoming.mapObjects !== undefined;
     state = mergeSnapshot(incoming);
@@ -1357,6 +1386,8 @@ document.addEventListener("visibilitychange", () => {
 const { dialog: settingsDialog, open: openSettings, updateVote } = installSettings({
   apply() {
     if (!settings.autoWalk) setAutoWalk(false);
+    performanceMeter.show(settings.performanceMeter);
+    applyVisuals(settings, budget.reduced);
     uiDirty = true;
     lighting.apply();
     soundtrack?.mix(settings.music, settings.effects, settings.voice, settings.master);
@@ -1463,7 +1494,9 @@ function selectUnit(id: string) {
   send({ type: "select_target", targetId: id });
 }
 
+const bossEffects = !isRaidMode && !isPvpMode ? createBossEffects(scene, meshes) : null;
 engine.runRenderLoop(() => {
+  if (settings.performanceMeter) performanceMeter.frame(ws);
   const currentState = state;
   const previewing = !isPvpMode && currentState?.matchState === "lobby";
   if (previewing !== isShowingHero) {
@@ -1500,7 +1533,12 @@ engine.runRenderLoop(() => {
   renderPendingUi();
   magic.restore();
   renderWorld();
-  if (!isRaidMode && !isPvpMode) wavePickups.render(currentState?.matchState === "running" ? currentState : null);
+  if (!isRaidMode && !isPvpMode) {
+    const battle = currentState?.matchState === "running" ? currentState : null;
+    wavePickups.render(battle);
+    bossEffects?.(battle?.wave.boss ? battle.enemies : undefined);
+    renderWaveEvent(battle?.wave, snapshotReceivedAt, soundtrack);
+  }
   animateFallen();
   updateLobbyPreviewPlacement();
   if (currentState?.matchState==="lobby") {magic.render(null);scene.render();return;}
@@ -1542,9 +1580,21 @@ function updateCamera(immediate = false) {
   // Orbit eases this distance and still applies the player's own zoom.
   const fireLord = playing && state?.moltenFloors && state.raid?.dungeon
     && state.raid.room === 10 && state.raid.stage === "boss";
+  // Reserve space above the drake as it banks, keeping its ground
+  // shadow and the hero in frame at the closest setting on either axis.
+  const waveBoss = playing && !isRaidMode && !isPvpMode && state?.wave.boss && state.wave.state === "active";
+  let height = 0;
+  if (waveBoss) for (const id in state!.enemies) height = Math.max(height, state!.enemies[id].airborne ?? 0);
   const radius = vale ? (portrait ? 34 : 26) : close ? (portrait ? 54 : 42)
+    : waveBoss ? (portrait ? 62 : 46) + 20*height
     : spireBoss ? (spireBoss.room >= 9 ? 59 : 48) + (portrait ? 10 : 0)
     : fireLord ? (portrait ? 64 : 60)
+    : playing && state?.wave.event?.kind === "skyfire" ? (portrait ? 76 : 64)
+    : playing && state?.wave.event?.kind === "rift" ? (portrait ? 79 : 53)
+    : playing && state?.wave.event?.kind === "flood" ? (portrait ? 65 : 47)
+    : playing && state?.wave.event?.kind === "glacier" ? (portrait ? 66 : 46)
+    : playing && state?.wave.event?.kind === "grove" ? (portrait ? 67 : 47)
+    : playing && state?.wave.event ? (portrait ? 51 : 42)
     : portrait ? PORTRAIT_CAMERA_RADIUS : DESKTOP_CAMERA_RADIUS;
   const ground = playing && !me?.spectator ? me?.position.y ?? 0 : 0;
   // Follow the airborne body over a ledge, without bobbing the camera for a normal jump.
@@ -1553,7 +1603,7 @@ function updateCamera(immediate = false) {
     ? Math.max(ground,me.jumpBase + Math.min(0,verticalOffset(elapsed, me.jumpLift))) : ground;
   const lift = playing && me && !me.dead && me.leapTime !== undefined
     ? leapFrame(leapElapsed(me))?.height : 0;
-  orbit.update(engine.getDeltaTime(), radius, vale ? floor + (me?.spectator ? 21 : me?.mounted ? 2.25 : 1.62) : floor, immediate || !playing, lift);
+  orbit.update(engine.getDeltaTime(), radius, vale ? floor + (me?.spectator ? 21 : me?.mounted ? 2.25 : 1.62) : floor + height * 1.65, immediate || !playing, lift);
   if(vale) battlegrounds?.camera(engine.getDeltaTime());
   // The same forward framing on every pull. Boss spawns never change zoom or aim.
   if (isRaidMode && !inSpire) camera.targetScreenOffset.y = playing ? -camera.radius * .112 : 0;
@@ -1971,6 +2021,15 @@ function mergeSnapshot(incoming: IncomingSnapshot): RenderSnapshot {
     if (heroes === incoming.players) heroes = { ...heroes };
     heroes[id] = enemy;
   }
+  const floor = incoming.wave.event;
+  let mapObjects = incoming.mapObjects ?? state?.mapObjects ?? [];
+  if (floor && (floor.kind === "glacier" || floor.kind === "grove") &&
+      (incoming.mapObjects || state?.wave.event?.kind !== floor.kind || state.wave.event.strength !== floor.strength)) {
+    mapObjects = mapObjects.map(prop => {
+      const fullRadius = prop.fullRadius ?? prop.radius ?? 0;
+      return {...prop, fullRadius, radius: fullRadius * floor.strength, blocksSight: floor.strength > .01};
+    });
+  }
   return {
     ...incoming,
     heroes,
@@ -1981,7 +2040,7 @@ function mergeSnapshot(incoming: IncomingSnapshot): RenderSnapshot {
     moltenFloors: stateBeforeDisconnect ? incoming.moltenFloors : state?.moltenFloors ?? incoming.moltenFloors,
     arenaRadius: incoming.arenaRadius ?? state?.arenaRadius,
     enemyVision: incoming.enemyVision ?? state?.enemyVision,
-    mapObjects: incoming.mapObjects ?? state?.mapObjects ?? [],
+    mapObjects,
     abilities: incoming.abilities ?? state?.abilities ?? {},
     classes: incoming.classes ?? state?.classes ?? {},
     attributes: incoming.attributes ?? state?.attributes,
@@ -3552,7 +3611,7 @@ function renderWorld() {
     const targetKind = meTargetKind(p.id);
     updateSelectionRing(node, targetKind === "enemy" ? "enemy" : targetKind === "ally" ? "ally" : p.id === state.you ? "self" : "none");
     updateActiveShield(node, p);
-    if (!concealed) updateSprintTrail(node, p, moving);
+    if (!concealed && visuals.motion) updateSprintTrail(node, p, moving);
     updateBlessingVisual(node, p);
     updateStealthVisual(node, p);
   }
@@ -3712,6 +3771,7 @@ function renderGroundEffects() {
         node = arenaField(scene,effect.id,effect,false,state.arenaRadius??28);
         if(effect.travel) spells.crest(node,effect);
       } else node = effect.telegraph ? dangerField(scene,effect.id,effect) : createGroundEffect(effect);
+      if (effect.telegraph && !isRaidMode && !isPvpMode) spells.portent(node,effect);
       if (effect.markedPlayerId) attachRaidTornado(node, effect);
       if (effect.telegraph && effect.abilityId?.includes("meteor")) spells.fallingMeteor(node, effect);
       groundEffectMeshes.set(effect.id, node);
@@ -3864,6 +3924,7 @@ function renderMapObjects() {
     }
   }
   for (const object of state.mapObjects || []) {
+    if (object.type === "grove" || object.type === "glacier") continue;
     const signature = mapObjectSignature(object);
     const existing = mapMeshes.get(object.id);
     if (existing?.metadata?.signature === signature) continue;
@@ -4113,8 +4174,9 @@ function animateWorld() {
     const player = state.heroes[id];
     if (!node.isEnabled()) continue;
     const charging = !!player.charging && !player.dead;
-    if ((charging || player.leapTime!==undefined) && node.isEnabled()) ribbons.charge(node);
+    if (visuals.motion && (charging || player.leapTime!==undefined)) ribbons.charge(node);
     node.metadata.charging = charging;
+    node.metadata.sprinting = !!player.sprinting;
     const moving = charging || Boolean(node.metadata?.moving);
     // The lake is at y=0. Use the rendered height so a jump, bridge or
     // drop into the water can cross the surface in between snapshots.
@@ -4170,7 +4232,7 @@ function animateWorld() {
       Number(node.metadata?.moveBlend || 0) +
       ((moving ? 1 : 0) - Number(node.metadata?.moveBlend || 0)) * Math.min(1, dt * 12);
     const previousPhase = Number(node.metadata?.gaitPhase || 0);
-    const gaitPhase = previousPhase + dt * (charging ? 19 : 3.5 + moveBlend * 6.5);
+    const gaitPhase = previousPhase + dt * (charging ? 19 : 3.5 + moveBlend * (player.sprinting && !player.mounted ? 9.5 : 6.5));
     if (player.mounted && id === state.you && playerIsMoving) {
       const hoof = hoofBeat(gaitPhase);
       if (hoof !== hoofBeat(previousPhase)) {
@@ -4202,7 +4264,7 @@ function animateWorld() {
       ribbons.gather(node, Color3.FromHexString(focus.tint));
     }
     if(swimming>.15) ribbons.wake(node,t,moveBlend,swimming);
-    if (action) ribbons.trail(node, action, progress);
+    if (action && visuals.motion) ribbons.trail(node, action, progress);
     const shield = cachedChild(node, "activeShield", (mesh) => mesh.name.endsWith("-active-shield"));
     if (shield) {
       const pulse = 1 + Math.sin(t * 8) * 0.045;
@@ -4253,7 +4315,26 @@ function animateWorld() {
     node.rotation.x=lerpValue(node.rotation.x,stunned ? .24 : windup*.19-slam*.29-strike*.33,poseBlend);
     node.rotation.z = strike * (node.metadata.strikeSide || 0) * .14;
     const wings=node.metadata.wings as Mesh[]|undefined;
-    wings?.forEach((w,i)=>w.rotation.z=(i?1:-1)*(.18+(stunned ? 0 : .35*Math.sin(t*4.5))+windup*.4));
+    if (wings) {
+      const lift = enemy.airborne ?? 0;
+      const beat = t * 5.85;
+      const flap = .62*Math.sin(beat) + .13*Math.sin(beat*2.);
+      const fold = .18 + (stunned ? 0 : .35*Math.sin(t*4.5)) + windup*.4;
+      wings.forEach((w,i) => {
+        w.rotation.z=(i?1:-1)*lerpValue(fold,flap+.09,lift);
+        w.rotation.y=(i?1:-1)*lift*.21*Math.cos(beat);
+      });
+      if (enemy.type === "storm_drake") {
+        const altitude = lerpValue(node.position.y, lift * (5.1 - .32*Math.cos(beat)), Math.min(1,dt*22));
+        node.position.y = altitude < .01 ? 0 : altitude;
+        node.rotation.x -= lift*.05*Math.cos(beat)*poseBlend;
+        // The airborne model keeps its selection circle on the floor.
+        const ring = node.metadata.footingMesh as Mesh;
+        ring.rotation.x = -node.rotation.x;
+        const h = .045 - node.position.y;
+        ring.position.set(0,h*Math.cos(node.rotation.x),-h*Math.sin(node.rotation.x));
+      }
+    }
     const bob = stunned ? 0 : Math.abs(Math.sin(t * speedBob + id.length)) * (enemy.alerted ? 0.13 : 0.055);
     if (body) {
       body.position.y = Number(body.metadata?.baseY || body.position.y) + bob;
@@ -4499,7 +4580,7 @@ function updateOverheadUi() {
       continue;
     }
     const damaged = enemy.hp < enemy.maxHealth;
-    if (!damaged && !targeted && !enemy.casting && !enemy.feared && !enemy.stunRemaining && !frostNovaRemaining(enemy) && !silenceRemaining(enemy)) {
+    if (!damaged && !targeted && !enemy.linkedTo && !enemy.casting && !enemy.feared && !enemy.stunRemaining && !frostNovaRemaining(enemy) && !silenceRemaining(enemy)) {
       removeEnemyBar(enemy.id);
       continue;
     }
@@ -4555,7 +4636,9 @@ function updateActorHealthBar(actor: EnemyState | PlayerState, node: TransformNo
       : actor.activeEffects?.some(e=>e.abilityId==="mage_polymorph") ? "SHEEP"
       : actor.activeEffects?.some(e=>e.abilityId==="rogue_blind") ? "BLINDED" : actor.feared ? "FEARED" : "STUNNED";
     const actorName = compact ? actor.name.replace(/^Bot · /, "") : actor.name;
-    const displayName = stun > 0 ? `${control} ${stun.toFixed(1)}s`
+    const displayName = "shielded" in actor && actor.shielded ? "IMMUNE · Heartwood Ward"
+      : "airborne" in actor && actor.airborne ? "AIRBORNE · Ranged only"
+      : stun > 0 ? `${control} ${stun.toFixed(1)}s`
       : silence > 0 ? `SILENCED ${silence.toFixed(1)}s`
       : frozen > 0 ? `FROZEN ${frozen.toFixed(1)}s` : targeted && !node.metadata.hitRadius
       ? (compact || node.metadata.hostile ? "▼ " : "▼ TARGET: ") + actorName : actorName;
@@ -4991,7 +5074,8 @@ function unlockAudio() {
     if (audioContext.state !== "running") void audioContext.resume().catch(() => {});
     if (soundtrack) return;
     soundtrack = new Soundtrack(audioContext, () =>
-      !state || document.hidden || raidCinematic ? null : gameMusic(state, isPvpMode, isRaidMode), !isPvpMode);
+      !state || document.hidden || raidCinematic ? null : gameMusic(state, isPvpMode, isRaidMode),
+      isPvpMode ? "pvp" : isRaidMode ? "raid" : "waves");
     soundtrack.mix(settings.music, settings.effects, settings.voice, settings.master);
     audioUnlocked = true;
   } catch (error) {
@@ -5069,6 +5153,10 @@ function looseArrow(event: CombatEvent) {
 }
 
 const surgeSounds: Record<string,Sample> = {
+  enemy_kiln:"caldera", enemy_stone_fork:"arena-fault",
+  boss_geyser:"arena-tide", boss_crash:"frost", boss_cleave:"arena-fault",
+  boss_eclipse:"caldera", boss_vortex:"arena-maelstrom", boss_dive:"arena-tempest",
+  boss_time_lock:"circle", boss_paradox:"release",
   arena_lava:"arena-lava", arena_tide:"arena-tide", arena_fault:"arena-fault",
   arena_tempest:"arena-tempest", arena_eruption:"arena-eruption", arena_maelstrom:"arena-maelstrom"
 };
@@ -5095,7 +5183,7 @@ function playGroundSound(event: CombatEvent) {
   if (cue) {
     // All simultaneous shapes in the pattern share one sound.
     soundtrack?.play(cue,.78,1,0,0,"arena-surge");
-    if (cue === "arena-fault" || cue === "arena-lava") cameraImpact(.13,310);
+    if (cue === "arena-fault" || cue === "arena-lava" || cue === "caldera") cameraImpact(.13,310);
     return;
   }
   const heavy = key.startsWith("boss_") || key === "enemy_quake";
@@ -5336,6 +5424,8 @@ function beastSwipe(kind: "bear" | "cat", volume: number) {
 }
 
 function playStatusSound(event: CombatEvent) {
+  if (event.abilityId === "boss_heartwood") foley(event, "grove", .66, 1.24);
+  if (event.status === "airborne") foley(event, "skyfire", .58, 1.15);
   if (event.status === "raise") {
     foley(event, "storm", .23, 1.34);
     foley(event, "grounding", .21, 1.52, .11);

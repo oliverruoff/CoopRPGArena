@@ -1,3 +1,4 @@
+import { visuals } from "./visuals";
 import { Color3, Mesh, Quaternion, type Scene, ShaderMaterial, TransformNode, Vector3, VertexData } from "@babylonjs/core";
 
 export type Point = [number, number, number];
@@ -21,23 +22,61 @@ attribute vec3 position,normal;
 attribute vec4 color;
 #include<instancesDeclaration>
 uniform mat4 worldViewProjection,viewProjection;
+#if defined(FABRIC) || defined(SKIRT) || defined(HUNTER_CAPE)
+uniform vec3 cloth;
+#endif
 varying vec3 N,P;
 varying vec4 C;
+#ifdef ACTOR
+varying vec3 localPos;
+#endif
 void main(){
   #include<instancesVertex>
-  P=(finalWorld*vec4(position,1.)).xyz;
-  N=normalize(mat3(finalWorld)*normal);
+  vec3 point=position;
+  vec3 facing=normal;
+  #ifdef ACTOR
+    localPos=position;
+  #endif
+  #ifdef SKIRT
+    float freeHem=1.-smoothstep(.07,.754,point.y);
+    float side=clamp(point.x*5.,-1.,1.);
+    float stepThrough=side*sin(cloth.x-.41);
+    // Gather the fabric over the recovering knee. The belt lies above the
+    // free hem, so the top of the garment stays stitched to the waist.
+    point.y+=freeHem*(cloth.y*(.079-.073*stepThrough)+cloth.z*.117);
+    point.z-=freeHem*stepThrough*cloth.y*.153;
+    point.x+=freeHem*cos(cloth.x-.74)*cloth.y*.047;
+    facing.y+=normal.z*stepThrough*cloth.y*.32;
+  #endif
+  #if defined(FABRIC) || defined(HUNTER_CAPE)
+    #ifdef HUNTER_CAPE
+      float y=max(0.,1.16-position.y);
+    #else
+      float y=max(0.,-position.y);
+    #endif
+    float wave=cloth.x-y*5.+position.x*2.7;
+    float bend=cloth.y*y*y;
+    point.z+=bend*(.62+.37*sin(wave));
+    point.x+=y*y*cloth.z+.29*bend*cos(wave);
+    point.y+=.21*bend*cos(wave-.61);
+    facing.y+=normal.z*bend*(1.15-1.6*cos(wave));
+  #endif
+  P=(finalWorld*vec4(point,1.)).xyz;
+  N=normalize(mat3(finalWorld)*facing);
   C=color;
   #ifdef INSTANCES
   gl_Position=viewProjection*vec4(P,1.);
   #else
-  gl_Position=worldViewProjection*vec4(position,1.);
+  gl_Position=worldViewProjection*vec4(point,1.);
   #endif
 }`;
 const fragmentSource = `
 precision highp float;
 varying vec3 N,P;
 varying vec4 C;
+#ifdef ACTOR
+varying vec3 localPos;
+#endif
 uniform vec3 cameraPosition;
 uniform float opacity;
 uniform float shadowForm;
@@ -73,14 +112,33 @@ void main(){
   }else if(C.a>1.5){
     result=base*(.99+facing*.33)+vec3(.5)*pow(spec,8.)+.16*rim;
     #ifdef ENCHANTED
+      if (armorTime>=0.) {
       // Light travels up the enamel and the weapon's inlaid channels.
       float crest=.5+.5*sin(P.y*8.-armorTime*4.6);
       result*=.78+.62*crest;
       result+=pow(crest,7.)*(base*.62+vec3(.18));
+      }
     #endif
   }else{
     result+=pow(spec,19.)*.085;
   }
+  #ifdef ACTOR
+    // Fine brushed planes and crossed threads, tied to each limb rather than
+    // the camera. Fade before the weave reaches the screen's sampling limit.
+    float closeUp=0.;
+    #if defined(GL_OES_standard_derivatives) || __VERSION__ >= 300
+    closeUp=1.-smoothstep(.0025,.012,length(fwidth(localPos)));
+    #endif
+    if(closeUp>0. && C.a<1.5){
+      vec2 uv=vec2(dot(localPos,vec3(1.,.32,.81)),dot(localPos,vec3(-.25,1.,.58)));
+      float thread=cos(uv.x*482.)*sin(uv.y*455.);
+      float brush=.58*sin(uv.y*380.+sin(uv.x*24.))+.42*sin(uv.y*287.+uv.x*23.);
+      result*=1.+closeUp*mix(.125*thread,.106*brush,step(.5,C.a));
+    }
+    float shade=clamp(.19-.18*n.y,0.,.31);
+    result*=1.-shade*.56;
+    result+=vec3(.6,.81,1.)*pow(1.-facing,4.)*max(0.,n.y)*.32;
+  #endif
   result+=vec3(1.,.75,.39)*edge*.64+vec3(.26,.55,.93)*rim*.27*max(0.,-n.x);
   if(spellRange>0.){
     vec3 ray=spellPosition-P;
@@ -132,7 +190,8 @@ export class Sculpt {
   private colors: number[] = [];
   private compact: number[] | undefined;
   private paint?: (source: string) => string;
-  private enchanted = false;
+  private actor = false;
+  enchanted = false;
   readonly detailed: boolean;
   constructor(
     private parent: TransformNode,
@@ -141,6 +200,7 @@ export class Sculpt {
     let root = parent;
     this.detailed = false;
     for (;;) {
+      if (root.metadata?.classId) this.actor = true;
       if (root.name.startsWith("preview-")) this.detailed = true;
       if (root.metadata?.armorSet && root.metadata.armorSet !== "default") {
         this.paint = root.metadata.armorPaint;
@@ -150,6 +210,13 @@ export class Sculpt {
       root = root.parent as TransformNode;
     }
     if (!this.detailed && (root.metadata?.entityId || root.metadata?.classId || root.metadata?.summonId)) this.compact = [];
+  }
+  // Fine embroidery and knuckle plates are subpixel at the lower resolution.
+  // Leave them out of the compact index range without splitting the draw call.
+  detailOnly(build: () => void) {
+    const start=this.compact?.length;
+    build();
+    if(start!==undefined && this.compact) this.compact.length=start;
   }
   private density(sides: number, min = 5) {
     return this.detailed ? sides : Math.max(min, Math.round(sides * 0.54));
@@ -376,7 +443,13 @@ export class Sculpt {
       { vertexSource, fragmentSource },
       {
         attributes: ["position", "normal", "color"],
-        defines: this.enchanted ? ["#define ENCHANTED"] : [],
+        defines: [
+          ...(this.enchanted ? ["#define ENCHANTED"] : []),
+          ...(this.actor ? ["#define ACTOR"] : []),
+          ...(this.name === "heraldry" ? ["#define FABRIC"] : []),
+          ...(this.actor && this.name === "cape" ? ["#define HUNTER_CAPE"] : []),
+          ...(this.actor && this.parent.name.endsWith("-skirts") ? ["#define SKIRT"] : []),
+        ],
         uniforms: [
           "worldViewProjection",
           "world",
@@ -388,6 +461,7 @@ export class Sculpt {
           "spellColor",
           "spellRange",
           "armorTime",
+          "cloth",
         ],
       },
     );
@@ -397,7 +471,7 @@ export class Sculpt {
     mat.onBindObservable.add(() => {
       const light = scene.metadata?.spellLight;
       const effect = mat.getEffect();
-      if (enchanted) effect.setFloat("armorTime", performance.now() / 1000);
+      if (enchanted) effect.setFloat("armorTime", !visuals.gear ? -1 : visuals.motion ? performance.now() / 1000 : 0);
       effect.setFloat("spellRange", light?.intensity ? light.range : 0);
       if (light?.intensity) {
         effect.setVector3("spellPosition", light.position);

@@ -1,3 +1,4 @@
+import { coronet } from "./regalia";
 import type { TransformNode } from "@babylonjs/core";
 import { Sculpt, type Point } from "./sculpt";
 import { sides } from "./hero-head";
@@ -125,6 +126,7 @@ export function graveArmor(upper: TransformNode, neck: TransformNode) {
   }
   eye(h, 0, 0.148, -0.263, 0.043);
   eye(h, 0, 0.037, 0.205, 0.048);
+  coronet(h, "mage");
   h.finish();
   const s = new Sculpt(upper, "body");
   s.loft(

@@ -478,7 +478,8 @@ async def test_mid_match_profile_actions_preserve_combat_and_rejoin(database, ki
 async def test_browser_data_cannot_inject_progress_or_malformed_presets(database):
     game = PvPGame()
     player = await game.add_player()
-    preferences = {"builds": {}, "settings": {"music": 35, "autoWalk": True}}
+    preferences = {"builds": {}, "settings": {"music": 35, "autoWalk": True, "performanceMeter": True, "motion": False,
+                                                  "gear": True, "world": False, "runes": True}}
     await game.handle_message(player.id, {"type": "create_profile", "key": KEY, "preferences": preferences,
                                           "wins": 999, "waves": 999})
     assert player.legacy.digest

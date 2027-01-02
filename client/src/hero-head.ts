@@ -1,3 +1,4 @@
+import { coronet } from "./regalia";
 import { TransformNode } from "@babylonjs/core";
 import { Sculpt, type Point } from "./sculpt";
 
@@ -264,6 +265,7 @@ function hood(root: TransformNode, scout: boolean) {
       s.tube("#36304a", [[d*0.064,-0.047,-0.171],[d*0.077,-0.085,-0.165],[d*0.095,-0.14,-0.139]], [0.013,0.01,0.001]);
     }
   }
+  if (scout) coronet(s, "hunter");
   s.finish();
   if (!scout) {
     const mask = new Sculpt(root, "mask");

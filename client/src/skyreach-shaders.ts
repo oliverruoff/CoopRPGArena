@@ -64,7 +64,7 @@ void main(){
 export const grassPixel = `
 precision highp float;
 varying vec3 p;
-uniform float edge;
+uniform float edge,atmosphere;
 uniform vec3 pillar;
 ${grain}
 float stripe(float r,float w){return 1.-smoothstep(w,w+.05,abs(r));}
@@ -119,6 +119,18 @@ void main(){
   float breeze=smoothstep(.2,.82,reduced>.5 ? .15+.7*noiseAt(gust) : mist(gust));
   earth*=mix(vec3(.84,.90,.97),vec3(1.13,1.07,1.),breeze);
   earth=mix(earth,earth*vec3(.22,.35,.47),shade);
+  if(atmosphere>.5){
+    // Clouds race across the open ring. The lee of each post stays cool.
+    float wind=smoothstep(.22,.78,breeze+.35*(soil-.5));
+    earth*=mix(vec3(.69,.77,1.),vec3(1.12,1.08,.93),wind);
+    float sun=1.-smoothstep(.0,7.,r);
+    earth+=vec3(.25,.145,.051)*sun*(.57+.43*wind);
+    float die=stripe(r-3.52,.04)+stripe(r-1.11,.03);
+    earth+=vec3(1.,.75,.28)*die*(.27+.62*wind);
+    vec3 silk=q.x<0.?vec3(.08,.51,1.):vec3(1.,.24,.06);
+    float dust=1.-smoothstep(1.4,3.8,dis);
+    earth+=silk*(.22*dust+.57*stripe(dis-1.63,.036))*(1.-.45*shade);
+  }
   gl_FragColor=vec4(earth,1.);
 }`;
 

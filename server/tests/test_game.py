@@ -92,6 +92,8 @@ def test_later_waves_introduce_distinct_enemy_specialists():
     }
 
     assert {"sorcerer", "cultist", "pyromancer"} <= enemy_types
+    game._start_wave_locked(13)
+    wave_types.update(e.type for e in game.wave_event.reserves)
     assert enemy_types <= wave_types
     assert len({enemy["role"] for enemy in game.enemies_data.values()}) == len(enemy_types)
 

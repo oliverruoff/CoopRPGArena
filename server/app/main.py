@@ -28,6 +28,7 @@ class Connection:
     closed: asyncio.Event = field(default_factory=asyncio.Event)
     workers: tuple[asyncio.Task, ...] = ()
     patches: bool = False
+    probe: tuple[int, float] | None = None
 
     def stop(self) -> None:
         for task in self.workers:
@@ -133,6 +134,12 @@ class Connections:
                 current = snapshot["players"]
                 if not full and previous is not None:
                     actor_delta(snapshot, previous)
+            # Reply only to this viewer, on the next normal snapshot. Return the
+            # time waiting for the frame so that 20 Hz ticks do not inflate RTT.
+            if client.probe is not None:
+                nonce, received = client.probe
+                client.probe = None
+                snapshot["pong"] = [nonce, round((time.monotonic() - received) * 1000, 3)]
             async with asyncio.timeout(SEND_TIMEOUT):
                 try:
                     await client.ws.send_json(snapshot)
@@ -151,6 +158,11 @@ class Connections:
     async def _read(self, player_id: str, client: Connection) -> None:
         while self.clients.get(player_id) is client:
             msg = await client.ws.receive_json()
+            if isinstance(msg, dict) and msg.get("type") == "ping":
+                nonce = msg.get("id")
+                if type(nonce) is int and 0 < nonce <= 2**53 - 1:
+                    client.probe = nonce, time.monotonic()
+                continue
             async with self.ownership:
                 if self.clients.get(player_id) is not client:
                     return

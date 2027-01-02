@@ -2,11 +2,14 @@
 
 ## Current art direction · Sunfall Citadel
 
-The eight heroes share the same articulated 3D models in the lobby, co-op and PvP. Use curved silhouettes, tapered limbs and smooth normals. Distinguish each class at combat distance by its stance, headgear, weapon and main colour. Keep the floor around the feet clear for attack warnings. Check the front, back and both sides by rotating the hero in the lobby.
+The ten heroes share the same articulated 3D models in the lobby, co-op and PvP. Use curved silhouettes, tapered limbs and smooth normals. Distinguish each class at combat distance by its stance, headgear, weapon and main colour. Keep the floor around the feet clear for attack warnings. Check the front, back and both sides by rotating the hero in the lobby.
 
 - `client/src/heroes.ts` defines body proportions, armour, cloth, joints and poses. `hero-head.ts` and `hero-weapons.ts` supply class details.
 - `sculpt.ts` groups surfaces by moving part. The lobby renders more detail than combat. `hero-stage.ts` builds the preview pedestal.
-- `beasts.ts` contains the druid forms. `foes.ts` contains the enemy and boss models.
+- [Stride](client/src/stride.ts) uses a looping cubic curve for heel contact, toe-off and leg recovery. The pelvis shifts between supporting feet. The shoulders move independently of the chest and the two-handed grips follow that motion.
+- [Regalia](client/src/regalia.ts) adds class-specific helmet details and embroidered capes. Cloth and skirt panels bend in the vertex shader. Fine trim drops out with the compact index range.
+- [Gear light](client/src/hero-light.ts) batches the highlights on the head, shoulders and weapon sockets in a single additive draw. Equipment glow and secondary motion have separate switches. The [motion test](client/tests/e2e/hero-motion.spec.ts) samples both feet through a stride and checks jump compression, charge posture and detail switching across all ten classes.
+- `beasts.ts` and `druid-spirits.ts` contain the four druid forms. `foes.ts` contains the enemy and boss models.
 - The [class guide](README.md#klassen) describes each playstyle. See [model previews](media/classes) for screenshots from the live browser renderer.
 
 ## Archived MVP notes

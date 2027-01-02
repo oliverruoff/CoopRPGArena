@@ -29,7 +29,7 @@ void main() {
 export const courtyard = `
 precision highp float;
 ${air}
-uniform float edge, crypt;
+uniform float edge, crypt, atmosphere;
 uniform vec3 pillar;
 float line(float d,float w){return 1.-smoothstep(w,w+.06,abs(d));}
 float shadow(vec2 v,float width,vec2 slant){
@@ -81,6 +81,18 @@ void main() {
   c+=vec3(.25,.135,.04)*smoothstep(edge-3.,edge,r)*pow(max(0.,cos(a*16.)),3.);
   vec2 wind=vec2(time*.17,.08*time);
   float wisp=fractal(q*vec2(.17,.36)+wind);
+  if(atmosphere>.5 && r<edge+.3) {
+    // Wet stone mirrors the four flames from the camera's current angle.
+    vec3 reflected=reflect(normalize(p-cameraPosition),vec3(0.,1.,0.));
+    vec2 samplePoint=q+reflected.xz*3.1/max(.19,reflected.y);
+    float gloss=smoothstep(.44,.67,wet)*(1.-grass);
+    float gleam=length(abs(samplePoint)-pillar.xy);
+    c*=vec3(.69,.79,.92)+.14*wisp;
+    c+=vec3(1.,.53,.14)*gloss*(1.-smoothstep(.24,2.4,gleam))*.78;
+    c+=vec3(.15,.83,.77)*gloss*(1.-smoothstep(.45,3.1,length(samplePoint)))*.57;
+    c+=vec3(.09,.48,.42)*line(r-crypt-2.37,.11)*smoothstep(.45,.94,cos(a*24.-time*.72));
+    c+=vec3(.027,.22,.21)*(1.-smoothstep(3.,10.,r))*(.45+.33*wisp);
+  }
   c=mix(c,fog,.26*smoothstep(.4,.91,wisp)+.36*smoothstep(edge,edge+8.,r));
   c*=1.-.68*smoothstep(edge+.05,edge+3.1,r);
   c=mix(c,fog,smoothstep(edge+2.,edge+31.,r+4.*(wisp-.5)));

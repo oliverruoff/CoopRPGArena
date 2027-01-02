@@ -2,6 +2,8 @@ import { Constants, MeshBuilder, RawTexture, Scene, ShaderMaterial, Texture, Tra
 import { Scenery, type Point } from "./scenery";
 import { surfaceVertex } from "./skyreach-shaders";
 import { trackFighter } from "./arena-visibility";
+import { worldAir } from "./world-air";
+import { visuals } from "./visuals";
 import { courtyard, vault, stoneVertex, stonePixel, lanternVertex, lanternPixel } from "./duskveil-shaders";
 import type { PvpState } from "./pvp-mode";
 
@@ -16,6 +18,7 @@ const radial = (a:number, r:number, y:number):Point => [cos(a)*r,y,sin(a)*r];
 // their footprints from the server. All other architecture stays outside.
 export function buildDuskveil(scene:Scene, arena:NonNullable<PvpState["arena"]>, low:boolean) {
   const root = new TransformNode("duskveil",scene);
+  const wisps=worldAir(root,"abbey",low);
   const {radius:edge, pillars} = arena;
   const [crypt, first] = pillars;
   let seed = 12617;
@@ -26,7 +29,7 @@ export function buildDuskveil(scene:Scene, arena:NonNullable<PvpState["arena"]>,
   const shader = (name:string, vertexSource:string, fragmentSource:string, solid=false) => {
     const m = new ShaderMaterial("duskveil-"+name,scene,{vertexSource,fragmentSource},{
       attributes:solid ? ["position","normal","color"] : ["position"],
-      uniforms:["worldViewProjection","cameraPosition","time","edge","pillar","crypt","fighter"],
+      uniforms:["worldViewProjection","cameraPosition","time","edge","pillar","crypt","fighter","atmosphere"],
       samplers:["grain"]
     });
     m.setTexture("grain",texture);
@@ -294,12 +297,14 @@ export function buildDuskveil(scene:Scene, arena:NonNullable<PvpState["arena"]>,
   lights.create(root,glow,"lanterns");
   const fighter = new Vector3();
   return { root, update(t:number,state:PvpState,reduced:boolean) {
-    if (extra.isEnabled()===reduced) extra.setEnabled(!reduced);
+    wisps(t);
+    const simple=reduced||!visuals.world;
+    if (extra.isEnabled()===simple) extra.setEnabled(!simple);
     trackFighter(scene,state,fighter,1.1);
     paint.setVector3("fighter",fighter);
     glow.setVector3("fighter",fighter);
     paint.setFloat("time",t);
-    path.setFloat("time",t);
+    path.setFloat("time",t).setFloat("atmosphere",visuals.world?1:0);
     moon.setFloat("time",t);
     glow.setFloat("time",t);
   }};

@@ -134,9 +134,9 @@ GUARD_ATTACKS = {
     "mc_fist": _attack("Fist of Ragnaros", "Run out before the stun", "self", 5, 1.8, range=4, cooldown=10),
     "mc_eruption": _attack("Eruption", "Leave the fallen Firesworn", "target", 4, 2.0, power=3.0),
     "mc_dark_mending": dict(name="Dark Mending", hint="Interrupt the priest", school="shadow",
-                            shape="heal", amount=56, range=8, windup=3.2, cooldown=11),
+                            shape="heal", amount=90, range=8, windup=2.4, cooldown=6.5),
     "mc_mend": dict(name="Greater Heal", hint="Interrupt the healer", school="holy",
-                    shape="heal", amount=51, range=10, windup=3.5, cooldown=12),
+                    shape="heal", amount=85, range=10, windup=2.5, cooldown=7),
 }
 GUARD_DISPELS = {"mc_dominate_mind", "mc_ignite", "mc_lava_blast", "mc_fire_vulnerability", "mc_melt_armor"}
 _CONTROL = {"mc_dominate_mind": 3, "mc_stomp": 1.2, "mc_fist": 1.5, "mc_lava_blast": .9}

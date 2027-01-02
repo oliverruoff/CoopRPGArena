@@ -116,6 +116,17 @@ def summon_damage(player, attack):
     return attack["amount"] + player.stats[scaling["stat"]] * scaling["coefficient"]
 
 
+def companion_course(game, pet, x, z, pvp):
+    # Brake at a reachable formation offset even when the owner stands
+    # against a wall. Using the old distance would overshoot every tick.
+    if not pvp and game.wave_event and game.wave_event.floor and game.wave_event.floor.paths:
+        x, z = game.wave_event.floor.paths.destination(x, z)
+        dx, dz = game._approach_direction(pet, x, z)
+    else:
+        dx, dz = x - pet.x, z - pet.z
+    return math.hypot(x - pet.x, z - pet.z), math.atan2(dx, dz)
+
+
 def tick_demon(game, player, now, pvp, dt=.05):
     bond = player.bond
     pet = bond.demon
@@ -127,6 +138,8 @@ def tick_demon(game, player, now, pvp, dt=.05):
     target_distance = game._distance if pvp else game._target_distance
 
     def hostile(t):
+        if not pvp and t.signature and t.signature.blocked(game, player, "warlock_summon_" + bond.pet):
+            return False
         return t.hp > 0 and (not pvp or (
             not t.dead and not t.spectator and not t.surrendered and t.disconnected_at is None
             and now >= t.stealth_until and game._is_enemy_locked(player, t)))
@@ -162,13 +175,12 @@ def tick_demon(game, player, now, pvp, dt=.05):
         x, z = player.x + math.sin(a)*spacing, player.z + math.cos(a)*spacing
     if pvp and game.bg and (not target or target_distance(player, target) > reach + 9):
         x, z = game.bg.follow_owner(game, player, pet, x, z)
-    dx, dz = x - pet.x, z - pet.z
-    distance = math.hypot(dx, dz)
+    distance, heading = companion_course(game, pet, x, z, pvp)
     # Rest within a loose formation. Let the owner take the first few steps,
     # then accelerate and brake independently instead of matching input.
     if distance > (.13 if pet.moving else .88) or (target and target_distance(pet, target) > reach):
         pet.moving = True
-        pet.facing = math.atan2(dx, dz)
+        pet.facing = heading
         top = 6.7 if imp else 5.9
         speed = min(top + max(0, gap-3)*.65, 10, math.sqrt(25 * distance))
         if pvp and game.bg and gap > 3 and not target:

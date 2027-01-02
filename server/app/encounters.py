@@ -4,6 +4,8 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
+from .wave_events import SCHEDULE
+
 
 MAX_ENEMIES = 20
 INTRO_WAVES = 15
@@ -40,6 +42,11 @@ class Survival:
 def wave_plan(waves: list[dict], number: int) -> dict:
     # Schedule specials by the actual wave, not the template's number after a wrap.
     plan = _base_wave_plan(waves, number)
+    if event := SCHEDULE.get(number % 20):
+        kind, name, hint = event
+        if kind == "rift":
+            plan = {**plan, "zone": "caldera"}
+        return {**plan, "special": kind, "name": name, "hint": hint, "worldEvent": True}
     if number == 3 or (number > 1 and number % 10 == 1):
         kind = HORDE_TYPES[(number // 10) % len(HORDE_TYPES)]
         return {**plan, "special": "horde", "name": f"Horde · {kind.title()}s",

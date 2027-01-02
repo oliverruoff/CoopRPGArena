@@ -1,4 +1,5 @@
 import { Constants, Mesh, MeshBuilder, RawTexture, ShaderMaterial, Texture, Vector3, Vector4, VertexData, type Scene } from "@babylonjs/core";
+import { visuals } from "./visuals";
 
 export type Draw = {
   key:string; kind:"ground"|"stone"|"gate"|"prop"|"leaves"|"flame";
@@ -53,6 +54,7 @@ varying vec2 tex;
 uniform vec4 options;
 uniform sampler2D diffuse,shade,ferns,earth,path;
 uniform vec3 lamp,hero,flash,flashColor;
+uniform float atmosphere;
 ${atmosphere}
 // The sun's depth at each point is stored as two bytes, in 1/256 yard units.
 float visible(vec2 uv) {
@@ -108,6 +110,26 @@ void main() {
   if(options.w>0.) lighting+=vec3(.6,.52,.33)*pow(max(0.,dot(reflect(ray,normal),normalize(vec3(-.65,1.,-.52)))),10.);
   lighting+=options.y;
   vec3 col=base*lighting*light;
+  if(atmosphere>.5){
+    // Project cloud shadows from the same world direction onto every
+    // surface, including moving cloth, tree crowns and steep rock faces.
+    vec2 skyPoint=p.xz+vec2(.65,.52)*p.y;
+    float gust=sin(.125*skyPoint.x+.048*skyPoint.y+.38*time);
+    float shade=sin(.058*skyPoint.y+.071*skyPoint.x-.23*time+.43*gust)+gust;
+    float lightPool=smoothstep(-1.22,1.35,shade);
+    vec3 clear=mix(vec3(1.14,1.06,.93),vec3(1.06,1.07,1.),north);
+    col*=mix(vec3(.59,.69,.8),clear,.27*sun+.73*lightPool);
+    if(options.z==1.) {
+      float fringe=texture2D(ferns,p.xz*vec2(.68,.23)+.011*gust).g;
+      float glint=smoothstep(.64,.95,fringe);
+      col*=.79+.27*fringe;
+      col+=vec3(.13,.092,.019)*glint*sun*lightPool;
+    }
+    if(options.x>0.) {
+      float side=1.-abs(dot(ray,normal));
+      col+=vec3(.29,.206,.067)*side*side*sun;
+    }
+  }
   col=mix(vec3(dot(col,vec3(.28,.59,.13))),col,1.10);
   col=pow(max(col,vec3(0.)),vec3(.94));
   float fog=smoothstep(30.,316.,dist);
@@ -225,7 +247,7 @@ export function landscapeLight(scene:Scene, depths:Uint8Array, textures:Texture[
       if(found) return found;
       const m=new ShaderMaterial("vale-"+key,scene,{vertexSource,fragmentSource},{
         attributes:["position","normal","uv","color"],
-        uniforms:["world","worldViewProjection","cameraPosition","options","time","lamp","flash","flashColor","hero"],
+        uniforms:["world","worldViewProjection","cameraPosition","options","time","lamp","flash","flashColor","hero","atmosphere"],
         samplers:["diffuse","shade","earth","ferns","path"],
       });
       m.backFaceCulling=false;
@@ -253,7 +275,7 @@ export function landscapeLight(scene:Scene, depths:Uint8Array, textures:Texture[
       } else flashColor.setAll(0);
       skyInk.setFloat("time",time);
       glow.ink.setFloat("time",time);
-      for(const m of library.values()) m.setFloat("time",time);
+      for(const m of library.values()) m.setFloat("time",time).setFloat("atmosphere",visuals.world?1:0);
     }
   };
 }

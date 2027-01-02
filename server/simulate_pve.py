@@ -7,6 +7,7 @@ import random
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from app import bots
 from app.encounters import in_danger
 from app.game import Game, Player, MAX_PARTY_SIZE
 
@@ -59,8 +60,11 @@ async def act(game: Game, player: Player, now: float, reaction: float, tactics: 
     if player.dead:
         return
     choose_rewards(game, player, tactics)
+    if game.wave_event and math.isfinite(reaction) and (step := game.wave_event.dodge(player, now, bots.DIRECTIONS)):
+        bots.steer(player, *step)
+        return
     if not game.enemies:
-        player.input = {}
+        bots.steer(player, 0, 0)
         return
 
     def blocked(enemy):
@@ -156,9 +160,13 @@ async def run(team: list[str], seed: int, waves: int, reaction: float, tactics: 
                 game._choose_lobby_upgrade_locked(player, stat)
         game._start_match_locked()
         outcome = "timeout"
+        seeded = None
         for frame in range(20 * 180 * waves):
             now = 1000 + frame * .05
             await game.tick()
+            if game.wave_event and game.wave_event is not seeded:
+                seeded = game.wave_event
+                seeded.rng.seed(seed + game.wave["number"])
             if game.match_state == "defeat":
                 outcome = f"wipe {game.wave['number']}"
                 break

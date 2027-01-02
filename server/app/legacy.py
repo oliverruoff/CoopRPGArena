@@ -240,7 +240,8 @@ def valid_preferences(data: dict, classes: dict) -> bool:
         if key in ("master", "music", "effects", "voice", "scale"):
             if type(value) not in (int, float) or not (55 if key == "scale" else 0) <= value <= 100:
                 return False
-        elif key not in ("shadows", "lighting", "adaptive", "shake", "arcHud", "autoWalk") or type(value) is not bool:
+        elif key not in ("shadows", "lighting", "adaptive", "shake", "arcHud", "autoWalk",
+                          "world", "gear", "runes", "motion", "performanceMeter") or type(value) is not bool:
             return False
     for presets in builds.values():
         if not isinstance(presets, list) or len(presets) > 100 or not all(map(_valid_preset, presets)):

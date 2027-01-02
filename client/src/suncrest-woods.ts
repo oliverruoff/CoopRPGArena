@@ -42,12 +42,17 @@ export async function plantBasin(root:TransformNode,material:ShaderMaterial,heig
     s.cone(0x5c3726,x,y-1.6,z,.036*h,h*.83+1.6,.01*h,6);
     if(pine) {
       for(let j=0;j<5;j++) {
-        const a=y+h*(.19+j*.139),r=(.235-j*.029)*h;
+        const a=y+h*(.19+j*.139),r=(.249-j*.029)*h;
         const tip:Point=[x,a+h*(.38-j*.024),z];
-        for(let i=0;i<9;i++){
-          const rim=(i:number):Point=>[x+cos(i*.698+j)*r,a+h*(i%2?.048:-.035),z+sin(i*.698+j)*r];
-          s.face(fir[Math.min(3,Math.floor(j*.65+k/105))],[rim(i),tip,rim(i+1)],1);
-        }
+        // Alternate drooping boughs and recessed points instead of five
+        // concentric cones. The shared rim closes exactly at the last face.
+        const rim=Array.from({length:10},(_,i):Point=>{
+          const angle=i*PI/5+j*1.3+k;
+          const width=r*(i%2?.76:1.04+.095*sin(k+3.81*i));
+          return [x+cos(angle)*width,a+h*(i%2?.044:-.059),z+sin(angle)*width];
+        });
+        for(let i=0;i<rim.length;i++)
+          s.face(fir[Math.min(3,Math.floor(j*.61+k/124+(i%2)*.49))],[rim[i],tip,rim[(i+1)%10]],1);
       }
     } else {
       const tone=Math.floor(Math.min(5,k*.048+Math.max(0,-z/260)));

@@ -7,6 +7,7 @@ import { terraceHit } from "./pvp-moonwake-surface";
 import { clipSightRay, type Obstacle } from "./sight";
 import type { NaxxSurface } from "./naxx-layout";
 import type { PvpState } from "./pvp-mode";
+import type { WaveEvent } from "./wave-events";
 import "./ground-aim.css";
 
 type Spell = { id: string; name: string; range?: number; effects?: { radius?: number }[] };
@@ -14,6 +15,7 @@ type Context = {
   origin: Point;
   map: Obstacle[];
   arenaRadius?: number;
+  event?: WaveEvent;
   dungeon?: NaxxSurface;
   pvp?: PvpState;
   unavailable: string;
@@ -21,6 +23,8 @@ type Context = {
 
 export const failures: Record<string, string> = {
   target: "No visible target in range",
+  immune: "Immune · Defeat the linked guards",
+  airborne: "Airborne · Use ranged attacks",
   execute: "Target must be below 35% health",
   disarmed: "Disarmed · Weapon skills unavailable",
   silenced: "Silenced · Cannot cast",
@@ -44,7 +48,12 @@ function outside(point: Point, surface: AimSurface) {
   if(surface.pvp?.mode==="battleground") return false;
   const edge = surface.pvp?.arena?.boundary;
   const { x, z } = point;
-  if (!edge) return Math.hypot(x, z) > surface.arenaRadius;
+  if (!edge) {
+    const event = surface.event;
+    if (event?.kind === "flood" && x*Math.cos(event.angle)+z*Math.sin(event.angle) < event.value) return true;
+    const halfSpan = event?.kind === "rift" ? event.value : 0;
+    return Math.hypot(Math.max(0, Math.abs(x)-halfSpan), z) > surface.arenaRadius;
+  }
   let inside = false;
   let a = edge.at(-1)!;
   for (const b of edge) {
@@ -168,7 +177,7 @@ export function installGroundAim(
       if (walls) blockers.push(...walls);
     }
     const surface: AimSurface = {
-      pvp, origin, dungeon, obstacles: pvp?.arena?.pillars ?? blockers,
+      pvp, origin, dungeon, event: ctx.event, obstacles: pvp?.arena?.pillars ?? blockers,
       arenaRadius: pvp?.arena?.radius ?? ctx.arenaRadius ?? 28,
     };
     const point = cursor && onGround(scene, cursor.x, cursor.y, pvp);

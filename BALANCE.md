@@ -109,7 +109,7 @@ For two heroes, each opening Molten Giant has 380 HP. In Naxxramas, the party ch
 
 The server reads the roster, attack shapes and encounter schedule from [the game data](server/app/game_data/). Numbers in the original MVP notes below describe an earlier design.
 
-- The [50 encounter templates](server/app/game_data/waves.json) draw from 18 regular enemies and seven bosses. Every fifth wave has a boss. A Bellwing accompanies the first boss, then appears in waves 8, 13 and every fifth wave thereafter. Its interruptible four-second Mending Chime restores up to 65 HP to a wounded ally within range and sight. The ten-second cooldown starts with the cast.
+- The [50 encounter templates](server/app/game_data/waves.json) draw from 18 regular enemies and seven bosses. Earthsplit introduces two more elemental enemies. Every fifth wave has a boss. A Bellwing accompanies the first boss, then appears in waves 8, 13 and every fifth wave thereafter. Mending Chime restores up to 110 HP after 2.4 seconds, with a 5.5-second cooldown. The Hollow Oracle restores up to 32% of an ally’s maximum HP after 1.65 seconds, with a 5.2-second cooldown. Both casts can be interrupted, require range and sight at completion, and start their cooldown on cast.
 - After wave 50 the schedule loops through templates 16–50. Each ascent changes the marching order, fills smaller veteran packs to 12 with specialists and rotates through all six guest bosses before repeating a pairing. A solo boss borrows the guest's opening pattern. In a twin fight the guest joins the battle.
 - The map layout, regular formations, elite slots and patrol routes are independent of loot and critical-hit rolls. At a given party size, wave 17 always starts with the same Briar Guard formation. Spawns have fixed alternate positions if players or survivors occupy their normal spots on the rim.
 - Each additional participant increases regular pack size by roughly 25% up to 20 living enemies and adds 40% of the solo health allocation. Boss health scales linearly with party size. Companions count toward these increases. Spectators and disconnected players do not count at wave start. The XP divisor stops increasing at six participants.
@@ -135,6 +135,29 @@ The server reads the roster, attack shapes and encounter schedule from [the game
 - [Enemy attacks](server/app/game_data/enemy_attacks.json) use a fixed windup, at least 0.95 seconds. The server checks the center of each player's feet against the displayed circle, ring or round-ended lane at impact. Overlapping shapes in the same cast hit once. Stuns and caster deaths cancel pending attacks. A Plague Cultist's curse only ticks after the initial marked area connects.
 - Below half health, boss special cooldowns shorten by 26%. The four new bosses also add a move to their rotation. A short counterplay hint accompanies each special. Arena surges warn for 2.6 seconds in the Caldera and Tide arenas, cap at 1,080 raw damage against the party and 120 against enemies, and wait for boss specials to resolve. Caldera rotates lava fissures, volcanic vents and crossing faults. Tide rotates a breaking wave, a whirlpool with a safe eye and a lightning cluster. The wave travels for 2.4 seconds after the warning and can hit each player once. The existing 9 to 15 second schedule is unchanged.
 
+### Wave boss mechanics
+
+The [seven bosses](server/app/game_data/bosses.json) keep their regular attacks. Their [signature moves](server/app/wave_bosses.py) run on separate cooldowns. In twin fights each boss waits for the other's special to finish, including linked attacks, rewind, landing and the drake's flight. Tanks can redirect the next attack through threat. Direction and ground targets lock when a cast starts.
+
+| First wave | Boss | Counterplay |
+|---|---|---|
+| 5 | Neris | Geysers erupt after 1.95 seconds. Step out of the jets or fly up to 8 m across the room. Keep clear of the 2.65 m landing circles. After 1.25 seconds each landing hits the thrown hero and nearby allies. Overlapping crashes deal a single hit. |
+| 10 | Arena Overlord | Turn him away from the party. Crown Cleaver covers 112° out to 56 m. The marked target takes 35% of the usual hit. Everyone else should get behind him before the 1.55-second windup ends. The cleave has a 2.85-second cooldown. |
+| 15 | Vael | At half health, the drake takes flight for nine seconds. Bows, wands, ranged spells and ranged companions can still hit him. Melee fighters can switch to the other boss. Clear the 5.5 m landing zone during Thunderfall. |
+| 20 | Thorn King | At 70% health the king summons two Heartwood Guards, each with 14% of his maximum health. Both must die to break his immunity to party attacks and arena hazards. The guards award no additional XP. |
+| 30 | Aurea | Total Eclipse leaves a single safe circle with a 7 m radius near the middle. Run into it before the 5.85-second cast ends. Its location changes with each eclipse. |
+| 40 | Nyx | Gravity Well pulls heroes toward the hydra at 2.2 m/s. Run outward or jump to escape the current. The core hits within 6.8 m after 3.65 seconds. |
+| 50 | Orin | Time Lock records the party's positions. Leave the marks within 2.4 seconds. The spell then rewinds each marked survivor to their original position. Move again before the larger Paradox circles detonate 2.2 seconds later. |
+
+### Raid healing
+
+| Enemy spell | Healing per cast | Cast time | Cooldown |
+| --- | ---: | ---: | ---: |
+| Flamewaker Priest · Dark Mending | 90 HP | 2.4 s | 6.5 s |
+| Flamewaker Healer · Greater Heal | 85 HP | 2.5 s | 7 s |
+| Naxxramas · Greater Heal | 108 HP | 2.2 s | 5 s |
+| Ghostlight · Soul Wick | 115 HP | 2.25 s | 5.5 s |
+
 ### Special waves
 
 The [schedule](server/app/encounters.py) uses the actual wave number across ascents. These four encounters split the original formation's total XP among the replacement enemies.
@@ -148,9 +171,27 @@ The [schedule](server/app/encounters.py) uses the actual wave number across asce
 
 [Mirror Wave and Challengers](server/app/wave_duel.py) use arena targeting and combat on the current map. The party keeps its co-op builds. Arena surges pause for these encounters.
 
+### Changing terrain and Veyra
+
+[Wave events](server/app/wave_events.py) repeat every 20 waves. The terrain rotates by 2.4 radians on each repeat except for the horizontal expansion of Earthsplit. Lava and fissures take 2.5 seconds to arm. Jumping, Heroic Leap and standing on a high rock avoid contact damage. The flood carries airborne heroes too. Cover returns at the start of the break.
+
+| First wave | Event | Rules |
+|---|---|---|
+| 2 | High tide | Over 4.2 seconds a breaker crosses 30 m, carrying heroes, summons, enemies and pickups onto land. The dry edge then moves between 2 and 6 m beyond the center. All units stay at least 0.75 m inland. The first flood has no damaging surges. Later floods use the Tide warnings. |
+| 7 | Veyra, the Skyfire | Survive 60 seconds with no cover. Veyra scatters shots, then switches to spirals at 16 seconds, fans at 33 and alternating patterns at 48. A Renewal bloom appears 5 m from the center at 16 and 33 seconds. Each uses the usual ten-second healing effect. |
+| 8 | Cinder peaks | Three lava pools pulse between 3.5 and 7 m in radius. Lava hits heroes for 7.5% of maximum health. Eruptions have separate warnings. |
+| 12 | The Sundering | Six radial fissures start 4 m from the center and expand from 0.67 to 1.75 m on either side of their axes. Contact costs heroes 10.5% of maximum health. |
+| 13 | Earthsplit | The halves separate by 8 m each over 3.2 seconds, exposing a 16 m strip of playable basalt. A fire elemental at (0, 8) and an earth elemental at (0, −8) rise at 3.2, 8 and 13 seconds. Each pair takes 0.8 seconds to emerge. These six enemies replace six pack slots and share the regular health and XP budgets. The wave waits for the last pair even if the opening group dies early. |
+| 17 | Frost gates | Fourteen crystals split the arena into lanes. They block movement and sight. Once fully formed at 2.5 seconds, the 8 m wide central lane gives heroes 65% more movement speed. |
+| 18 | Elderwood | Nine ancient trees grow over 2.5 seconds. A healing zone with a 3 m radius circles the center at 6 m distance and 0.36 radians per second. It restores 4.5% maximum health per second to each hero inside. |
+
+Lava and fissures hit the same unit at most once every 1.15 seconds. Enemies take 11.5% of maximum health before armor. Environmental kills award the usual party XP. There are no additional arena surges during The Sundering or Veyra's flight.
+
+Veyra replaces the regular pack. Volleys grow from 9 to 12 shots, with at least 0.35 seconds between volleys. Shots arm after 0.65 seconds and hit within 0.68 m of the player's feet. Aim locks on release. A hit grants one second of protection against other fireballs. Damage starts at 5.5% of maximum health before mitigation and rises by 0.5 percentage points per repeat up to 7.5%. The timer pauses when the last human disconnects. If anyone survives, the group receives the replaced pack's XP once, including fallen allies. The flight awards no boss kill or boss loot.
+
 ### Wave pickups
 
-[Pickups](server/app/wave_pickups.py) can drop in regular packs, Horde and Hold the line. Eligible waves roll a one-in-three chance. A successful roll picks one of the first three deaths while another enemy remains. At most one item drops per wave and the next wave skips the roll. Boss waves, class duels, raids and PvP do not spawn pickups.
+[Pickups](server/app/wave_pickups.py) can drop in regular packs, Horde and Hold the line. Eligible waves roll a one-in-three chance. A successful roll picks one of the first three deaths while another enemy remains. At most one random item drops per wave and the next wave skips the roll. Boss waves, class duels, raids and PvP do not roll for drops. Veyra's two guaranteed blooms are independent of these rolls.
 
 The item stays on the ground for 25 seconds, including breaks. After 450 ms the nearest living human player within 1.4 m and line of sight collects it. Different effects stack. Picking up the same effect refreshes its duration. Active effects survive a wave transition and expire on death.
 

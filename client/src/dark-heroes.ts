@@ -1,3 +1,4 @@
+import { coronet } from "./regalia";
 import { buildWarden } from "./warden";
 import { buildImp } from "./imp";
 import { TransformNode } from "@babylonjs/core";
@@ -214,6 +215,7 @@ export function darkArmor(body: TransformNode, neck: TransformNode, lock = true)
     0.034,
   );
   jewel(h, 0, 0.137, -0.266, 0.041, light);
+  coronet(h, lock?"warlock":"deathknight");
   h.finish();
 }
 export function abyssRobe(root: TransformNode) {

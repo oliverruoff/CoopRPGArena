@@ -1,8 +1,11 @@
+import { engraving } from "./field-engraving";
+import { visuals } from "./visuals";
 import { Mesh, RawTexture, Scene, ShaderMaterial, Texture, Vector3, Vector4, VertexData } from "@babylonjs/core";
 import { clipSightRay, type Obstacle } from "./sight";
 import type { NaxxSurface } from "./naxx-layout";
 import { battlegroundSurface } from "./emberfall";
 import type { PvpState } from "./pvp-mode";
+import type { WaveEvent } from "./wave-events";
 import { terraceSurface, type Terraces } from "./pvp-moonwake-surface";
 
 export type Point = { x: number; z: number };
@@ -11,6 +14,7 @@ export type AimSurface = {
   obstacles: Obstacle[];
   dungeon?: NaxxSurface;
   arenaRadius: number;
+  event?: WaveEvent;
   pvp?: PvpState;
 };
 
@@ -41,8 +45,10 @@ varying vec3 ground;
 uniform vec3 origin;
 uniform vec4 aim;
 uniform vec4 terrace;
+uniform vec4 land;
 uniform float incline;
-uniform float reach, arena, clock, ready;
+uniform float reach, arena, clock, ready, ornate;
+${engraving}
 uniform sampler2D limits;
 float stroke(float dist, float width){
   return 1.-smoothstep(.0,width,abs(dist));
@@ -69,7 +75,9 @@ void main(){
   vec2 offset=p-aim.xy;
   float r=length(offset), ring=r-aim.z;
   if(dist>reach+.12 && ring>.42) discard;
-  if(arena>0. && length(p)>arena) discard;
+  // Match the exact pointer test. The dry half-plane is clipped at the
+  // wavefront, and the rift stretches the disc along a horizontal segment.
+  if(arena>0. && (dot(p,land.xy)<land.z || length(vec2(max(0.,abs(p.x)-land.w),p.y))>arena)) discard;
 
   bool blocked=false;
   if(terrace.x>0.) blocked=crossesTerrace(terrace.z)||crossesTerrace(-terrace.z);
@@ -111,6 +119,14 @@ void main(){
     float center=aim.w>0.?max(stroke(r-.35,.09),stroke(r,.12)):
       stroke(abs(offset.x)-abs(offset.y),.145)*step(r,.54);
     float line=max(center,max(inner,max(brackets,rim)));
+    if(ornate>.5){
+      vec2 mark=inlay(offset,r,-ring,aim.z,0.,vec2(0.),clock,1.);
+      line=max(line,mark.x+.75*mark.y);
+      // A second moving wave converges on the cursor to identify it
+      // among persistent spells without changing the usable radius.
+      float sweep=fract(clock*.72);
+      line=max(line,.57*stroke(r-aim.z*(1.-sweep),.16)*sin(sweep*3.14159));
+    }
     float glow=stroke(ring,.4)*(.32+.20*pulse);
     color=mix(ink,vec3(1.),.72*line);
     alpha=max(alpha,min(1.,line+glow+.26*step(ring,0.)));
@@ -145,7 +161,7 @@ function makeSurface(scene: Scene, boundary?: Point[], dungeon?: NaxxSurface) {
     });
     panel(0, 18, -4, 5, 4, 5);
     for (const x of [-7, 7]) for (const side of [-1, 1]) panel(x, 2.3, side*4, 5, side*10, 0);
-  } else panel(0, 32, -32, 0, 32, 0);
+  } else panel(0, 36, -32, 0, 32, 0); // Full 28 m disc with up to 8 m of rift on each side.
   const data = new VertexData();
   data.positions = positions;
   data.indices = indices;
@@ -159,10 +175,11 @@ export function createGroundField(scene: Scene) {
   const bytes = new Uint8Array(samples*4);
   const caster = new Vector3();
   const cursor = new Vector4();
+  const land = new Vector4();
   const limits = RawTexture.CreateRGBATexture(bytes, samples, 1, scene, false, false, Texture.NEAREST_SAMPLINGMODE);
   const material = new ShaderMaterial("ground-placement-ink", scene, { vertexSource, fragmentSource }, {
     attributes: ["position"],
-    uniforms: ["worldViewProjection", "origin", "aim", "reach", "arena", "clock", "ready", "terrace", "incline"],
+    uniforms: ["worldViewProjection", "origin", "aim", "reach", "arena", "clock", "ready", "terrace", "incline", "land", "ornate"],
     samplers: ["limits"],
     needAlphaBlending: true,
   });
@@ -210,11 +227,16 @@ export function createGroundField(scene: Scene) {
         }
         limits.update(bytes);
       }
+      const event = surface.event;
+      if (event?.kind === "flood") land.set(Math.cos(event.angle), Math.sin(event.angle), event.value, 0);
+      else land.set(0, 0, 0, event?.kind === "rift" ? event.value : 0);
       material.setVector3("origin", caster.set(x, y, z))
+        .setVector4("land", land)
         .setVector4("aim", cursor.set(point?.x ?? 0, point?.z ?? 0, point ? radius : -1, valid ? 1 : 0))
         .setFloat("arena", valley ? 0 : boundary ? -1 : arenaRadius)
         .setFloat("reach", reach)
         .setFloat("ready", ready ? 1 : 0)
+        .setFloat("ornate", visuals.runes ? 1 : 0)
         .setFloat("clock", (performance.now() / 1000) % 200);
     },
   };

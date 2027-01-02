@@ -1,9 +1,12 @@
+import { visualDefaults } from "./visuals";
 import { isRaidMode } from "./raid-campaign";
 import { targetingHelp } from "./action-keys";
 
 const key = "sunfall-settings";
 export const mobileGraphics = matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0 && innerWidth <= 1100;
 const defaults = {
+  ...visualDefaults,
+  performanceMeter: false,
   shadows: !mobileGraphics,
   lighting: !mobileGraphics,
   master: 100,
@@ -17,6 +20,7 @@ const defaults = {
   autoWalk: false,
 };
 export const settings = { ...defaults };
+const toggles = ["shadows","lighting","world","runes","gear","motion","adaptive","shake","performanceMeter","arcHud","autoWalk"] as const;
 let guestSettings: typeof settings | undefined;
 let refreshControls: () => void;
 
@@ -37,12 +41,9 @@ try {
     if (typeof saved[name] === "number")
       settings[name] = Math.max(name === "scale" ? 55 : 0, Math.min(100, saved[name]));
   }
-  if (typeof saved.shadows === "boolean") settings.shadows = saved.shadows;
-  if (typeof saved.lighting === "boolean") settings.lighting = saved.lighting;
-  if (typeof saved.adaptive === "boolean") settings.adaptive = saved.adaptive;
-  if (typeof saved.shake === "boolean") settings.shake = saved.shake;
-  if (typeof saved.arcHud === "boolean") settings.arcHud = saved.arcHud;
-  if (typeof saved.autoWalk === "boolean") settings.autoWalk = saved.autoWalk;
+  for (const name of toggles) {
+    if (typeof saved[name] === "boolean") settings[name] = saved[name];
+  }
 } catch {
   /* Ephemeral storage is fine for a guest. */
 }
@@ -86,7 +87,13 @@ export function installSettings({ apply, opened, syncProfile, openProfile, vote 
     <label><input id="setting-adaptive" type="checkbox" ${settings.adaptive ? "checked" : ""}> Adapt resolution and effects in combat</label>
     <label><input id="setting-shadows" type="checkbox" ${settings.shadows ? "checked" : ""}> Dynamic shadows</label>
     <label><input id="setting-lighting" type="checkbox" ${settings.lighting ? "checked" : ""}> Spell lighting & glow</label>
+    <label><input id="setting-world" type="checkbox" ${settings.world ? "checked" : ""}> Scenery details</label>
+    <label><input id="setting-gear" type="checkbox" ${settings.gear ? "checked" : ""}> Armor & weapon glow</label>
+    <label><input id="setting-runes" type="checkbox" ${settings.runes ? "checked" : ""}> Ornate ground indicators</label>
+    <label><input id="setting-motion" type="checkbox" ${settings.motion ? "checked" : ""}> Motion trails</label>
     <label><input id="setting-shake" type="checkbox" ${settings.shake ? "checked" : ""}> Camera shake</label>
+    <h3>Interface</h3>
+    <label><input id="setting-performanceMeter" type="checkbox" ${settings.performanceMeter ? "checked" : ""}> FPS & server latency</label>
     <label><input id="setting-arcHud" type="checkbox" aria-label="ArcHUD" aria-describedby="arcHudDescription" ${settings.arcHud ? "checked" : ""}> ArcHUD<br>
       <small id="arcHudDescription">Show your health and resource, target health and cast progress as arcs around your hero.</small></label>
     <h3>Controls</h3>
@@ -158,12 +165,11 @@ export function installSettings({ apply, opened, syncProfile, openProfile, vote 
     if (id) {
       settings[id] = el.valueAsNumber;
       el.parentElement!.querySelector("output")!.value = el.value + "%";
-    } else if (el.id === "setting-adaptive") settings.adaptive = el.checked;
-    else if (el.id === "setting-shadows") settings.shadows = el.checked;
-    else if (el.id === "setting-lighting") settings.lighting = el.checked;
-    else if (el.id === "setting-arcHud") settings.arcHud = el.checked;
-    else if (el.id === "setting-autoWalk") settings.autoWalk = el.checked;
-    else settings.shake = el.checked;
+    } else {
+      const toggle = toggles.find(name => el.id === "setting-" + name);
+      if (!toggle) return;
+      settings[toggle] = el.checked;
+    }
     try {
       if (!guestSettings) localStorage.setItem(key, JSON.stringify(settings));
     } catch {

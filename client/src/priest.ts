@@ -1,3 +1,4 @@
+import { coronet } from "./regalia";
 import type { TransformNode } from "@babylonjs/core";
 import { Sculpt, type Point } from "./sculpt";
 import { sides, jewel, pale } from "./hero-head";
@@ -223,6 +224,7 @@ function mask(neck: TransformNode) {
     0.186,
     sky,
   );
+  coronet(s, "priest");
   s.finish();
 }
 

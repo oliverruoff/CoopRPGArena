@@ -21,6 +21,7 @@ export function gameMusic(state: MusicState, pvp: boolean, raid: boolean): Cue |
     return { track, mood: wave.nextWaveIn ? "rest" : "battle" };
   }
   if (wave.state === "break") return { track: "sunfall", mood: "rest" };
+  if (wave.special === "skyfire") return { track: "score-storm_drake", mood: "boss" };
   if (!wave.boss) return { track: "sunfall", mood: "battle" };
   if (!raid) {
     if (wave.special === "twinBoss") return { track: "score-twinBoss", mood: "boss" };
@@ -33,7 +34,8 @@ type Loop = { source: AudioBufferSourceNode; gain: GainNode; retire?: number };
 const samples = [
   "parry","guard","wolf","mark","flay","cyclone","wild","grounding","spirits","freedom","kings","pact","army","circle","whip",
   "release", "warbow", "draw", "steel", "radiance", "shade", "ember", "frost", "storm", "beast", "level-up", "arena-lava", "arena-tide", "arena-eruption", "arena-fault", "arena-tempest", "arena-maelstrom"] as const;
-export type Sample = typeof samples[number];
+const worldSounds = ["skyfire", "sundering", "flood", "caldera", "rift", "emergence", "glacier", "grove"] as const;
+export type Sample = typeof samples[number] | typeof worldSounds[number];
 
 export class Soundtrack {
   readonly announcer?: Announcer;
@@ -55,7 +57,7 @@ export class Soundtrack {
   private voices = 0;
   private decoder = typeof OfflineAudioContext !== "undefined" ? new OfflineAudioContext(2, 1, 32000) : null;
 
-  constructor(private ctx: AudioContext, private cue: () => Cue | null, private pve: boolean) {
+  constructor(private ctx: AudioContext, private cue: () => Cue | null, private mode: "pvp" | "raid" | "waves") {
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -13;
     limiter.knee.value = 10;
@@ -115,13 +117,16 @@ export class Soundtrack {
   mix(music: number, effects: number, voice: number, master = 100) {
     this.master.gain.setTargetAtTime(master / 100, this.ctx.currentTime, .012);
     this.announcer?.volume(voice);
-    if (this.announcer && voice) for (const name of this.pve ? [...calls, ...arenaCalls] : arenaCalls) void this.load("announcer/" + name);
+    if (this.announcer && voice) for (const name of this.mode === "pvp" ? arenaCalls : [...calls, ...arenaCalls]) void this.load("announcer/" + name);
     const now = this.ctx.currentTime;
     this.effectsOn = !!effects;
     this.musicOn = !!music;
     this.effects.gain.setTargetAtTime(effects / 100, now, .025);
     this.music.gain.setTargetAtTime(music / 100 * .71, now, .07);
-    if (effects) for (const sample of samples) void this.load("fx-" + sample);
+    if (effects) {
+      for (const sample of samples) void this.load("fx-" + sample);
+      if (this.mode === "waves") for (const sample of worldSounds) void this.load("fx-" + sample);
+    }
     this.update();
   }
 

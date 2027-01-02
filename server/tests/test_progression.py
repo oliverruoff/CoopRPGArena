@@ -68,6 +68,10 @@ def test_real_wave_rewards_reach_level_60_in_the_endless_chapters(size):
     for wave in range(1, 81):
         if wave > 1:
             game._start_wave_locked(wave)
+        if game.wave.get("special") == "skyfire":
+            game.wave_event.tick(game, game.wave_event.start + 60)
+        if game.wave_event and game.wave_event.reserves:
+            game.wave_event.release_pairs(game, game.wave_event.start + 13)
         for key in list(game.enemies):
             game._kill_enemy_locked(key)
         if wave == 50:

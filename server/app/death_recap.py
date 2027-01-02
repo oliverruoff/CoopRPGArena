@@ -12,6 +12,7 @@ ATTACK_NAMES = {
     "boss_fault": "Sundering Fist", "boss_fork": "Forked Lightning",
     "arena_lava": "Lava fissure", "arena_tide": "Breaking wave", "arena_vines": "Thorn rush",
     "arena_eruption": "Volcanic vents", "arena_fault": "Fault lines", "arena_tempest": "Stormcall",
+    "arena_skyfire": "Skyfire", "arena_volcano": "Molten pool", "arena_sundering": "Magma rift",
     "mc_reflected": "Reflected Spell", "mc_pyro_burn": "Pyroblast",
 }
 PETS = {

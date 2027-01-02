@@ -1,3 +1,4 @@
+import { coronet } from "./regalia";
 import type { TransformNode } from "@babylonjs/core";
 import { Sculpt, type Point } from "./sculpt";
 import { sides } from "./hero-head";
@@ -138,6 +139,7 @@ function visor(root: TransformNode) {
     ],
     [0.002, 0.013, 0.014, 0.002],
   );
+  coronet(s, "paladin");
   s.finish();
 }
 

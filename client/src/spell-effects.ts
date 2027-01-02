@@ -1,3 +1,4 @@
+import { visuals } from "./visuals";
 import type { Danger } from "./danger";
 import { Scene, TransformNode, Vector3 as V } from "@babylonjs/core";
 import { spriteBatch, Stamp as S } from "./spell-atlas";
@@ -19,6 +20,7 @@ export function spellEffects(scene: Scene, small: boolean) {
   const vortex = frostVortex(scene,small);
   const { draw, ray } = batch;
   const live: Sequence[] = [];
+  const portents = new Map<TransformNode, Danger>();
   const fields = new Map<TransformNode, { type: string; r: number }>();
   const limit = small ? 28 : 80;
   function add(life: number, paint: Sequence["paint"]) {
@@ -27,8 +29,8 @@ export function spellEffects(scene: Scene, small: boolean) {
   }
   let active = false;
   scene.onBeforeRenderObservable.add(() => {
-    if (!active && !live.length && !fields.size) return;
-    active = !!(live.length || fields.size);
+    if (!active && !live.length && !fields.size && !portents.size) return;
+    active = !!(live.length || fields.size || portents.size);
     const now = performance.now();
     batch.begin();
     // Draw the gameplay boundaries first, even during heavy burst damage.
@@ -47,6 +49,7 @@ export function spellEffects(scene: Scene, small: boolean) {
         true,
       );
     }
+    if (visuals.runes) for (const [root,zone] of portents) crown(root,zone,now*.001);
     for (let i = live.length - 1; i >= 0; i--) {
       const t = (now - live[i].start) / live[i].life;
       if (t >= 1) live.splice(i, 1);
@@ -525,6 +528,13 @@ export function spellEffects(scene: Scene, small: boolean) {
       arrows = type === "volley";
     const c = fieldColor(type);
 
+    if (visuals.runes) {
+      draw(S.Rune, p.x, p.y+.069, p.z, r*.94, r*.94, c, .52, time*.37, true);
+      for (let i=0; i<8; i++) {
+        const a=i*tau/8+time*.37;
+        draw(S.Star,p.x+Math.cos(a)*r*.9,p.y+.09,p.z+Math.sin(a)*r*.9,.27,.15,c,.88,-a,true);
+      }
+    }
     draw(S.Vortex, p.x, p.y + 0.066, p.z, r, r, c, 0.42, -time * 0.72, true);
     const n = num(stars ? 39 : 28);
     for (let i = 0; i < n; i++) {
@@ -544,6 +554,38 @@ export function spellEffects(scene: Scene, small: boolean) {
         draw(S.Spark, x, y + 0.32, z, 0.13, 0.86, c, f, stars ? 0.25 : 0);
         if (!arrows) draw(S.Mist, x, p.y + 0.24, z, 0.94, 0.58, c, f * 0.35, i + t);
       }
+    }
+  }
+  // Keep the 3D parts of warnings in the existing sprite batch. Any
+  // interrupted cast loses its particles along with the ground mesh.
+  function portent(root: TransformNode, zone: Danger) {
+    if (!/^boss_(geyser|crash|time_lock|paradox|eclipse|vortex|dive)$/.test(zone.abilityId || "")) return;
+    portents.set(root,zone);
+    root.onDisposeObservable.addOnce(() => portents.delete(root));
+  }
+  function crown(root: TransformNode, zone: Danger, time: number) {
+    const {x,z}=root.position, key=zone.abilityId;
+    const eclipse=key==="boss_eclipse", gravity=key==="boss_vortex";
+    const clock=key==="boss_time_lock" || key==="boss_paradox";
+    const tint=eclipse ? 0xffc457 : clock ? 0xf6a7ff : gravity ? 0xa53eff : 0x66efff;
+    const rim=zone.innerRadius || zone.radius;
+    const steps=num(eclipse ? 36 : 20);
+    const p=sat(1-((root.metadata?.remaining ?? 0)-(time-(root.metadata?.sampleTime ?? time)))/(zone.duration||1));
+    for(let i=0;i<steps;i++){
+      const u=(rand(i)+time*(clock?.77:.95))%1;
+      const a=i*tau/steps+(gravity ? u*3.1 : clock ? -time : time*.43);
+      const r=gravity ? (1-u)*rim : eclipse ? rim+.17+rand(i+8)*.21 : rim*(.8+.16*rand(i+13));
+      const height=(eclipse?1.5:gravity?1.9:.92)*u;
+      const px=x+r*Math.cos(a),pz=z+r*Math.sin(a);
+      const fade=Math.sin(u*Math.PI)*(.38+p*.52);
+      draw(clock || gravity ? S.Star : S.Spark,px,.09+height,pz,.085,clock?.11:.32,tint,fade,gravity ? a : 0);
+      if(eclipse || i%4===0) draw(S.Halo,px,.16,pz,.6,.54,tint,fade*.56);
+    }
+    if(gravity) draw(S.Vortex,x,.18,z,3.8,3.8,tint,.76,-time*2.7,true);
+    if(clock) draw(S.Rune,x,.11,z,rim*.56,rim*.56,tint,.63,time*.52,true);
+    if(key==="boss_crash" || key==="boss_dive") {
+      const r=rim*(1-p)+.12;
+      draw(S.Wave,x,3.2*(1-p)+.12,z,r,r,tint,.84,time,true);
     }
   }
   function ground(root: TransformNode, type: string, r: number) {
@@ -654,6 +696,17 @@ export function spellEffects(scene: Scene, small: boolean) {
     }
     add(life, t => {
       const fade = 1 - t, flash = sat(1 - t * 3);
+      if (abilityId === "boss_geyser" && visuals.motion) {
+        const crest=5.8*Math.sin(t**.76*Math.PI);
+        for(let i=0;i<num(15);i++){
+          const a=i*2.4+t*2.7;
+          const h=crest*(.64+.48*rand(i));
+          const r=.42+rand(i+12)*t*2.1;
+          const px=x+r*Math.cos(a),pz=z+r*Math.sin(a);
+          draw(S.Shaft,px,h*.5,pz,.36,h*.67,i%3 ? 0x1bbaff : 0xbaffff,.91*fade);
+          draw(S.Mist,px,h,pz,.88,.53,0xafffff,.85*fade,a);
+        }
+      }
       if (span) {
         ray(S.Spark, new V(x,.32,z), new V(x+dx,.32,z+dz), .55*radius, color, flash*1.6);
         if (abilityId === "enemy_volley") {
@@ -796,5 +849,5 @@ export function spellEffects(scene: Scene, small: boolean) {
     });
   }
   return { flight, breath, bolt, chainHeal, holyShock, druidShift, druidFocus, bloom, starfire,
-    impact, flash, ground, step, channel, ascend, crest, surge, pickup, strike, fallingMeteor };
+    impact, flash, ground, step, channel, ascend, crest, surge, pickup, strike, fallingMeteor, portent };
 }

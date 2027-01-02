@@ -795,6 +795,7 @@ def tick_summons(game, player, now, dt, pvp):
             pet.slow_until = pet.slow_percent = 0
         reach = 14 if pet.kind == "image" else 2.7 if pet.kind == "succubus" else 1.9
         valid = [e for e in candidates if e.hp > 0 and target_distance(player, e) < 23
+                 and (pvp or not e.signature or not e.signature.blocked(game, player, pet.ability))
                  and target_distance(pet, e) < 23 and can_see(game, pet, e, pvp)]
         if pet.kind == "ghoul":
             # Spread the pack among nearby victims; keep each ghoul's target between ticks.
@@ -822,9 +823,9 @@ def tick_summons(game, player, now, dt, pvp):
                 z = target.z + math.cos(orbit) * (1.2 + radius)
         if pvp and game.bg and not target:
             x, z = game.bg.follow_owner(game, player, pet, x, z)
-        dist = math.hypot(x - pet.x, z - pet.z)
+        dist, heading = dark.companion_course(game, pet, x, z, pvp)
         if dist > .12:
-            pet.facing = math.atan2(x - pet.x, z - pet.z)
+            pet.facing = heading
             speed = 5.2 if pet.kind in {"image", "ghoul"} else 7
             if pvp and game.bg and not target:
                 speed = max(speed, player.move_speed * 1.15)
@@ -906,6 +907,8 @@ def dash(game, player, ability, ground, now, pvp, cost):
         if not target or target.hp <= 0 or protected(target, now) or (
                 pvp and (not game._is_enemy_locked(player, target) or not visible(player, target, now))):
             return game._reject_cast_locked(player, key, "target")
+        if not pvp and target.signature and target.signature.reject_cast(game, player, key):
+            return
     elif ground is not None:
         coords = ground_coordinates(ground)
         if not coords:

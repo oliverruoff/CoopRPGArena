@@ -1,6 +1,7 @@
 import { Color3, Mesh, MeshBuilder, TransformNode, Vector3 } from "@babylonjs/core";
 import { Sculpt, type Point } from "./sculpt";
 import { buildAscendant } from "./ascendants";
+import { sculptElemental } from "./elementals";
 
 // All dimensions are local to the creature, with -Z forward. Keep one mesh
 // per moving part, including gear, so late packs do not multiply draw calls.
@@ -1220,6 +1221,9 @@ function legs(root: TransformNode, size: number, hip: number, kind: string, base
 }
 
 export function sculptEnemy(root: TransformNode, kind: string, size: number, elite: boolean) {
+  if (kind === "fire_elemental" || kind === "earth_elemental") {
+    return sculptElemental(root, kind === "fire_elemental", size, elite);
+  }
   if (kind === "thornling") size *= 0.82;
   const [base, dark, lit] = palette[kind] || palette.goblin;
   const beast = kind === "runner" || kind === "storm_drake" || kind === "voidstalker";

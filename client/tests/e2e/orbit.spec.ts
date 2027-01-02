@@ -211,7 +211,7 @@ const steeringPose = (page: Page) => page.getByTestId("arena").evaluate(canvas =
   return { lean: node.metadata.lean as number, facing: node.metadata.visualFacing as number };
 });
 
-test("right drag steers a held W immediately, and Ctrl+X shows wave stats", async ({page,request}) => {
+test("right drag steers a held W immediately, and Ctrl+Y shows wave stats", async ({page,request}) => {
   let direction: {x:number; z:number} | undefined;
   page.on("websocket", ws => ws.on("framesent", ({payload}) => {
     const msg = JSON.parse(String(payload));
@@ -220,9 +220,9 @@ test("right drag steers a held W immediately, and Ctrl+X shows wave stats", asyn
   await start(page);
   const hero = async () => Object.values<any>((await (await request.get(api+"/state")).json()).players)[0];
   await page.keyboard.down("Control");
-  await page.keyboard.down("x");
+  await page.keyboard.down("y");
   await expect(page.locator("#liveMatch tbody tr").first()).toBeVisible();
-  await page.keyboard.up("x");
+  await page.keyboard.up("y");
   await expect(page.locator("#liveMatch")).toBeHidden();
   await page.keyboard.up("Control");
   await page.keyboard.down("l");

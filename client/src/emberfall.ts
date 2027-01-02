@@ -5,6 +5,7 @@ import { buildObjectives } from "./emberfall-props";
 import { meadow } from "./emberfall-meadow";
 import { emberfallSurface } from "./emberfall-surface";
 import type { PvpState } from "./pvp-mode";
+import { worldAir } from "./world-air";
 
 type Manifest = {
   lamps:number[][];
@@ -38,6 +39,7 @@ async function loadValley(scene:Scene) {
   daylight.cinders.parent=root;
   const models=new Map<string,TransformNode>();
   const field=meadow(scene,root);
+  const leaves=worldAir(root,"vale");
   for(const draw of manifest.draws) {
     const {key,kind,n}=draw;
     const mesh=new Mesh("emberfall-"+(key||kind),scene);
@@ -79,6 +81,7 @@ async function loadValley(scene:Scene) {
       const bg=state.battleground;
       if(!bg) return;
       const t=performance.now()/1000;
+      leaves(t,camera.target);
       if(state.preparation>0) opening=t;
       const progress=state.preparation>0 ? 0 : Math.min(1,(t-opening)/1.32);
       gates.setEnabled(progress<1);

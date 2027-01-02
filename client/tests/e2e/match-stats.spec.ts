@@ -30,24 +30,31 @@ for (const mode of ["waves", "raid", "pvp"] as const) {
     }
     await expect(page.getByTestId("ability-slot-1")).toBeVisible({timeout:16000});
     const stats = page.locator("#liveMatch");
+    await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", {ctrlKey:true,key:"y",code:"KeyZ"})));
+    await expect(stats).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keyup", {ctrlKey:true,key:"y",code:"KeyZ"})));
+    await expect(stats).toBeHidden();
     await page.keyboard.down("Control");
+    await page.keyboard.down("x");
+    await expect(stats).toBeHidden();
+    await page.keyboard.up("x");
     await page.keyboard.down("Tab");
     await expect(stats).toBeHidden();
     await page.keyboard.up("Tab");
-    await page.keyboard.down("x");
-    await page.keyboard.down("x");
+    await page.keyboard.down("y");
+    await page.keyboard.down("y");
     await expect(stats).toBeVisible();
-    await expect(stats.locator("header small")).toHaveText("Hold Ctrl+X or L");
+    await expect(stats.locator("header small")).toHaveText("Hold Ctrl+Y or L");
     for (const name of ["Last Hits", "Damage Dealt", "Damage Taken", "Healing Done", "Healing Received"]) {
       await expect(stats.getByRole("columnheader", {name})).toBeVisible();
     }
     await page.keyboard.up("Control");
     await expect(stats).toBeHidden();
-    await page.keyboard.up("x");
+    await page.keyboard.up("y");
     await page.keyboard.down("Control");
-    await page.keyboard.down("x");
+    await page.keyboard.down("y");
     await expect(stats).toBeVisible();
-    await page.keyboard.up("x");
+    await page.keyboard.up("y");
     await expect(stats).toBeHidden();
     await page.keyboard.up("Control");
     if (mode === "waves") {

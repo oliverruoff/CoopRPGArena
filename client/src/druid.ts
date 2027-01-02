@@ -1,3 +1,4 @@
+import { coronet } from "./regalia";
 import type { TransformNode } from "@babylonjs/core";
 import { Sculpt, type Point } from "./sculpt";
 import { head, jewel, sides } from "./hero-head";
@@ -59,6 +60,7 @@ export function groveArmor(upper: TransformNode, neck: TransformNode) {
     antler.finish();
   }
   jewel(h, 0, 0.139, -0.185, 0.043, violet);
+  coronet(h, "druid");
   h.finish();
   const s = new Sculpt(upper, "body");
   s.loft(

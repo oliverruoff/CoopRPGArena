@@ -292,7 +292,13 @@ def test_oracle_mend_can_be_interrupted_and_is_capped():
     assert not oracle.casting and ally.hp == ally.max_health * .5
     game._tick_enemy_special_locked(oracle, now + 10)
     game._tick_enemies_locked(now + 13, .05)
-    assert ally.hp == pytest.approx(ally.max_health * .68)
+    assert ally.hp == pytest.approx(ally.max_health * .82)
+    game._tick_enemy_special_locked(oracle, now + 15.19)
+    assert not oracle.casting
+    game._tick_enemy_special_locked(oracle, now + 15.2)
+    assert oracle.casting["duration"] == 1.65
+    game._tick_enemies_locked(now + 17, .05)
+    assert ally.hp == ally.max_health
 
 
 def test_taunt_can_recover_aggro_and_healing_threat_is_shared():
@@ -337,11 +343,14 @@ def test_spectators_do_not_scale_waves_and_enemy_count_stays_bounded():
     for number in range(1, 105):
         larger.enemies.clear()
         larger._start_wave_locked(number)
-        assert 1 <= len(larger.enemies) <= MAX_ENEMIES
+        if number % 20 == 7:
+            assert larger.wave["special"] == "skyfire" and not larger.enemies
+        else:
+            assert 1 <= len(larger.enemies) <= MAX_ENEMIES
         assert larger.wave["boss"] == (number % 5 == 0)
 
 
-@pytest.mark.parametrize("wave", [1, 5, 7, 21, 48, 50, 51])
+@pytest.mark.parametrize("wave", [1, 5, 23, 21, 48, 50, 51])
 def test_each_extra_player_increases_enemy_health_even_in_full_packs(wave):
     previous = 0
     for size in range(1, 7):
@@ -532,7 +541,7 @@ def test_no_map_attacks_during_intro(number):
 
 
 @pytest.mark.parametrize("number,name", [
-    (5, "tide"), (30, "lava"), (7, "tempest"), (8, "eruption"), (17, "maelstrom"), (10, "fault"),
+    (5, "tide"), (30, "lava"), (23, "tempest"), (8, "eruption"), (24, "maelstrom"), (10, "fault"),
 ])
 def test_arena_rotation_preserves_timing_and_hits_once(number, name):
     game, (player,) = party("warrior")
@@ -597,7 +606,7 @@ def test_tide_hits_at_crest_only_once_and_cancels_on_clear():
     assert not game.ground_effects
 
 
-@pytest.mark.parametrize("wave", [5, 30, 7, 8, 17, 10, 20])
+@pytest.mark.parametrize("wave", [5, 30, 23, 8, 24, 10, 20])
 def test_enemies_escape_each_arena_shape_and_do_not_walk_back_in(wave):
     game, (player,) = party("warrior")
     # Keep the stationary target alive through both arena and enemy hits.

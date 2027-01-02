@@ -408,3 +408,8 @@
   #gameSettings #bgDisplay label { padding-block: 7px; margin: 2px 0; }
   #bgDisplay input { width: 20px; height: 20px; vertical-align: middle; }
 }
+
+/* Keep the minimap above both travel buttons even with a row of target buffs. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 350px) {
+  .pvpBattleground #hud #pvpMap:not(.expanded) { width: clamp(44px, 15dvh, 52px); }
+}

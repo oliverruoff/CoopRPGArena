@@ -1,4 +1,6 @@
 import { aqueduct } from "./aqueduct";
+import { Paving } from "./paving";
+import { worldAir } from "./world-air";
 import { updateFoliage } from "./foliage";
 import {
   Color3,
@@ -18,6 +20,11 @@ export const regions = {
   storm:"Storm · Lightning", fault:"Earth · Fault lines", abyss:"Abyss · Maelstrom", eruption:"Ash · Volcanic vents"
 };
 export type Region = keyof typeof regions;
+const fountain = {
+  jungle:new Color3(.36,.88,.14), storm:new Color3(.31,.52,1), fault:new Color3(.94,.56,.11),
+  abyss:new Color3(.73,.24,1), eruption:new Color3(1,.17,.035), grove:new Color3(.04,.77,.68),
+  caldera:new Color3(1,.37,.036), tide:new Color3(.055,.71,1),
+};
 const tint = {
   jungle:new Color3(.48,.84,.42), storm: new Color3(.64,.64,.98), fault:new Color3(.97,.82,.52),
   abyss:new Color3(.69,.53,.88), eruption:new Color3(.91,.53,.46),
@@ -113,6 +120,7 @@ export function createSanctum(scene: Scene, low: boolean) {
   floor.parent = root;
   floor.position.y = -0.78;
   const paving = new StandardMaterial("sunfall slate", scene);
+  const inlay = new Paving(paving,"sanctum");
   paving.diffuseTexture = new Texture("/art/flagstones.jpg", scene);
   paving.specularColor = new Color3(0.035, 0.045, 0.055);
   paving.diffuseColor = tint.grove.clone();
@@ -132,6 +140,7 @@ export function createSanctum(scene: Scene, low: boolean) {
   floor.setVerticesData(VertexBuffer.ColorKind, colors);
 
   const falls = aqueduct(root, low);
+  const mist = worldAir(root,"sanctum",low);
   const seed = MeshBuilder.CreatePolyhedron("firefly", { type: 1, size: 0.052 }, scene);
   seed.parent = root;
   seed.isPickable = false;
@@ -155,6 +164,8 @@ export function createSanctum(scene: Scene, low: boolean) {
     ice += ((region === "tide" || region === "storm" || region === "abyss" ? 1 : 0) - ice) * mix;
     updateFoliage(scene, t % 2000, fire, ice);
     Color3.LerpToRef(paving.diffuseColor, tint[region], mix, paving.diffuseColor);
+    Color3.LerpToRef(inlay.light, fountain[region], mix, inlay.light);
+    mist(t,undefined,inlay.light);
     current.setFloat("element",elements[region])
       .setFloat("time", t % 2000)
       .setFloat("fire", fire)

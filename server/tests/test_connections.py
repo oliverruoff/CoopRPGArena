@@ -482,3 +482,29 @@ async def test_battleground_actor_delta_is_opt_in_private_and_reset_on_rejoin():
     finally:
         await hub.shutdown()
         await asyncio.gather(*tasks)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", [Game, PvPGame])
+async def test_latency_sample_private_one_shot_with_tick_wait(kind):
+    hub = main.Connections(kind())
+    first, second = Socket(), Socket()
+    handlers = [asyncio.create_task(hub.serve(ws)) for ws in (first, second)]
+    try:
+        initial = await first.next_frame()
+        assert "pong" not in initial and "pong" not in await second.next_frame()
+        client = hub.clients[initial["you"]]
+        first.incoming.put_nowait({"type": "ping", "id": 19})
+        async with asyncio.timeout(1):
+            while client.probe is None:
+                await asyncio.sleep(0)
+        await asyncio.sleep(.01)
+        hub.notify()
+        nonce, delay = (await first.next_frame())["pong"]
+        assert nonce == 19 and delay >= 9
+        assert "pong" not in await second.next_frame()
+        hub.notify()
+        assert "pong" not in await first.next_frame()
+    finally:
+        await hub.shutdown()
+        await asyncio.gather(*handlers)

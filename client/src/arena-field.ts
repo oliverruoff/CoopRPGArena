@@ -1,3 +1,5 @@
+import { engraving } from "./field-engraving";
+import { visuals } from "./visuals";
 import { MeshBuilder, Scene, ShaderMaterial, TransformNode, Vector2 } from "@babylonjs/core";
 import { thornRush } from "./thorn-rush";
 import type { Danger } from "./danger";
@@ -39,7 +41,8 @@ void main(){
 }`;
 const fragmentSource = `
 precision highp float;
-uniform float span,radius,inner,kind,age,front,time,arena;
+uniform float span,radius,inner,kind,age,front,time,arena,ornate;
+${engraving}
 varying vec2 p,worldXZ;
 varying float height;
 float hash(vec2 q){
@@ -76,6 +79,12 @@ void main(){
     float bright=max(edge,max(.72*ring,crack*progress));
     vec3 col=mix(base,light,bright);
     float alpha=.22+.17*ribbon+.23*progress+.1*pulse+bright*.68;
+    if(ornate>.5){
+      vec2 mark=inlay(p,d,-sdf,radius,inner,vec2(-span,0.),time,progress);
+      float jewel=clamp(mark.x+.62*mark.y,0.,1.);
+      col=mix(col,light,jewel);
+      alpha+=jewel*.8+.17*strokeAt(sdf,.54);
+    }
     gl_FragColor=vec4(col,min(1.,alpha));
     return;
   }
@@ -153,6 +162,7 @@ export function arenaField(scene: Scene, id: string, zone: Danger, burst: boolea
         "time",
         "front",
         "arena",
+        "ornate",
       ],
       needAlphaBlending: true,
     },
@@ -178,6 +188,7 @@ export function arenaField(scene: Scene, id: string, zone: Danger, burst: boolea
     vines?.(age/(zone.travel || 1));
     shader
       .setFloat("time", now % 200)
+      .setFloat("ornate", visuals.runes ? 1 : 0)
       .setFloat("age", age)
       .setFloat("front", Math.min(1, Math.max(0, age / (zone.travel || 1))));
     if (burst && age >= 1.15) root.dispose(false, true);

@@ -42,6 +42,8 @@ float caustic(vec2 v) {
 export const tilesPixel=`${shared}
 ${fighterCutout}
 uniform sampler2D tiles;
+uniform vec3 colonnade;
+uniform float atmosphere;
 void main() {
   vec2 q=p.xz;
   float r=length(q);
@@ -55,6 +57,20 @@ void main() {
   col+=vec3(.084,.15,.23)*reflection*(.3+marble);
   col+=vec3(.03,.16,.19)*smoothstep(18.,21.,r)*(.78+.36*smudge);
   col+=vec3(.01,.048,.077)*caustic(q*1.46)*smoothstep(14.,21.,r);
+  if(atmosphere>.5){
+    vec2 moon=vec2(1.78,-3.18);
+    vec2 nearest=abs(q)-colonnade.yz;
+    vec2 inner=abs(q)-vec2(colonnade.x,0.);
+    nearest=dot(inner,inner)<dot(nearest,nearest)?inner:nearest;
+    float contact=length(nearest);
+    nearest*=sign(q);
+    float k=clamp(dot(nearest,moon)/dot(moon,moon),0.,1.);
+    float shade=1.-smoothstep(.67,1.62+k*.75,length(nearest-moon*k));
+    col*=1.-.57*shade;
+    col+=vec3(.08,.73,.76)*(1.-smoothstep(1.06,3.05,contact))*(.28+.28*marble);
+    col+=vec3(.73,.27,.39)*smoothstep(14.,21.,r)*smoothstep(.28,.92,smudge)*.36;
+    col+=vec3(.054,.14,.24)*reflection*caustic(q*.52);
+  }
   // Light the two directions of the slopes differently in the overhead view.
   if(p.y>.001 && p.y<summit-.001){
     float z=abs(q.y)-abs(ward);

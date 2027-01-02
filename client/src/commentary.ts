@@ -15,7 +15,7 @@ type Health = { hp?: number; maxHealth?: number };
 type Player = Health & { dead: boolean; spectator?: boolean; classId?: string | null };
 export type Fight = {
   matchState: string;
-  wave: { number: number; state: string; boss?: boolean; survivalRemaining?: number };
+  wave: { number: number; state: string; boss?: boolean; survivalRemaining?: number; event?: {kind:string; batch?:number} };
   players: Record<string, Player>;
   enemies: Record<string, Health & { boss: boolean; phase?: number }>;
 };
