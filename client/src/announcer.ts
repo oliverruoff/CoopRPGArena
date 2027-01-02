@@ -14,6 +14,28 @@ type ArenaCall = `pvp-${string}`;
 export const arenaCalls = ["fight", "first-blood", ...classes, ...ranks].map((name): ArenaCall => `pvp-${name}`);
 export type Call = EventCall | CommentaryCall | ArenaCall;
 
+// Measured against the other announcer takes, with a little headroom for
+// MP3 peaks. Match the names before stitching them to the PvP streak lines.
+const trimDb: Partial<Record<Call, number>> = {
+  elementals: -2, flood: -2.5, glacier: -2.8, grove: -2.7, hold: -1.1,
+  rift: -2.7, skyfire: -2.7, sundering: -2.7, volcano: -3.2,
+  "pvp-deathknight": -1.5, "pvp-dominating": -1.3, "pvp-druid": -2.4,
+  "pvp-hunter": -3, "pvp-legendary": -1.6, "pvp-mage": -2.7,
+  "pvp-paladin": -3.2, "pvp-priest": 2.1, "pvp-rogue": -2.3,
+  "pvp-shaman": -1.5, "pvp-unstoppable": -1.5, "pvp-warlock": -4.6, "pvp-warrior": -2.7,
+};
+
+/** Apply once to a new decode, before any source has acquired its channels. */
+export function balanceCall(name: string, buffer: AudioBuffer) {
+  const db = trimDb[name as Call];
+  if (!db) return;
+  const gain = 10 ** (db / 20);
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    const data = buffer.getChannelData(channel);
+    for (let i = 0; i < data.length; i++) data[i] *= gain;
+  }
+}
+
 // One lane for both the banner and voice across all classes and ranks.
 // Drop skipped milestones instead of playing a backlog after a team fight.
 export class KillCallouts {

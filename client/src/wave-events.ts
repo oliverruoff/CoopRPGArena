@@ -21,7 +21,7 @@ export function createWaveEvents(scene: Scene, low: boolean, impact: (amount: nu
   let dragon: ReturnType<typeof createSkyfire> | undefined;
   let floor: ReturnType<typeof terrain[keyof typeof terrain]> | undefined;
   let previous: WaveEvent | undefined;
-  let waveNumber = 0, release = 0, fired = 0, lastSound = 0;
+  let waveNumber = 0, release = 0, fired = 0, lastSound = 0, dragonBeat = 0;
 
   function reset() {
     dragon?.dispose();
@@ -45,7 +45,9 @@ export function createWaveEvents(scene: Scene, low: boolean, impact: (amount: nu
         if (!release) {
           release = now;
           if ("splash" in floor) floor.splash([], actors);
-          sound?.play(previous.kind === "flood" ? "arena-tide" : "arena-fault", .36, .86);
+          const releaseCue = previous.kind === "flood" ? "arena-tide" : previous.kind === "glacier" ? "icebreak"
+            : previous.kind === "grove" ? "wild" : previous.kind === "volcano" ? "earth" : "arena-fault";
+          sound?.play(releaseCue, .37, .88);
         }
         const t = (now - release) / 1500;
         if (t < 1) {
@@ -68,6 +70,16 @@ export function createWaveEvents(scene: Scene, low: boolean, impact: (amount: nu
     if (event.kind === "skyfire") {
       dragon ??= createSkyfire(scene, low);
       dragon.update(elapsed, event.volleys);
+      // The shoulder in skyfire.ts drives a downstroke every 2π / 4.2 s.
+      // Use the last frame, not the last network snapshot, to cross that beat.
+      // The gust peaks ~340 ms after launch at the dragon's playback rate.
+      const beat = Math.floor(((elapsed + .34) * 4.2 - 2.85) / (Math.PI * 2));
+      if (previous?.kind === "skyfire" && beat > dragonBeat) {
+        const yaw = (scene.activeCamera as ArcRotateCamera).alpha;
+        const pan = .56 * Math.cos(elapsed * .36 - yaw);
+        sound?.play("wing", .27, .82 + .05 * Math.sin(elapsed), 0, pan);
+      }
+      dragonBeat = beat;
       if (previous?.kind === "skyfire" && event.stage > previous.stage) {
         sound?.play("skyfire", .58, 1 + .07 * event.stage);
         impact(.22, 380);
@@ -78,7 +90,7 @@ export function createWaveEvents(scene: Scene, low: boolean, impact: (amount: nu
         if (elapsed - fired < .18 && elapsed - lastSound > .68) {
           // Pan the release relative to the camera, including free orbit.
           const yaw = (scene.activeCamera as ArcRotateCamera).alpha;
-          sound?.play("ember", .21, 1.15 + event.stage * .09, 0,
+          sound?.play("fireball", .31, .87 + event.stage * .08, 0,
             (shot[2] * Math.cos(yaw) - shot[1] * Math.sin(yaw)) / 18, "dragon-breath");
           lastSound = elapsed;
         }
@@ -99,7 +111,7 @@ export function createWaveEvents(scene: Scene, low: boolean, impact: (amount: nu
         impact(.46, 410);
       }
       if (previous?.kind === "grove" && event.kind === "grove" && previous.strength < 1 && event.strength === 1)
-        sound?.play("radiance", .58, 1.16);
+        sound?.play("wild", .41, 1.04);
       // The next crest should be audible even when it approaches from behind.
       if (previous && previous.kind === event.kind && elapsed - lastSound > 5 &&
           previous.value < event.value) {

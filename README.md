@@ -272,6 +272,12 @@ Unter **Settings → Interface → FPS & server latency** blendest du Bildrate u
 
 In **Endless Waves** hat jeder der sieben regulären Bosse sein eigenes Musikstück. Veyras Flug begleitet das Thema des Storm Drake. Bei zwei Bossen spielt [Two Thrones at War](client/public/audio/score-twinBoss.mp3). Auch die fünf PvP-Arenen und die beiden Schlachtfelder haben jeweils ein eigenes Thema. Vor dem Öffnen der Tore hörst du die Musik leiser.
 
+[52 Sekunden Sounddesign anhören](media/sound-design.mp3) · Die Hörprobe kombiniert Donner, Feuer, Eis und Waffentreffer mit Ausschnitten aus allen drei neuen Instrumentalstücken.
+
+Die Horden und die anschließende Verteidigung teilen sich [Breakline](client/public/audio/score-breakline.mp3). Beim Spiegelkampf, auf brechendem Boden und auf dem Gletscher setzt [Nightfall](client/public/audio/score-nightfall.mp3) ein. [Blackglass](client/public/audio/score-blackglass.mp3) begleitet die Herausforderer, die Spreizungszone und spätere Vulkanausbrüche. Das nächste Stück blendet erst ein, wenn der Browser es abspielen kann. Die Schleifenpunkte stehen in [wave-loops.ts](client/src/wave-loops.ts).
+
+Bei Blitzeinschlägen hörst du den elektrischen Schlag zuerst. Der Donner folgt je nach Entfernung. Die Blickrichtung der Kamera bestimmt, von welcher Seite du einen Treffer hörst. In großen Kämpfen haben die eigenen Schläge und Gefahren auf der Karte Vorrang. Die [Angriffsgeräusche](client/src/combat-audio.ts) sind für alle zehn Klassen auf Ausholen, Loslassen und Treffer abgestimmt.
+
 Ein klappernder Totenkopf über einer Figur zeigt in allen Spielmodi Furcht an. Er verschwindet, sobald die Figur wieder die Kontrolle hat oder der Effekt entfernt wird.
 
 ## Nach der Runde

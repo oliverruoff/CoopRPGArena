@@ -7,14 +7,24 @@ const files = [
   { track: "score", control: "music" },
   { track: "effects", control: "effects" },
 ] as const;
-let downloads: Promise<ArrayBuffer | null>[] | undefined;
+const downloads = new Map<string, Promise<ArrayBuffer | null>>();
 
 // Only fetch the current raid in its lobby. Keep compressed data for a second
 // run, and release the larger decoded buffers with the scene.
 export function preloadRaidCinematic() {
-  downloads ??= files.map(({track}) => fetch(`/audio/raids/${campaign}-${track}.mp3`)
-    .then(r => r.ok ? r.arrayBuffer() : null).catch(() => null));
-  return downloads;
+  return files.map(({track, control}) => {
+    if (!settings.master || !settings[control]) return null;
+    const cached = downloads.get(track);
+    if (cached) return cached;
+    const pending = fetch(`/audio/raids/${campaign}-${track}.mp3`)
+      .then(r => r.ok ? r.arrayBuffer() : null).catch(() => null)
+      .then(data => {
+        if (!data) downloads.delete(track);
+        return data;
+      });
+    downloads.set(track, pending);
+    return pending;
+  });
 }
 
 export function cinematicAudio(context: AudioContext | null) {
@@ -43,7 +53,7 @@ export function cinematicAudio(context: AudioContext | null) {
     // Bound the decoded footprint even on 96 kHz output devices.
     const decoder = typeof OfflineAudioContext === "undefined" ? context : new OfflineAudioContext(2, 1, 32000);
     preloadRaidCinematic().forEach(async (download, i) => {
-      if (!settings[files[i].control]) return;
+      if (!download) return;
       pending++;
       try {
         const data = await download;

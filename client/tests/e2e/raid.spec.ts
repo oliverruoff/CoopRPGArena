@@ -24,6 +24,19 @@ async function enter(page: Page, hero = "paladin") {
 
 test.beforeEach(async ({request}) => debug(request, "reset_match"));
 
+test("the raid prologue downloads only the enabled audio tracks", async ({page}) => {
+  const tracks: string[] = [];
+  page.on("request", r => {
+    if (r.url().includes("/audio/raids/")) tracks.push(new URL(r.url()).pathname);
+  });
+  await page.addInitScript(() => localStorage.setItem("sunfall-settings", JSON.stringify({
+    master: 100, voice: 0, music: 0, effects: 50,
+  })));
+  await page.goto("/raid?q=low");
+  await expect(page.getByTestId("class-paladin")).toBeVisible();
+  await expect.poll(() => tracks).toEqual(["/audio/raids/core-effects.mp3"]);
+});
+
 test("Escape skips only the local prologue while the other player watches through the title", async ({page, context, request}) => {
   test.setTimeout(130_000);
   const viewer = await context.newPage();

@@ -58,6 +58,10 @@ import { createWavePickups, showWaveBuffs, wavePower, type WaveBuff } from "./wa
 import { botRoleLabel, installBotPicker } from "./bot-picker";
 import { installRejoin } from "./rejoin";
 import { Soundtrack, gameMusic, type Sample } from "./soundtrack";
+import {
+  arrival, bowShot, charging, classSounds, GroundMix, groundSample, magicBolt,
+  release, stereo, strikeLayers, swingDelay, windup, type Layer,
+} from "./combat-audio";
 import { EnemyMotion } from "./enemy-motion";
 import { createBossEffects, type BossState } from "./boss-effects";
 import { createPerformanceMeter } from "./performance-meter";
@@ -323,11 +327,8 @@ if (isPvpMode) queueMicrotask(() => {
 else installLegacy(send);
 const raidUI = isRaidMode ? installRaid(send, () => { orbit.cancel(); stopMovement(); }, enemyAbilityNames) : null;
 const raidWarning = isRaidMode ? installRaidWarnings(enemyAbilityNames, first => {
-  if (first) {
-    noise(.32,.08,570);
-    gliss(225,58,.38,"triangle",.155);
-  }
-  gliss(1480,750,.105,"sine",.08,first ? .06 : 0);
+  if (first) soundtrack?.play("block", .47, .81, 0, 0, "raid-alert-own");
+  soundtrack?.play("warning", .44, 1.03, first ? .07 : 0, 0, "raid-warning-own");
 }) : null;
 const canvas = document.querySelector<HTMLCanvasElement>("#renderCanvas")!;
 const canvasSize = { width: canvas.clientWidth, height: canvas.clientHeight };
@@ -618,7 +619,6 @@ let selectedClassId: string | null = null;
 let classPreview: TransformNode | null = null;
 let previousMatchState: string | null = null;
 let audioContext: AudioContext | null = null;
-let audioUnlocked = false;
 let soundtrack:Soundtrack | null=null;
 let raidCinematic: ReturnType<typeof startRaidCinematic> | undefined;
 let lastPlayerFootstepAt = 0;
@@ -800,6 +800,9 @@ function connect() {
     uiDirty = true;
     const matchStarted = previousState?.matchState === "lobby" && state.matchState === "running";
     if (matchStarted) killCallouts.reset();
+    if (matchStarted || previousState?.players[previousState.you]?.classId !== state.players[state.you]?.classId ||
+        previousState?.wave.number !== state.wave.number || previousState?.wave.event?.kind !== state.wave.event?.kind)
+      warmCombatSounds();
     const preparationEnded = isPvpMode && (previousState?.wave.nextWaveIn || 0) > 0 && (state.wave.nextWaveIn || 0) <= 0;
     if (isPvpMode && state.matchState === "lobby") pvpGateAnimationStartedAt=null;
     if (preparationEnded) {
@@ -1383,6 +1386,7 @@ document.addEventListener("visibilitychange", () => {
     stopMovement();
   }
 });
+let foleyEnabled = !!(settings.master && settings.effects);
 const { dialog: settingsDialog, open: openSettings, updateVote } = installSettings({
   apply() {
     if (!settings.autoWalk) setAutoWalk(false);
@@ -1391,6 +1395,9 @@ const { dialog: settingsDialog, open: openSettings, updateVote } = installSettin
     uiDirty = true;
     lighting.apply();
     soundtrack?.mix(settings.music, settings.effects, settings.voice, settings.master);
+    const enabled = !!(settings.master && settings.effects);
+    if (enabled && !foleyEnabled) warmCombatSounds();
+    foleyEnabled = enabled;
     if (!settings.adaptive) adaptResolution(false);
     applyResolution();
   },
@@ -1732,10 +1739,9 @@ function renderUi() {
       if (warning) warnings.push(warning);
     }
     if (warnings.length && !warnings.some(w => w.lethal) && !document.body.classList.contains("inDanger") && performance.now() - lastDangerCueAt > 900) {
-      // Only the endangered player hears the rising cue, once per entry.
+      // Keep the danger cue distinguishable from a successful parry.
       lastDangerCueAt = performance.now();
-      gliss(510, 940, 0.125, "triangle", 0.046);
-      tone(1230, 0.09, "sine", 0.021, 0.10);
+      soundtrack?.play("warning", .28, 1, 0, 0, "danger-own");
     }
     updateEncounter(state, enemyAbilityNames, warnings, state.raid ? raidTitle : regions[state.wave.zone || "grove"]);
   }
@@ -2600,11 +2606,17 @@ function startTechnique(event: CombatEvent) {
     const node=meshes.get(who);
     if(node){
       burst(node.position,new Color3(1,.52,.16),14,1.3,"burst");
-      noise(.33,.085,540,0,"lowpass");
+      foley(event, "rush", .47, .77);
     }
     return;
   }
-  releases.push({ action, event, at: action.start + skill.contact * skill.ms });
+  const at = action.start + skill.contact * skill.ms;
+  const lead = windup(id, skill, player.combatRole === "tank", player.form);
+  if (lead && actions.get(who) === action) {
+    const [sample, gain, speed = 1] = lead;
+    foley(event, sample, gain, speed, swingDelay(sample, speed, (at - now) / 1000), "swing");
+  }
+  releases.push({ action, event, at });
 }
 function afterFlight(delay: number, anchor: TransformNode, hit: () => void) {
   const launched = performance.now();
@@ -2669,8 +2681,6 @@ function releaseTechniques(now: number) {
       hit.y=actor.metadata.floorY??0;
       expandingDisc("slam-shock",hit,skill.radius,color,410,.39);
       burst(hit,color,16,1.35,"burst");
-      noise(.18,.12,164,0,"lowpass");
-      gliss(124,34,.21,"triangle",.19);
       if(event.sourceId===state?.you)cameraImpact(.43,186);
     }
     const tint = parseInt(skill.tint.slice(1),16);
@@ -2696,6 +2706,7 @@ function releaseTechniques(now: number) {
     const hit = () => {
       const center = target && !target.isDisposed() ? target.position : destination;
       const style = beast ? { ...skill, effect: "talon" as const } : skill;
+      playLayers(event, arrival[id], center);
       spells.impact(center,style,id,angle);
       if (["steel","talon","venom","storm","quake","wind","knives","shield","trap","seal"].includes(style.effect))
         ribbons.impact(style,center,angle,id);
@@ -2823,12 +2834,12 @@ function processEvents(events: CombatEvent[]) {
       const from = meshes.get(event.chainFromId), to = meshes.get(event.targetId);
       if (from && to) {
         spells.bolt(from.position.add(Vector3.Up()),to.position.clone(),0xc078ff);
-        foley(event,"storm",.32,1.31);
+        foley(event, "arc", .37, 1.08, 0, "wave-arc", to.position);
       }
     }
     if (event.type === "wave_frost" && event.x != null && event.z != null && event.radius) {
       wavePickups.flash({x:event.x,z:event.z,radius:event.radius,color:0x5bc8ff});
-      foley(event,"frost",.23,1.38);
+      foley(event, "freeze", .33, 1.07);
     }
     if (event.type === "cast_cancelled" && event.sourceId) meshes.get(event.sourceId)?.metadata?.combat?.cancel();
     if (event.sourceId === state.you) {
@@ -2851,8 +2862,7 @@ function processEvents(events: CombatEvent[]) {
     }
     if(event.type==="enemy_alert" && event.targetId===state.you && performance.now()-lastSpotCueAt>1150) {
       lastSpotCueAt=performance.now();
-      gliss(218,370,.155,"sine",.052);
-      tone(445,.15,"triangle",.024,.08);
+      foley(event, "leather", .29, .86);
     }
     if (event.type === "ground_impact" && event.sourceId && event.abilityId) {
       meshes.get(event.sourceId)?.metadata?.combat?.impact(performance.now(), event.abilityId);
@@ -2879,7 +2889,7 @@ function processEvents(events: CombatEvent[]) {
           lighting.pulse(new Vector3(event.x,0,event.z), Color3.FromInts(r,g,b), Math.min(4, event.radius));
       }
 
-      playGroundSound(event);
+      groundMix.collect(event, state.players[state.you]?.position, camera.alpha, state.enemies[event.sourceId ?? ""]?.type);
     }
     if (event.type === "cast" && !event.abilityId?.match(/^enemy_(swing|volley|bolt)$/)) { playChargeEffect(event); playCastStartSound(event); }
     if (event.type === "auto_attack" || event.type === "cast_complete") startTechnique(event);
@@ -2941,6 +2951,7 @@ function processEvents(events: CombatEvent[]) {
       }
     }
   }
+  groundMix.flush(emitGroundSound);
 }
 
 function abilityEffectDetails(ability: Ability) {
@@ -3566,7 +3577,8 @@ function renderWorld() {
       burst(node.position, new Color3(.7,.61,.48), heavy ? 8 : 4, .45, "burst");
       if (p.id === state.you) {
         lastPlayerFootstepAt = performance.now();
-        noise(.085, heavy ? .044 : .024, 190, 0, "lowpass");
+        soundtrack?.play("foot", heavy ? .36 : .28, heavy ? .78 : .96, 0, 0, "land-own");
+        soundtrack?.play("leather", .18, .86, .055);
       }
     }
     const previous = previousState?.heroes[p.id]?.position;
@@ -4235,13 +4247,7 @@ function animateWorld() {
       ((moving ? 1 : 0) - Number(node.metadata?.moveBlend || 0)) * Math.min(1, dt * 12);
     const previousPhase = Number(node.metadata?.gaitPhase || 0);
     const gaitPhase = previousPhase + dt * (charging ? 19 : 3.5 + moveBlend * (player.sprinting && !player.mounted ? 9.5 : 6.5));
-    if (player.mounted && id === state.you && playerIsMoving) {
-      const hoof = hoofBeat(gaitPhase);
-      if (hoof !== hoofBeat(previousPhase)) {
-        noise(.055, .029, hoof < 2 ? 540 : 750);
-        gliss(165 + Math.random() * 18, 54, .09, "triangle", hoof % 2 ? .021 : .032);
-      }
-    }
+    if (id === state.you && playerIsMoving) playStride(previousPhase, gaitPhase, player);
     node.metadata.moveBlend = moveBlend;
     node.metadata.gaitPhase = gaitPhase;
     if (node.metadata.beastRig) animateBeast(node, t, gaitPhase, moveBlend, autoSwing);
@@ -4334,7 +4340,7 @@ function animateWorld() {
       material.alpha = 0.32 + Math.sin(t * 2.4) * 0.12;
     }
   }
-  playAmbientFoley(playerIsMoving);
+  playAmbientFoley();
   for (const [, node] of groundEffectMeshes) {
     const orb = node.metadata?.orb as Mesh | undefined;
     const aura = node.metadata?.aura as Mesh | undefined;
@@ -4694,6 +4700,12 @@ function playAutoAttackEffect(event: CombatEvent) {
   if (sourceEnemy && !sourcePlayer) {
     const duration = sourceEnemy.boss ? 710 : sourceEnemy.type === "brute" ? 675 : event.kind === "arrow" ? 540 : 565;
     const motion: EnemyMotion = source.metadata.combat;
+    const heavy = sourceEnemy.boss || sourceEnemy.type === "brute";
+    if (event.kind === "arrow") foley(event, "draw", .37, 1.26);
+    else if (event.kind !== "bolt") {
+      const sample = heavy ? "heavy" : "slash", speed = heavy ? .81 : 1.1;
+      foley(event, sample, heavy ? .48 : .31, speed, swingDelay(sample, speed, .4 * duration / 1000), "swing");
+    }
     motion.attack(performance.now(), event.id % 2 ? 1 : -1, duration, () => {
       if (target.isDisposed() || !target.isEnabled() || !source.isEnabled()) return;
       // Use the shared sprite batch even for a whole pack attacking at once.
@@ -4704,27 +4716,27 @@ function playAutoAttackEffect(event: CombatEvent) {
         const id = event.kind === "arrow" ? "hunter_auto" : bolt ?? (event.school === "fire" ? "warlock_immolate" : "warlock_auto");
         spells.flight(start, target, target.position, id, 265);
         if (event.kind === "arrow") looseArrow(event);
-        else shadowPulse(.028);
+        else {
+          foley(event, magicBolt[event.school ?? ""] ?? "void", heavy ? .54 : .37, heavy ? .91 : 1.09);
+          if (event.school === "fire" || event.school === "frost")
+            foley(event, event.school === "fire" ? "ignite" : "icebreak", .36, 1, .265, "bolt-hit", target.position);
+        }
       } else {
         spells.impact(target.position, techniques.warrior_auto, "enemy_auto", sourceEnemy.facing ?? 0);
-        if (sourceEnemy.boss || sourceEnemy.type === "brute") beastSwipe("bear", .045);
-        else beastSwipe("cat", .032);
+        foley(event, "hit", heavy ? .49 : .33, heavy ? .78 : 1.09, 0, "clash", target.position);
       }
     });
     return;
   }
+  if (sourcePlayer?.classId) {
+    if (sourcePlayer.classId === "druid" && sourcePlayer.form === "bear") foley(event, "hit", .47, .79);
+    else playLayers(event, release[sourcePlayer.classId + "_auto"]);
+  }
   if (sourcePlayer?.classId === "warlock" || sourcePlayer?.classId === "mage" || sourcePlayer?.classId === "priest") {
     const holy=sourcePlayer.classId === "priest";
     spells.flight(weaponOrigin(source,0),target,target.position,holy?"priest_auto":sourcePlayer.classId==="warlock"?"warlock_auto":"mage_auto",220);
-    gliss(holy ? 588 : 340,holy ? 880 : 688,.12,"sine",.028);
   } else if (sourcePlayer?.classId === "hunter") {
     spells.flight(weaponOrigin(source,0),target,target.position,"hunter_auto",180);
-  } else {
-    if (sourcePlayer?.classId === "warrior" || sourcePlayer?.classId === "deathknight") warriorClang(0.04);
-    else if (sourcePlayer?.classId === "paladin") warriorClang(0.045);
-    else if (sourcePlayer?.classId === "rogue") rogueSlice(0.04);
-    else if (sourcePlayer?.classId === "druid") sourcePlayer.form === "bear" ? beastSwipe("bear", 0.05) : beastSwipe("cat", 0.04);
-    else if (sourcePlayer?.classId === "shaman") { warriorClang(0.032); electricZap(0.018); }
   }
 }
 
@@ -5029,7 +5041,7 @@ function unlockAudio() {
       !state || document.hidden || raidCinematic ? null : gameMusic(state, isPvpMode, isRaidMode),
       isPvpMode ? "pvp" : isRaidMode ? "raid" : "waves");
     soundtrack.mix(settings.music, settings.effects, settings.voice, settings.master);
-    audioUnlocked = true;
+    warmCombatSounds();
   } catch (error) {
     audioUnavailable = true;
     console.warn("Web Audio unavailable. Continuing without sound.", error);
@@ -5046,378 +5058,200 @@ function playMatchStateSound(matchState: string) {
   if (matchState === "defeat") playDefeatSound();
 }
 
-function playAmbientFoley(playerIsMoving: boolean) {
-  if (!state?.players[state.you] || state.matchState !== "running") return;
-  const me = state.players[state.you];
-  const now = performance.now();
-  if (playerIsMoving && !me.mounted && now - lastPlayerFootstepAt > 360) {
-    lastPlayerFootstepAt = now;
-    noise(0.055, 0.018, 170, 0, "lowpass");
-    tone(58 + Math.random() * 18, 0.04, "triangle", 0.012);
-  }
-  const nearby = Object.values(state.enemies).filter((enemy) => {
-    const distance = Math.hypot(enemy.position.x - me.position.x, enemy.position.z - me.position.z);
-    return distance < 7 && enemy.alerted && !isChallenger(enemy);
-  });
-  if (nearby.length && now - lastEnemyFoleyAt > 4400) {
-    lastEnemyFoleyAt = now;
-    const closest = nearby.reduce((best, enemy) => {
-      const distance = Math.hypot(enemy.position.x - me.position.x, enemy.position.z - me.position.z);
-      return distance < best.distance ? { enemy, distance } : best;
-    }, { enemy: nearby[0], distance: 999 });
-    const volume = Math.max(0.012, 0.052 * (1 - closest.distance / 7));
-    enemyGrowl(closest.enemy.type, volume);
+function warmCombatSounds() {
+  if (!state || !soundtrack || !settings.effects || !settings.master) return;
+  const job = state.players[state.you]?.classId;
+  if (job && classSounds[job]) soundtrack.warm(...classSounds[job]);
+  if (state.matchState !== "running") return;
+  const { event, hazard, bossType } = state.wave;
+  if (hazard) soundtrack.warm(groundSample(hazard));
+  if (hazard === "arena_tempest") soundtrack.warm("arena-tempest");
+  if (hazard === "arena_tempest" || bossType === "storm_drake") soundtrack.warm("arc", "thunder", "wing");
+  if (event) {
+    soundtrack.warm(event.kind === "volcano" ? "caldera" : event.kind);
+    if (event.kind === "skyfire") soundtrack.warm("wing", "fireball");
+    if (event.kind === "rift") soundtrack.warm("emergence");
   }
 }
 
-function foley(event: CombatEvent, sample: Sample, level: number, rate = 1, delay = 0, group: string = sample) {
-  if (!state || !soundtrack) return false;
+function playStride(previous: number, phase: number, player: PlayerState) {
+  if (!soundtrack || !settings.effects || !settings.master || player.leapTime !== undefined || player.dead) return;
+  if (player.mounted) {
+    const hoof = hoofBeat(phase);
+    if (hoof !== hoofBeat(previous))
+      soundtrack.play("foot", hoof % 2 ? .18 : .23, hoof < 2 ? .8 : .94, 0, hoof % 2 ? .1 : -.1, "hoof-" + hoof);
+    return;
+  }
+  // Match heel contact to the two half-cycles in stride.ts. Suppress the
+  // next contact just after a jump landing, when both feet have already hit.
+  const beat = Math.floor(phase / Math.PI + 1.36);
+  const now = performance.now();
+  if (beat === Math.floor(previous / Math.PI + 1.36) || now - lastPlayerFootstepAt < 128) return;
+  lastPlayerFootstepAt = now;
+  const heavy = player.classId === "paladin" || player.classId === "warrior" ||
+    player.classId === "deathknight" || player.form === "bear";
+  const pan = beat % 2 ? -.06 : .06;
+  soundtrack.play("foot", heavy ? .17 : .125, (heavy ? .88 : 1.07) + pan, 0, pan);
+  if (player.sprinting && beat % 2) soundtrack.play("leather", .085, 1.08, .04, -pan);
+}
+
+function playAmbientFoley() {
+  if (!state || !soundtrack || !settings.effects || !settings.master || document.hidden ||
+      state.matchState !== "running" || raidCinematic) return;
+  const me = state.players[state.you];
+  const now = performance.now();
+  // Only inspect the nearest creature on its next call, never on every frame.
+  if (!me || me.dead || now < lastEnemyFoleyAt) return;
+  let nearest: EnemyState | undefined, distance = 9;
+  for (const id in state.enemies) {
+    const foe = state.enemies[id];
+    if (!foe.alerted || isChallenger(foe) || foe.hp <= 0) continue;
+    const d = Math.hypot(foe.position.x - me.position.x, foe.position.z - me.position.z);
+    if (d < distance) { nearest = foe; distance = d; }
+  }
+  lastEnemyFoleyAt = now + (nearest ? 4000 + Math.random() * 2600 : 500);
+  if (!nearest) return;
+  const type = nearest.type;
+  const [sample, rate]: [Sample, number] = /archer|warden|sunblade/.test(type) ? ["leather", .9]
+    : /bellwing|drake|eagle|moth/.test(type) ? ["wing", type === "storm_drake" ? .79 : 1.16]
+    : /brute|runner|hydra|reaper|voidstalker|goblin/.test(type) ? ["beast", type === "runner" ? 1.16 : .85]
+    : /fire_elemental/.test(type) ? ["ember", .9]
+    : /earth_elemental/.test(type) ? ["earth", .9] : ["void", .95];
+  foley({ sourceId: nearest.id }, sample, .21, rate, 0, "nearby");
+}
+
+type SoundOrigin = Pick<CombatEvent, "sourceId" | "targetId">;
+function foley(event: SoundOrigin, sample: Sample, level: number, rate = 1, delay = 0, group: string = sample, at?: Vec) {
+  if (!state || !soundtrack) return;
   const me = state.players[state.you];
   const id = event.sourceId || "";
-  const caster = state.players[id] || state.enemies[id];
+  const caster = state.heroes[id] || state.enemies[id];
   const local = !me || me.spectator || id === state.you;
-  const dx = !local && caster ? caster.position.x - me.position.x : 0;
-  const dz = !local && caster ? caster.position.z - me.position.z : 0;
+  const where = at ?? caster?.position;
+  const dx = me && where ? where.x - me.position.x : 0;
+  const dz = me && where ? where.z - me.position.z : 0;
   const distance = Math.hypot(dx, dz);
-  const gain = local ? 1 : (event.targetId === me.id ? .76 : .58) / (1 + distance * .07);
-  // Pan relative to the camera's right vector, even in a rotated PvP view.
-  const pan = Math.max(-.72, Math.min(.72, (-dx * Math.sin(camera.alpha) + dz * Math.cos(camera.alpha)) / 18));
-  return soundtrack.play(sample, level * gain, rate, delay, pan, group + (local ? "-own" : "-world"));
+  if (!local && event.targetId !== state.you && distance > 36) return;
+  const gain = local ? 1 / (1 + distance * .029) : (event.targetId === me.id ? .86 : .61) / (1 + distance * .079);
+  const pan = stereo(dx, dz, camera.alpha);
+  soundtrack.play(sample, level * gain, rate, delay, pan, group + (local ? "-own" : "-world"), distance);
+}
+
+function playLayers(event: SoundOrigin, layers?: readonly Layer[], at?: Vec) {
+  if (!layers) return;
+  for (const [sample, level, rate, delay] of layers) foley(event, sample, level, rate, delay, sample, at);
 }
 
 function looseArrow(event: CombatEvent) {
-  const id = event.abilityId || "";
+  const id = event.abilityId || "hunter_auto";
   const heavy = id === "hunter_power_shot";
   const volley = id === "hunter_arrow_barrage" || id === "hunter_multishot";
-  const pitch = heavy ? .74 : id === "hunter_quick_shot" ? 1.17 : .97;
-  const aim = event.sourceId ? state?.heroes[event.sourceId] : null;
+  const speed = heavy ? .84 : id === "hunter_quick_shot" ? 1.13 : 1;
   const target = event.targetId ? state?.enemies[event.targetId] || state?.players[event.targetId] : null;
-  const distance = aim && target ? Math.hypot(aim.position.x - target.position.x, aim.position.z - target.position.z) : 11;
-  const flight = .07 + Math.min(.18, distance * .011);
-  if (!foley(event, "release", heavy ? 1.02 : .81, pitch)) noise(.085, .08, 2500);
-  // The second recording contains the feather pass and wooden impact 145 ms in.
-  foley(event, "warbow", heavy ? .92 : .66, heavy ? .82 : 1, Math.max(.015, flight - .125));
-  if (volley) {
-    for (let i = 1; i <= 3; i++)
-      foley(event, "warbow", .39, .87 + i * .095, .09 + i * (id === "hunter_multishot" ? .055 : .13), "arrow-" + i);
-  }
-  if (id === "hunter_explosive_shot") foley(event, "ember", .7, .93, flight);
+  const flight = event.kind === "arrow" ? .265 : (flightTimes[id] ?? 180) / 1000;
+  foley(event, "release", heavy ? .77 : .58, speed);
+  // The feather pass and wooden impact start 145 ms into the recording.
+  foley(event, "warbow", heavy ? .69 : .5, speed, Math.max(.01, flight - .145 / speed), "arrow", target?.position);
+  if (volley) foley(event, "warbow", .29, 1.13, flight + .045, "arrow-fan", target?.position);
 }
 
-const surgeSounds: Record<string,Sample> = {
-  enemy_kiln:"caldera", enemy_stone_fork:"arena-fault",
-  boss_geyser:"arena-tide", boss_crash:"frost", boss_cleave:"arena-fault",
-  boss_eclipse:"caldera", boss_vortex:"arena-maelstrom", boss_dive:"arena-tempest",
-  boss_time_lock:"circle", boss_paradox:"release",
-  arena_lava:"arena-lava", arena_tide:"arena-tide", arena_fault:"arena-fault",
-  arena_tempest:"arena-tempest", arena_eruption:"arena-eruption", arena_maelstrom:"arena-maelstrom"
-};
-const impactSounds: Record<string, Sample> = {
-  frost: "frost", fire: "ember", arcane: "circle", physical: "steel",
-  nature: "wild", shadow: "shade", lightning: "storm",
-};
-const lastGroundSound = new Map<string, number>();
-function playGroundSound(event: CombatEvent) {
-  // Merge overlapping arms of one cast without silencing a different spell.
-  const key = event.abilityId ?? "";
-  const now = performance.now();
-  if (now - (lastGroundSound.get(key) ?? -Infinity) < 70) return;
-  lastGroundSound.set(key, now);
-  if(key==="arena_vines"){
-    for(let i=0;i<7;i++){
-      noise(.31,.06,670+290*i,i*.21);
-      gliss(154+i*17,44,.18,"triangle",.085,i*.21);
-      noise(.055,.058,3400,i*.21+.08);
-    }
-    return;
-  }
-  const cue = surgeSounds[event.abilityId ?? ""];
-  if (cue) {
-    // All simultaneous shapes in the pattern share one sound.
-    soundtrack?.play(cue,.78,1,0,0,"arena-surge");
-    if (cue === "arena-fault" || cue === "arena-lava" || cue === "caldera") cameraImpact(.13,310);
-    return;
-  }
-  const heavy = key.startsWith("boss_") || key === "enemy_quake";
-  const sample = key === "enemy_volley" ? "warbow" : key === "enemy_quake" || key === "boss_aftershock"
-    ? "arena-fault" : impactSounds[event.school || ""] || "steel";
-  const me = state?.players[state.you]?.position;
-  const x = event.x!, z = event.z!;
-  const dx = (event.fromX ?? x)-x, dz = (event.fromZ ?? z)-z;
-  const along = me ? Math.max(0, Math.min(1, ((me.x-x)*dx+(me.z-z)*dz)/(dx*dx+dz*dz||1))) : 0;
-  const rx = x + dx*along - (me?.x ?? x), rz = z + dz*along - (me?.z ?? z);
-  const distance = Math.max(0, Math.hypot(rx,rz) - (event.radius ?? 0));
-  const volume = (heavy ? .87 : .54) / (1 + distance*.058);
-  const pan = Math.max(-.72, Math.min(.72, (-rx*Math.sin(camera.alpha)+rz*Math.cos(camera.alpha))/14));
-  soundtrack?.play(sample, volume, heavy ? .81 : 1.06, 0, pan, "strike-" + key);
-  // A short transient lands on the damage frame, even before samples finish loading.
-  const pitch = event.school === "frost" ? 1850 : event.school === "arcane" ? 780 :
-    event.school === "shadow" ? 208 : event.school === "nature" ? 470 : 137;
-  gliss(pitch, pitch*.28, heavy ? .32 : .15, "triangle", .11*volume);
-  noise(heavy ? .26 : .09, .12*volume, sample === "steel" ? 3100 : 920);
-  if (heavy) gliss(127, 39, .36, "sine", .14*volume);
-}
-
-function bellChime(pitch: number, strength: number) {
-  // A short clapper strike plus the inharmonic partials of a small bronze bell.
-  noise(.052, .052 * strength, 3200);
-  for (const [ratio, level, length] of [[1,.068,.92],[2.67,.024,.57],[4.13,.009,.31]])
-    tone(pitch * ratio, length, "sine", level * strength);
-}
-
-function enemyGrowl(type: string, volume: number) {
-  if (type === "bellwing") {
-    bellChime(680, volume * 11);
-    return;
-  }
-  if (/archer|sunblade|warden/.test(type)) soundtrack?.play("draw", volume * 3);
-  else if (/brute|runner|hydra|drake|reaper|voidstalker|goblin/.test(type))
-    soundtrack?.play("beast", volume * 2.8, type === "runner" ? 1.33 : .82);
-  else soundtrack?.play("shade", volume * 1.8, .91);
+const groundMix = new GroundMix();
+function emitGroundSound(strike: Parameters<typeof strikeLayers>[0]) {
+  if (strike.sample === "arena-fault" || strike.sample === "arena-lava" || strike.sample === "caldera")
+    cameraImpact(.13, 310);
+  if (!soundtrack) return;
+  strikeLayers(strike, (name, gain, rate, delay, pan, group) =>
+    soundtrack?.play(name, gain, rate, delay, pan, group, strike.distance));
 }
 
 function playUiClickSound() {
-  tone(520, 0.04, "triangle", 0.035);
-  tone(780, 0.05, "sine", 0.025, 0.015);
+  soundtrack?.play("leather", .26, 1.18, 0, 0, "ui");
 }
 
 function playStartSound() {
-  soundtrack?.play("steel", .35, .76);
-  soundtrack?.play("radiance", .23, .86, .08);
+  soundtrack?.play("steel", .34, .79);
+  soundtrack?.play("radiance", .22, .89, .09);
 }
 
 function playVictorySound() {
-  soundtrack?.play("radiance", .51);
+  soundtrack?.play("radiance", .52);
+  soundtrack?.play("kings", .34, .9, .18);
 }
 
 function playDefeatSound() {
-  soundtrack?.play("shade", .64, .62);
-  gliss(110, 39, .62, "sine", .07);
+  soundtrack?.play("block", .33, .71);
+  soundtrack?.play("void", .52, .78, .09);
 }
 
-const spellSample: Partial<Record<SoundFamily, Sample>> = {
-  fire: "ember", lightning: "storm", frost: "frost", holy: "radiance", healing: "radiance",
-  nature: "radiance", arcane: "shade", shadow: "shade", poison: "shade", physical: "steel",
-};
-
-// Gain and pitch are mixed before distance attenuation and the common SFX bus.
-const specialReleases: Record<string, [Sample, number, number?, number?][]> = {
-  warrior_spell_reflection: [["parry", .61, .93]],
-  warrior_intervene: [["guard", .72, 1.17], ["steel", .22, .82, .18]],
-  hunter_call_wolf: [["wolf", .47, .83]],
-  hunter_hunters_mark: [["mark", .36, .96], ["draw", .4, 1.31]],
-  priest_vampiric_embrace: [["shade", .43, .65], ["radiance", .17, .81, .16]],
-  mage_polymorph: [["ember", .24, 1.7], ["beast", .32, 2.2, .14]],
-  mage_mirror_image: [["frost", .34, 1.18], ["frost", .26, 1.47, .15], ["frost", .18, 1.75, .28]],
-  mage_silence: [["shade", .42, 1.7], ["grounding", .36, 1.28, .06]],
-  rogue_kick: [["release", .48, 1.45], ["guard", .42, .88, .04]],
-  rogue_blind: [["release", .56, .8], ["draw", .31, 1.65]],
-  rogue_dismantle: [["steel", .61, 1.21], ["steel", .45, .87, .1]],
-  druid_cyclone: [["cyclone", .56, 1.2]],
-  druid_wild_charge: [["wild", .41, .83], ["release", .32, 1.22]],
-  druid_bear_bash: [["grounding", .6, .76], ["beast", .47, .77]],
-  druid_maim: [["whip", .56, 1.28], ["beast", .29, 1.6]],
-  druid_tree_form: [["grounding", .35, .76], ["wild", .41, 1.12, .07], ["radiance", .22, 1.33, .18]],
-  druid_owl_form: [["cyclone", .34, 1.56], ["spirits", .32, 1.48, .06], ["frost", .19, 1.64, .16]],
-  druid_bloom: [["wild", .22, 1.42], ["radiance", .39, 1.07, .08]],
-  druid_starfire: [["shade", .27, 1.6], ["storm", .24, 1.38, .08], ["frost", .29, 1.52, .12]],
-  shaman_grounding_totem: [["grounding", .69], ["storm", .24, 1.51, .12]],
-  shaman_spirit_wolves: [["spirits", .49, .85], ["spirits", .25, 1.11, .13]],
-  shaman_chain_heal: [["radiance", .32, .9]],
-  paladin_holy_shock: [["radiance", .5, 1.3], ["storm", .2, 1.4]],
-  paladin_hand_of_freedom: [["freedom", .44], ["steel", .24, 1.53]],
-  paladin_blessing_of_kings: [["kings", .4, 1.07], ["radiance", .28, .9, .06]],
-  deathknight_death_pact: [["pact", .49], ["beast", .16, .69]],
-  warlock_demonic_circle: [["circle", .44, 1.16], ["ember", .26, .83]],
-  warlock_summon_succubus: [["whip", .59], ["shade", .27, 1.36]],
-};
-
 function playCastStartSound(event: CombatEvent) {
-  if (event.abilityId === "enemy_chime") {
-    bellChime(531, .87);
-    gliss(180, 640, 1.14, "sine", .032);
-    return;
-  }
-  if (event.abilityId === "deathknight_army_of_the_dead") return foley(event, "army", .67, .81);
-  if (event.abilityId === "priest_mind_flay") return foley(event, "shade", .35, .76);
   const id = event.abilityId || "";
-  const family = soundFamily(event);
-  if (family === "bow") {
-    foley(event, "draw", .78, .85);
-  } else if (id.startsWith("boss_")) {
-    foley(event, /breaths|devour|fangs|fork/.test(id) ? "beast" : "shade", .48, .74);
-  } else if (family === "holy" || family === "healing" || family === "nature") {
-    foley(event, "radiance", .17, 1.26);
-  } else {
-    foley(event, "shade", .18, family === "arcane" ? 1.44 : .86);
-  }
+  foley(event, ...charging(id));
 }
 
 function playCastReleaseSound(event: CombatEvent) {
-  const cue = specialReleases[event.abilityId || ""];
-  if (cue) {
-    cue.forEach(([sample, gain, rate, delay], i) => foley(event, sample, gain, rate, delay, event.abilityId + "-" + i));
-    return;
-  }
   const id = event.abilityId || "";
-  const family = soundFamily(event);
-  if (family === "bow") return looseArrow(event);
-  if (id === "hunter_snare_trap") {
-    foley(event, "draw", .87, 1.47);
-  } else if (/bear_form|maul|cat_form/.test(id)) {
-    foley(event, "beast", .39, id.includes("cat") ? 1.45 : .89);
-  } else if (/adrenaline|sprint|disengage|blink/.test(id)) {
-    foley(event, "shade", .32, 1.48);
-  } else {
-    const sample = spellSample[family] || "steel";
-    const heavy = /slam|execute|leap|meteor|hammer|whirlwind/.test(id);
-    const pitch = heavy ? .76 : family === "arcane" ? 1.36 : family === "nature" ? .78
-      : sourceClassId(event.sourceId) === "rogue" ? 1.28 : 1;
-    foley(event, sample, family === "physical" ? .58 : .49, pitch);
-    if (/judgement|hammer|divine_storm/.test(id)) foley(event, "steel", .47, .92);
-    if (family === "arcane") arcaneShimmer(.025);
-  }
-  playAbilityAccent(id);
-}
-
-function playAbilityAccent(id: string) {
-  if (/whirlwind|blade_flurry|fan_of_knives|divine_storm/.test(id)) {
-    noise(0.24, 0.038, 2100, 0, "highpass");
-    gliss(720, 190, 0.2, "triangle", 0.025);
-  } else if (/execute|eviscerate|concussive_slam|maul/.test(id)) {
-    tone(68, 0.2, "sine", 0.06);
-    noise(0.11, 0.055, 240, 0.015, "lowpass");
-  } else if (/shield|barrier|ice_block/.test(id)) {
-    tone(210, 0.28, "triangle", 0.038);
-    tone(420, 0.22, "sine", 0.026, 0.025);
-    noise(0.08, 0.025, 1500, 0.02, "bandpass");
-  } else if (/trap/.test(id)) {
-    tone(980, 0.035, "square", 0.035);
-    tone(440, 0.06, "triangle", 0.045, 0.045);
-    noise(0.055, 0.035, 1900, 0.04, "highpass");
-  } else if (/bear_form/.test(id)) {
-    beastSwipe("bear", 0.055);
-  } else if (/cat_form/.test(id)) {
-    beastSwipe("cat", 0.05);
-  } else if (/vanish|shadowstep|backstep|disengage/.test(id)) {
-    noise(0.14, 0.038, 2600, 0, "highpass");
-    gliss(620, 95, 0.13, "sine", 0.032);
-  } else if (/totem/.test(id)) {
-    tone(112, 0.16, "triangle", 0.04);
-    noise(0.09, 0.035, 310, 0.025, "lowpass");
-    tone(448, 0.13, "sine", 0.025, 0.08);
-  } else if (/resurrection|leap_of_faith/.test(id)) {
-    [392, 523, 659, 784].forEach((frequency, index) => tone(frequency, 0.32, "sine", 0.022, index * 0.055));
-  } else if (/charge|heroic_leap|thunder_clap/.test(id)) {
-    noise(0.16, 0.055, 150, 0, "lowpass");
-    tone(55, 0.24, "sine", 0.055);
-  } else if (/adrenaline|sprint|blessing/.test(id)) {
-    gliss(240, 720, 0.2, "triangle", 0.03);
-  } else if (/moonfire|starfall/.test(id)) {
-    [880, 1175, 1568].forEach((frequency, index) => tone(frequency, 0.22, "sine", 0.022, index * 0.06));
-  }
-}
-
-function sourceClassId(sourceId: string | undefined) {
-  if (!sourceId || !state) return null;
-  return state.heroes[sourceId]?.classId || null;
-}
-
-function warriorClang(volume = 0.05) {
-  soundtrack?.play("steel", volume * 7, .95);
-}
-
-function rogueSlice(volume = 0.035) {
-  noise(0.05, volume, 1800, 0, "highpass");
-  tone(260, 0.045, "triangle", volume * 0.75, 0.015);
-}
-
-type SoundFamily = "fire" | "lightning" | "frost" | "holy" | "healing" | "nature" | "shadow" | "poison" | "arcane" | "bow" | "physical";
-
-function soundFamily(event: CombatEvent): SoundFamily {
-  const id = event.abilityId || "";
-  const school = event.school || state?.abilities[id]?.effects?.find((effect) => effect.school)?.school || "";
-  if (/^hunter_(power_shot|quick_shot|explosive_shot|multishot|arrow_barrage)$|^enemy_volley$/.test(id)) return "bow";
-  if (/^hunter_|kidney_shot/.test(id)) return "physical";
-  if (/moonfire|starfall|starfire|owl_form/.test(id)) return "arcane";
-  if (/lightning|thunder|storm/.test(id) && !/divine_storm/.test(id)) return "lightning";
-  if (/fire|flame|meteor|searing|explosive/.test(id) || school === "fire") return "fire";
-  if (/frost|ice|blizzard|cold/.test(id) || school === "frost") return "frost";
-  if (/arcane/.test(id) || school === "arcane" || school === "magical") return "arcane";
-  if (/shadow|vanish|shadowstep/.test(id) || school === "shadow") return "shadow";
-  if (/poison/.test(id) || school === "poison") return "poison";
-  if (/heal|renew|rejuvenation|riptide|wild_growth|lay_on_hands|druid_bloom/.test(id)) return "healing";
-  if (/priest|paladin|holy|sanctify|consecration|blessing|divine|judgement/.test(id) || school === "holy") return "holy";
-  if (/druid|moonfire|starfall/.test(id) || school === "nature") return "nature";
-  return "physical";
-}
-
-function electricZap(volume = 0.055) {
-  noise(0.045, volume, 4200, 0, "highpass");
-  gliss(2800, 180, 0.085, "sawtooth", volume * 0.7, 0.006);
-  noise(0.025, volume * 0.65, 6500, 0.055, "highpass");
-  tone(72, 0.14, "sine", volume * 0.55, 0.025);
-}
-
-function shadowPulse(volume = 0.04) {
-  gliss(145, 48, 0.3, "sawtooth", volume);
-  noise(0.22, volume * 0.55, 380, 0.015, "lowpass");
-  tone(740, 0.12, "sine", volume * 0.25, 0.03);
-}
-
-function arcaneShimmer(volume = 0.04) {
-  [466, 698, 932, 1397].forEach((frequency, index) => tone(frequency, 0.13, index % 2 ? "triangle" : "sine", volume * (1 - index * 0.14), index * 0.025));
-  gliss(360, 1440, 0.16, "sine", volume * 0.45);
-}
-
-function beastSwipe(kind: "bear" | "cat", volume: number) {
-  noise(kind === "bear" ? 0.16 : 0.09, volume, kind === "bear" ? 260 : 1700, 0, kind === "bear" ? "lowpass" : "highpass");
-  gliss(kind === "bear" ? 125 : 420, kind === "bear" ? 62 : 190, kind === "bear" ? 0.15 : 0.075, "sawtooth", volume * 0.7);
+  if (bowShot.test(id)) return looseArrow(event);
+  if (id === "paladin_holy_shock" && event.kind === "heal") return foley(event, "mend", .54, 1.14);
+  if (id === "mage_ice_block" && event.sourceId && !state?.heroes[event.sourceId]?.iceBlocked)
+    return foley(event, "icebreak", .49);
+  if (release[id]) playLayers(event, release[id]);
+  else foley(event, magicBolt[event.school ?? ""] ?? "rush", .31);
 }
 
 function playStatusSound(event: CombatEvent) {
-  if (event.abilityId === "boss_heartwood") foley(event, "grove", .66, 1.24);
-  if (event.status === "airborne") foley(event, "skyfire", .58, 1.15);
+  if (event.abilityId === "boss_heartwood") foley(event, "grove", .56, 1.14);
+  if (event.status === "airborne") foley(event, "wing", .6, .76);
   if (event.status === "raise") {
-    foley(event, "storm", .23, 1.34);
-    foley(event, "grounding", .21, 1.52, .11);
+    foley(event, "rush", .39, .87);
+    foley(event, "grounding", .21, 1.14, .11);
   }
-  if (event.status === "reflected") foley(event, "parry", .56, 1.4);
-  if (event.status === "grounded") foley(event, "storm", .46, .74);
-  if (event.status === "summon_fear") foley(event, "shade", .31, .68);
+  if (event.status === "reflected") foley(event, "parry", .56, 1.12);
+  if (event.status === "grounded") foley(event, "earth", .46, .74);
+  if (event.status === "summon_fear") foley(event, "void", .31, .75);
   if (event.status === "summon_attack") {
     const pet = event.abilityId;
-    if (pet === "warlock_summon_succubus") foley(event, "release", .21, 1.38);
-    else if (pet === "mage_mirror_image") foley(event, "frost", .12, 1.45);
+    if (pet === "warlock_summon_succubus") foley(event, "whip", .27, 1.13);
+    else if (pet === "mage_mirror_image") foley(event, "frost", .16, 1.23);
     else if (pet !== "deathknight_army_of_the_dead" || Math.random() < .18)
-      foley(event, "beast", .13, pet === "shaman_spirit_wolves" ? 1.54 : 1.06, 0, "bite");
+      foley(event, "beast", .18, pet === "shaman_spirit_wolves" ? 1.09 : .92, 0, "bite");
   }
-  if (event.status === "stunned") foley(event, "steel", .28, .77, .05);
-  if (event.status === "slowed") foley(event, "frost", .23, 1.32);
+  if (event.status === "stunned") foley(event, "block", .32, .8, .048);
+  if (event.status === "slowed" && /frost|ice|cold|blizzard/.test(event.abilityId ?? ""))
+    foley(event, "freeze", .21, 1.12, .09);
 }
 
 let lastHitAt = 0;
 function playHitSound(event: CombatEvent) {
-  if (event.abilityId === "priest_mind_flay") foley(event, "flay", .68, 1.3);
-  if (event.abilityId === "deathknight_death_pact") return;
+  const id = event.abilityId ?? "";
+  if (id === "deathknight_death_pact") return;
+  const target = event.targetId ? state?.heroes[event.targetId] || state?.enemies[event.targetId] : undefined;
+  const point = target?.position;
+  // Persistent channels and pet bolts have no matching release on the owner.
+  if (id === "priest_mind_flay") foley(event, "flay", .43, .97, 0, "flay", point);
+  else if (id === "mage_arcane_missiles") foley(event, "circle", .27, 1.24, .24, "missile", point);
+  else if (id === "mage_blizzard") foley(event, "icebreak", .26, 1.12, .12, "hail", point);
+  else if (id === "warlock_summon_imp" || id === "shaman_searing_totem")
+    foley(event, "ignite", .26, 1.14, .24, "pet-fire", point);
+  else if (id === "warlock_summon_warden") foley(event, "void", .25, 1.12, .24, "pet-shadow", point);
+  else if (id === "hunter_arrow_barrage") foley(event, "warbow", .28, 1.07, .06, "rain", point);
+  else if (id === "warrior_whirlwind" || id === "rogue_blade_flurry")
+    foley(event, "slash", .29, id.startsWith("rogue") ? 1.22 : .91, 0, "spin", point);
   if (event.targetId === state?.you) {
-    // A compact body impact remains audible even in a crowd.
     const now = performance.now();
-    if (now - lastHitAt < 120) return;
+    if (now - lastHitAt < 145) return;
     lastHitAt = now;
-    noise(.15, .082, 560);
-    gliss(102, 52, .12, "sine", .083);
-  } else if (event.abilityId === "hunter_arrow_barrage") {
-    foley(event, "warbow", .33, .9, .06, "rain");
+    // Keep the victim's physical feedback distinct from the attacker's swing.
+    soundtrack?.play("hit", event.critical ? .47 : .28, event.critical ? .82 : 1.02, 0, 0, "hurt-own");
   } else if (event.critical && event.sourceId === state?.you) {
-    noise(.085, .068, 490, .17, "lowpass");
+    foley(event, "hit", .31, .78, .15, "critical", point);
   }
 }
 
 let lastHealAt = 0;
 function playHealSound(event: CombatEvent) {
   if (event.abilityId === "shaman_chain_heal") {
-    foley(event, "radiance", .16, 1.1 + .1 * (event.chainIndex ?? 0), 0, "chain-heal");
+    const target = state?.heroes[event.targetId ?? ""];
+    foley(event, "mend", .26, .95 + .083 * (event.chainIndex ?? 0), 0, "chain-heal", target?.position);
     return;
   }
   if (event.abilityId === "enemy_chime" || event.abilityId === "enemy_mend") {
@@ -5428,70 +5262,13 @@ function playHealSound(event: CombatEvent) {
       spells.bolt(source.position.add(new Vector3(0, 1.45, 0)), target.position, color, true);
       spells.flash(target.position.add(Vector3.Up()), color, true, true);
     }
-    if (chime) bellChime(882, 1);
-    else foley(event, "shade", .46, 1.36);
+    foley(event, chime ? "radiance" : "void", .49, chime ? 1.09 : .86, 0, "oracle");
+    foley(event, "mend", .32, chime ? 1.14 : .79, .085, "oracle-heal", target?.position);
     return;
   }
-  if (event.targetId !== state?.you || performance.now() - lastHealAt < 1150) return;
+  if (event.targetId !== state?.you || performance.now() - lastHealAt < 1150 || event.sourceId === state?.you) return;
   lastHealAt = performance.now();
-  foley(event, "radiance", .24, 1.18, .04);
-}
-
-function tone(frequency: number, duration: number, type: OscillatorType, volume: number, delay = 0) {
-  const ctx = soundContext();
-  if (!ctx) return;
-  const start = ctx.currentTime + delay;
-  const oscillator = ctx.createOscillator();
-  const gain = ctx.createGain();
-  oscillator.type = type;
-  oscillator.frequency.setValueAtTime(frequency, start);
-  gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.exponentialRampToValueAtTime(volume, start + 0.012);
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-  oscillator.connect(gain).connect(soundtrack!.effects);
-  oscillator.start(start);
-  oscillator.stop(start + duration + 0.03);
-}
-
-function gliss(from: number, to: number, duration: number, type: OscillatorType, volume: number, delay = 0) {
-  const ctx = soundContext();
-  if (!ctx) return;
-  const start = ctx.currentTime + delay;
-  const oscillator = ctx.createOscillator();
-  const gain = ctx.createGain();
-  oscillator.type = type;
-  oscillator.frequency.setValueAtTime(from, start);
-  oscillator.frequency.exponentialRampToValueAtTime(to, start + duration);
-  gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.exponentialRampToValueAtTime(volume, start + 0.01);
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-  oscillator.connect(gain).connect(soundtrack!.effects);
-  oscillator.start(start);
-  oscillator.stop(start + duration + 0.03);
-}
-
-function noise(duration: number, volume: number, frequency: number, delay = 0, filterType: BiquadFilterType = "bandpass") {
-  const ctx = soundContext();
-  if (!ctx) return;
-  const start = ctx.currentTime + delay;
-  const buffer=soundtrack!.noise;
-  const source = ctx.createBufferSource();
-  const filter = ctx.createBiquadFilter();
-  const gain = ctx.createGain();
-  source.buffer = buffer;
-  filter.type = filterType;
-  filter.frequency.setValueAtTime(frequency, start);
-  filter.Q.setValueAtTime(1.7, start);
-  gain.gain.setValueAtTime(volume, start);
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-  source.connect(filter).connect(gain).connect(soundtrack!.effects);
-  source.start(start,Math.random()*.35);
-  source.stop(start + duration + 0.02);
-}
-
-function soundContext() {
-  if (!audioUnlocked || document.hidden || !settings.effects) return null;
-  return audioContext?.state === "running" ? audioContext : null;
+  soundtrack?.play("mend", .31, 1.12, .045, 0, "heal-own");
 }
 
 function enemyColor(type: string, boss: boolean) {
